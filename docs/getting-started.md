@@ -8,8 +8,16 @@ database, authentication and server-rendered pages.
 You need Rust (stable, 1.80+).
 
 ```sh
-git clone https://github.com/Chyabrung/chyabrung
-cargo install --path chyabrung/crates/cli      # installs the `chy` command
+cargo install chyabrung-cli      # installs the `chy` command
+```
+
+To add Chyabrung to an existing project instead, add it to `Cargo.toml` and enable the
+features you need:
+
+```toml
+[dependencies]
+chyabrung = { version = "0.1", features = ["sqlite", "auth"] }
+tokio = { version = "1", features = ["full"] }
 ```
 
 Optional tools, used automatically when present:

@@ -2,6 +2,8 @@
 
 **Start here:** [Getting started](getting-started.md), a tutorial from `chy new` to `chy deploy`.
 
+**Quick tour:** [Chyabrung at a glance](overview.md), short code examples of the API, pages and server functions.
+
 ## Backend
 - [Routing](routing.md): methods, params, groups, named routes, route attributes, responses
 - [Requests and extractors](extractors.md): Path, Query, Json, Form, State, Headers, Cookies, Multipart, uploads
@@ -32,3 +34,6 @@
 - [Testing](testing.md)
 - [Deployment](deployment.md)
 - [Benchmarks](benchmarks.md)
+
+## Project
+- [Contributing](contributing.md): build, test, lint and benchmark the workspace

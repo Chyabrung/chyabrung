@@ -42,85 +42,15 @@ work together**, with Rust's speed and type safety.
 
 ## At a glance
 
-**A JSON API in a few lines**
-
-```rust
-use chyabrung::prelude::*;
-
-#[derive(Serialize, Deserialize)]
-struct User { id: i64, name: String }
-
-async fn show_user(Path(id): Path<i64>, State(db): State<Db>) -> Result<Json<User>> {
-    let user = db.table("users").find(id).await?;   // missing row → structured 404 JSON
-    Ok(Json(user))
-}
-
-#[tokio::main]
-async fn main() {
-    App::new()
-        .state(Db::connect_env().await)
-        .middleware(logger())
-        .get("/", || async { "Hello from Chyabrung 🥁" })
-        .group("/api/v1", |r| r.get("/users/:id", show_user))
-        .listen("0.0.0.0:3000")
-        .await;
-}
-```
-
-**Fullstack pages with file-based routing**
-
-```rust
-// app/blog/[slug]/page.rs  →  GET /blog/:slug   (server-rendered)
-use chyabrung::prelude::*;
-use chyabrung::ui::prelude::*;
-
-pub async fn page(cx: PageContext) -> Result<impl IntoView> {
-    let slug = cx.param("slug").unwrap_or_default().to_string();
-    let db: Db = cx.state()?;
-    let post: Post = Post::query(&db).where_("slug", slug).first_or_fail().await?;
-    cx.title(post.title.clone());
-    Ok(view! {
-        <article>
-            <h1>{post.title}</h1>
-            <LikeButton initial=post.likes />   // an island: the only part hydrated in the browser
-        </article>
-    })
-}
-```
-
-```rust
-// src/api.rs  →  one function, callable from the browser, executed on the server
-#[server]
-pub async fn add_todo(title: String) -> Result<Todo, ServerFnError> {
-    let db: chyabrung::db::Db = chyabrung::ui::server_fn::state()?;
-    let id = db.table("todos").insert_get_id(&json!({ "title": title })).await?;
-    Ok(db.table("todos").find(id).await?)
-}
-```
+Chyabrung keeps your API, pages and server logic in plain Rust: handlers are ordinary async functions, pages live in an `app/` folder that maps straight to URLs, and server functions can be called from the browser as if they were local. See [Chyabrung at a glance](docs/overview.md) for a short tour.
 
 ## Quick start
 
-Install the CLI and create a project from a template:
+1. Install the `chy` command-line tool from crates.io (`chyabrung-cli`).
+2. Create a project from the **api**, **blog** or **saas** template.
+3. Run the migrations and seeders, then start the dev server with hot reload.
 
-```sh
-cargo install chyabrung-cli              # installs the `chy` command
-
-chy new my-blog --template blog          # templates: api · blog · saas
-cd my-blog
-chy migrate && chy db:seed
-chy dev                                  # http://127.0.0.1:3000 with hot reload
-```
-
-Or add Chyabrung to an existing project:
-
-```toml
-[dependencies]
-chyabrung = { version = "0.1", features = ["sqlite", "auth"] }
-tokio = { version = "1", features = ["full"] }
-```
-
-New to Chyabrung? The [Getting started guide](docs/getting-started.md) walks you
-from `chy new` to a production deploy.
+The [Getting started guide](docs/getting-started.md) walks through every step, from an empty folder to a production deploy. To add Chyabrung to an existing project instead, depend on the `chyabrung` crate and enable the [Cargo features](#cargo-features) you need.
 
 ## Features
 
@@ -180,12 +110,14 @@ reproduction steps are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Examples
 
-| Example | Shows | Run |
-|---|---|---|
-| [`hello`](examples/hello) | Routing, state, database, JSON | `cargo run -p hello` |
-| [`rest-api`](examples/rest-api) | JSON API with JWT auth and validation | `cargo run -p rest-api` |
-| [`fullstack-app`](examples/fullstack-app) | SSR pages, islands, server functions | `cargo run -p fullstack-app --bin fullstack` |
-| [`saas-multitenant`](examples/saas-multitenant) | Subdomain tenancy, roles, queued mail | `cargo run -p saas-multitenant` |
+| Example | Shows |
+|---|---|
+| [`hello`](examples/hello) | Routing, state, database, JSON |
+| [`rest-api`](examples/rest-api) | JSON API with JWT auth and validation |
+| [`fullstack-app`](examples/fullstack-app) | SSR pages, islands, server functions |
+| [`saas-multitenant`](examples/saas-multitenant) | Subdomain tenancy, roles, queued mail |
+
+Run instructions are in each example's source and in the [Getting started guide](docs/getting-started.md).
 
 ## Architecture
 
@@ -210,6 +142,7 @@ facade crate, which re-exports everything behind feature flags.
 
 Guides for every feature live in [docs/](docs/README.md):
 
+- **Overview** — [Chyabrung at a glance](docs/overview.md)
 - **Backend** — [Routing](docs/routing.md) · [Extractors](docs/extractors.md) · [Middleware](docs/middleware.md) · [Configuration](docs/configuration.md) · [Realtime](docs/realtime.md)
 - **Data** — [Database](docs/database.md) · [Migrations](docs/migrations.md) · [Cache](docs/cache.md)
 - **Security** — [Validation](docs/validation.md) · [Authentication](docs/auth.md)
@@ -219,16 +152,7 @@ Guides for every feature live in [docs/](docs/README.md):
 
 ## Contributing
 
-Contributions are welcome — bug reports, documentation, examples and code.
-Please open an [issue](https://github.com/Chyabrung/chyabrung/issues) to discuss
-larger changes before sending a pull request.
-
-```sh
-git clone https://github.com/Chyabrung/chyabrung && cd chyabrung
-cargo test --workspace --all-features
-cargo clippy --workspace --all-targets --all-features
-cargo bench -p chyabrung-benches
-```
+Contributions are welcome: bug reports, documentation, examples and code. Please open an [issue](https://github.com/Chyabrung/chyabrung/issues) to discuss larger changes before sending a pull request. See the [contributing guide](docs/contributing.md) for how to build, test and benchmark the project.
 
 ## License
 
