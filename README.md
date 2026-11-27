@@ -67,7 +67,7 @@ at your option.
 
 <div align="center">
 
-**Crafted with ❤️ in the hills of Nepal 🇳🇵**
+**Crafted with ❤️ in the hills of Nepal** <img src="docs/assets/nepal-flag.svg" alt="Flag of Nepal" height="18" align="top">
 
 <sub>Like the beat of the chyabrung, may your code always find its rhythm. 🥁</sub>
 
