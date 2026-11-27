@@ -1,0 +1,44 @@
+[package]
+name = "chyabrung-ui"
+description = "Frontend for Chyabrung on Leptos: file-based routing, SSR, streaming, islands hydration, server functions, SSG and Tailwind"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+# Enables client-side hydration support when compiling for wasm32.
+hydrate = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+leptos = { workspace = true, features = ["ssr", "islands"] }
+chyabrung-core.workspace = true
+inventory.workspace = true
+bytes.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+http.workspace = true
+futures-util.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+leptos = { workspace = true, features = ["hydrate", "islands"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Document", "HtmlDocument", "Request", "RequestInit", "Response", "Headers"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+bytes.workspace = true
+inventory.workspace = true
+http.workspace = true
+tokio.workspace = true
+serde.workspace = true

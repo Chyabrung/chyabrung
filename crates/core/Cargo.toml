@@ -1,0 +1,41 @@
+[package]
+name = "chyabrung-core"
+description = "Core HTTP server, router, extractors, middleware and config for the Chyabrung web framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tokio.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+bytes.workspace = true
+matchit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+futures-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+toml.workspace = true
+dotenvy.workspace = true
+flate2.workspace = true
+mime_guess.workspace = true
+multer.workspace = true
+tokio-tungstenite.workspace = true
+regex.workspace = true
+uuid.workspace = true
+percent-encoding.workspace = true
+httpdate.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+hyper = { workspace = true, features = ["client", "http2"] }
+hyper-util = { workspace = true, features = ["client-legacy", "http2"] }
+http-body-util.workspace = true

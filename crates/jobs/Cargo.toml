@@ -1,0 +1,31 @@
+[package]
+name = "chyabrung-jobs"
+description = "Background job queues (memory, Redis, database) and a cron scheduler for the Chyabrung web framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+redis = ["dep:redis"]
+database = ["dep:chyabrung-db"]
+
+[dependencies]
+chyabrung-core.workspace = true
+chyabrung-db = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+uuid.workspace = true
+cron.workspace = true
+chrono.workspace = true
+redis = { workspace = true, optional = true }
+
+[dev-dependencies]
+chyabrung-db = { workspace = true, features = ["sqlite"] }

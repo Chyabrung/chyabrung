@@ -1,0 +1,34 @@
+# Chyabrung documentation 🥁
+
+**Start here:** [Getting started](getting-started.md), a tutorial from `chy new` to `chy deploy`.
+
+## Backend
+- [Routing](routing.md): methods, params, groups, named routes, route attributes, responses
+- [Requests and extractors](extractors.md): Path, Query, Json, Form, State, Headers, Cookies, Multipart, uploads
+- [Middleware](middleware.md): `next(req)`, logger, CORS, compression, rate limiting, request IDs, timeouts, secure headers
+- [Configuration, errors and logging](configuration.md): `.env`, `chyabrung.toml`, environments, JSON errors, dev error pages, tracing
+- [WebSockets, SSE and static files](realtime.md)
+
+## Data
+- [Database](database.md): query builder, models, relationships, transactions
+- [Migrations, seeders and factories](migrations.md)
+- [Cache](cache.md): memory and Redis, `remember`
+
+## Security
+- [Validation](validation.md): `#[derive(Validate)]` and `Valid<T>`
+- [Authentication](auth.md): Argon2, sessions, JWT, guards, roles and permissions, CSRF, OAuth
+
+## Frontend
+- [Frontend](frontend.md): file-based routing, layouts, streaming, islands, signals, server functions, SSG, Tailwind, hydration
+
+## Background and extras
+- [Jobs and scheduling](jobs.md)
+- [Mail](mail.md)
+- [File storage](storage.md): local, S3, Cloudflare R2
+- [Multi-tenancy](tenancy.md)
+
+## Tooling
+- [CLI](cli.md)
+- [Testing](testing.md)
+- [Deployment](deployment.md)
+- [Benchmarks](benchmarks.md)

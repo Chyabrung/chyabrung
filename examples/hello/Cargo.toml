@@ -1,0 +1,11 @@
+[package]
+name = "hello"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The smallest Chyabrung app: routing, groups, middleware, JSON and the database"
+
+[dependencies]
+chyabrung = { workspace = true, features = ["sqlite"] }
+tokio.workspace = true
+serde.workspace = true

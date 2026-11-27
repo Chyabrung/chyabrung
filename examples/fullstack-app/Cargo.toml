@@ -1,0 +1,34 @@
+[package]
+name = "fullstack-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Fullstack todo app: file-based routing, SSR, streaming, islands, server functions, sessions, CSRF and Tailwind"
+
+[[bin]]
+name = "fullstack"
+path = "src/main.rs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Browser build: `chy build` (or cargo build --lib --target wasm32-unknown-unknown --no-default-features --features hydrate)
+hydrate = ["chyabrung/hydrate"]
+
+[dependencies]
+chyabrung = { workspace = true, features = ["ui"] }
+leptos.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chyabrung = { workspace = true, features = ["sqlite", "auth", "ui"] }
+tokio.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+
+[dev-dependencies]
+chyabrung-testing = { workspace = true, features = ["db"] }

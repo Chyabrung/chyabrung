@@ -1,0 +1,26 @@
+[package]
+name = "chyabrung-storage"
+description = "File storage drivers (local, S3, Cloudflare R2) for the Chyabrung web framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+chyabrung-core.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+hex.workspace = true
+chrono.workspace = true
+percent-encoding.workspace = true
+mime_guess.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

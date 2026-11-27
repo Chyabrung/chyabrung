@@ -1,0 +1,348 @@
+//! # chyabrung-testing
+//!
+//! Fast, in-process tests for Chyabrung apps — no sockets, no ports.
+//!
+//! ```
+//! use chyabrung_core::prelude::*;
+//! use chyabrung_testing::TestClient;
+//!
+//! # #[tokio::main(flavor = "current_thread")] async fn main() {
+//! let app = App::bare()
+//!     .get("/", || async { "Hello" })
+//!     .post("/echo", |Json(v): Json<serde_json::Value>| async move { Json(v) });
+//! let client = TestClient::new(app);
+//!
+//! client.get("/").send().await.assert_ok().assert_see("Hello");
+//! client
+//!     .post("/echo")
+//!     .json(&serde_json::json!({"name": "Ann"}))
+//!     .send()
+//!     .await
+//!     .assert_status(200)
+//!     .assert_json_path("name", "Ann");
+//! # }
+//! ```
+//!
+//! The client keeps a cookie jar, so session-based flows work across requests.
+
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
+use bytes::Bytes;
+use chyabrung_core::{App, AppService, Body};
+use http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+/// An in-process HTTP client for an [`App`].
+#[derive(Clone)]
+pub struct TestClient {
+    svc: AppService,
+    jar: Arc<Mutex<HashMap<String, String>>>,
+}
+
+impl std::fmt::Debug for TestClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TestClient").finish_non_exhaustive()
+    }
+}
+
+impl TestClient {
+    /// Build the app. Panics with the router error if routes conflict (this is a test helper).
+    pub fn new(app: App) -> Self {
+        match app.into_service() {
+            Ok(svc) => Self::from_service(svc),
+            Err(e) => panic!("TestClient: the app failed to build: {}", e.message()),
+        }
+    }
+
+    /// Wrap an already compiled service.
+    pub fn from_service(svc: AppService) -> Self {
+        Self { svc, jar: Arc::new(Mutex::new(HashMap::new())) }
+    }
+
+    /// The underlying service.
+    pub fn service(&self) -> &AppService {
+        &self.svc
+    }
+
+    /// Start a request.
+    pub fn request(&self, method: Method, path: &str) -> TestRequest {
+        TestRequest {
+            client: self.clone(),
+            method,
+            path: path.to_string(),
+            headers: HeaderMap::new(),
+            body: Bytes::new(),
+            extensions: http::Extensions::new(),
+        }
+    }
+    /// `GET`.
+    pub fn get(&self, path: &str) -> TestRequest {
+        self.request(Method::GET, path)
+    }
+    /// `POST`.
+    pub fn post(&self, path: &str) -> TestRequest {
+        self.request(Method::POST, path)
+    }
+    /// `PUT`.
+    pub fn put(&self, path: &str) -> TestRequest {
+        self.request(Method::PUT, path)
+    }
+    /// `PATCH`.
+    pub fn patch(&self, path: &str) -> TestRequest {
+        self.request(Method::PATCH, path)
+    }
+    /// `DELETE`.
+    pub fn delete(&self, path: &str) -> TestRequest {
+        self.request(Method::DELETE, path)
+    }
+
+    /// A cookie currently in the jar.
+    pub fn cookie(&self, name: &str) -> Option<String> {
+        self.lock().get(name).cloned()
+    }
+
+    /// Clear the cookie jar.
+    pub fn clear_cookies(&self) {
+        self.lock().clear();
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
+        match self.jar.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        }
+    }
+}
+
+/// A request being built.
+#[derive(Debug)]
+pub struct TestRequest {
+    client: TestClient,
+    method: Method,
+    path: String,
+    headers: HeaderMap,
+    body: Bytes,
+    extensions: http::Extensions,
+}
+
+impl TestRequest {
+    /// Set a header.
+    pub fn header(mut self, name: &str, value: &str) -> Self {
+        if let (Ok(n), Ok(v)) = (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_str(value)) {
+            self.headers.insert(n, v);
+        }
+        self
+    }
+    /// `Authorization: Bearer <token>`.
+    pub fn bearer(self, token: &str) -> Self {
+        self.header("authorization", &format!("Bearer {token}"))
+    }
+    /// `Accept: text/html` (browser-like).
+    pub fn html(self) -> Self {
+        self.header("accept", "text/html")
+    }
+    /// Set the `Host` header (for tenancy tests).
+    pub fn host(self, host: &str) -> Self {
+        self.header("host", host)
+    }
+    /// Send a JSON body.
+    pub fn json<T: Serialize>(mut self, value: &T) -> Self {
+        self.body = Bytes::from(serde_json::to_vec(value).unwrap_or_default());
+        self.header("content-type", "application/json")
+    }
+    /// Send a URL-encoded form body.
+    pub fn form<T: Serialize>(mut self, value: &T) -> Self {
+        self.body = Bytes::from(serde_urlencoded::to_string(value).unwrap_or_default());
+        self.header("content-type", "application/x-www-form-urlencoded")
+    }
+    /// Send a raw body.
+    pub fn body(mut self, body: impl Into<Bytes>) -> Self {
+        self.body = body.into();
+        self
+    }
+    /// Insert a request extension directly (e.g. a fake identity).
+    pub fn extension<T: Clone + Send + Sync + 'static>(mut self, value: T) -> Self {
+        self.extensions.insert(value);
+        self
+    }
+    /// Act as an authenticated user, bypassing auth middleware.
+    #[cfg(feature = "auth")]
+    pub fn acting_as(self, identity: chyabrung_auth::Identity) -> Self {
+        self.extension(identity)
+    }
+
+    /// Send the request.
+    pub async fn send(self) -> TestResponse {
+        let jar_header = {
+            let jar = self.client.lock();
+            jar.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ")
+        };
+        let mut req = http::Request::new(Body::from(self.body));
+        *req.method_mut() = self.method;
+        *req.uri_mut() = self.path.parse().unwrap_or_default();
+        *req.headers_mut() = self.headers;
+        *req.extensions_mut() = self.extensions;
+        if !jar_header.is_empty() && !req.headers().contains_key(header::COOKIE) {
+            if let Ok(v) = HeaderValue::from_str(&jar_header) {
+                req.headers_mut().insert(header::COOKIE, v);
+            }
+        }
+        let res = self.client.svc.call(req).await;
+        let (parts, body) = res.into_parts();
+        {
+            let mut jar = self.client.lock();
+            for sc in parts.headers.get_all(header::SET_COOKIE) {
+                if let Ok(s) = sc.to_str() {
+                    let first = s.split(';').next().unwrap_or("");
+                    if let Some((k, v)) = first.split_once('=') {
+                        if s.contains("Max-Age=0") {
+                            jar.remove(k.trim());
+                        } else {
+                            jar.insert(k.trim().to_string(), v.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        let body = body.to_bytes().await.unwrap_or_default();
+        TestResponse { status: parts.status, headers: parts.headers, body }
+    }
+}
+
+/// A response with fluent assertions. Assertions panic with a helpful
+/// message that includes the response body.
+#[derive(Debug, Clone)]
+pub struct TestResponse {
+    /// Status.
+    pub status: StatusCode,
+    /// Headers.
+    pub headers: HeaderMap,
+    /// Body.
+    pub body: Bytes,
+}
+
+impl TestResponse {
+    /// Body as text.
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+    /// Body as JSON.
+    pub fn json<T: DeserializeOwned>(&self) -> T {
+        match serde_json::from_slice(&self.body) {
+            Ok(v) => v,
+            Err(e) => panic!("response is not the expected JSON ({e}):\n{}", self.text()),
+        }
+    }
+    /// A header value.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|v| v.to_str().ok())
+    }
+
+    /// Assert the status code.
+    #[track_caller]
+    pub fn assert_status(self, code: u16) -> Self {
+        assert_eq!(self.status.as_u16(), code, "unexpected status; body:\n{}", self.text());
+        self
+    }
+    /// Assert a 2xx status.
+    #[track_caller]
+    pub fn assert_ok(self) -> Self {
+        assert!(self.status.is_success(), "expected 2xx, got {}; body:\n{}", self.status, self.text());
+        self
+    }
+    /// Assert 404.
+    #[track_caller]
+    pub fn assert_not_found(self) -> Self {
+        self.assert_status(404)
+    }
+    /// Assert 401.
+    #[track_caller]
+    pub fn assert_unauthorized(self) -> Self {
+        self.assert_status(401)
+    }
+    /// Assert 403.
+    #[track_caller]
+    pub fn assert_forbidden(self) -> Self {
+        self.assert_status(403)
+    }
+    /// Assert the body contains `text`.
+    #[track_caller]
+    pub fn assert_see(self, text: &str) -> Self {
+        assert!(self.text().contains(text), "expected body to contain {text:?}; body:\n{}", self.text());
+        self
+    }
+    /// Assert the body does not contain `text`.
+    #[track_caller]
+    pub fn assert_dont_see(self, text: &str) -> Self {
+        assert!(!self.text().contains(text), "expected body NOT to contain {text:?}; body:\n{}", self.text());
+        self
+    }
+    /// Assert a header value.
+    #[track_caller]
+    pub fn assert_header(self, name: &str, value: &str) -> Self {
+        assert_eq!(self.header(name), Some(value), "header {name}");
+        self
+    }
+    /// Assert a redirect to `location`.
+    #[track_caller]
+    pub fn assert_redirect(self, location: &str) -> Self {
+        assert!(self.status.is_redirection(), "expected a redirect, got {}", self.status);
+        assert_eq!(self.header("location"), Some(location));
+        self
+    }
+    /// Assert the JSON body equals `expected`.
+    #[track_caller]
+    pub fn assert_json(self, expected: serde_json::Value) -> Self {
+        let actual: serde_json::Value = self.json();
+        assert_eq!(actual, expected);
+        self
+    }
+    /// Assert a dotted JSON path (`"data.0.name"`) equals a value.
+    #[track_caller]
+    pub fn assert_json_path(self, path: &str, expected: impl Into<serde_json::Value>) -> Self {
+        let actual: serde_json::Value = self.json();
+        let mut cur = &actual;
+        for seg in path.split('.') {
+            cur = match seg.parse::<usize>() {
+                Ok(i) => &cur[i],
+                Err(_) => &cur[seg],
+            };
+        }
+        assert_eq!(cur, &expected.into(), "JSON path `{path}` in:\n{actual}");
+        self
+    }
+    /// Assert a 422 response with an error for `field`.
+    #[track_caller]
+    pub fn assert_invalid(self, field: &str) -> Self {
+        let this = self.assert_status(422);
+        let v: serde_json::Value = this.json();
+        assert!(
+            v["error"]["details"]["fields"].get(field).is_some(),
+            "expected a validation error for `{field}`:\n{v}"
+        );
+        this
+    }
+}
+
+/// A fresh in-memory SQLite database.
+#[cfg(feature = "db")]
+pub async fn test_db() -> chyabrung_db::Db {
+    match chyabrung_db::Db::memory().await {
+        Ok(db) => db,
+        Err(e) => panic!("test_db: {}", e.message()),
+    }
+}
+
+/// A fresh in-memory database with migrations applied.
+#[cfg(feature = "db")]
+pub async fn test_db_with(migrator: &chyabrung_db::Migrator) -> chyabrung_db::Db {
+    let db = test_db().await;
+    if let Err(e) = migrator.run(&db).await {
+        panic!("test_db_with: migrations failed: {}", e.message());
+    }
+    db
+}

@@ -1,0 +1,26 @@
+[package]
+name = "chyabrung-benches"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Benchmarks: Chyabrung vs Axum (criterion micro-benchmarks and an HTTP load-test server pair for oha)"
+
+[[bench]]
+name = "router"
+harness = false
+
+[[bin]]
+name = "bench-servers"
+path = "src/main.rs"
+
+[dependencies]
+chyabrung.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+http.workspace = true
+tower = { version = "0.5", features = ["util"] }
+
+[dev-dependencies]
+criterion.workspace = true

@@ -1,0 +1,92 @@
+//! Static site generation: render pages to HTML files.
+//!
+//! ```ignore
+//! let pages = pages();
+//! let paths = pages.static_paths();
+//! let svc = App::new().pages(pages).into_service()?;
+//! chyabrung::ui::ssg::export(&svc, &paths, "dist/site").await?;
+//! ```
+//!
+//! `chy build --static` runs your app with `--export <dir>`; call
+//! [`export_requested`] at startup to support it.
+
+use chyabrung_core::{AppService, Body, Error, Result};
+use std::path::{Path, PathBuf};
+
+/// Output file for a route path: `/` → `index.html`, `/about` → `about/index.html`.
+pub fn output_path(out_dir: &Path, route: &str) -> PathBuf {
+    let trimmed = route.trim_matches('/');
+    if trimmed.is_empty() {
+        out_dir.join("index.html")
+    } else {
+        let mut p = out_dir.to_path_buf();
+        for seg in trimmed.split('/') {
+            p.push(seg);
+        }
+        p.join("index.html")
+    }
+}
+
+/// Render each path through the app and write it under `out_dir`.
+/// Returns the written files. Fails on any non-2xx response.
+pub async fn export(service: &AppService, paths: &[String], out_dir: impl AsRef<Path>) -> Result<Vec<PathBuf>> {
+    let out_dir = out_dir.as_ref();
+    let mut written = Vec::new();
+    for path in paths {
+        let req = http::Request::builder()
+            .uri(path.as_str())
+            .header("accept", "text/html")
+            .body(Body::empty())
+            .map_err(|e| Error::internal(format!("Invalid path `{path}`: {e}")))?;
+        let res = service.call(req).await;
+        let status = res.status();
+        let body = res.into_body().to_bytes().await.map_err(|e| Error::internal(format!("Rendering {path} failed: {e}")))?;
+        if !status.is_success() {
+            return Err(Error::internal(format!("SSG: {path} returned {status}")));
+        }
+        let file = output_path(out_dir, path);
+        if let Some(parent) = file.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        tokio::fs::write(&file, &body).await?;
+        tracing::info!("exported {path} -> {}", file.display());
+        written.push(file);
+    }
+    Ok(written)
+}
+
+/// The directory passed as `--export <dir>` on the command line, if any.
+pub fn export_requested() -> Option<PathBuf> {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter().position(|a| a == "--export").map(|i| PathBuf::from(args.get(i + 1).cloned().unwrap_or_else(|| "dist/site".into())))
+}
+
+/// Copy a directory tree (e.g. `public/` into the export).
+pub fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    if !from.is_dir() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)?.flatten() {
+        let p = e.path();
+        let dest = to.join(e.file_name());
+        if p.is_dir() {
+            copy_dir(&p, &dest)?;
+        } else {
+            std::fs::copy(&p, &dest)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths() {
+        let o = Path::new("out");
+        assert_eq!(output_path(o, "/"), Path::new("out/index.html"));
+        assert_eq!(output_path(o, "/blog/hello"), Path::new("out").join("blog").join("hello").join("index.html"));
+    }
+}

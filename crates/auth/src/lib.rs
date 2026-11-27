@@ -1,0 +1,32 @@
+//! # chyabrung-auth
+//!
+//! Authentication and security for Chyabrung:
+//!
+//! - [`password`]: Argon2id hashing
+//! - [`Jwt`]: HS256 tokens
+//! - [`sessions`]: cookie-based sessions with flash data
+//! - [`Identity`] / [`Auth`]: the authenticated user and its extractor
+//! - [`authenticate`], [`require_auth`], [`require_role`], [`require_permission`]: middleware and guards
+//! - [`Roles`]: role → permission mapping with wildcards
+//! - [`csrf()`]: CSRF protection
+//! - [`OAuth`]: Google / GitHub login
+
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
+pub mod crypto;
+pub mod csrf;
+pub mod guard;
+pub mod identity;
+pub mod jwt;
+pub mod oauth;
+pub mod password;
+pub mod session;
+
+pub use crypto::{random_token, Key};
+pub use csrf::{csrf, Csrf, CsrfToken};
+pub use guard::{authenticate, guard, guest_only, require_any_role, require_auth, require_permission, require_role, Authenticate, Guard};
+pub use identity::{Auth, Identity, Roles};
+pub use jwt::Jwt;
+pub use oauth::{OAuth, OAuthCallback, OAuthToken, OAuthUser};
+pub use session::{sessions, CookieStore, MemoryStore, Session, SessionMiddleware, SessionStore};

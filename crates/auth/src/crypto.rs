@@ -1,0 +1,138 @@
+//! Keys, HMAC signing and random tokens.
+
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use chyabrung_core::{Error, Result};
+use hmac::{Hmac, Mac};
+use rand::RngCore;
+use sha2::Sha256;
+use std::sync::Arc;
+
+type HmacSha256 = Hmac<Sha256>;
+
+/// A secret key used for signing cookies, sessions and tokens.
+#[derive(Clone)]
+pub struct Key(Arc<Vec<u8>>);
+
+impl std::fmt::Debug for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Key(***)")
+    }
+}
+
+impl Key {
+    /// Use raw bytes (at least 32 recommended).
+    pub fn new(bytes: impl Into<Vec<u8>>) -> Result<Self> {
+        let b = bytes.into();
+        if b.len() < 16 {
+            return Err(Error::internal("Secret key must be at least 16 bytes (32+ recommended)"));
+        }
+        Ok(Self(Arc::new(b)))
+    }
+
+    /// A random 32-byte key (sessions won't survive restarts).
+    pub fn generate() -> Self {
+        let mut b = vec![0u8; 32];
+        rand::thread_rng().fill_bytes(&mut b);
+        Self(Arc::new(b))
+    }
+
+    /// Read `APP_KEY` (plain text or `base64:...`). In development a random
+    /// key is generated with a warning if it is missing; in production it is an error.
+    pub fn from_env() -> Result<Self> {
+        chyabrung_core::config::load_dotenv();
+        match std::env::var("APP_KEY") {
+            Ok(v) => {
+                let bytes = match v.strip_prefix("base64:") {
+                    Some(b64) => base64::engine::general_purpose::STANDARD
+                        .decode(b64.trim())
+                        .map_err(|_| Error::internal("APP_KEY has an invalid base64 value"))?,
+                    None => v.into_bytes(),
+                };
+                Key::new(bytes)
+            }
+            Err(_) if !chyabrung_core::config::is_production() => {
+                tracing::warn!("APP_KEY is not set; using a random key (run `chy key:generate`)");
+                Ok(Key::generate())
+            }
+            Err(_) => Err(Error::internal("APP_KEY must be set in production (run `chy key:generate`)")),
+        }
+    }
+
+    /// Raw key bytes.
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// HMAC-SHA256 of `data`.
+    pub fn sign_bytes(&self, data: &[u8]) -> Vec<u8> {
+        let mut mac = match HmacSha256::new_from_slice(&self.0) {
+            Ok(m) => m,
+            Err(_) => return Vec::new(),
+        };
+        mac.update(data);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    /// Constant-time check of a signature.
+    pub fn verify_bytes(&self, data: &[u8], sig: &[u8]) -> bool {
+        match HmacSha256::new_from_slice(&self.0) {
+            Ok(mut mac) => {
+                mac.update(data);
+                mac.verify_slice(sig).is_ok()
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Sign a string: returns `value.signature`.
+    pub fn sign(&self, value: &str) -> String {
+        format!("{value}.{}", URL_SAFE_NO_PAD.encode(self.sign_bytes(value.as_bytes())))
+    }
+
+    /// Verify a `value.signature` string and return the value.
+    pub fn unsign(&self, signed: &str) -> Option<String> {
+        let (value, sig) = signed.rsplit_once('.')?;
+        let sig = URL_SAFE_NO_PAD.decode(sig).ok()?;
+        self.verify_bytes(value.as_bytes(), &sig).then(|| value.to_string())
+    }
+}
+
+/// A random URL-safe token of `bytes` random bytes.
+pub fn random_token(bytes: usize) -> String {
+    let mut b = vec![0u8; bytes];
+    rand::thread_rng().fill_bytes(&mut b);
+    URL_SAFE_NO_PAD.encode(b)
+}
+
+/// Constant-time string comparison.
+pub fn constant_time_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sign_roundtrip() {
+        let k = Key::new(b"0123456789abcdef0123456789abcdef".to_vec()).unwrap();
+        let s = k.sign("hello");
+        assert_eq!(k.unsign(&s).as_deref(), Some("hello"));
+        assert!(k.unsign(&s.replace("hello", "hellp")).is_none());
+        let other = Key::generate();
+        assert!(other.unsign(&s).is_none());
+    }
+
+    #[test]
+    fn ct_eq() {
+        assert!(constant_time_eq("abc", "abc"));
+        assert!(!constant_time_eq("abc", "abd"));
+        assert!(!constant_time_eq("abc", "ab"));
+        assert_eq!(random_token(32).len(), 43);
+    }
+}

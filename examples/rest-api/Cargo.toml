@@ -1,0 +1,17 @@
+[package]
+name = "rest-api"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A JSON API with JWT auth, validation, models, migrations, pagination, cache, uploads, SSE and WebSockets"
+
+[dependencies]
+chyabrung = { workspace = true, features = ["sqlite", "auth", "storage"] }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+chyabrung-testing = { workspace = true, features = ["db", "auth"] }
+tempfile.workspace = true

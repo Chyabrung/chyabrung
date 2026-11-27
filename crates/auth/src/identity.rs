@@ -1,0 +1,177 @@
+//! The authenticated identity, the `Auth` extractor, roles and permissions.
+
+use chyabrung_core::{Error, FromRequestParts, Result};
+use http::request::Parts;
+use serde::{Deserialize, Serialize};
+
+/// Who is making the request: an id plus roles, permissions and extra claims.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Identity {
+    /// User id (as a string).
+    pub id: String,
+    /// Display name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Role names.
+    #[serde(default)]
+    pub roles: Vec<String>,
+    /// Permission names, supporting wildcards like `posts.*` or `*`.
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    /// Tenant id, for multi-tenant apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenant: Option<String>,
+    /// Any extra data.
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub extra: serde_json::Value,
+}
+
+impl Identity {
+    /// A new identity.
+    pub fn new(id: impl Into<String>) -> Self {
+        Self { id: id.into(), ..Default::default() }
+    }
+    /// Set the name.
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+    /// Add a role.
+    pub fn with_role(mut self, role: impl Into<String>) -> Self {
+        self.roles.push(role.into());
+        self
+    }
+    /// Add a permission.
+    pub fn with_permission(mut self, p: impl Into<String>) -> Self {
+        self.permissions.push(p.into());
+        self
+    }
+    /// Set the tenant.
+    pub fn with_tenant(mut self, t: impl Into<String>) -> Self {
+        self.tenant = Some(t.into());
+        self
+    }
+    /// Whether the identity has a role.
+    pub fn has_role(&self, role: &str) -> bool {
+        self.roles.iter().any(|r| r == role)
+    }
+    /// Whether the identity has any of the roles.
+    pub fn has_any_role(&self, roles: &[&str]) -> bool {
+        roles.iter().any(|r| self.has_role(r))
+    }
+    /// Whether the identity holds a permission (wildcards: `*`, `posts.*`).
+    /// Roles can grant permissions through a [`Roles`] registry.
+    pub fn can(&self, permission: &str) -> bool {
+        self.permissions.iter().any(|p| permission_matches(p, permission))
+    }
+    /// Return `403` unless the identity holds the permission.
+    pub fn authorize(&self, permission: &str) -> Result<()> {
+        if self.can(permission) {
+            Ok(())
+        } else {
+            Err(Error::forbidden(format!("Missing permission `{permission}`")))
+        }
+    }
+}
+
+/// Whether a granted permission pattern covers a required one.
+pub fn permission_matches(granted: &str, required: &str) -> bool {
+    if granted == "*" || granted == required {
+        return true;
+    }
+    match granted.strip_suffix(".*") {
+        Some(prefix) => required.starts_with(prefix) && required[prefix.len()..].starts_with('.'),
+        None => false,
+    }
+}
+
+/// A role → permissions registry. Register with `App::state(roles)`; the
+/// [`authenticate`](crate::authenticate) middleware expands role permissions
+/// into each identity.
+///
+/// ```
+/// # use chyabrung_auth::Roles;
+/// let roles = Roles::new()
+///     .role("admin", &["*"])
+///     .role("editor", &["posts.*", "comments.moderate"]);
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct Roles {
+    map: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl Roles {
+    /// An empty registry.
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Define a role.
+    pub fn role(mut self, name: &str, permissions: &[&str]) -> Self {
+        self.map.insert(name.to_string(), permissions.iter().map(|p| p.to_string()).collect());
+        self
+    }
+    /// Permissions of a role.
+    pub fn permissions_of(&self, role: &str) -> &[String] {
+        self.map.get(role).map(Vec::as_slice).unwrap_or(&[])
+    }
+    /// Add role permissions to an identity.
+    pub fn expand(&self, id: &mut Identity) {
+        for r in id.roles.clone() {
+            for p in self.permissions_of(&r) {
+                if !id.permissions.contains(p) {
+                    id.permissions.push(p.clone());
+                }
+            }
+        }
+    }
+}
+
+/// Extractor for the authenticated identity; responds `401` when absent.
+///
+/// ```
+/// # use chyabrung_core::prelude::*;
+/// # use chyabrung_auth::Auth;
+/// async fn me(Auth(user): Auth) -> String { format!("hello {}", user.id) }
+/// ```
+#[derive(Debug, Clone)]
+pub struct Auth(pub Identity);
+
+impl std::ops::Deref for Auth {
+    type Target = Identity;
+    fn deref(&self) -> &Identity {
+        &self.0
+    }
+}
+
+impl FromRequestParts for Auth {
+    async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
+        parts
+            .extensions
+            .get::<Identity>()
+            .cloned()
+            .map(Auth)
+            .ok_or_else(|| Error::unauthorized("Authentication required"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wildcards() {
+        assert!(permission_matches("*", "anything"));
+        assert!(permission_matches("posts.*", "posts.edit"));
+        assert!(!permission_matches("posts.*", "postsx.edit"));
+        assert!(!permission_matches("posts.edit", "posts.delete"));
+    }
+
+    #[test]
+    fn roles_expand() {
+        let roles = Roles::new().role("editor", &["posts.*"]);
+        let mut id = Identity::new("1").with_role("editor");
+        roles.expand(&mut id);
+        assert!(id.can("posts.publish"));
+        assert!(id.authorize("users.delete").is_err());
+    }
+}

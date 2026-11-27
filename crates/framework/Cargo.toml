@@ -1,0 +1,62 @@
+[package]
+name = "chyabrung"
+description = "Build with rhythm: a fullstack Rust web framework — fast HTTP core, Eloquent-style ORM, auth, Leptos frontend, jobs, mail and storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+
+[features]
+default = ["macros"]
+macros = ["dep:chyabrung-macros"]
+# Database: pick one or more drivers.
+db = ["dep:chyabrung-db"]
+sqlite = ["db", "chyabrung-db/sqlite"]
+postgres = ["db", "chyabrung-db/postgres"]
+mysql = ["db", "chyabrung-db/mysql"]
+redis = ["db", "chyabrung-db/redis", "chyabrung-jobs?/redis"]
+auth = ["dep:chyabrung-auth"]
+ui = ["dep:chyabrung-ui", "macros"]
+# Browser build of islands and server-function stubs (compile with --target wasm32-unknown-unknown).
+hydrate = ["ui", "chyabrung-ui/hydrate"]
+jobs = ["dep:chyabrung-jobs"]
+jobs-db = ["jobs", "db", "chyabrung-jobs/database"]
+mail = ["dep:chyabrung-mail"]
+storage = ["dep:chyabrung-storage"]
+tenancy = []
+full = ["macros", "sqlite", "postgres", "mysql", "redis", "auth", "ui", "jobs-db", "mail", "storage", "tenancy"]
+
+[dependencies]
+chyabrung-macros = { workspace = true, optional = true }
+chyabrung-ui = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+
+# Server-side crates (not compiled for the browser/wasm32 build).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chyabrung-core.workspace = true
+chyabrung-db = { workspace = true, optional = true }
+chyabrung-auth = { workspace = true, optional = true }
+chyabrung-jobs = { workspace = true, optional = true }
+chyabrung-mail = { workspace = true, optional = true }
+chyabrung-storage = { workspace = true, optional = true }
+tokio.workspace = true
+tracing.workspace = true
+async-trait.workspace = true
+http.workspace = true
+
+[dev-dependencies]
+chyabrung-testing = { workspace = true, features = ["db", "auth"] }
+leptos.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+
+[[test]]
+name = "macros"
+required-features = ["full"]

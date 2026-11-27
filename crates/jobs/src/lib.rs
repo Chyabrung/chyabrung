@@ -1,0 +1,133 @@
+//! # chyabrung-jobs
+//!
+//! Background jobs with retries and a cron scheduler.
+//!
+//! ```no_run
+//! use chyabrung_jobs::*;
+//! use serde::{Serialize, Deserialize};
+//!
+//! #[derive(Serialize, Deserialize)]
+//! struct SendWelcome { user_id: i64 }
+//!
+//! #[async_trait]
+//! impl Job for SendWelcome {
+//!     const NAME: &'static str = "send_welcome";
+//!     async fn handle(&self, ctx: &JobContext) -> chyabrung_core::Result<()> {
+//!         tracing::info!("welcoming user {}", self.user_id);
+//!         Ok(())
+//!     }
+//! }
+//!
+//! # async fn run() -> chyabrung_core::Result<()> {
+//! let queue = Queue::memory();
+//! queue.dispatch(SendWelcome { user_id: 1 }).await?;
+//! Worker::new(queue).register::<SendWelcome>().run_until(chyabrung_core::shutdown_signal()).await;
+//! # Ok(()) }
+//! ```
+
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
+mod backend;
+mod scheduler;
+mod worker;
+
+pub use async_trait::async_trait;
+pub use backend::{Envelope, MemoryBackend, QueueBackend};
+#[cfg(feature = "database")]
+pub use backend::DatabaseBackend;
+#[cfg(feature = "redis")]
+pub use backend::RedisBackend;
+pub use scheduler::{normalize_cron, Scheduler};
+pub use worker::{Job, JobContext, Worker};
+
+use chyabrung_core::Result;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Current time in unix milliseconds.
+pub(crate) fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// A queue handle used to dispatch jobs. Cheap to clone; register it as app state.
+#[derive(Clone)]
+pub struct Queue {
+    pub(crate) backend: Arc<dyn QueueBackend>,
+    pub(crate) name: String,
+}
+
+impl std::fmt::Debug for Queue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Queue").field("name", &self.name).finish_non_exhaustive()
+    }
+}
+
+impl Queue {
+    /// A queue over any backend.
+    pub fn new(backend: impl QueueBackend + 'static) -> Self {
+        Self { backend: Arc::new(backend), name: "default".into() }
+    }
+
+    /// An in-process queue (jobs are lost on restart).
+    pub fn memory() -> Self {
+        Self::new(MemoryBackend::default())
+    }
+
+    /// A Redis-backed queue.
+    #[cfg(feature = "redis")]
+    pub async fn redis(url: &str) -> Result<Self> {
+        Ok(Self::new(RedisBackend::connect(url, "chy").await?))
+    }
+
+    /// A database-backed queue (creates its tables if needed).
+    #[cfg(feature = "database")]
+    pub async fn database(db: chyabrung_db::Db) -> Result<Self> {
+        Ok(Self::new(DatabaseBackend::new(db).await?))
+    }
+
+    /// Use a named queue (e.g. `emails`).
+    pub fn on(&self, name: &str) -> Self {
+        Self { backend: self.backend.clone(), name: name.into() }
+    }
+
+    /// The queue name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Dispatch a job for immediate processing. Returns the job id.
+    pub async fn dispatch<J: Job>(&self, job: J) -> Result<String> {
+        self.dispatch_later(job, Duration::ZERO).await
+    }
+
+    /// Dispatch a job to run after `delay`.
+    pub async fn dispatch_later<J: Job>(&self, job: J, delay: Duration) -> Result<String> {
+        let env = Envelope {
+            id: uuid::Uuid::new_v4().to_string(),
+            queue: self.name.clone(),
+            name: J::NAME.to_string(),
+            payload: serde_json::to_value(&job)?,
+            attempts: 0,
+            max_attempts: job.max_attempts(),
+            available_at: now_ms() + delay.as_millis() as u64,
+            last_error: None,
+        };
+        let id = env.id.clone();
+        self.backend.push(env).await?;
+        Ok(id)
+    }
+
+    /// Number of waiting jobs.
+    pub async fn size(&self) -> Result<usize> {
+        self.backend.size(&self.name).await
+    }
+
+    /// Jobs that exhausted their retries.
+    pub async fn failed(&self) -> Result<Vec<Envelope>> {
+        self.backend.failed().await
+    }
+}

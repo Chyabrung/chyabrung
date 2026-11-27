@@ -1,0 +1,11 @@
+/target
+**/*.db
+**/*.db-shm
+**/*.db-wal
+.env
+.env.*
+!.env.example
+/dist
+**/dist/
+**/storage/public/
+**/public/app.css

@@ -1,0 +1,15 @@
+[package]
+name = "saas-multitenant"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Multi-tenant SaaS API: subdomain tenancy, sessions, roles & permissions, tenant-scoped data, queued mail and a scheduler"
+
+[dependencies]
+chyabrung = { workspace = true, features = ["sqlite", "auth", "tenancy", "jobs-db", "mail"] }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+chyabrung-testing = { workspace = true, features = ["db", "auth"] }

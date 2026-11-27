@@ -1,0 +1,106 @@
+//! HTML error pages: detailed in development, minimal in production.
+
+use crate::error::ErrorReport;
+use http::Method;
+
+/// Escape text for HTML.
+pub fn escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn hint(report: &ErrorReport) -> &'static str {
+    match report.status.as_u16() {
+        404 => "Check the URL, or register the route with <code>App::get(\"/path\", handler)</code>. <code>App::routes()</code> lists every registered route.",
+        405 => "The path exists but not for this method. Check the <code>Allow</code> header for supported methods.",
+        415 => "Send the right <code>Content-Type</code> header (e.g. <code>application/json</code> for <code>Json&lt;T&gt;</code>).",
+        422 => "The request was understood but failed validation. See the details below.",
+        419 => "The CSRF token is missing or invalid. Include <code>_token</code> in forms or the <code>X-CSRF-Token</code> header.",
+        500 => "An unexpected error occurred in your handler. The source chain below shows where it came from.",
+        _ => "",
+    }
+}
+
+/// Render an error page.
+pub fn render(report: &ErrorReport, method: &Method, path: &str, dev: bool) -> String {
+    let status = report.status.as_u16();
+    let reason = report.status.canonical_reason().unwrap_or("Error");
+    if !dev {
+        let msg = if report.status.is_server_error() { reason.to_string() } else { report.message.clone() };
+        return format!(
+            "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{status} {reason}</title><style>body{{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#fafaf9;color:#1c1917}}h1{{font-size:4rem;margin:0}}p{{color:#57534e}}</style></head><body><main style=\"text-align:center\"><h1>{status}</h1><p>{}</p></main></body></html>",
+            escape(&msg)
+        );
+    }
+    let sources: String = report
+        .sources
+        .iter()
+        .enumerate()
+        .map(|(i, s)| format!("<li><span class=\"n\">{i}</span>{}</li>", escape(s)))
+        .collect();
+    let details = report
+        .details
+        .as_ref()
+        .and_then(|d| serde_json::to_string_pretty(d).ok())
+        .map(|d| format!("<h2>Details</h2><pre>{}</pre>", escape(&d)))
+        .unwrap_or_default();
+    let hint = hint(report);
+    let hint = if hint.is_empty() { String::new() } else { format!("<p class=\"hint\">💡 {hint}</p>") };
+    format!(
+        r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{status} {reason} · Chyabrung</title>
+<style>
+body{{font-family:ui-sans-serif,system-ui,sans-serif;margin:0;background:#0c0a09;color:#e7e5e4}}
+header{{background:linear-gradient(135deg,#b91c1c,#7c2d12);padding:2rem 3rem}}
+header .s{{font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;opacity:.8}}
+header h1{{margin:.3rem 0 0;font-size:1.8rem}}
+main{{padding:2rem 3rem;max-width:960px}}
+code,pre{{font-family:ui-monospace,Menlo,Consolas,monospace}}
+pre{{background:#1c1917;padding:1rem;border-radius:8px;overflow:auto}}
+.hint{{background:#1c1917;border-left:4px solid #f59e0b;padding:.8rem 1rem;border-radius:4px}}
+ol{{list-style:none;padding:0}} li{{background:#1c1917;margin:.4rem 0;padding:.6rem .8rem;border-radius:6px}}
+.n{{display:inline-block;width:1.6rem;color:#a8a29e}}
+table td{{padding:.2rem 1rem .2rem 0}} footer{{padding:1rem 3rem;color:#78716c;font-size:.8rem}}
+</style></head><body>
+<header><div class="s">{status} {reason} · <code>{code}</code></div><h1>{message}</h1></header>
+<main>{hint}
+<table><tr><td>Request</td><td><code>{method} {path}</code></td></tr></table>
+{source_block}{details}
+</main><footer>🥁 Chyabrung development error page — shown because APP_ENV=development. Production responses never include these details.</footer></body></html>"#,
+        code = escape(&report.code),
+        message = escape(&report.message),
+        method = escape(method.as_str()),
+        path = escape(path),
+        source_block = if sources.is_empty() { String::new() } else { format!("<h2>Caused by</h2><ol>{sources}</ol>") },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapes_and_renders() {
+        let r = ErrorReport {
+            status: http::StatusCode::NOT_FOUND,
+            code: "not_found".into(),
+            message: "<script>".into(),
+            sources: vec![],
+            details: None,
+        };
+        let html = render(&r, &Method::GET, "/x", true);
+        assert!(html.contains("&lt;script&gt;"));
+        assert!(!html.contains("<script>"));
+        let prod = render(&r, &Method::GET, "/x", false);
+        assert!(prod.contains("404"));
+    }
+}

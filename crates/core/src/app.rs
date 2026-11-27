@@ -1,0 +1,396 @@
+//! The [`App`] builder and the HTTP/1.1 + HTTP/2 server.
+
+use crate::body::Body;
+use crate::config::{self, Config};
+use crate::error::{Error, ErrorReport, Result};
+use crate::extract::{AppContext, StateMap};
+use crate::handler::{Endpoint, Handler};
+use crate::middleware::{wrap, BoxMiddleware, Middleware};
+use crate::request::{ConnectInfo, Request, DEFAULT_BODY_LIMIT};
+use crate::response::{Html, IntoResponse, Response};
+use crate::router::{CompiledRouter, RouteDef, Router};
+use http::Method;
+use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::server::conn::auto;
+use hyper_util::server::graceful::GracefulShutdown;
+use std::convert::Infallible;
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+
+/// The application builder.
+///
+/// ```no_run
+/// use chyabrung_core::prelude::*;
+///
+/// async fn home() -> &'static str { "Hello from Chyabrung 🥁" }
+///
+/// #[tokio::main]
+/// async fn main() {
+///     App::new()
+///         .middleware(logger())
+///         .get("/", home)
+///         .group("/api/v1", |r| r.get("/ping", || async { "pong" }))
+///         .listen("0.0.0.0:3000")
+///         .await;
+/// }
+/// ```
+pub struct App {
+    router: Router,
+    global: Vec<BoxMiddleware>,
+    state: StateMap,
+    body_limit: usize,
+    shutdown_timeout: Duration,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Debug for App {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("App").field("router", &self.router).finish_non_exhaustive()
+    }
+}
+
+macro_rules! app_methods {
+    ($($name:ident),*) => {
+        $(
+            #[doc = concat!("Register a `", stringify!($name), "` route. See [`Router::", stringify!($name), "`].")]
+            pub fn $name<H: Handler<T>, T: 'static>(mut self, path: &str, handler: H) -> Self {
+                self.router = self.router.$name(path, handler);
+                self
+            }
+        )*
+    };
+}
+
+impl App {
+    /// Create an app. Loads `.env` and installs the default log subscriber.
+    pub fn new() -> Self {
+        config::load_dotenv();
+        crate::logging::init();
+        Self::bare()
+    }
+
+    /// Create an app without touching `.env` or logging (useful in tests).
+    pub fn bare() -> Self {
+        Self {
+            router: Router::new(),
+            global: Vec::new(),
+            state: StateMap::new(),
+            body_limit: DEFAULT_BODY_LIMIT,
+            shutdown_timeout: Duration::from_secs(30),
+        }
+    }
+
+    /// Register shared state, readable with the [`State`](crate::State) extractor.
+    pub fn state<T: Send + Sync + 'static>(mut self, value: T) -> Self {
+        self.state.insert(value);
+        self
+    }
+
+    /// Register a loaded [`Config`] as state (`State<Config>`).
+    pub fn config(self, config: Config) -> Self {
+        self.state(config)
+    }
+
+    /// Add global middleware. Runs for every request (including 404s), in
+    /// the order added: the first added is the outermost.
+    pub fn middleware<M: Middleware>(mut self, m: M) -> Self {
+        self.global.push(Arc::new(m));
+        self
+    }
+
+    /// Register a route for a method.
+    pub fn route<H: Handler<T>, T: 'static>(mut self, method: Method, path: &str, handler: H) -> Self {
+        self.router = self.router.route(method, path, handler);
+        self
+    }
+
+    app_methods!(get, post, put, patch, delete, head, options, any);
+
+    /// Name the most recently added route.
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.router = self.router.name(name);
+        self
+    }
+
+    /// Add a group of routes under a prefix. See [`Router::group`].
+    pub fn group(mut self, prefix: &str, f: impl FnOnce(Router) -> Router) -> Self {
+        self.router = self.router.group(prefix, f);
+        self
+    }
+
+    /// Mount a router under a prefix.
+    pub fn nest(mut self, prefix: &str, router: Router) -> Self {
+        self.router = self.router.nest(prefix, router);
+        self
+    }
+
+    /// Merge a router's routes.
+    pub fn merge(mut self, router: Router) -> Self {
+        self.router = self.router.merge(router);
+        self
+    }
+
+    /// Register a route defined with `#[get]`, `#[post]`, ...
+    pub fn mount<R: RouteDef>(mut self, route: R) -> Self {
+        self.router = self.router.mount(route);
+        self
+    }
+
+    /// Set the handler for unmatched requests.
+    pub fn fallback<H: Handler<T>, T: 'static>(mut self, handler: H) -> Self {
+        self.router = self.router.fallback(handler);
+        self
+    }
+
+    /// Serve files from `dir` under the URL `prefix` (e.g. `/assets`).
+    pub fn static_files(mut self, prefix: &str, dir: impl Into<PathBuf>) -> Self {
+        self.router = crate::static_files::register(self.router, prefix, dir.into());
+        self
+    }
+
+    /// Register a raw endpoint (advanced).
+    pub fn endpoint(mut self, method: Option<Method>, path: &str, endpoint: Endpoint) -> Self {
+        self.router = self.router.endpoint(method, path, endpoint);
+        self
+    }
+
+    /// Modify the router directly (used by extensions such as the UI crate).
+    pub fn with_router(mut self, f: impl FnOnce(Router) -> Router) -> Self {
+        self.router = f(self.router);
+        self
+    }
+
+    /// Maximum request body size for buffering extractors (default 2 MiB).
+    pub fn body_limit(mut self, bytes: usize) -> Self {
+        self.body_limit = bytes;
+        self
+    }
+
+    /// How long to wait for in-flight requests on shutdown (default 30 s).
+    pub fn shutdown_timeout(mut self, d: Duration) -> Self {
+        self.shutdown_timeout = d;
+        self
+    }
+
+    /// Registered routes as `(method, path)` pairs.
+    pub fn routes(&self) -> Vec<(String, String)> {
+        self.router.routes()
+    }
+
+    /// Access to the state map (e.g. to read registered state before serving).
+    pub fn state_map(&self) -> &StateMap {
+        &self.state
+    }
+
+    /// Compile the app into a cloneable service that handles requests in-process.
+    pub fn into_service(mut self) -> Result<AppService> {
+        let mut extra = self.router.take_middleware();
+        let compiled = Arc::new(self.router.compile()?);
+        let names = compiled.names.clone();
+        let dispatch: Endpoint = {
+            let compiled = compiled.clone();
+            Arc::new(move |req| {
+                let c = compiled.clone();
+                Box::pin(async move { c.dispatch(req).await })
+            })
+        };
+        let mut chain = self.global;
+        chain.append(&mut extra);
+        let direct = chain.is_empty().then(|| compiled.clone());
+        Ok(AppService {
+            inner: Arc::new(Inner {
+                direct,
+                endpoint: wrap(chain, dispatch),
+                ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names }),
+                shutdown_timeout: self.shutdown_timeout,
+            }),
+        })
+    }
+
+    /// Bind and serve until Ctrl-C / SIGTERM, then shut down gracefully.
+    ///
+    /// On startup failure (e.g. the port is taken) the error is logged and
+    /// the process exits with status 1. Use [`App::try_listen`] to handle
+    /// errors yourself.
+    pub async fn listen(self, addr: &str) {
+        if let Err(e) = self.try_listen(addr).await {
+            tracing::error!("{}", e.message());
+            eprintln!("chyabrung: {}", e.message());
+            std::process::exit(1);
+        }
+    }
+
+    /// Bind and serve, returning startup errors.
+    pub async fn try_listen(self, addr: &str) -> Result<()> {
+        let service = self.into_service()?;
+        let listener = TcpListener::bind(addr)
+            .await
+            .map_err(|e| Error::internal(format!("Failed to bind {addr}: {e}")).with_source(e))?;
+        serve(listener, service, shutdown_signal()).await
+    }
+
+    /// Serve on `APP_HOST`:`APP_PORT` (or `[app] host/port` in `chyabrung.toml`),
+    /// defaulting to `127.0.0.1:3000`.
+    pub async fn serve(self) {
+        let cfg = self.state.get::<Config>().cloned().or_else(|| Config::load().ok()).unwrap_or_default();
+        let host: String = cfg.get_or("app.host", "127.0.0.1".to_string());
+        let port: u16 = cfg.get_or("app.port", 3000);
+        self.listen(&format!("{host}:{port}")).await
+    }
+}
+
+struct Inner {
+    /// Set when there is no global middleware: dispatch without boxing.
+    direct: Option<Arc<CompiledRouter>>,
+    endpoint: Endpoint,
+    ctx: Arc<AppContext>,
+    shutdown_timeout: Duration,
+}
+
+/// A compiled application that can handle requests in-process.
+///
+/// Used by the server, the testing helpers and static site generation.
+#[derive(Clone)]
+pub struct AppService {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for AppService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppService").finish_non_exhaustive()
+    }
+}
+
+impl AppService {
+    /// Handle one request.
+    pub async fn call(&self, mut req: Request) -> Response {
+        // Only browser requests can get an HTML error page; remember what it needs.
+        let html = req
+            .headers()
+            .get(http::header::ACCEPT)
+            .map(|a| a.as_bytes().windows(9).any(|w| w == b"text/html"))
+            .unwrap_or(false)
+            .then(|| (req.method().clone(), req.uri().clone()));
+        req.extensions_mut().insert(self.inner.ctx.clone());
+        let res = match &self.inner.direct {
+            Some(router) => router.dispatch(req).await,
+            None => (self.inner.endpoint)(req).await,
+        };
+        if let Some((method, uri)) = html {
+            let path = uri.path();
+            if let Some(report) = res.extensions().get::<ErrorReport>().cloned() {
+                let (mut parts, _) = res.into_parts();
+                let html = crate::dev_page::render(&report, &method, path, config::is_dev());
+                let new = Html(html).into_response();
+                parts.headers.insert(
+                    http::header::CONTENT_TYPE,
+                    http::HeaderValue::from_static("text/html; charset=utf-8"),
+                );
+                parts.headers.remove(http::header::CONTENT_LENGTH);
+                return Response::from_parts(parts, new.into_body());
+            }
+        }
+        res
+    }
+
+    /// Generate a URL for a named route.
+    pub fn url_for(&self, name: &str, params: &[(&str, &str)]) -> Result<String> {
+        self.inner.ctx.names.url(name, params)
+    }
+
+    /// Get registered state.
+    pub fn state<T: Send + Sync + 'static>(&self) -> Option<&T> {
+        self.inner.ctx.state.get::<T>()
+    }
+}
+
+/// Resolve when Ctrl-C or SIGTERM is received.
+pub async fn shutdown_signal() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = term => {},
+    }
+}
+
+/// Serve an [`AppService`] on a listener until `signal` resolves, then
+/// drain in-flight connections. Speaks HTTP/1.1 and HTTP/2 (h2c) and
+/// supports protocol upgrades (WebSockets).
+pub async fn serve(
+    listener: TcpListener,
+    service: AppService,
+    signal: impl Future<Output = ()> + Send,
+) -> Result<()> {
+    let addr = listener.local_addr().ok();
+    if let Some(a) = addr {
+        tracing::info!("🥁 Chyabrung listening on http://{a} ({})", config::environment());
+    }
+    let graceful = GracefulShutdown::new();
+    let builder = auto::Builder::new(TokioExecutor::new());
+    let mut signal = std::pin::pin!(signal);
+    loop {
+        tokio::select! {
+            accepted = listener.accept() => {
+                let (stream, remote) = match accepted {
+                    Ok(v) => v,
+                    Err(e) => {
+                        tracing::warn!("accept error: {e}");
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        continue;
+                    }
+                };
+                let _ = stream.set_nodelay(true);
+                let svc = service.clone();
+                let hyper_svc = hyper::service::service_fn(move |req: http::Request<hyper::body::Incoming>| {
+                    let svc = svc.clone();
+                    async move {
+                        let mut req = req.map(Body::new);
+                        req.extensions_mut().insert(ConnectInfo(remote));
+                        Ok::<_, Infallible>(svc.call(req).await)
+                    }
+                });
+                let conn = builder.serve_connection_with_upgrades(TokioIo::new(stream), hyper_svc);
+                let conn = graceful.watch(conn.into_owned());
+                tokio::spawn(async move {
+                    if let Err(e) = conn.await {
+                        tracing::debug!("connection error: {e}");
+                    }
+                });
+            }
+            _ = &mut signal => {
+                tracing::info!("shutdown signal received, draining connections");
+                break;
+            }
+        }
+    }
+    drop(listener);
+    let timeout = service.inner.shutdown_timeout;
+    tokio::select! {
+        _ = graceful.shutdown() => tracing::info!("all connections closed, bye 👋"),
+        _ = tokio::time::sleep(timeout) => tracing::warn!("timed out waiting for connections to close"),
+    }
+    Ok(())
+}

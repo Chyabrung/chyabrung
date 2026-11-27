@@ -1,0 +1,6 @@
+/target
+*.db
+*.db-*
+.env
+/dist
+public/app.css

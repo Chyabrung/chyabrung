@@ -1,0 +1,18 @@
+[app]
+name = "{{app_name}}"
+host = "${APP_HOST:-127.0.0.1}"
+port = 3000
+
+[database]
+url = "${DATABASE_URL:-sqlite://{{crate_name}}.db}"
+
+[environments.production.app]
+port = 8000
+
+# `chy deploy` settings
+[deploy]
+host = "203.0.113.10"
+domain = "blog.example.com"
+email = "you@example.com"
+port = 8000
+build = "remote"

@@ -1,0 +1,227 @@
+//! Tests for the public macros, through the `chyabrung` facade.
+
+use chyabrung::db::Model as _;
+use chyabrung::prelude::*;
+use chyabrung::tenancy::{tenancy, StaticResolver, Tenant, TenantDb};
+use chyabrung_testing::TestClient;
+
+// ---- route attributes ------------------------------------------------------
+
+#[get("/hello/:name", name = "hello")]
+async fn hello(Path(name): Path<String>) -> String {
+    format!("Hello, {name}!")
+}
+
+#[post("/items")]
+async fn create_item(Json(v): Json<serde_json::Value>) -> (StatusCode, Json<serde_json::Value>) {
+    (StatusCode::CREATED, Json(v))
+}
+
+#[tokio::test]
+async fn route_attributes() {
+    let app = App::bare().mount(hello).mount(create_item);
+    let c = TestClient::new(app);
+    c.get("/hello/Ann").send().await.assert_ok().assert_see("Hello, Ann!");
+    c.post("/items").json(&json!({"a": 1})).send().await.assert_status(201).assert_json_path("a", 1);
+    assert_eq!(c.service().url_for("hello", &[("name", "x")]).unwrap(), "/hello/x");
+}
+
+// ---- validation --------------------------------------------------------------
+
+fn not_admin(s: &String) -> std::result::Result<(), String> {
+    if s == "admin" {
+        Err("This username is reserved.".into())
+    } else {
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize, Validate)]
+struct SignUp {
+    #[validate(required, min = 2, max = 20)]
+    name: String,
+    #[validate(required, email)]
+    email: String,
+    #[validate(regex = "^[a-z0-9_]+$", custom = "not_admin")]
+    username: String,
+    #[validate(min = 18, message = "You must be an adult.")]
+    age: u32,
+    #[validate(url)]
+    website: Option<String>,
+    #[validate(length(max = 3))]
+    tags: Vec<String>,
+}
+
+#[test]
+fn validation_rules() {
+    let ok = SignUp {
+        name: "Ann".into(),
+        email: "ann@example.com".into(),
+        username: "ann_1".into(),
+        age: 30,
+        website: None,
+        tags: vec![],
+    };
+    assert!(ok.validate().is_ok());
+    let bad = SignUp {
+        name: "A".into(),
+        email: "nope".into(),
+        username: "admin".into(),
+        age: 12,
+        website: Some("ftp://x".into()),
+        tags: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+    };
+    let e = bad.validate().unwrap_err();
+    assert_eq!(e.get("name").unwrap()[0], "The name field must be at least 2 characters.");
+    assert!(e.get("email").is_some());
+    assert_eq!(e.get("username").unwrap(), &["This username is reserved.".to_string()]);
+    assert_eq!(e.get("age").unwrap(), &["You must be an adult.".to_string()]);
+    assert!(e.get("website").is_some());
+    assert_eq!(e.get("tags").unwrap()[0], "The tags field may not be greater than 3 items.");
+}
+
+#[tokio::test]
+async fn valid_extractor_returns_422() {
+    let app = App::bare().post("/signup", |Valid(Json(s)): Valid<Json<SignUp>>| async move { s.name });
+    let c = TestClient::new(app);
+    c.post("/signup")
+        .json(&json!({"name": "A", "email": "x", "username": "ok", "age": 20, "tags": []}))
+        .send()
+        .await
+        .assert_invalid("name")
+        .assert_invalid("email");
+    c.post("/signup")
+        .json(&json!({"name": "Ann", "email": "a@b.co", "username": "ok", "age": 20, "tags": []}))
+        .send()
+        .await
+        .assert_ok()
+        .assert_see("Ann");
+}
+
+// ---- models --------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model(timestamps)]
+struct Category {
+    id: i64,
+    name: String,
+    created_at: Option<String>,
+    updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model(table = "products")]
+struct Product {
+    #[model(primary_key)]
+    sku: String,
+    category_id: i64,
+    #[model(skip)]
+    #[serde(default)]
+    computed: Option<String>,
+}
+
+#[tokio::test]
+async fn model_derive() {
+    assert_eq!(Category::TABLE, "categories");
+    assert_eq!(Product::TABLE, "products");
+    assert_eq!(Product::PRIMARY_KEY, "sku");
+    assert_eq!(Product::columns(), &["sku", "category_id"]);
+
+    let db = Db::memory().await.unwrap();
+    let mut s = Schema::new(db.dialect());
+    s.create("categories", |t| {
+        t.id();
+        t.string("name");
+        t.timestamps();
+    });
+    s.create("products", |t| {
+        t.string("sku");
+        t.foreign_id("category_id");
+    });
+    for st in s.statements() {
+        db.execute(st, Vec::<Value>::new()).await.unwrap();
+    }
+    let c = Category::create(&db, &json!({"name": "Drums"})).await.unwrap();
+    assert!(c.created_at.is_some());
+    Product::create(&db, &Product { sku: "CHY-1".into(), category_id: c.id, computed: Some("x".into()) }).await.unwrap();
+    let products = c.has_many::<Product>(&db, "category_id").get().await.unwrap();
+    assert_eq!(products[0].sku, "CHY-1");
+    let found = Product::find(&db, "CHY-1").await.unwrap();
+    assert_eq!(found.category_id, c.id);
+}
+
+// ---- server functions + file routes --------------------------------------------
+
+#[server]
+pub async fn double(n: i64) -> std::result::Result<i64, ServerFnError> {
+    let factor: i64 = chyabrung::ui::server_fn::state::<i64>()?;
+    if n < 0 {
+        return Err(ServerFnError::with_status(400, "negative"));
+    }
+    Ok(n * factor)
+}
+
+#[server(name = "greet")]
+pub async fn greet_user() -> Result<String> {
+    Ok("hi".to_string())
+}
+
+mod routes {
+    chyabrung::ui::file_routes!("tests/fixtures/app");
+}
+
+#[tokio::test]
+async fn server_function_macro() {
+    // Direct call on the server runs the body.
+    let app = App::bare().state(2i64).server_functions();
+    let c = TestClient::new(app);
+    c.post("/_chy/fn/double").json(&json!({"n": 21})).send().await.assert_ok().assert_json(json!(42));
+    c.post("/_chy/fn/double").json(&json!({"n": -1})).send().await.assert_status(400);
+    c.post("/_chy/fn/greet").send().await.assert_ok().assert_json(json!("hi"));
+}
+
+#[tokio::test]
+async fn file_based_routing() {
+    let pages = routes::pages();
+    let mut paths = pages.paths();
+    paths.sort();
+    assert_eq!(paths, vec!["/", "/about", "/pricing", "/users/:id"]);
+    let app = App::bare().pages(pages);
+    let c = TestClient::new(app);
+    c.get("/").html().send().await.assert_ok().assert_see("<title>Home</title>").assert_see("root-layout");
+    c.get("/about").html().send().await.assert_ok().assert_see("About us");
+    c.get("/pricing").html().send().await.assert_ok().assert_see("Pricing");
+    c.get("/users/5").html().send().await.assert_ok().assert_see("User #");
+    c.get("/users/abc").html().send().await.assert_status(400);
+    c.get("/nowhere").html().send().await.assert_status(404).assert_see("Lost?");
+    assert!(routes::pages().static_paths().contains(&"/users/1".to_string()));
+}
+
+// ---- tenancy ----------------------------------------------------------------------
+
+#[tokio::test]
+async fn subdomain_tenancy_and_scoping() {
+    let db = Db::memory().await.unwrap();
+    db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, body TEXT NOT NULL)", Vec::<Value>::new())
+        .await
+        .unwrap();
+    let resolver = StaticResolver::new().tenant(Tenant::new("1", "acme", "Acme")).tenant(Tenant::new("2", "globex", "Globex"));
+    let app = App::bare()
+        .state(db)
+        .middleware(tenancy("example.com", resolver))
+        .get("/", |t: Tenant| async move { t.name })
+        .post("/notes", |tdb: TenantDb, Json(v): Json<serde_json::Value>| async move {
+            tdb.insert("notes", &json!({"body": v["body"]})).await.map(|id| id.to_string())
+        })
+        .get("/notes", |tdb: TenantDb| async move {
+            tdb.table("notes").pluck::<String>("body").await.map(Json)
+        });
+    let c = TestClient::new(app);
+    c.get("/").host("acme.example.com").send().await.assert_ok().assert_see("Acme");
+    c.get("/").host("nope.example.com").send().await.assert_not_found();
+    c.get("/").host("example.com").send().await.assert_not_found();
+    c.post("/notes").host("acme.example.com").json(&json!({"body": "acme note"})).send().await.assert_ok();
+    c.post("/notes").host("globex.example.com").json(&json!({"body": "globex note"})).send().await.assert_ok();
+    c.get("/notes").host("acme.example.com").send().await.assert_json(json!(["acme note"]));
+    c.get("/notes").host("globex.example.com").send().await.assert_json(json!(["globex note"]));
+}

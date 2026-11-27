@@ -1,0 +1,387 @@
+//! Cookie-based sessions.
+//!
+//! Two stores ship with Chyabrung:
+//! - [`CookieStore`] (default): all data lives in a signed cookie. Stateless and
+//!   multi-instance friendly; keep data small (< 4 KB). Data is signed, not encrypted.
+//! - [`MemoryStore`]: data stays on the server; the cookie holds a signed id.
+//!
+//! Implement [`SessionStore`] for Redis or database storage.
+//!
+//! ```
+//! # use chyabrung_core::prelude::*;
+//! # use chyabrung_auth::{sessions, Session, Key};
+//! async fn visit(session: Session) -> String {
+//!     let n: u32 = session.get("visits").unwrap_or(0) + 1;
+//!     let _ = session.insert("visits", &n);
+//!     format!("visit #{n}")
+//! }
+//! let app = App::bare().middleware(sessions(Key::generate())).get("/", visit);
+//! ```
+
+use crate::crypto::{random_token, Key};
+use crate::identity::Identity;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use chyabrung_core::middleware::{Middleware, Next};
+use chyabrung_core::{Cookie, Cookies, Error, FromRequestParts, IntoResponseParts, Request, Response, Result, SameSite};
+use futures_util::future::BoxFuture;
+use http::request::Parts;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+type Data = serde_json::Map<String, serde_json::Value>;
+
+/// A session storage backend.
+#[async_trait::async_trait]
+pub trait SessionStore: Send + Sync {
+    /// Load `(session_id, data)` from the cookie value.
+    async fn load(&self, cookie: &str) -> Option<(String, Data)>;
+    /// Persist and return the new cookie value.
+    async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String>;
+    /// Delete a session.
+    async fn destroy(&self, id: &str) -> Result<()>;
+}
+
+/// Stores session data in a signed cookie.
+#[derive(Debug, Clone)]
+pub struct CookieStore {
+    key: Key,
+}
+
+impl CookieStore {
+    /// Create with a signing key.
+    pub fn new(key: Key) -> Self {
+        Self { key }
+    }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[async_trait::async_trait]
+impl SessionStore for CookieStore {
+    async fn load(&self, cookie: &str) -> Option<(String, Data)> {
+        let payload = self.key.unsign(cookie)?;
+        let bytes = URL_SAFE_NO_PAD.decode(payload).ok()?;
+        let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let exp = v.get("exp")?.as_u64()?;
+        if exp < unix_now() {
+            return None;
+        }
+        let id = v.get("id")?.as_str()?.to_string();
+        let data = v.get("data")?.as_object()?.clone();
+        Some((id, data))
+    }
+    async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String> {
+        let v = serde_json::json!({ "id": id, "exp": unix_now() + ttl.as_secs(), "data": data });
+        let encoded = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&v)?);
+        let signed = self.key.sign(&encoded);
+        if signed.len() > 4000 {
+            tracing::warn!("session cookie is {} bytes; browsers may drop cookies over 4KB", signed.len());
+        }
+        Ok(signed)
+    }
+    async fn destroy(&self, _id: &str) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// Server-side in-memory session store.
+#[derive(Clone)]
+pub struct MemoryStore {
+    key: Key,
+    map: Arc<Mutex<HashMap<String, (Data, Instant)>>>,
+}
+
+impl std::fmt::Debug for MemoryStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MemoryStore").finish_non_exhaustive()
+    }
+}
+
+impl MemoryStore {
+    /// Create with a key for signing session ids.
+    pub fn new(key: Key) -> Self {
+        Self { key, map: Arc::new(Mutex::new(HashMap::new())) }
+    }
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, (Data, Instant)>> {
+        match self.map.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl SessionStore for MemoryStore {
+    async fn load(&self, cookie: &str) -> Option<(String, Data)> {
+        let id = self.key.unsign(cookie)?;
+        let mut m = self.lock();
+        match m.get(&id) {
+            Some((_, exp)) if *exp < Instant::now() => {
+                m.remove(&id);
+                None
+            }
+            Some((d, _)) => Some((id, d.clone())),
+            None => None,
+        }
+    }
+    async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String> {
+        let mut m = self.lock();
+        let now = Instant::now();
+        m.retain(|_, (_, exp)| *exp > now);
+        m.insert(id.to_string(), (data.clone(), now + ttl));
+        Ok(self.key.sign(id))
+    }
+    async fn destroy(&self, id: &str) -> Result<()> {
+        self.lock().remove(id);
+        Ok(())
+    }
+}
+
+#[derive(Debug, Default)]
+struct Inner {
+    id: String,
+    previous_id: Option<String>,
+    data: Data,
+    flashed: Data,
+    modified: bool,
+    destroyed: bool,
+    is_new: bool,
+}
+
+/// The current session. Extract it in handlers; changes are saved automatically.
+#[derive(Clone, Debug)]
+pub struct Session {
+    inner: Arc<Mutex<Inner>>,
+}
+
+impl Session {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        match self.inner.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        }
+    }
+
+    /// A standalone session (for tests).
+    pub fn new() -> Self {
+        Self { inner: Arc::new(Mutex::new(Inner { id: random_token(24), is_new: true, ..Default::default() })) }
+    }
+
+    /// The session id.
+    pub fn id(&self) -> String {
+        self.lock().id.clone()
+    }
+
+    /// Get a value.
+    pub fn get<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        self.lock().data.get(key).and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// Store a value.
+    pub fn insert<T: Serialize + ?Sized>(&self, key: &str, value: &T) -> Result<()> {
+        let v = serde_json::to_value(value)?;
+        let mut g = self.lock();
+        g.data.insert(key.to_string(), v);
+        g.modified = true;
+        Ok(())
+    }
+
+    /// Remove a value, returning it.
+    pub fn remove<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        let mut g = self.lock();
+        let v = g.data.remove(key);
+        if v.is_some() {
+            g.modified = true;
+        }
+        v.and_then(|v| serde_json::from_value(v).ok())
+    }
+
+    /// Whether a key exists.
+    pub fn contains(&self, key: &str) -> bool {
+        self.lock().data.contains_key(key)
+    }
+
+    /// Store a value for the *next* request only (e.g. "Saved!" messages).
+    pub fn flash<T: Serialize + ?Sized>(&self, key: &str, value: &T) -> Result<()> {
+        let v = serde_json::to_value(value)?;
+        let mut g = self.lock();
+        let flash = g.data.entry("_flash").or_insert_with(|| serde_json::Value::Object(Data::new()));
+        if let Some(obj) = flash.as_object_mut() {
+            obj.insert(key.to_string(), v);
+        }
+        g.modified = true;
+        Ok(())
+    }
+
+    /// Read a value flashed by the previous request.
+    pub fn get_flash<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        self.lock().flashed.get(key).and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// Issue a new session id, keeping data (call after login to prevent fixation).
+    pub fn regenerate(&self) {
+        let mut g = self.lock();
+        let old = std::mem::replace(&mut g.id, random_token(24));
+        if !g.is_new {
+            g.previous_id = Some(old);
+        }
+        g.modified = true;
+    }
+
+    /// Clear all data and expire the cookie.
+    pub fn destroy(&self) {
+        let mut g = self.lock();
+        g.data.clear();
+        g.destroyed = true;
+        g.modified = true;
+    }
+
+    /// Log an identity in: regenerates the id and stores the identity.
+    pub fn login(&self, identity: &Identity) -> Result<()> {
+        self.regenerate();
+        self.insert("_auth", identity)
+    }
+
+    /// Log out: forget the identity and regenerate the id.
+    pub fn logout(&self) {
+        self.remove::<serde_json::Value>("_auth");
+        self.regenerate();
+    }
+
+    /// The logged-in identity, if any.
+    pub fn identity(&self) -> Option<Identity> {
+        self.get("_auth")
+    }
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FromRequestParts for Session {
+    async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
+        parts.extensions.get::<Session>().cloned().ok_or_else(|| {
+            Error::internal("No session: add `.middleware(sessions(key))` to your app")
+        })
+    }
+}
+
+/// Session middleware configuration.
+#[derive(Clone)]
+pub struct SessionMiddleware {
+    store: Arc<dyn SessionStore>,
+    cookie_name: String,
+    ttl: Duration,
+    secure: bool,
+    same_site: SameSite,
+    domain: Option<String>,
+}
+
+/// Cookie-store sessions with a key (see [`SessionMiddleware`] for options).
+pub fn sessions(key: Key) -> SessionMiddleware {
+    SessionMiddleware::new(CookieStore::new(key))
+}
+
+impl SessionMiddleware {
+    /// Sessions over any store.
+    pub fn new(store: impl SessionStore + 'static) -> Self {
+        Self {
+            store: Arc::new(store),
+            cookie_name: "chy_session".into(),
+            ttl: Duration::from_secs(60 * 60 * 24 * 7),
+            secure: chyabrung_core::config::is_production(),
+            same_site: SameSite::Lax,
+            domain: None,
+        }
+    }
+    /// Cookie name (default `chy_session`).
+    pub fn cookie_name(mut self, n: impl Into<String>) -> Self {
+        self.cookie_name = n.into();
+        self
+    }
+    /// Session lifetime (default 7 days).
+    pub fn ttl(mut self, ttl: Duration) -> Self {
+        self.ttl = ttl;
+        self
+    }
+    /// Force the `Secure` flag (default: on in production).
+    pub fn secure(mut self, on: bool) -> Self {
+        self.secure = on;
+        self
+    }
+    /// `SameSite` attribute.
+    pub fn same_site(mut self, s: SameSite) -> Self {
+        self.same_site = s;
+        self
+    }
+    /// Cookie domain (e.g. `.example.com` to share across subdomains).
+    pub fn domain(mut self, d: impl Into<String>) -> Self {
+        self.domain = Some(d.into());
+        self
+    }
+}
+
+impl Middleware for SessionMiddleware {
+    fn handle(&self, mut req: Request, next: Next) -> BoxFuture<'static, Response> {
+        let cfg = self.clone();
+        Box::pin(async move {
+            let cookie = Cookies::from_headers(req.headers()).get(&cfg.cookie_name).map(str::to_owned);
+            let loaded = match &cookie {
+                Some(c) => cfg.store.load(c).await,
+                None => None,
+            };
+            let mut inner = match loaded {
+                Some((id, data)) => Inner { id, data, ..Default::default() },
+                None => Inner { id: random_token(24), is_new: true, ..Default::default() },
+            };
+            if let Some(serde_json::Value::Object(f)) = inner.data.remove("_flash") {
+                inner.flashed = f;
+                inner.modified = true;
+            }
+            let session = Session { inner: Arc::new(Mutex::new(inner)) };
+            req.extensions_mut().insert(session.clone());
+            if let Some(identity) = session.identity() {
+                if req.extensions().get::<Identity>().is_none() {
+                    req.extensions_mut().insert(identity);
+                }
+            }
+            let mut res = next(req).await;
+
+            let (id, prev, data, modified, destroyed) = {
+                let g = session.lock();
+                (g.id.clone(), g.previous_id.clone(), g.data.clone(), g.modified, g.destroyed)
+            };
+            if let Some(p) = prev {
+                let _ = cfg.store.destroy(&p).await;
+            }
+            let base = |c: Cookie| {
+                let c = c.http_only(true).secure(cfg.secure).same_site(cfg.same_site);
+                match &cfg.domain {
+                    Some(d) => c.domain(d.clone()),
+                    None => c,
+                }
+            };
+            if destroyed {
+                let _ = cfg.store.destroy(&id).await;
+                base(Cookie::removal(cfg.cookie_name.clone())).apply(&mut res);
+            } else if modified {
+                match cfg.store.save(&id, &data, cfg.ttl).await {
+                    Ok(value) => base(Cookie::new(cfg.cookie_name.clone(), value).max_age(cfg.ttl)).apply(&mut res),
+                    Err(e) => tracing::error!("failed to save session: {e}"),
+                }
+            }
+            res
+        })
+    }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "chyabrung-macros"
+description = "Procedural macros for the Chyabrung web framework (#[get], #[derive(Validate)], #[derive(Model)], #[server])"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn.workspace = true
+quote.workspace = true
+proc-macro2.workspace = true

@@ -1,0 +1,97 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/framework",
+    "crates/core",
+    "crates/macros",
+    "crates/db",
+    "crates/auth",
+    "crates/ui",
+    "crates/jobs",
+    "crates/mail",
+    "crates/storage",
+    "crates/testing",
+    "crates/cli",
+    "examples/hello",
+    "examples/rest-api",
+    "examples/fullstack-app",
+    "examples/saas-multitenant",
+    "benches",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Chyabrung/chyabrung"
+homepage = "https://github.com/Chyabrung/chyabrung"
+authors = ["Chyabrung contributors"]
+rust-version = "1.80"
+keywords = ["web", "framework", "http", "fullstack", "async"]
+categories = ["web-programming::http-server", "asynchronous"]
+
+[workspace.dependencies]
+chyabrung = { path = "crates/framework", version = "0.1.0" }
+chyabrung-core = { path = "crates/core", version = "0.1.0" }
+chyabrung-macros = { path = "crates/macros", version = "0.1.0" }
+chyabrung-db = { path = "crates/db", version = "0.1.0", default-features = false }
+chyabrung-auth = { path = "crates/auth", version = "0.1.0" }
+chyabrung-ui = { path = "crates/ui", version = "0.1.0" }
+chyabrung-jobs = { path = "crates/jobs", version = "0.1.0" }
+chyabrung-mail = { path = "crates/mail", version = "0.1.0" }
+chyabrung-storage = { path = "crates/storage", version = "0.1.0" }
+chyabrung-testing = { path = "crates/testing", version = "0.1.0" }
+
+tokio = { version = "1", features = ["full"] }
+hyper = { version = "1", features = ["server", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "tokio", "service"] }
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+bytes = "1"
+matchit = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+futures-util = { version = "0.3", features = ["sink"] }
+async-trait = "0.1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+toml = "0.8"
+dotenvy = "0.15"
+flate2 = "1"
+mime_guess = "2"
+multer = "3"
+tokio-tungstenite = "0.24"
+regex = "1"
+uuid = { version = "1", features = ["v4"] }
+percent-encoding = "2"
+httpdate = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "any"] }
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+argon2 = "0.5"
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
+minijinja = "2"
+cron = "0.12"
+chrono = { version = "0.4", features = ["serde"] }
+leptos = { version = "0.8" }
+inventory = "0.3"
+clap = { version = "4", features = ["derive"] }
+notify = "6"
+include_dir = "0.7"
+syn = { version = "2", features = ["full", "extra-traits"] }
+quote = "1"
+proc-macro2 = "1"
+criterion = { version = "0.5", features = ["async_tokio"] }
+axum = "0.8"
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
