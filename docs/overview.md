@@ -1,7 +1,6 @@
 # Chyabrung at a glance
 
-A quick tour of what Chyabrung code looks like. Each section links to the full guide.
-
+A quick tour of what Chyabrung code looks like. The guides linked at the end cover each topic in depth.
 
 ## A JSON API in a few lines
 
