@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod add;
 mod build;
 mod db;
 mod deploy;
@@ -31,6 +32,14 @@ enum Cmd {
         /// Path to a local Chyabrung checkout to depend on
         #[arg(long)]
         chyabrung_path: Option<String>,
+    },
+    /// Turn on framework features in Cargo.toml (e.g. `chy add ui auth sqlite`)
+    Add {
+        /// Features to enable; run `chy add --list` to see them
+        features: Vec<String>,
+        /// List the available features
+        #[arg(long)]
+        list: bool,
     },
     /// Run the dev server with hot reload
     Dev {
@@ -111,6 +120,7 @@ fn main() {
     let cli = Cli::parse();
     let result = match cli.cmd {
         Cmd::New { name, template, chyabrung_path } => new::run(&name, &template, chyabrung_path.as_deref()),
+        Cmd::Add { features, list } => if list { add::list() } else { add::run_add(&features) },
         Cmd::Dev { features, reload_port } => dev::run(features.as_deref(), reload_port),
         Cmd::Build { static_site, no_wasm } => build::run(static_site, !no_wasm),
         Cmd::MakeModel { name, migration } => make::model(&name, migration),

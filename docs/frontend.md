@@ -1,7 +1,8 @@
 # Frontend
 
-Enable the `ui` feature and add `leptos = { version = "0.8", features = ["ssr", "islands"] }`
-to your `Cargo.toml`. Leptos's `view!` macro needs the crate under its own name.
+Run `chy add ui` in your app. It enables the `ui` feature and adds
+`leptos = { version = "0.8", features = ["ssr", "islands"] }` to your `Cargo.toml`
+(Leptos's `view!` macro needs the crate under its own name).
 
 The Chyabrung frontend renders **every page on the server**. Interactive
 parts are **islands**: components that hydrate in the browser and react
