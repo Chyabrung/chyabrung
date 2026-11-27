@@ -2,6 +2,8 @@
 
 **Start here:** [Getting started](getting-started.md), a tutorial from `chy new` to `chy deploy`.
 
+**Features:** [Feature list](features.md), Cargo features, examples and the crate map.
+
 **Quick tour:** [Chyabrung at a glance](overview.md), short code examples of the API, pages and server functions.
 
 ## Backend
