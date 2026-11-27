@@ -1,4 +1,4 @@
-//! The [`Model`] trait: Eloquent-style models with relationships.
+//! The [`Model`] trait: models with relationships.
 //!
 //! ```ignore
 //! #[derive(Model, Serialize, Deserialize, Clone)]

@@ -1,4 +1,4 @@
-//! The fluent, Eloquent-style query builder.
+//! The fluent query builder.
 
 use crate::db::{row_err, Db};
 use crate::de::{from_row, row_to_json};

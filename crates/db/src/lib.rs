@@ -4,7 +4,7 @@
 //! code runs on PostgreSQL, MySQL and SQLite:
 //!
 //! - [`Db`]: pooled connections, raw queries and transactions
-//! - [`QueryBuilder`]: Laravel/Eloquent-style fluent queries
+//! - [`QueryBuilder`]: expressive fluent queries
 //! - [`Model`]: typed models with `has_many` / `has_one` / `belongs_to`
 //! - [`Schema`] + [`Migrator`]: migrations with up/down (Rust or SQL files)
 //! - [`Seeder`], [`Factory`], [`Faker`]: test and demo data
