@@ -1,6 +1,6 @@
 [package]
 name = "chyabrung-db"
-description = "Eloquent-style query builder, ORM, migrations, seeders and cache for the Chyabrung web framework"
+description = "Expressive query builder, ORM, migrations, seeders and cache for the Chyabrung web framework"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

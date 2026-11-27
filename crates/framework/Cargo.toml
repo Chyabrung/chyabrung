@@ -1,6 +1,6 @@
 [package]
 name = "chyabrung"
-description = "Build with rhythm: a fullstack Rust web framework — fast HTTP core, Eloquent-style ORM, auth, Leptos frontend, jobs, mail and storage"
+description = "Build with rhythm: a fullstack Rust web framework — fast HTTP core, expressive ORM, auth, Leptos frontend, jobs, mail and storage"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

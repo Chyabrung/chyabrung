@@ -28,7 +28,7 @@ one framework, one language, one `cargo` command.
 Rust has excellent building blocks for the web — but shipping a real product
 still means hand-wiring a router, an ORM, sessions, a frontend toolchain, a
 job queue and a deploy script. **Chyabrung gives you all of it, designed to
-work together**, in the spirit of Laravel and Next.js, with Rust's speed and
+work together**, with Rust's speed and
 type safety.
 
 - ⚡ **Fast** — a lean Tokio + Hyper core with HTTP/1.1 and HTTP/2, up to **1.9× lower dispatch overhead than Axum** in our benchmarks.
