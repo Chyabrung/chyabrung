@@ -62,3 +62,13 @@ instead. All security vulnerabilities will be promptly addressed.
 Chyabrung is open-source software licensed under either of the
 [MIT license](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE),
 at your option.
+
+---
+
+<div align="center">
+
+**Crafted with ❤️ in the hills of Nepal 🇳🇵**
+
+<sub>Like the beat of the chyabrung, may your code always find its rhythm. 🥁</sub>
+
+</div>
