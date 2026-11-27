@@ -18,6 +18,18 @@ fn add_mod(dir: &Path, module: &str) -> CliResult {
     Ok(())
 }
 
+/// Remind the user to declare `mod <folder>;` if neither `src/lib.rs` nor `src/main.rs` does.
+fn hint_mod_declared(folder: &str) {
+    let declared = ["src/lib.rs", "src/main.rs"].iter().any(|f| {
+        std::fs::read_to_string(f)
+            .map(|s| s.lines().any(|l| l.trim().trim_start_matches("pub ").starts_with(&format!("mod {folder};"))))
+            .unwrap_or(false)
+    });
+    if !declared {
+        println!("  add `pub mod {folder};` to src/lib.rs (or `mod {folder};` to src/main.rs)");
+    }
+}
+
 /// The model file content.
 pub fn model_source(name: &str) -> String {
     let ty = pascal(name);
@@ -43,7 +55,7 @@ pub fn model(name: &str, with_migration: bool) -> CliResult {
     let file = snake(name);
     write_new(&PathBuf::from(format!("src/models/{file}.rs")), &model_source(name))?;
     add_mod(Path::new("src/models"), &file)?;
-    println!("  add `mod models;` to src/main.rs if it isn't there yet");
+    hint_mod_declared("models");
     if with_migration {
         migration(&format!("create_{}_table", plural(&file)))?;
     }
@@ -58,7 +70,9 @@ pub fn controller(name: &str) -> CliResult {
     let src = format!(
         r#"use chyabrung::prelude::*;
 
-/// Routes for `/{table}`. Mount with `App::new().nest("/{table}", {file}::routes())`.
+/// Handlers for `/{table}`. Connect them in `src/routes.rs`, one line per URL
+/// (`.get("/{table}", {file}::index)`), or mount them all at once with
+/// `.nest("/{table}", {file}::routes())`.
 pub fn routes() -> Router {{
     Router::new()
         .get("/", index)
@@ -68,26 +82,26 @@ pub fn routes() -> Router {{
         .delete("/:id", destroy)
 }}
 
-async fn index(State(db): State<Db>, Query(q): Query<serde_json::Value>) -> Result<Json<Page<serde_json::Value>>> {{
+pub async fn index(State(db): State<Db>, Query(q): Query<serde_json::Value>) -> Result<Json<Page<serde_json::Value>>> {{
     let page = q["page"].as_str().and_then(|p| p.parse().ok()).unwrap_or(1);
     Ok(Json(db.table("{table}").order_by_desc("id").paginate(page, 20).await?))
 }}
 
-async fn store(State(db): State<Db>, Json(input): Json<serde_json::Value>) -> Result<(StatusCode, Json<serde_json::Value>)> {{
+pub async fn store(State(db): State<Db>, Json(input): Json<serde_json::Value>) -> Result<(StatusCode, Json<serde_json::Value>)> {{
     let id = db.table("{table}").insert_get_id(&input).await?;
     Ok((StatusCode::CREATED, Json(db.table("{table}").find(id).await?)))
 }}
 
-async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<serde_json::Value>> {{
+pub async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<serde_json::Value>> {{
     Ok(Json(db.table("{table}").find(id).await?))
 }}
 
-async fn update(State(db): State<Db>, Path(id): Path<i64>, Json(input): Json<serde_json::Value>) -> Result<Json<serde_json::Value>> {{
+pub async fn update(State(db): State<Db>, Path(id): Path<i64>, Json(input): Json<serde_json::Value>) -> Result<Json<serde_json::Value>> {{
     db.table("{table}").where_("id", id).update(&input).await?;
     Ok(Json(db.table("{table}").find(id).await?))
 }}
 
-async fn destroy(State(db): State<Db>, Path(id): Path<i64>) -> Result<StatusCode> {{
+pub async fn destroy(State(db): State<Db>, Path(id): Path<i64>) -> Result<StatusCode> {{
     let n = db.table("{table}").where_("id", id).delete().await?;
     if n == 0 {{
         return Err(Error::not_found("Not found"));
@@ -97,7 +111,10 @@ async fn destroy(State(db): State<Db>, Path(id): Path<i64>) -> Result<StatusCode
 "#
     );
     write_new(&PathBuf::from(format!("src/controllers/{file}.rs")), &src)?;
-    add_mod(Path::new("src/controllers"), &file)
+    add_mod(Path::new("src/controllers"), &file)?;
+    hint_mod_declared("controllers");
+    println!("  next: connect its handlers in src/routes.rs");
+    Ok(())
 }
 
 /// SQL for a migration name.
@@ -138,7 +155,9 @@ pub async fn {file}(req: Request, next: Next) -> Response {{
 "#
     );
     write_new(&PathBuf::from(format!("src/middleware/{file}.rs")), &src)?;
-    add_mod(Path::new("src/middleware"), &file)
+    add_mod(Path::new("src/middleware"), &file)?;
+    hint_mod_declared("middleware");
+    Ok(())
 }
 
 /// `chy make:job SendWelcomeEmail`
@@ -167,7 +186,9 @@ impl Job for {ty} {{
 "#
     );
     write_new(&PathBuf::from(format!("src/jobs/{file}.rs")), &src)?;
-    add_mod(Path::new("src/jobs"), &file)
+    add_mod(Path::new("src/jobs"), &file)?;
+    hint_mod_declared("jobs");
+    Ok(())
 }
 
 /// `chy make:page blog/[slug]`

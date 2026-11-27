@@ -15,7 +15,7 @@
 //!         .middleware(logger())
 //!         .get("/", home)
 //!         .group("/api/v1", |r| r.get("/ping", || async { "pong" }))
-//!         .listen("0.0.0.0:3000")
+//!         .listen("0.0.0.0:2007")
 //!         .await;
 //! }
 //! ```
@@ -48,7 +48,7 @@ pub use serde;
 pub use serde_json;
 
 #[cfg(all(feature = "macros", not(target_arch = "wasm32")))]
-pub use chyabrung_macros::{delete, get, head, options, patch, post, put, route};
+pub use chyabrung_macros::{controller, delete, get, head, options, patch, post, put, route};
 
 /// Validation: the `Validate` trait, rules and (with `macros`) the derive.
 #[cfg(not(target_arch = "wasm32"))]
@@ -107,10 +107,13 @@ pub mod prelude {
     pub use chyabrung_core::{Error, Result};
 
     #[cfg(feature = "macros")]
-    pub use chyabrung_macros::{delete, get, patch, post, put, Validate};
+    pub use chyabrung_macros::{controller, delete, get, patch, post, put, Validate};
 
     #[cfg(feature = "db")]
-    pub use chyabrung_db::{Cache, Db, Factory, Faker, Migration, Migrator, Model, Page, Schema, Seeder, Value};
+    pub use chyabrung_db::{
+        Cache, Db, Factory, Faker, Migration, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
+        Value,
+    };
     #[cfg(all(feature = "db", feature = "macros"))]
     pub use chyabrung_macros::Model;
 
@@ -136,6 +139,8 @@ pub mod prelude {
 
     #[cfg(feature = "tenancy")]
     pub use crate::tenancy::{tenancy, Tenant};
+    #[cfg(all(feature = "tenancy", feature = "auth"))]
+    pub use crate::tenancy::tenant_guard;
 
     pub use async_trait::async_trait;
     pub use chyabrung_core::reexports::tracing;

@@ -14,8 +14,12 @@
 //! assert!(s.statements()[0].starts_with("CREATE TABLE"));
 //! ```
 //!
-//! Timestamps and JSON are stored as text for portability across the
-//! SQLx `Any` driver; use RFC 3339 strings (see [`crate::model::now`]).
+//! Types map to each database's native type where it has one: on Postgres
+//! `timestamp` is `TIMESTAMPTZ`, `json` is `JSONB`, `uuid` is `UUID` and
+//! `date` is `DATE`; MySQL uses `JSON` and `DATE`. Timestamps are written as
+//! RFC 3339 strings ([`crate::model::now`]) and read back the same way. MySQL
+//! and SQLite store timestamps as text because MySQL `DATETIME` rejects
+//! RFC 3339 time zone offsets.
 
 use crate::dialect::Dialect;
 use crate::value::Value;
@@ -34,6 +38,7 @@ enum ColType {
     Date,
     Uuid,
     Binary,
+    Decimal(u8, u8),
 }
 
 /// A column definition. Modifiers chain: `t.string("x").nullable().unique()`.
@@ -102,8 +107,12 @@ impl ColumnDef {
             (ColType::Id, Dialect::MySql) => "BIGINT AUTO_INCREMENT PRIMARY KEY".to_string(),
             (ColType::Id, Dialect::Sqlite) => "INTEGER PRIMARY KEY AUTOINCREMENT".to_string(),
             (ColType::String(n), _) => format!("VARCHAR({n})"),
-            (ColType::Text | ColType::Json, Dialect::MySql) => "LONGTEXT".to_string(),
+            (ColType::Json, Dialect::Postgres) => "JSONB".to_string(),
+            (ColType::Json, Dialect::MySql) => "JSON".to_string(),
+            (ColType::Text, Dialect::MySql) => "LONGTEXT".to_string(),
             (ColType::Text | ColType::Json, _) => "TEXT".to_string(),
+            (ColType::Decimal(p, sc), Dialect::Sqlite) => { let _ = (p, sc); "NUMERIC".to_string() }
+            (ColType::Decimal(p, sc), _) => format!("DECIMAL({p}, {sc})"),
             (ColType::Integer, _) => "INTEGER".to_string(),
             (ColType::BigInteger, Dialect::Sqlite) => "INTEGER".to_string(),
             (ColType::BigInteger, _) => "BIGINT".to_string(),
@@ -112,8 +121,11 @@ impl ColumnDef {
             (ColType::Float, Dialect::Sqlite) => "REAL".to_string(),
             (ColType::Boolean, Dialect::Sqlite) => "INTEGER".to_string(),
             (ColType::Boolean, _) => "BOOLEAN".to_string(),
+            (ColType::Timestamp, Dialect::Postgres) => "TIMESTAMPTZ".to_string(),
             (ColType::Timestamp, _) => "VARCHAR(40)".to_string(),
+            (ColType::Date, Dialect::Postgres | Dialect::MySql) => "DATE".to_string(),
             (ColType::Date, _) => "VARCHAR(10)".to_string(),
+            (ColType::Uuid, Dialect::Postgres) => "UUID".to_string(),
             (ColType::Uuid, _) => "VARCHAR(36)".to_string(),
             (ColType::Binary, Dialect::Postgres) => "BYTEA".to_string(),
             (ColType::Binary, _) => "BLOB".to_string(),
@@ -161,6 +173,11 @@ impl Blueprint {
     /// Auto-incrementing `id` primary key.
     pub fn id(&mut self) -> &mut ColumnDef {
         self.push(ColumnDef::new("id", ColType::Id))
+    }
+
+    /// Exact decimal `DECIMAL(precision, scale)` (read back as text, e.g. `"19.99"`).
+    pub fn decimal(&mut self, name: &str, precision: u8, scale: u8) -> &mut ColumnDef {
+        self.push(ColumnDef::new(name, ColType::Decimal(precision, scale)))
     }
 
     /// `VARCHAR(n)`.

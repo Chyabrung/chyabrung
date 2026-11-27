@@ -13,7 +13,7 @@
 //! ```toml
 //! [app]
 //! name = "blog"
-//! port = 3000
+//! port = 2007
 //!
 //! [database]
 //! url = "${DATABASE_URL:-sqlite://blog.db}"

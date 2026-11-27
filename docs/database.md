@@ -1,8 +1,9 @@
 # Database
 
-Chyabrung's database layer runs on SQLx's `Any` driver, so the same code
-works on **PostgreSQL**, **MySQL** and **SQLite**. Enable drivers with the
-`sqlite`, `postgres` and `mysql` features.
+Chyabrung's database layer uses SQLx's native driver for each database:
+**PostgreSQL**, **MySQL** and **SQLite**. The same query-builder and model
+code runs on all three. Enable drivers with the `sqlite`, `postgres` and
+`mysql` features.
 
 ## Connecting
 
@@ -17,7 +18,32 @@ App::new().state(db)                               // then State<Db> in handlers
 ```
 
 `Db` is a cloneable handle to a connection pool. `sqlite://app.db` creates
-the file if needed.
+the file if needed. For SQLx queries the builder can't express, use the
+native pool: `db.pg_pool()`, `db.mysql_pool()` or `db.sqlite_pool()`.
+
+## Column types
+
+Every column type is readable. Values map as follows:
+
+| database type | Rust field |
+|---------------|------------|
+| integers (incl. MySQL unsigned) | `i64`, `i32`, `u32`... |
+| floats | `f64`, `f32` |
+| `NUMERIC` / `DECIMAL` | `String` (exact, e.g. `"19.99"`) |
+| `BOOLEAN` / `TINYINT(1)` | `bool` |
+| `TIMESTAMPTZ` / MySQL `TIMESTAMP` | `String` in RFC 3339 (`2024-05-01T10:00:00Z`) |
+| `TIMESTAMP` / `DATETIME`, `DATE`, `TIME` | `String` (ISO 8601) |
+| `UUID` | `String` |
+| `JSON` / `JSONB` | `serde_json::Value` or any `Deserialize` struct / `Vec` |
+| Postgres arrays (`TEXT[]`, `INT4[]`...) | `Vec<T>` |
+| `BYTEA` / `BLOB` | `Vec<u8>` |
+
+On PostgreSQL, Chyabrung reads each table's column types from
+`information_schema` and caches them. Bound parameters are then cast
+automatically, so plain strings work for `TIMESTAMPTZ`, `UUID`, `JSONB`,
+`NUMERIC`, `DATE`, enum and array columns. Call `db.clear_schema_cache()`
+after changing tables at runtime. Raw SQL is not cast; write casts yourself
+(`?::jsonb`).
 
 ## Query builder
 
@@ -26,11 +52,14 @@ let users: Vec<User> = db.table("users")
     .select(&["id", "name", "email"])
     .where_("active", true)
     .where_op("age", ">=", 18)
-    .or_where("role", "admin")
+    .where_group(|q| q.where_("role", "admin").or_where("role", "editor"))   // ( ... OR ... )
     .where_in("team_id", [1, 2, 3])
+    .where_between("score", 50, 100)
     .where_null("deleted_at")
     .where_like("email", "%@example.com")
+    .where_column("updated_at", ">", "created_at")
     .where_raw("score > ? OR vip = ?", [Value::Int(90), Value::Bool(true)])
+    .when(only_recent, |q| q.where_op("created_at", ">", since))
     .join("teams", "teams.id", "=", "users.team_id")
     .order_by_desc("created_at")
     .limit(20)
@@ -39,19 +68,50 @@ let users: Vec<User> = db.table("users")
     .await?;
 ```
 
+### Subqueries, grouping and unions
+
+```rust
+// WHERE EXISTS / IN (subquery)
+let has_orders = db.table("orders").select_raw("1", []).where_column("orders.user_id", "=", "users.id");
+let buyers = db.table("users").where_exists(has_orders);
+let vips = db.table("users").where_in_query("id", db.table("vip_list").select(&["user_id"]));
+
+// Computed columns
+let users = db.table("users")
+    .select_sub(db.table("orders").select_raw("COUNT(*)", []).where_column("orders.user_id", "=", "users.id"), "orders_count");
+
+// GROUP BY / HAVING
+let busy: Vec<(i64, i64)> = db.table("orders")
+    .select_raw("user_id, COUNT(*) AS n", [])
+    .group_by("user_id")
+    .having("COUNT(*)", ">", 5)
+    .get().await?;
+
+// UNION
+let ids = db.table("customers").select(&["email"]).union(db.table("leads").select(&["email"]));
+```
+
+`count()` stays correct with `GROUP BY`, `DISTINCT` and unions: it counts the
+rows of the whole query.
+
+### Methods
+
 | method | returns |
 |--------|---------|
-| `get::<T>()` | `Vec<T>` |
-| `first::<T>()` | `Option<T>` |
-| `first_or_fail::<T>()` | `T` or 404 |
-| `find::<T>(id)` | `T` by `id`, or 404 |
-| `count()`, `exists()`, `sum(col)`, `max(col)`, `min(col)` | aggregates |
+| `get::<T>()`, `get_json()` | `Vec<T>` / JSON objects |
+| `first::<T>()`, `first_or_fail::<T>()` | `Option<T>` / `T` or 404 |
+| `find::<T>(id)`, `find_by::<T>(col, v)` | `T` or 404 |
+| `count()`, `exists()`, `doesnt_exist()`, `sum`, `avg`, `max`, `min` | aggregates |
 | `pluck::<T>(col)` | `Vec<T>` |
 | `paginate::<T>(page, per_page)` | `Page<T> { data, total, per_page, current_page, last_page }` |
-| `insert(&data)` | affected rows |
+| `chunk(size, \|rows\| async { .. })` | processes all rows in batches |
+| `insert(&data)`, `insert_many(&[rows])` | affected rows (one multi-row statement) |
 | `insert_get_id(&data)` | new id (`RETURNING` on Postgres/SQLite, `LAST_INSERT_ID` on MySQL) |
+| `insert_or_ignore(&[rows])` | skips rows that hit a unique constraint |
+| `upsert(&[rows], &["unique_col"], &["cols_to_update"])` | insert or update on conflict |
 | `update(&data)`, `delete()` | affected rows |
 | `increment(col, n)`, `decrement(col, n)` | affected rows |
+| `lock_for_update()`, `shared_lock()` | `FOR UPDATE` / `FOR SHARE` (use in a transaction; ignored on SQLite) |
 | `to_select_sql()` | the generated SQL and bindings |
 
 `data` is any `Serialize` value: a struct or `json!({...})`. Rows map into
@@ -70,10 +130,11 @@ db.execute("UPDATE users SET active = ? WHERE id = ?", [Value::from(false), Valu
 
 Write `?` placeholders. They are converted to `$1, $2...` on PostgreSQL.
 
-## Transactions
+## Transactions and locking
 
 ```rust
 db.transaction(|tx| async move {
+    let acct: Account = Account::query(&tx).where_("id", from).lock_for_update().first_or_fail().await?;
     tx.table("accounts").where_("id", from).decrement("balance", amount).await?;
     tx.table("accounts").where_("id", to).increment("balance", amount).await?;
     Ok(())
@@ -86,53 +147,170 @@ let tx = db.begin().await?;   // manual: tx.commit().await? / tx.rollback().awai
 
 ```rust
 #[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(table = "users", timestamps)]        // table defaults to snake_case plural: "users"
+#[model(timestamps, soft_deletes, fillable = "name, email")]   // table defaults to "users"
 pub struct User {
     pub id: i64,                              // primary key `id` (or #[model(primary_key)])
     pub name: String,
+    pub email: String,
     #[serde(skip_serializing, default)]
     pub password_hash: String,
+    pub settings: Option<serde_json::Value>,  // JSON / JSONB column
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
-    #[model(skip)] #[serde(default)]
-    pub post_count: Option<i64>,              // not persisted
+    pub deleted_at: Option<String>,
 }
 ```
 
 ```rust
-let u = User::create(&db, &json!({"name": "Ann", "password_hash": h})).await?;  // sets timestamps
-let u = User::find(&db, 1).await?;                    // 404: "User 1 not found"
-let all = User::all(&db).await?;
+let u = User::create(&db, &json!({"name": "Ann", "email": "ann@x.io"})).await?;  // sets timestamps
+let u = User::find(&db, 1).await?;                     // 404: "User 1 not found"
+let many = User::query(&db).find_many([1, 2, 3]).await?;
 let admins = User::query(&db).where_("role", "admin").latest().paginate(1, 20).await?;
-let mut u = u; u.name = "Annie".into(); u.save(&db).await?;
-u.delete(&db).await?;
+let mut u = u;
+u.fill(&input)?;                                       // respects fillable / guarded
+u.save(&db).await?;
+u.delete(&db).await?;                                  // soft delete
+u.restore(&db).await?;
+u.force_delete(&db).await?;
 let fresh = u.refresh(&db).await?;
 ```
 
-Options: `#[model(table = "...", primary_key = "...", timestamps, soft_deletes)]`.
-With `soft_deletes`, `delete()` sets `deleted_at`. Queries then hide deleted
-rows unless you call `with_trashed()` or `only_trashed()`.
+Model options: `#[model(table = "...", primary_key = "...", timestamps,
+soft_deletes, fillable = "a, b", guarded = "role, is_admin", morph_name = "...", hooks)]`.
 
-### Relationships
+- **Mass assignment:** `create` and `fill` keep only `fillable` columns
+  (when set) and always drop `guarded` ones. `force_create` bypasses both,
+  for trusted data.
+- **Soft deletes:** `delete()` sets `deleted_at`. Queries and eager loads
+  hide deleted rows unless you call `with_trashed()` or `only_trashed()`.
+
+### Relations
+
+Declare relations on fields. Every relation field needs `#[serde(default)]`,
+so models still load when the relation isn't requested.
 
 ```rust
-// one-to-many
-let posts: Vec<Post> = user.has_many::<Post>(&db, "user_id").order_by("id").get().await?;
-// one-to-one
-let profile: Option<Profile> = user.has_one::<Profile>(&db, "user_id").await?;
-// inverse
-let author: Option<User> = post.belongs_to::<User>(&db, post.user_id).await?;
-// many-to-many through a pivot table
-let roles: Vec<Role> = user.belongs_to_many::<Role>(&db, "role_user", "user_id", "role_id").get().await?;
-// eager loading (one query for all parents, avoids N+1)
-let by_user = User::load_many::<Post>(&db, &users, "user_id").await?;   // HashMap<id, Vec<Post>>
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+pub struct User {
+    pub id: i64,
+    pub name: String,
+    #[model(has_many)] #[serde(default)]                  // posts.user_id = users.id
+    pub posts: Vec<Post>,
+    #[model(has_one)] #[serde(default)]                   // profiles.user_id
+    pub profile: Option<Profile>,
+    #[model(belongs_to_many)] #[serde(default)]           // pivot role_user(user_id, role_id)
+    pub roles: Vec<Role>,
+    #[model(skip)] #[serde(default)]
+    pub posts_count: Option<i64>,                         // filled by with_count
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+pub struct Post {
+    pub id: i64,
+    pub user_id: i64,
+    pub title: String,
+    #[model(belongs_to(foreign_key = "user_id"))] #[serde(default)]
+    pub author: Option<User>,
+    #[model(morph_many(name = "commentable"))] #[serde(default)]   // comments.commentable_type / _id
+    pub comments: Vec<Comment>,
+}
 ```
 
-## Notes on portability
+| attribute | defaults | options |
+|-----------|----------|---------|
+| `has_many`, `has_one` | `foreign_key = "<model>_id"`, `local_key` = primary key | `foreign_key`, `local_key` |
+| `belongs_to` | `foreign_key = "<field>_id"`, `owner_key` = related primary key | `foreign_key`, `owner_key` |
+| `belongs_to_many` | `pivot` = both names, alphabetical (`role_user`), `<model>_id` keys | `pivot`, `foreign_pivot_key`, `related_pivot_key`, `local_key` |
+| `morph_many`, `morph_one` | — | `name` (required), `local_key` |
 
-The `Any` driver supports integers, floats, text, booleans and bytes. For
-portable schemas, the [schema builder](migrations.md) stores timestamps,
-dates, UUIDs and JSON as text, and SQLite booleans as integers.
-PostgreSQL-specific types such as `TIMESTAMPTZ` or `JSONB` can't be decoded
-through `Any`. Cast them in SQL (`created_at::text`) or use SQLx directly
-via `db.pool()`.
+```rust
+// Eager loading, nested, one query per relation (no N+1):
+let users = User::query(&db).with(&["posts.comments", "posts.author", "profile", "roles"]).get().await?;
+
+// Counts and existence:
+let users = User::query(&db).with_count(&["posts"]).get().await?;                    // users[0].posts_count
+let authors = User::query(&db).where_has("posts", |q| q.where_("published", true)).get().await?;
+let lurkers = User::query(&db).doesnt_have("posts").get().await?;
+let with_roles = User::query(&db).has("roles").count().await?;
+
+// Polymorphic, from either side:
+let comments = post.morph_many::<Comment>(&db, "commentable").get().await?;
+let parent: Option<Post> = comment.morph_to::<Post>(&db, &comment.commentable_type, comment.commentable_id).await?;
+
+// Ad-hoc relation queries still work:
+let posts = user.has_many::<Post>(&db, "user_id").order_by("id").get().await?;
+let roles = user.belongs_to_many::<Role>(&db, "role_user", "user_id", "role_id").get().await?;
+```
+
+Polymorphic `*_type` columns store the model's `MORPH_NAME`, which is its
+table name unless you set `morph_name`.
+
+### Scopes
+
+```rust
+fn published(q: ModelQuery<Post>) -> ModelQuery<Post> { q.where_("published", true) }
+fn by(user: i64) -> impl FnOnce(ModelQuery<Post>) -> ModelQuery<Post> { move |q| q.where_("user_id", user) }
+
+let posts = Post::query(&db).scope(published).scope(by(7)).latest().get().await?;
+```
+
+A **global scope** applies to every query of a model. Skip it with
+`without_global_scope()`.
+
+### Hooks
+
+Add `#[model(hooks)]` and implement `ModelHooks`:
+
+```rust
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model(timestamps, hooks)]
+pub struct Post { pub id: i64, pub title: String, pub slug: String, pub published: bool }
+
+impl ModelHooks for Post {
+    fn global_scope(q: QueryBuilder) -> QueryBuilder { q.where_("published", true) }
+
+    async fn creating(data: &mut serde_json::Value, _db: &Db) -> Result<()> {
+        let title = data["title"].as_str().unwrap_or_default().to_string();
+        data["slug"] = slugify(&title).into();
+        Ok(())
+    }
+    async fn created(&self, db: &Db) -> Result<()> { /* e.g. dispatch a job */ Ok(()) }
+}
+```
+
+Available hooks: `creating(&mut data)`, `created`, `updating(&mut data)`,
+`updated`, `deleting` and `deleted`. Returning `Err` from a `*ing` hook
+cancels the operation. Hooks run for `create`, `save` and `delete` on a
+model, not for bulk `query().update()` / `query().delete()`.
+
+### Chunking
+
+```rust
+User::query(&db).where_("active", true).chunk(500, |users| async move {
+    for u in users { /* ... */ }
+    Ok(())
+}).await?;
+```
+
+Model chunks page by primary key (`WHERE id > last ORDER BY id`), so they
+stay fast on large tables and don't skip rows when you update as you go.
+
+## Query log
+
+In development, browser requests record every SQL statement they run. When
+such a request fails, the error page lists the queries and their timings.
+Statements are also logged at `debug` level under the `chyabrung::sql`
+target (`RUST_LOG=chyabrung::sql=debug`).
+
+## Testing against real databases
+
+The ORM test suite (`crates/framework/tests/orm.rs`) always runs on SQLite.
+It also runs on real servers when these variables are set:
+
+```sh
+CHY_TEST_POSTGRES_URL=postgres://user:pass@localhost/chyabrung_test cargo test -p chyabrung --features full --test orm
+CHY_TEST_MYSQL_URL=mysql://user:pass@localhost/chyabrung_test       cargo test -p chyabrung --features full --test orm
+```
+
+Use a dedicated database: the tests drop and recreate their tables. CI runs
+them against PostgreSQL and MySQL service containers (`.github/workflows/ci.yml`).

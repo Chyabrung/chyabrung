@@ -3,6 +3,7 @@
 use crate::error::{Error, Result};
 use crate::handler::{into_endpoint, Endpoint, Handler};
 use crate::middleware::{wrap, BoxMiddleware, Middleware};
+use crate::openapi::RouteDoc;
 use crate::request::{MatchedPath, PathParams, Request};
 use crate::response::{IntoResponse, Redirect, Response};
 use http::{header, HeaderValue, Method, StatusCode};
@@ -20,6 +21,9 @@ pub(crate) struct RouteEntry {
     pub(crate) method: Option<Method>,
     pub(crate) path: String,
     pub(crate) endpoint: Endpoint,
+    /// OpenAPI details; `None` for raw endpoints (static files, internals),
+    /// which are left out of the spec.
+    pub(crate) doc: Option<RouteDoc>,
 }
 
 /// A collection of routes, used for the app itself and for route groups.
@@ -107,12 +111,44 @@ impl Router {
 
     /// Register a handler for a method and path.
     pub fn route<H: Handler<T>, T: 'static>(self, method: Method, path: &str, handler: H) -> Self {
-        self.endpoint(Some(method), path, into_endpoint(handler))
+        self.endpoint(Some(method), path, into_endpoint(handler)).documented()
     }
 
     /// Register a handler for any method.
     pub fn any<H: Handler<T>, T: 'static>(self, path: &str, handler: H) -> Self {
-        self.endpoint(None, path, into_endpoint(handler))
+        self.endpoint(None, path, into_endpoint(handler)).documented()
+    }
+
+    fn documented(mut self) -> Self {
+        if let Some(r) = self.routes.last_mut() {
+            r.doc.get_or_insert_with(RouteDoc::default);
+        }
+        self
+    }
+
+    /// Describe the most recently added route in the OpenAPI spec
+    /// (see [`App::openapi`](crate::App::openapi)).
+    ///
+    /// ```
+    /// # use chyabrung_core::prelude::*;
+    /// let r = Router::new()
+    ///     .get("/health", || async { "ok" })
+    ///     .doc(|d| d.summary("Health check").tag("System"));
+    /// ```
+    pub fn doc(mut self, f: impl FnOnce(RouteDoc) -> RouteDoc) -> Self {
+        match self.routes.last_mut() {
+            Some(r) => r.doc = Some(f(r.doc.take().unwrap_or_default())),
+            None => self.errors.push("`.doc(...)` called before any route was added".into()),
+        }
+        self
+    }
+
+    /// Routes that appear in the OpenAPI spec: `(method, path, doc)`.
+    pub fn documented_routes(&self) -> Vec<(Option<&str>, &str, &RouteDoc)> {
+        self.routes
+            .iter()
+            .filter_map(|r| r.doc.as_ref().map(|d| (r.method.as_ref().map(Method::as_str), r.path.as_str(), d)))
+            .collect()
     }
 
     method_fns!(get => GET, post => POST, put => PUT, patch => PATCH, delete => DELETE, head => HEAD, options => OPTIONS);
@@ -120,7 +156,7 @@ impl Router {
     /// Register a raw [`Endpoint`].
     pub fn endpoint(mut self, method: Option<Method>, path: &str, endpoint: Endpoint) -> Self {
         let path = join_path(&self.prefix, path);
-        self.routes.push(RouteEntry { method, path, endpoint });
+        self.routes.push(RouteEntry { method, path, endpoint, doc: None });
         self
     }
 
@@ -179,7 +215,7 @@ impl Router {
         let chain = child.middleware;
         for r in child.routes {
             let endpoint = wrap(chain.clone(), r.endpoint);
-            self.routes.push(RouteEntry { method: r.method, path: r.path, endpoint });
+            self.routes.push(RouteEntry { method: r.method, path: r.path, endpoint, doc: r.doc });
         }
         self.names.extend(child.names);
         self.errors.extend(child.errors);

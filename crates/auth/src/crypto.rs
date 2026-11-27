@@ -59,6 +59,14 @@ impl Key {
         }
     }
 
+    /// A separate key for one purpose, derived with HMAC-SHA256.
+    ///
+    /// Use a different `purpose` for each job (sessions, tokens...) so a value
+    /// signed for one can never be accepted by another.
+    pub fn derive(&self, purpose: &str) -> Key {
+        Key(Arc::new(self.sign_bytes(format!("chyabrung/{purpose}").as_bytes())))
+    }
+
     /// Raw key bytes.
     pub fn bytes(&self) -> &[u8] {
         &self.0
@@ -126,6 +134,17 @@ mod tests {
         assert!(k.unsign(&s.replace("hello", "hellp")).is_none());
         let other = Key::generate();
         assert!(other.unsign(&s).is_none());
+    }
+
+    #[test]
+    fn derived_keys_are_independent() {
+        let k = Key::new(b"0123456789abcdef0123456789abcdef".to_vec()).unwrap();
+        let (a, b) = (k.derive("a"), k.derive("b"));
+        assert_eq!(a.bytes().len(), 32);
+        assert_eq!(a.bytes(), k.derive("a").bytes());
+        assert_ne!(a.bytes(), b.bytes());
+        assert!(b.unsign(&a.sign("x")).is_none());
+        assert!(k.unsign(&a.sign("x")).is_none());
     }
 
     #[test]

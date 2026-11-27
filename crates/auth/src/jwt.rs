@@ -41,12 +41,13 @@ impl Jwt {
         Self { key, ttl: Duration::from_secs(3600), issuer: None, leeway: 30 }
     }
 
-    /// Use `JWT_SECRET` or `APP_KEY`.
+    /// Use `JWT_SECRET`, or a key derived from `APP_KEY`.
     pub fn from_env() -> Result<Self> {
         chyabrung_core::config::load_dotenv();
         match std::env::var("JWT_SECRET") {
             Ok(s) => Self::new(s.into_bytes()),
-            Err(_) => Ok(Self::with_key(Key::from_env()?)),
+            // A subkey, so tokens can never be confused with session cookies.
+            Err(_) => Ok(Self::with_key(Key::from_env()?.derive("jwt"))),
         }
     }
 
@@ -68,7 +69,10 @@ impl Jwt {
         let obj = v.as_object_mut().ok_or_else(|| Error::internal("JWT claims must be a JSON object"))?;
         let iat = now();
         obj.entry("iat").or_insert(iat.into());
-        obj.entry("exp").or_insert((iat + self.ttl.as_secs()).into());
+        // Every token expires: keep a numeric `exp` from the claims, otherwise use the TTL.
+        if !obj.get("exp").is_some_and(|e| e.is_u64()) {
+            obj.insert("exp".into(), (iat + self.ttl.as_secs()).into());
+        }
         if let Some(iss) = &self.issuer {
             obj.insert("iss".into(), iss.clone().into());
         }
@@ -80,6 +84,7 @@ impl Jwt {
     }
 
     /// Verify signature, algorithm, expiry (and issuer) and decode the claims.
+    /// Tokens must carry a numeric `exp` claim.
     pub fn verify<C: DeserializeOwned>(&self, token: &str) -> Result<C> {
         let invalid = |m: &str| Error::unauthorized(format!("Invalid token: {m}"));
         let mut parts = token.split('.');
@@ -104,10 +109,10 @@ impl Jwt {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .ok_or_else(|| invalid("bad payload"))?;
         let t = now();
-        if let Some(exp) = payload.get("exp").and_then(|e| e.as_u64()) {
-            if t > exp + self.leeway {
-                return Err(Error::unauthorized("Token has expired").with_code("token_expired"));
-            }
+        // Tokens without a numeric `exp` would be valid forever, so they are refused.
+        let exp = payload.get("exp").and_then(|e| e.as_u64()).ok_or_else(|| invalid("missing exp"))?;
+        if t > exp.saturating_add(self.leeway) {
+            return Err(Error::unauthorized("Token has expired").with_code("token_expired"));
         }
         if let Some(nbf) = payload.get("nbf").and_then(|e| e.as_u64()) {
             if t + self.leeway < nbf {
@@ -154,6 +159,20 @@ mod tests {
         let t = j.issue(&serde_json::json!({"id": "1", "exp": 1000})).unwrap();
         let e = j.verify::<Identity>(&t).unwrap_err();
         assert_eq!(e.code(), "token_expired");
+    }
+
+    #[test]
+    fn tokens_without_expiry_are_refused() {
+        let j = jwt();
+        // `exp: null` from the caller is replaced, so the issued token still expires.
+        let t = j.issue(&serde_json::json!({"id": "1", "exp": null})).unwrap();
+        assert!(j.verify::<Identity>(&t).is_ok());
+        // A correctly signed token with no `exp` at all is refused.
+        let h = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+        let p = URL_SAFE_NO_PAD.encode(br#"{"id":"1"}"#);
+        let input = format!("{h}.{p}");
+        let sig = URL_SAFE_NO_PAD.encode(j.key.sign_bytes(input.as_bytes()));
+        assert!(j.verify::<Identity>(&format!("{input}.{sig}")).is_err());
     }
 
     #[test]

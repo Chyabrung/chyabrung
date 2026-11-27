@@ -22,7 +22,7 @@ async fn main() {
         .middleware(logger())
         .get("/", || async { "Hello from Chyabrung 🥁" })
         .group("/api/v1", |r| r.get("/users/:id", show_user))
-        .listen("0.0.0.0:3000")
+        .listen("0.0.0.0:2007")
         .await;
 }
 ```

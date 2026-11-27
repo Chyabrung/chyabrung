@@ -1,12 +1,14 @@
 //! The fluent query builder.
 
-use crate::db::{row_err, Db};
+use crate::db::{row_err, ColumnTypes, Db};
 use crate::de::{from_row, row_to_json};
 use crate::dialect::{valid_operator, Dialect};
 use crate::value::Value;
 use chyabrung_core::{Error, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::future::Future;
+use std::sync::Arc;
 
 #[derive(Debug, Clone)]
 enum Clause {
@@ -14,6 +16,39 @@ enum Clause {
     In { or: bool, column: String, values: Vec<Value>, not: bool },
     Null { or: bool, column: String, not: bool },
     Raw { or: bool, sql: String, binds: Vec<Value> },
+    Column { or: bool, a: String, op: &'static str, b: String },
+    Between { or: bool, column: String, low: Value, high: Value, not: bool },
+    Group { or: bool, clauses: Vec<Clause> },
+    Exists { or: bool, not: bool, sub: Box<QueryBuilder> },
+    InSub { or: bool, column: String, not: bool, sub: Box<QueryBuilder> },
+}
+
+impl Clause {
+    fn is_or(&self) -> bool {
+        match self {
+            Clause::Basic { or, .. }
+            | Clause::In { or, .. }
+            | Clause::Null { or, .. }
+            | Clause::Raw { or, .. }
+            | Clause::Column { or, .. }
+            | Clause::Between { or, .. }
+            | Clause::Group { or, .. }
+            | Clause::Exists { or, .. }
+            | Clause::InSub { or, .. } => *or,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Order {
+    Column(String, bool),
+    Raw(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lock {
+    Update,
+    Share,
 }
 
 /// SQL text with collected bindings.
@@ -24,11 +59,36 @@ pub struct Sql {
     /// Bound values in order.
     pub binds: Vec<Value>,
     dialect: Dialect,
+    types: Option<Arc<ColumnTypes>>,
+}
+
+/// Postgres types that never need a cast for the values we bind.
+const NATIVE_PG: &[&str] = &["int2", "int4", "int8", "float4", "float8", "bool", "text", "varchar", "bpchar", "name", "bytea"];
+
+/// Convert a JSON array (as text) into a Postgres array literal.
+fn pg_array_literal(json: &str) -> Option<String> {
+    let items: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
+    let parts: Vec<String> = items
+        .iter()
+        .map(|v| match v {
+            serde_json::Value::Null => "NULL".to_string(),
+            serde_json::Value::String(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
+            other => {
+                let s = other.to_string();
+                if other.is_object() || other.is_array() {
+                    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+                } else {
+                    s
+                }
+            }
+        })
+        .collect();
+    Some(format!("{{{}}}", parts.join(",")))
 }
 
 impl Sql {
-    fn new(dialect: Dialect) -> Self {
-        Self { text: String::new(), binds: Vec::new(), dialect }
+    fn new(dialect: Dialect, types: Option<Arc<ColumnTypes>>) -> Self {
+        Self { text: String::new(), binds: Vec::new(), dialect, types }
     }
     fn push(&mut self, s: &str) {
         self.text.push_str(s);
@@ -37,6 +97,40 @@ impl Sql {
         self.binds.push(v);
         let p = self.dialect.placeholder(self.binds.len());
         self.text.push_str(&p);
+    }
+    /// Bind a value destined for (or compared with) `column`. On Postgres the
+    /// placeholder is cast to the column's type when needed, so text works
+    /// for `TIMESTAMPTZ`, `UUID`, `JSONB`, `NUMERIC`, enums and arrays.
+    fn bind_for(&mut self, table: &str, column: &str, v: Value) {
+        let udt = self.pg_type(table, column);
+        match udt {
+            Some(udt) if !NATIVE_PG.contains(&udt.as_str()) || v.is_null() => {
+                let needs_cast = matches!(v, Value::Text(_) | Value::Null);
+                let v = match (&v, udt.starts_with('_')) {
+                    (Value::Text(s), true) if s.trim_start().starts_with('[') => {
+                        pg_array_literal(s).map(Value::Text).unwrap_or(v)
+                    }
+                    _ => v,
+                };
+                self.bind(v);
+                if needs_cast {
+                    self.text.push_str(&format!("::\"{}\"", udt.replace('"', "")));
+                }
+            }
+            _ => self.bind(v),
+        }
+    }
+    fn pg_type(&self, table: &str, column: &str) -> Option<String> {
+        if self.dialect != Dialect::Postgres {
+            return None;
+        }
+        let types = self.types.as_ref()?;
+        let col = column.split_whitespace().next().unwrap_or(column);
+        let (t, c) = match col.rsplit_once('.') {
+            Some((t, c)) => (t, c),
+            None => (table, col),
+        };
+        types.get(t).and_then(|m| m.get(c)).cloned()
     }
     fn push_raw_with_binds(&mut self, sql: &str, binds: &[Value]) {
         let mut it = binds.iter();
@@ -73,6 +167,16 @@ impl<T> Page<T> {
     pub fn has_more(&self) -> bool {
         self.current_page < self.last_page
     }
+    /// Map the items, keeping the paging info.
+    pub fn map<U>(self, f: impl FnMut(T) -> U) -> Page<U> {
+        Page {
+            data: self.data.into_iter().map(f).collect(),
+            total: self.total,
+            per_page: self.per_page,
+            current_page: self.current_page,
+            last_page: self.last_page,
+        }
+    }
 }
 
 /// A fluent query on one table. Created with [`Db::table`].
@@ -85,7 +189,7 @@ impl<T> Page<T> {
 ///     .table("users")
 ///     .select(&["id", "name"])
 ///     .where_("role", "admin")
-///     .where_op("age", ">=", 18)
+///     .where_group(|q| q.where_op("age", ">=", 18).or_where("verified", true))
 ///     .order_by_desc("created_at")
 ///     .limit(10)
 ///     .get()
@@ -97,13 +201,18 @@ pub struct QueryBuilder {
     db: Db,
     table: String,
     columns: Vec<String>,
+    raw_selects: Vec<(String, Vec<Value>)>,
+    sub_selects: Vec<(Box<QueryBuilder>, String)>,
     distinct: bool,
     joins: Vec<(String, String, String, &'static str, String)>,
     wheres: Vec<Clause>,
     groups: Vec<String>,
-    orders: Vec<(String, bool)>,
+    havings: Vec<Clause>,
+    orders: Vec<Order>,
+    unions: Vec<(Box<QueryBuilder>, bool)>,
     limit: Option<u64>,
     offset: Option<u64>,
+    lock: Option<Lock>,
     error: Option<String>,
 }
 
@@ -120,13 +229,18 @@ impl QueryBuilder {
             db,
             table: table.to_string(),
             columns: Vec::new(),
+            raw_selects: Vec::new(),
+            sub_selects: Vec::new(),
             distinct: false,
             joins: Vec::new(),
             wheres: Vec::new(),
             groups: Vec::new(),
+            havings: Vec::new(),
             orders: Vec::new(),
+            unions: Vec::new(),
             limit: None,
             offset: None,
+            lock: None,
             error: None,
         }
     }
@@ -135,9 +249,58 @@ impl QueryBuilder {
         self.db.dialect
     }
 
+    /// The table name (without alias).
+    pub fn table_name(&self) -> &str {
+        self.table.split_whitespace().next().unwrap_or(&self.table)
+    }
+
+    /// A fresh builder on another table using the same connection.
+    pub fn sub(&self, table: &str) -> QueryBuilder {
+        QueryBuilder::new(self.db.clone(), table)
+    }
+
+    fn fail(&mut self, msg: String) {
+        if self.error.is_none() {
+            self.error = Some(msg);
+        }
+    }
+
+    /// Mark the query invalid; it fails with `msg` when executed.
+    pub(crate) fn with_error(mut self, msg: String) -> Self {
+        self.fail(msg);
+        self
+    }
+
+    fn absorb_error(&mut self, other: &QueryBuilder) {
+        if let Some(e) = &other.error {
+            self.fail(e.clone());
+        }
+    }
+
+    // ---- selecting ----------------------------------------------------------
+
     /// Columns to select (default `*`).
     pub fn select(mut self, columns: &[&str]) -> Self {
         self.columns = columns.iter().map(|c| c.to_string()).collect();
+        self
+    }
+
+    /// Add columns to the selection.
+    pub fn add_select(mut self, columns: &[&str]) -> Self {
+        self.columns.extend(columns.iter().map(|c| c.to_string()));
+        self
+    }
+
+    /// Add a raw select expression with `?` bindings: `.select_raw("COUNT(*) AS n", [])`.
+    pub fn select_raw(mut self, expr: &str, binds: impl IntoIterator<Item = Value>) -> Self {
+        self.raw_selects.push((expr.to_string(), binds.into_iter().collect()));
+        self
+    }
+
+    /// Select a subquery as a column: `.select_sub(db.table("posts").select_raw("COUNT(*)", []).where_column("posts.user_id", "=", "users.id"), "posts_count")`.
+    pub fn select_sub(mut self, sub: QueryBuilder, alias: &str) -> Self {
+        self.absorb_error(&sub);
+        self.sub_selects.push((Box::new(sub), alias.to_string()));
         self
     }
 
@@ -146,6 +309,8 @@ impl QueryBuilder {
         self.distinct = true;
         self
     }
+
+    // ---- where ----------------------------------------------------------------
 
     /// `WHERE column = value`.
     pub fn where_(self, column: &str, value: impl Into<Value>) -> Self {
@@ -183,8 +348,52 @@ impl QueryBuilder {
                     self.wheres.push(Clause::Basic { or, column: column.into(), op, value });
                 }
             }
-            None => self.error = Some(format!("Invalid SQL operator `{op}`")),
+            None => self.fail(format!("Invalid SQL operator `{op}`")),
         }
+    }
+
+    /// A parenthesized group of conditions: `WHERE a = 1 AND (b = 2 OR c = 3)`.
+    ///
+    /// ```no_run
+    /// # use chyabrung_db::Db;
+    /// # fn f(db: Db) {
+    /// db.table("users").where_("active", true).where_group(|q| q.where_("role", "admin").or_where("role", "editor"));
+    /// # }
+    /// ```
+    pub fn where_group(self, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
+        self.push_group(false, f)
+    }
+
+    /// `OR (...)` group.
+    pub fn or_where_group(self, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
+        self.push_group(true, f)
+    }
+
+    fn push_group(mut self, or: bool, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
+        let inner = f(self.sub(&self.table));
+        self.absorb_error(&inner);
+        if !inner.wheres.is_empty() {
+            self.wheres.push(Clause::Group { or, clauses: inner.wheres });
+        }
+        self
+    }
+
+    /// Compare two columns: `.where_column("updated_at", ">", "created_at")`.
+    pub fn where_column(mut self, a: &str, op: &str, b: &str) -> Self {
+        match valid_operator(op) {
+            Some(op) => self.wheres.push(Clause::Column { or: false, a: a.into(), op, b: b.into() }),
+            None => self.fail(format!("Invalid SQL operator `{op}`")),
+        }
+        self
+    }
+
+    /// `OR` column comparison.
+    pub fn or_where_column(mut self, a: &str, op: &str, b: &str) -> Self {
+        match valid_operator(op) {
+            Some(op) => self.wheres.push(Clause::Column { or: true, a: a.into(), op, b: b.into() }),
+            None => self.fail(format!("Invalid SQL operator `{op}`")),
+        }
+        self
     }
 
     /// `WHERE column LIKE pattern`.
@@ -206,6 +415,18 @@ impl QueryBuilder {
         self
     }
 
+    /// `WHERE column BETWEEN low AND high`.
+    pub fn where_between(mut self, column: &str, low: impl Into<Value>, high: impl Into<Value>) -> Self {
+        self.wheres.push(Clause::Between { or: false, column: column.into(), low: low.into(), high: high.into(), not: false });
+        self
+    }
+
+    /// `WHERE column NOT BETWEEN low AND high`.
+    pub fn where_not_between(mut self, column: &str, low: impl Into<Value>, high: impl Into<Value>) -> Self {
+        self.wheres.push(Clause::Between { or: false, column: column.into(), low: low.into(), high: high.into(), not: true });
+        self
+    }
+
     /// `WHERE column IS NULL`.
     pub fn where_null(mut self, column: &str) -> Self {
         self.wheres.push(Clause::Null { or: false, column: column.into(), not: false });
@@ -224,6 +445,58 @@ impl QueryBuilder {
         self
     }
 
+    /// `OR` raw condition.
+    pub fn or_where_raw(mut self, sql: &str, binds: impl IntoIterator<Item = Value>) -> Self {
+        self.wheres.push(Clause::Raw { or: true, sql: sql.into(), binds: binds.into_iter().collect() });
+        self
+    }
+
+    /// `WHERE EXISTS (subquery)`.
+    pub fn where_exists(mut self, sub: QueryBuilder) -> Self {
+        self.absorb_error(&sub);
+        self.wheres.push(Clause::Exists { or: false, not: false, sub: Box::new(sub) });
+        self
+    }
+
+    /// `WHERE NOT EXISTS (subquery)`.
+    pub fn where_not_exists(mut self, sub: QueryBuilder) -> Self {
+        self.absorb_error(&sub);
+        self.wheres.push(Clause::Exists { or: false, not: true, sub: Box::new(sub) });
+        self
+    }
+
+    /// `OR EXISTS (subquery)`.
+    pub fn or_where_exists(mut self, sub: QueryBuilder) -> Self {
+        self.absorb_error(&sub);
+        self.wheres.push(Clause::Exists { or: true, not: false, sub: Box::new(sub) });
+        self
+    }
+
+    /// `WHERE column IN (subquery)`.
+    pub fn where_in_query(mut self, column: &str, sub: QueryBuilder) -> Self {
+        self.absorb_error(&sub);
+        self.wheres.push(Clause::InSub { or: false, column: column.into(), not: false, sub: Box::new(sub) });
+        self
+    }
+
+    /// `WHERE column NOT IN (subquery)`.
+    pub fn where_not_in_query(mut self, column: &str, sub: QueryBuilder) -> Self {
+        self.absorb_error(&sub);
+        self.wheres.push(Clause::InSub { or: false, column: column.into(), not: true, sub: Box::new(sub) });
+        self
+    }
+
+    /// Apply `f` only when `condition` is true (handy for optional filters).
+    pub fn when(self, condition: bool, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
+        if condition {
+            f(self)
+        } else {
+            self
+        }
+    }
+
+    // ---- joins, grouping, ordering ---------------------------------------------
+
     /// `INNER JOIN other ON a <op> b`.
     pub fn join(mut self, table: &str, a: &str, op: &str, b: &str) -> Self {
         self.push_join("INNER", table, a, op, b);
@@ -236,10 +509,16 @@ impl QueryBuilder {
         self
     }
 
+    /// `RIGHT JOIN other ON a <op> b` (not supported by older SQLite versions).
+    pub fn right_join(mut self, table: &str, a: &str, op: &str, b: &str) -> Self {
+        self.push_join("RIGHT", table, a, op, b);
+        self
+    }
+
     fn push_join(&mut self, kind: &str, table: &str, a: &str, op: &str, b: &str) {
         match valid_operator(op) {
             Some(op) => self.joins.push((kind.into(), table.into(), a.into(), op, b.into())),
-            None => self.error = Some(format!("Invalid join operator `{op}`")),
+            None => self.fail(format!("Invalid join operator `{op}`")),
         }
     }
 
@@ -249,21 +528,56 @@ impl QueryBuilder {
         self
     }
 
+    /// `HAVING expr <op> value`. `expr` may be a column or an aggregate like `COUNT(*)`.
+    pub fn having(mut self, expr: &str, op: &str, value: impl Into<Value>) -> Self {
+        match valid_operator(op) {
+            Some(op) if expr.contains('(') => {
+                self.havings.push(Clause::Raw { or: false, sql: format!("{expr} {op} ?"), binds: vec![value.into()] })
+            }
+            Some(op) => self.havings.push(Clause::Basic { or: false, column: expr.into(), op, value: value.into() }),
+            None => self.fail(format!("Invalid SQL operator `{op}`")),
+        }
+        self
+    }
+
+    /// Raw `HAVING` condition with `?` bindings.
+    pub fn having_raw(mut self, sql: &str, binds: impl IntoIterator<Item = Value>) -> Self {
+        self.havings.push(Clause::Raw { or: false, sql: sql.into(), binds: binds.into_iter().collect() });
+        self
+    }
+
     /// `ORDER BY column ASC`.
     pub fn order_by(mut self, column: &str) -> Self {
-        self.orders.push((column.into(), false));
+        self.orders.push(Order::Column(column.into(), false));
         self
     }
 
     /// `ORDER BY column DESC`.
     pub fn order_by_desc(mut self, column: &str) -> Self {
-        self.orders.push((column.into(), true));
+        self.orders.push(Order::Column(column.into(), true));
+        self
+    }
+
+    /// Raw `ORDER BY` expression (e.g. `"RANDOM()"`, `"score DESC NULLS LAST"`).
+    pub fn order_by_raw(mut self, expr: &str) -> Self {
+        self.orders.push(Order::Raw(expr.into()));
         self
     }
 
     /// Newest first by `created_at`.
     pub fn latest(self) -> Self {
         self.order_by_desc("created_at")
+    }
+
+    /// Oldest first by `created_at`.
+    pub fn oldest(self) -> Self {
+        self.order_by("created_at")
+    }
+
+    /// Remove all orderings.
+    pub fn reorder(mut self) -> Self {
+        self.orders.clear();
+        self
     }
 
     /// `LIMIT n`.
@@ -288,6 +602,32 @@ impl QueryBuilder {
         self.offset(n)
     }
 
+    /// `UNION` with another query (duplicates removed).
+    pub fn union(mut self, other: QueryBuilder) -> Self {
+        self.absorb_error(&other);
+        self.unions.push((Box::new(other), false));
+        self
+    }
+
+    /// `UNION ALL` with another query.
+    pub fn union_all(mut self, other: QueryBuilder) -> Self {
+        self.absorb_error(&other);
+        self.unions.push((Box::new(other), true));
+        self
+    }
+
+    /// `SELECT ... FOR UPDATE` (use inside a transaction; ignored on SQLite).
+    pub fn lock_for_update(mut self) -> Self {
+        self.lock = Some(Lock::Update);
+        self
+    }
+
+    /// Shared lock: `FOR SHARE` / `LOCK IN SHARE MODE` (ignored on SQLite).
+    pub fn shared_lock(mut self) -> Self {
+        self.lock = Some(Lock::Share);
+        self
+    }
+
     /// Whether this query has any `WHERE` clause.
     pub fn has_wheres(&self) -> bool {
         !self.wheres.is_empty()
@@ -300,24 +640,63 @@ impl QueryBuilder {
         }
     }
 
-    fn render_wheres(&self, sql: &mut Sql) {
-        if self.wheres.is_empty() {
-            return;
+    // ---- rendering ----------------------------------------------------------------
+
+    fn collect_tables(&self, out: &mut Vec<String>) {
+        let push = |t: &str, out: &mut Vec<String>| {
+            let t = t.split_whitespace().next().unwrap_or(t).to_string();
+            if !out.contains(&t) {
+                out.push(t);
+            }
+        };
+        push(&self.table, out);
+        for (_, t, ..) in &self.joins {
+            push(t, out);
         }
-        sql.push(" WHERE ");
+        fn walk(cs: &[Clause], out: &mut Vec<String>) {
+            for c in cs {
+                match c {
+                    Clause::Group { clauses, .. } => walk(clauses, out),
+                    Clause::Exists { sub, .. } | Clause::InSub { sub, .. } => sub.collect_tables(out),
+                    _ => {}
+                }
+            }
+        }
+        walk(&self.wheres, out);
+        for (s, _) in &self.sub_selects {
+            s.collect_tables(out);
+        }
+        for (u, _) in &self.unions {
+            u.collect_tables(out);
+        }
+    }
+
+    /// Column types for every table this query touches (Postgres only).
+    async fn types(&self) -> Result<Option<Arc<ColumnTypes>>> {
+        if self.d() != Dialect::Postgres {
+            return Ok(None);
+        }
+        let mut tables = Vec::new();
+        self.collect_tables(&mut tables);
+        self.db.column_types(&tables).await
+    }
+
+    async fn new_sql(&self) -> Result<Sql> {
+        Ok(Sql::new(self.d(), self.types().await?))
+    }
+
+    fn render_clauses(&self, clauses: &[Clause], sql: &mut Sql) {
         let d = self.d();
-        for (i, w) in self.wheres.iter().enumerate() {
-            let or = match w {
-                Clause::Basic { or, .. } | Clause::In { or, .. } | Clause::Null { or, .. } | Clause::Raw { or, .. } => *or,
-            };
+        let table = self.table_name().to_string();
+        for (i, w) in clauses.iter().enumerate() {
             if i > 0 {
-                sql.push(if or { " OR " } else { " AND " });
+                sql.push(if w.is_or() { " OR " } else { " AND " });
             }
             match w {
                 Clause::Basic { column, op, value, .. } => {
                     sql.push(&d.quote_ident(column));
                     sql.push(&format!(" {op} "));
-                    sql.bind(value.clone());
+                    sql.bind_for(&table, column, value.clone());
                 }
                 Clause::In { column, values, not, .. } => {
                     if values.is_empty() {
@@ -330,7 +709,7 @@ impl QueryBuilder {
                         if j > 0 {
                             sql.push(", ");
                         }
-                        sql.bind(v.clone());
+                        sql.bind_for(&table, column, v.clone());
                     }
                     sql.push(")");
                 }
@@ -343,8 +722,42 @@ impl QueryBuilder {
                     sql.push_raw_with_binds(raw, binds);
                     sql.push(")");
                 }
+                Clause::Column { a, op, b, .. } => {
+                    sql.push(&format!("{} {op} {}", d.quote_ident(a), d.quote_ident(b)));
+                }
+                Clause::Between { column, low, high, not, .. } => {
+                    sql.push(&d.quote_ident(column));
+                    sql.push(if *not { " NOT BETWEEN " } else { " BETWEEN " });
+                    sql.bind_for(&table, column, low.clone());
+                    sql.push(" AND ");
+                    sql.bind_for(&table, column, high.clone());
+                }
+                Clause::Group { clauses, .. } => {
+                    sql.push("(");
+                    self.render_clauses(clauses, sql);
+                    sql.push(")");
+                }
+                Clause::Exists { not, sub, .. } => {
+                    sql.push(if *not { "NOT EXISTS (" } else { "EXISTS (" });
+                    sub.render_select(sql, true);
+                    sql.push(")");
+                }
+                Clause::InSub { column, not, sub, .. } => {
+                    sql.push(&d.quote_ident(column));
+                    sql.push(if *not { " NOT IN (" } else { " IN (" });
+                    sub.render_select(sql, true);
+                    sql.push(")");
+                }
             }
         }
+    }
+
+    fn render_wheres(&self, sql: &mut Sql) {
+        if self.wheres.is_empty() {
+            return;
+        }
+        sql.push(" WHERE ");
+        self.render_clauses(&self.wheres, sql);
     }
 
     fn render_from(&self, sql: &mut Sql) {
@@ -359,28 +772,63 @@ impl QueryBuilder {
             let g: Vec<String> = self.groups.iter().map(|c| d.quote_ident(c)).collect();
             sql.push(&format!(" GROUP BY {}", g.join(", ")));
         }
+        if !self.havings.is_empty() {
+            sql.push(" HAVING ");
+            self.render_clauses(&self.havings, sql);
+        }
     }
 
-    /// Render the `SELECT` statement (for debugging and tests).
-    pub fn to_select_sql(&self) -> Sql {
+    fn render_columns(&self, sql: &mut Sql) {
         let d = self.d();
-        let mut sql = Sql::new(d);
+        // Raw selects replace `*`; sub-selects add to `table.*` (so counts sit next to the row).
+        let mut parts: Vec<String> = self.columns.iter().map(|c| d.quote_ident(c)).collect();
+        if parts.is_empty() && self.raw_selects.is_empty() {
+            parts.push(if self.sub_selects.is_empty() { "*".into() } else { format!("{}.*", d.quote_ident(self.table_name())) });
+        }
+        let mut first = parts.is_empty();
+        sql.push(&parts.join(", "));
+        for (expr, binds) in &self.raw_selects {
+            if !first {
+                sql.push(", ");
+            }
+            first = false;
+            sql.push_raw_with_binds(expr, binds);
+        }
+        for (sub, alias) in &self.sub_selects {
+            sql.push(if first { "(" } else { ", (" });
+            first = false;
+            sub.render_select(sql, true);
+            sql.push(&format!(") AS {}", d.quote_ident(alias)));
+        }
+    }
+
+    fn render_select(&self, sql: &mut Sql, with_tail: bool) {
         sql.push("SELECT ");
         if self.distinct {
             sql.push("DISTINCT ");
         }
-        if self.columns.is_empty() {
-            sql.push("*");
-        } else {
-            let c: Vec<String> = self.columns.iter().map(|c| d.quote_ident(c)).collect();
-            sql.push(&c.join(", "));
+        self.render_columns(sql);
+        self.render_from(sql);
+        if !with_tail {
+            return;
         }
-        self.render_from(&mut sql);
+        for (u, all) in &self.unions {
+            sql.push(if *all { " UNION ALL " } else { " UNION " });
+            u.render_select(sql, false);
+        }
+        self.render_tail(sql);
+    }
+
+    fn render_tail(&self, sql: &mut Sql) {
+        let d = self.d();
         if !self.orders.is_empty() {
             let o: Vec<String> = self
                 .orders
                 .iter()
-                .map(|(c, desc)| format!("{} {}", d.quote_ident(c), if *desc { "DESC" } else { "ASC" }))
+                .map(|o| match o {
+                    Order::Column(c, desc) => format!("{} {}", d.quote_ident(c), if *desc { "DESC" } else { "ASC" }),
+                    Order::Raw(r) => r.clone(),
+                })
                 .collect();
             sql.push(&format!(" ORDER BY {}", o.join(", ")));
         }
@@ -394,30 +842,40 @@ impl QueryBuilder {
             },
             (None, None) => {}
         }
+        match (self.lock, d) {
+            (Some(Lock::Update), Dialect::Postgres | Dialect::MySql) => sql.push(" FOR UPDATE"),
+            (Some(Lock::Share), Dialect::Postgres) => sql.push(" FOR SHARE"),
+            (Some(Lock::Share), Dialect::MySql) => sql.push(" LOCK IN SHARE MODE"),
+            _ => {}
+        }
+    }
+
+    /// Render the `SELECT` statement (for debugging and tests). Postgres type
+    /// casts are added only when the query runs.
+    pub fn to_select_sql(&self) -> Sql {
+        let mut sql = Sql::new(self.d(), None);
+        self.render_select(&mut sql, true);
         sql
     }
 
-    // ---- terminal operations ----------------------------------------------
-
-    /// Fetch all matching rows as `T`.
-    pub async fn get<T: DeserializeOwned>(&self) -> Result<Vec<T>> {
-        self.check()?;
-        let sql = self.to_select_sql();
-        let rows = self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await?;
-        rows.into_iter().map(|r| from_row(r).map_err(row_err::<T>)).collect()
-    }
+    // ---- reading --------------------------------------------------------------------
 
     pub(crate) async fn get_rows(&self) -> Result<Vec<crate::de::Row>> {
         self.check()?;
-        let sql = self.to_select_sql();
+        let mut sql = self.new_sql().await?;
+        self.render_select(&mut sql, true);
         self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await
+    }
+
+    /// Fetch all matching rows as `T`.
+    pub async fn get<T: DeserializeOwned>(&self) -> Result<Vec<T>> {
+        let rows = self.get_rows().await?;
+        rows.into_iter().map(|r| from_row(r).map_err(row_err::<T>)).collect()
     }
 
     /// Fetch rows as JSON objects.
     pub async fn get_json(&self) -> Result<Vec<serde_json::Value>> {
-        self.check()?;
-        let sql = self.to_select_sql();
-        let rows = self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await?;
+        let rows = self.get_rows().await?;
         Ok(rows.iter().map(|r| serde_json::Value::Object(row_to_json(r))).collect())
     }
 
@@ -449,7 +907,7 @@ impl QueryBuilder {
             .ok_or_else(|| Error::not_found(format!("Record {shown} not found in `{}`", self.table)))
     }
 
-    /// Count matching rows.
+    /// Count matching rows (correct with `GROUP BY`, `DISTINCT` and unions).
     pub async fn count(&self) -> Result<i64> {
         self.aggregate("COUNT(*)").await.map(|v| v.unwrap_or(0))
     }
@@ -459,10 +917,21 @@ impl QueryBuilder {
         Ok(self.clone().limit(1).get::<serde_json::Value>().await?.into_iter().next().is_some())
     }
 
+    /// Whether no row matches.
+    pub async fn doesnt_exist(&self) -> Result<bool> {
+        Ok(!self.exists().await?)
+    }
+
     /// `SUM(column)`.
     pub async fn sum(&self, column: &str) -> Result<f64> {
         let c = self.d().quote_ident(column);
         self.aggregate::<f64>(&format!("SUM({c})")).await.map(|v| v.unwrap_or(0.0))
+    }
+
+    /// `AVG(column)`.
+    pub async fn avg(&self, column: &str) -> Result<Option<f64>> {
+        let c = self.d().quote_ident(column);
+        self.aggregate::<f64>(&format!("AVG({c})")).await
     }
 
     /// `MAX(column)`.
@@ -479,9 +948,21 @@ impl QueryBuilder {
 
     async fn aggregate<T: DeserializeOwned>(&self, expr: &str) -> Result<Option<T>> {
         self.check()?;
-        let mut sql = Sql::new(self.d());
-        sql.push(&format!("SELECT {expr} AS aggregate"));
-        self.render_from(&mut sql);
+        let mut sql = self.new_sql().await?;
+        let complex = !self.groups.is_empty() || !self.unions.is_empty() || self.distinct;
+        if complex {
+            // Aggregate over the full query as a derived table.
+            sql.push(&format!("SELECT {expr} AS aggregate FROM ("));
+            let mut inner = self.clone();
+            inner.orders.clear();
+            inner.limit = None;
+            inner.offset = None;
+            inner.render_select(&mut sql, true);
+            sql.push(") AS chy_aggregate");
+        } else {
+            sql.push(&format!("SELECT {expr} AS aggregate"));
+            self.render_from(&mut sql);
+        }
         let rows = self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await?;
         match rows.into_iter().next() {
             Some(row) => from_row::<Option<T>>(row).map_err(row_err::<T>),
@@ -506,6 +987,45 @@ impl QueryBuilder {
         Ok(Page { data, total, per_page, current_page: page, last_page: last_page.max(1) })
     }
 
+    /// Process results in chunks of `size` rows (by `LIMIT`/`OFFSET`; give the
+    /// query a stable `order_by`). Stops at the first error.
+    ///
+    /// ```no_run
+    /// # use chyabrung_db::Db;
+    /// # async fn run(db: Db) -> chyabrung_core::Result<()> {
+    /// db.table("users").order_by("id").chunk(500, |users: Vec<serde_json::Value>| async move {
+    ///     println!("{} users", users.len());
+    ///     Ok(())
+    /// }).await?;
+    /// # Ok(()) }
+    /// ```
+    pub async fn chunk<T, F, Fut>(&self, size: u64, mut f: F) -> Result<u64>
+    where
+        T: DeserializeOwned,
+        F: FnMut(Vec<T>) -> Fut,
+        Fut: Future<Output = Result<()>>,
+    {
+        let size = size.max(1);
+        let mut offset = 0;
+        let mut total = 0;
+        loop {
+            let rows: Vec<T> = self.clone().limit(size).offset(offset).get().await?;
+            let n = rows.len() as u64;
+            if n == 0 {
+                break;
+            }
+            total += n;
+            f(rows).await?;
+            if n < size {
+                break;
+            }
+            offset += size;
+        }
+        Ok(total)
+    }
+
+    // ---- writing ----------------------------------------------------------------------
+
     fn object(data: &impl Serialize) -> Result<Vec<(String, Value)>> {
         match serde_json::to_value(data)? {
             serde_json::Value::Object(map) => Ok(map.into_iter().map(|(k, v)| (k, Value::from_json(v))).collect()),
@@ -513,38 +1033,140 @@ impl QueryBuilder {
         }
     }
 
-    fn insert_sql(&self, cols: &[(String, Value)]) -> Sql {
+    fn objects<T: Serialize>(rows: &[T]) -> Result<(Vec<String>, Vec<Vec<Value>>)> {
+        let mut columns: Vec<String> = Vec::new();
+        let mut maps = Vec::with_capacity(rows.len());
+        for r in rows {
+            let obj = Self::object(r)?;
+            for (k, _) in &obj {
+                if !columns.contains(k) {
+                    columns.push(k.clone());
+                }
+            }
+            maps.push(obj);
+        }
+        let values = maps
+            .into_iter()
+            .map(|obj| {
+                columns
+                    .iter()
+                    .map(|c| obj.iter().find(|(k, _)| k == c).map(|(_, v)| v.clone()).unwrap_or(Value::Null))
+                    .collect()
+            })
+            .collect();
+        Ok((columns, values))
+    }
+
+    fn insert_values_sql(&self, sql: &mut Sql, verb: &str, columns: &[String], rows: &[Vec<Value>]) {
         let d = self.d();
-        let mut sql = Sql::new(d);
-        sql.push(&format!("INSERT INTO {} (", d.quote_ident(&self.table)));
-        let names: Vec<String> = cols.iter().map(|(k, _)| d.quote_ident(k)).collect();
+        let table = self.table_name().to_string();
+        sql.push(&format!("{verb} {} (", d.quote_ident(&self.table)));
+        let names: Vec<String> = columns.iter().map(|k| d.quote_ident(k)).collect();
         sql.push(&names.join(", "));
-        sql.push(") VALUES (");
-        for (i, (_, v)) in cols.iter().enumerate() {
-            if i > 0 {
+        sql.push(") VALUES ");
+        for (r, row) in rows.iter().enumerate() {
+            if r > 0 {
                 sql.push(", ");
             }
-            sql.bind(v.clone());
+            sql.push("(");
+            for (i, v) in row.iter().enumerate() {
+                if i > 0 {
+                    sql.push(", ");
+                }
+                sql.bind_for(&table, &columns[i], v.clone());
+            }
+            sql.push(")");
         }
-        sql.push(")");
-        sql
     }
 
     /// Insert a row from any `Serialize` struct or JSON object. Returns affected rows.
     pub async fn insert(&self, data: &impl Serialize) -> Result<u64> {
-        self.check()?;
-        let cols = Self::object(data)?;
-        let sql = self.insert_sql(&cols);
-        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected())
+        self.insert_many(std::slice::from_ref(data)).await
     }
 
-    /// Insert several rows.
+    /// Insert several rows in one statement. Returns affected rows.
     pub async fn insert_many<T: Serialize>(&self, rows: &[T]) -> Result<u64> {
-        let mut n = 0;
-        for r in rows {
-            n += self.insert(r).await?;
+        self.check()?;
+        if rows.is_empty() {
+            return Ok(0);
         }
-        Ok(n)
+        let (columns, values) = Self::objects(rows)?;
+        let mut sql = self.new_sql().await?;
+        self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &values);
+        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
+    }
+
+    /// Insert rows, silently skipping ones that violate a unique constraint.
+    pub async fn insert_or_ignore<T: Serialize>(&self, rows: &[T]) -> Result<u64> {
+        self.check()?;
+        if rows.is_empty() {
+            return Ok(0);
+        }
+        let (columns, values) = Self::objects(rows)?;
+        let mut sql = self.new_sql().await?;
+        match self.d() {
+            Dialect::MySql => self.insert_values_sql(&mut sql, "INSERT IGNORE INTO", &columns, &values),
+            _ => {
+                self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &values);
+                sql.push(" ON CONFLICT DO NOTHING");
+            }
+        }
+        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
+    }
+
+    /// Insert rows or update them when `unique_by` already exists.
+    ///
+    /// `update` lists the columns to overwrite (empty = every inserted column
+    /// except `unique_by`). `unique_by` must match a unique index (Postgres
+    /// and SQLite use it as the conflict target; MySQL uses any unique key).
+    ///
+    /// ```no_run
+    /// # use chyabrung_db::Db;
+    /// # async fn run(db: Db) -> chyabrung_core::Result<()> {
+    /// db.table("prices")
+    ///     .upsert(&[serde_json::json!({"sku": "CHY-1", "price": 99})], &["sku"], &["price"])
+    ///     .await?;
+    /// # Ok(()) }
+    /// ```
+    pub async fn upsert<T: Serialize>(&self, rows: &[T], unique_by: &[&str], update: &[&str]) -> Result<u64> {
+        self.check()?;
+        if rows.is_empty() {
+            return Ok(0);
+        }
+        if unique_by.is_empty() {
+            return Err(Error::internal("upsert needs at least one `unique_by` column"));
+        }
+        let (columns, values) = Self::objects(rows)?;
+        let d = self.d();
+        let update: Vec<String> = if update.is_empty() {
+            columns.iter().filter(|c| !unique_by.contains(&c.as_str())).cloned().collect()
+        } else {
+            update.iter().map(|s| s.to_string()).collect()
+        };
+        let mut sql = self.new_sql().await?;
+        self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &values);
+        match d {
+            Dialect::MySql => {
+                let sets: Vec<String> = if update.is_empty() {
+                    let c = d.quote_ident(unique_by[0]);
+                    vec![format!("{c} = {c}")]
+                } else {
+                    update.iter().map(|c| format!("{0} = VALUES({0})", d.quote_ident(c))).collect()
+                };
+                sql.push(&format!(" ON DUPLICATE KEY UPDATE {}", sets.join(", ")));
+            }
+            _ => {
+                let target: Vec<String> = unique_by.iter().map(|c| d.quote_ident(c)).collect();
+                if update.is_empty() {
+                    sql.push(&format!(" ON CONFLICT ({}) DO NOTHING", target.join(", ")));
+                } else {
+                    let sets: Vec<String> =
+                        update.iter().map(|c| format!("{0} = excluded.{0}", d.quote_ident(c))).collect();
+                    sql.push(&format!(" ON CONFLICT ({}) DO UPDATE SET {}", target.join(", "), sets.join(", ")));
+                }
+            }
+        }
+        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }
 
     /// Insert a row and return the new `id`. Fields that are `null` are skipped
@@ -556,7 +1178,16 @@ impl QueryBuilder {
     pub(crate) async fn insert_get_key(&self, data: &impl Serialize, pk: &str) -> Result<i64> {
         self.check()?;
         let cols: Vec<(String, Value)> = Self::object(data)?.into_iter().filter(|(_, v)| !v.is_null()).collect();
-        let mut sql = self.insert_sql(&cols);
+        let (columns, values): (Vec<String>, Vec<Value>) = cols.into_iter().unzip();
+        let mut sql = self.new_sql().await?;
+        if columns.is_empty() {
+            sql.push(&match self.d() {
+                Dialect::MySql => format!("INSERT INTO {} () VALUES ()", self.d().quote_ident(&self.table)),
+                _ => format!("INSERT INTO {} DEFAULT VALUES", self.d().quote_ident(&self.table)),
+            });
+        } else {
+            self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &[values]);
+        }
         if matches!(self.d(), Dialect::Postgres | Dialect::Sqlite) {
             sql.push(&format!(" RETURNING {}", self.d().quote_ident(pk)));
             let rows = self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await?;
@@ -564,7 +1195,7 @@ impl QueryBuilder {
             return from_row::<i64>(row).map_err(row_err::<i64>);
         }
         let res = self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?;
-        res.last_insert_id()
+        res.last_insert_id
             .ok_or_else(|| Error::internal("The database did not report the inserted id"))
     }
 
@@ -576,17 +1207,18 @@ impl QueryBuilder {
             return Ok(0);
         }
         let d = self.d();
-        let mut sql = Sql::new(d);
+        let table = self.table_name().to_string();
+        let mut sql = self.new_sql().await?;
         sql.push(&format!("UPDATE {} SET ", d.quote_ident(&self.table)));
         for (i, (k, v)) in cols.into_iter().enumerate() {
             if i > 0 {
                 sql.push(", ");
             }
             sql.push(&format!("{} = ", d.quote_ident(&k)));
-            sql.bind(v);
+            sql.bind_for(&table, &k, v);
         }
         self.render_wheres(&mut sql);
-        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected())
+        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }
 
     /// Increment a numeric column.
@@ -603,27 +1235,28 @@ impl QueryBuilder {
         self.check()?;
         let d = self.d();
         let c = d.quote_ident(column);
-        let mut sql = Sql::new(d);
+        let mut sql = self.new_sql().await?;
         sql.push(&format!("UPDATE {} SET {c} = {c} {sign} ", d.quote_ident(&self.table)));
         sql.bind(by);
         self.render_wheres(&mut sql);
-        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected())
+        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }
 
     /// Delete matching rows. Returns affected rows.
     pub async fn delete(&self) -> Result<u64> {
         self.check()?;
         let d = self.d();
-        let mut sql = Sql::new(d);
+        let mut sql = self.new_sql().await?;
         sql.push(&format!("DELETE FROM {}", d.quote_ident(&self.table)));
         self.render_wheres(&mut sql);
-        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected())
+        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     fn qb(d: Dialect) -> QueryBuilder {
         let mut db = Db::disconnected("test");
@@ -660,8 +1293,61 @@ mod tests {
     }
 
     #[test]
+    fn groups_subqueries_having_unions_locks() {
+        let posts = qb(Dialect::Postgres).sub("posts").select_raw("1", []).where_column("posts.user_id", "=", "users.id").where_("published", true);
+        let s = qb(Dialect::Postgres)
+            .where_("active", true)
+            .where_group(|q| q.where_("role", "admin").or_where("role", "editor"))
+            .where_exists(posts)
+            .where_between("age", 18, 65)
+            .where_in_query("team_id", qb(Dialect::Postgres).sub("teams").select(&["id"]).where_("paid", true))
+            .group_by("role")
+            .having("COUNT(*)", ">", 1)
+            .union(qb(Dialect::Postgres).where_("id", 1))
+            .lock_for_update()
+            .to_select_sql();
+        assert_eq!(
+            s.text,
+            r#"SELECT * FROM "users" WHERE "active" = $1 AND ("role" = $2 OR "role" = $3) AND EXISTS (SELECT 1 FROM "posts" WHERE "posts"."user_id" = "users"."id" AND "published" = $4) AND "age" BETWEEN $5 AND $6 AND "team_id" IN (SELECT "id" FROM "teams" WHERE "paid" = $7) GROUP BY "role" HAVING (COUNT(*) > $8) UNION SELECT * FROM "users" WHERE "id" = $9 FOR UPDATE"#
+        );
+        assert_eq!(s.binds.len(), 9);
+    }
+
+    #[test]
+    fn sub_selects() {
+        let count = qb(Dialect::Sqlite).sub("posts").select_raw("COUNT(*)", []).where_column("posts.user_id", "=", "users.id");
+        let s = qb(Dialect::Sqlite).select_sub(count, "posts_count").to_select_sql();
+        assert_eq!(
+            s.text,
+            r#"SELECT "users".*, (SELECT COUNT(*) FROM "posts" WHERE "posts"."user_id" = "users"."id") AS "posts_count" FROM "users""#
+        );
+    }
+
+    #[test]
+    fn pg_casts() {
+        let mut types = HashMap::new();
+        let mut cols = HashMap::new();
+        cols.insert("created_at".to_string(), "timestamptz".to_string());
+        cols.insert("id".to_string(), "int8".to_string());
+        cols.insert("tags".to_string(), "_text".to_string());
+        types.insert("users".to_string(), Arc::new(cols));
+        let mut sql = Sql::new(Dialect::Postgres, Some(Arc::new(types)));
+        sql.bind_for("users", "created_at", Value::Text("2024-01-01T00:00:00Z".into()));
+        sql.push(" ");
+        sql.bind_for("users", "id", Value::Int(1));
+        sql.push(" ");
+        sql.bind_for("users", "users.id", Value::Null);
+        sql.push(" ");
+        sql.bind_for("users", "tags", Value::Text(r#"["a","b c"]"#.into()));
+        assert_eq!(sql.text, r#"$1::"timestamptz" $2 $3::"int8" $4::"_text""#);
+        assert_eq!(sql.binds[3], Value::Text(r#"{"a","b c"}"#.into()));
+    }
+
+    #[test]
     fn invalid_operator_is_reported() {
         let q = qb(Dialect::Sqlite).where_op("x", "; DROP TABLE", 1);
+        assert!(q.check().is_err());
+        let q = qb(Dialect::Sqlite).where_group(|q| q.where_op("x", "nope", 1));
         assert!(q.check().is_err());
     }
 
@@ -669,5 +1355,11 @@ mod tests {
     fn null_equals_becomes_is_null() {
         let s = qb(Dialect::Sqlite).where_("x", None::<i64>).to_select_sql();
         assert!(s.text.ends_with("\"x\" IS NULL"));
+    }
+
+    #[test]
+    fn when_conditional() {
+        let s = qb(Dialect::Sqlite).when(false, |q| q.where_("a", 1)).when(true, |q| q.where_("b", 2)).to_select_sql();
+        assert_eq!(s.text, r#"SELECT * FROM "users" WHERE "b" = ?"#);
     }
 }

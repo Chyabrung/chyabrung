@@ -35,7 +35,7 @@ chy new hello-blog --template blog     # or: api, saas
 cd hello-blog
 chy migrate                            # applies migrations/*.sql
 chy db:seed                            # runs database/seeds/*.sql
-chy dev                                # http://127.0.0.1:3000
+chy dev                                # http://127.0.0.1:2007
 ```
 
 `chy dev` builds the app, runs it, watches `src/`, `app/` and

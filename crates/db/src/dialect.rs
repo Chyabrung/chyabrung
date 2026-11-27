@@ -67,7 +67,11 @@ impl Dialect {
             },
             Value::Int(i) => i.to_string(),
             Value::Float(f) => f.to_string(),
-            Value::Text(s) => format!("'{}'", s.replace('\'', "''")),
+            Value::Text(s) => match self {
+                // MySQL also treats backslash as an escape character by default.
+                Dialect::MySql => format!("'{}'", s.replace('\\', "\\\\").replace('\'', "''")),
+                _ => format!("'{}'", s.replace('\'', "''")),
+            },
             Value::Bytes(b) => {
                 let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
                 match self {
@@ -139,6 +143,13 @@ mod tests {
         assert_eq!(Dialect::Sqlite.quote_ident("a\"b"), "\"a\"\"b\"");
         assert_eq!(Dialect::Sqlite.quote_ident("users.*"), "\"users\".*");
         assert_eq!(Dialect::Sqlite.quote_ident("name as n"), "\"name\" AS \"n\"");
+    }
+
+    #[test]
+    fn text_literals_are_escaped() {
+        let v = Value::Text(r"it's \' x".into());
+        assert_eq!(Dialect::Postgres.literal(&v), r"'it''s \'' x'");
+        assert_eq!(Dialect::MySql.literal(&v), r"'it''s \\'' x'");
     }
 
     #[test]

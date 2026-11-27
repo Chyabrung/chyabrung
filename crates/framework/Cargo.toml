@@ -63,3 +63,7 @@ required-features = ["full"]
 
 [package.metadata.docs.rs]
 all-features = true
+
+[[test]]
+name = "orm"
+required-features = ["full"]

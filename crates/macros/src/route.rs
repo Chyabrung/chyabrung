@@ -3,13 +3,13 @@ use quote::quote;
 use syn::parse::ParseStream;
 use syn::{Ident, ItemFn, LitStr, Token};
 
-struct RouteArgs {
-    method: Option<LitStr>,
-    path: LitStr,
-    name: Option<LitStr>,
+pub(crate) struct RouteArgs {
+    pub(crate) method: Option<LitStr>,
+    pub(crate) path: LitStr,
+    pub(crate) name: Option<LitStr>,
 }
 
-fn parse_args(has_method: bool, input: ParseStream) -> syn::Result<RouteArgs> {
+pub(crate) fn parse_args(has_method: bool, input: ParseStream) -> syn::Result<RouteArgs> {
     let method = if has_method {
         None
     } else {
@@ -52,16 +52,7 @@ pub fn expand(method: Option<&str>, attr: TokenStream, item: TokenStream) -> syn
         (None, Some(m)) => m.value().to_ascii_uppercase(),
         (None, None) => return Err(syn::Error::new(proc_macro2::Span::call_site(), "missing method")),
     };
-    let method_ident = Ident::new(&method_str, proc_macro2::Span::call_site());
-    let method_ts = match method_str.as_str() {
-        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" => {
-            quote!(::chyabrung::http::Method::#method_ident)
-        }
-        other => {
-            let lit = LitStr::new(other, proc_macro2::Span::call_site());
-            quote!(::chyabrung::http::Method::from_bytes(#lit.as_bytes()).unwrap_or(::chyabrung::http::Method::GET))
-        }
-    };
+    let method_ts = method_tokens(&method_str);
     let path = &args.path;
     let name = args.name.as_ref().map(|n| quote!(.name(#n)));
     let doc = format!("Route `{method_str} {}` (register with `App::mount({ident})`).", path.value());
@@ -78,4 +69,18 @@ pub fn expand(method: Option<&str>, attr: TokenStream, item: TokenStream) -> syn
             }
         }
     })
+}
+
+/// `::chyabrung::http::Method::GET` etc. for a method name.
+pub(crate) fn method_tokens(method: &str) -> TokenStream {
+    match method {
+        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" => {
+            let ident = Ident::new(method, proc_macro2::Span::call_site());
+            quote!(::chyabrung::http::Method::#ident)
+        }
+        other => {
+            let lit = LitStr::new(other, proc_macro2::Span::call_site());
+            quote!(::chyabrung::http::Method::from_bytes(#lit.as_bytes()).unwrap_or(::chyabrung::http::Method::GET))
+        }
+    }
 }

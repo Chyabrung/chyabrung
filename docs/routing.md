@@ -16,7 +16,7 @@ async fn main() {
         .patch("/posts/:id", patch_post)
         .delete("/posts/:id", delete_post)
         .any("/webhook", webhook)          // every method
-        .listen("0.0.0.0:3000")            // HTTP/1.1 + HTTP/2, graceful shutdown on Ctrl-C/SIGTERM
+        .listen("0.0.0.0:2007")            // HTTP/1.1 + HTTP/2, graceful shutdown on Ctrl-C/SIGTERM
         .await;
 }
 ```

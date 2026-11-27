@@ -1,4 +1,9 @@
 //! Connections, pooling, raw queries and transactions.
+//!
+//! Each database uses SQLx's native driver (enabled by the `sqlite`,
+//! `postgres` and `mysql` features), so every column type can be read:
+//! timestamps, dates, UUIDs, JSON/JSONB, NUMERIC/DECIMAL, unsigned integers
+//! and Postgres arrays all map to [`Value`]s.
 
 use crate::de::{from_row, Row};
 use crate::dialect::Dialect;
@@ -6,11 +11,10 @@ use crate::query::QueryBuilder;
 use crate::value::Value;
 use chyabrung_core::{Error, Result};
 use serde::de::DeserializeOwned;
-use sqlx::any::{AnyPoolOptions, AnyQueryResult, AnyRow};
-use sqlx::{Any, AnyPool, Column, Row as _, ValueRef};
+use std::collections::HashMap;
 use std::future::Future;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 /// Options for opening a connection pool.
@@ -52,110 +56,357 @@ pub fn db_err(e: sqlx::Error) -> Error {
     }
 }
 
-/// Where queries are executed: the pool, or an open transaction.
+/// Result of a write statement.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ExecResult {
+    pub rows_affected: u64,
+    pub last_insert_id: Option<i64>,
+}
+
+type TxSlot<DB> = Arc<Mutex<Option<sqlx::Transaction<'static, DB>>>>;
+
+/// Where queries are executed: a native pool, an open transaction, or nowhere.
 #[derive(Clone)]
 pub(crate) enum Executor {
-    Pool(AnyPool),
-    Tx(Arc<Mutex<Option<sqlx::Transaction<'static, Any>>>>),
+    #[cfg(feature = "sqlite")]
+    Sqlite(sqlx::SqlitePool),
+    #[cfg(feature = "sqlite")]
+    SqliteTx(TxSlot<sqlx::Sqlite>),
+    #[cfg(feature = "postgres")]
+    Pg(sqlx::PgPool),
+    #[cfg(feature = "postgres")]
+    PgTx(TxSlot<sqlx::Postgres>),
+    #[cfg(feature = "mysql")]
+    MySql(sqlx::MySqlPool),
+    #[cfg(feature = "mysql")]
+    MySqlTx(TxSlot<sqlx::MySql>),
     Disconnected(Arc<str>),
 }
 
-fn bind_all<'q>(
-    mut q: sqlx::query::Query<'q, Any, sqlx::any::AnyArguments<'q>>,
-    binds: &[Value],
-) -> sqlx::query::Query<'q, Any, sqlx::any::AnyArguments<'q>> {
-    for v in binds {
-        q = match v {
-            Value::Null => q.bind(None::<String>),
-            Value::Bool(b) => q.bind(*b),
-            Value::Int(i) => q.bind(*i),
-            Value::Float(f) => q.bind(*f),
-            Value::Text(s) => q.bind(s.clone()),
-            Value::Bytes(b) => q.bind(b.clone()),
-        };
-    }
-    q
+fn not_connected(why: &str) -> Error {
+    Error::unavailable(format!("Database is not connected: {why}"))
 }
 
-/// Convert an `AnyRow` into a [`Row`].
-pub(crate) fn convert_row(row: &AnyRow) -> Row {
-    let mut out = Vec::with_capacity(row.columns().len());
-    for (i, col) in row.columns().iter().enumerate() {
-        let name = col.name().to_string();
-        let is_null = row.try_get_raw(i).map(|v| v.is_null()).unwrap_or(true);
-        let value = if is_null {
-            Value::Null
-        } else if let Ok(v) = row.try_get::<i64, _>(i) {
-            Value::Int(v)
-        } else if let Ok(v) = row.try_get::<f64, _>(i) {
-            Value::Float(v)
-        } else if let Ok(v) = row.try_get::<String, _>(i) {
-            Value::Text(v)
-        } else if let Ok(v) = row.try_get::<bool, _>(i) {
-            Value::Bool(v)
-        } else if let Ok(v) = row.try_get::<Vec<u8>, _>(i) {
-            Value::Bytes(v)
-        } else if let Ok(v) = row.try_get::<i32, _>(i) {
-            Value::Int(v as i64)
-        } else if let Ok(v) = row.try_get::<f32, _>(i) {
-            Value::Float(v as f64)
-        } else {
-            tracing::warn!(column = %name, "unsupported column type; returning NULL");
-            Value::Null
-        };
-        out.push((name, value));
+fn tx_done() -> Error {
+    Error::internal("Transaction already finished")
+}
+
+/// Bind [`Value`]s to a query (works for every driver).
+macro_rules! bind_all {
+    ($q:expr, $binds:expr) => {{
+        let mut q = $q;
+        for v in $binds.iter() {
+            q = match v {
+                Value::Null => q.bind(None::<String>),
+                Value::Bool(b) => q.bind(*b),
+                Value::Int(i) => q.bind(*i),
+                Value::Float(f) => q.bind(*f),
+                Value::Text(s) => q.bind(s.clone()),
+                Value::Bytes(b) => q.bind(b.clone()),
+            };
+        }
+        q
+    }};
+}
+
+/// Run `$body` against whichever executor is active. Inside the body, `$e`
+/// is the pool or connection and `Driver` the SQLx database type.
+macro_rules! on_executor {
+    ($exec:expr, $e:ident => $body:expr) => {
+        match $exec {
+            #[cfg(feature = "sqlite")]
+            Executor::Sqlite(pool) => {
+                #[allow(dead_code)]
+                type Driver = sqlx::Sqlite;
+                let $e = pool;
+                $body
+            }
+            #[cfg(feature = "sqlite")]
+            Executor::SqliteTx(tx) => {
+                #[allow(dead_code)]
+                type Driver = sqlx::Sqlite;
+                let mut guard = tx.lock().await;
+                let t = guard.as_mut().ok_or_else(tx_done)?;
+                let $e = &mut **t;
+                $body
+            }
+            #[cfg(feature = "postgres")]
+            Executor::Pg(pool) => {
+                #[allow(dead_code)]
+                type Driver = sqlx::Postgres;
+                let $e = pool;
+                $body
+            }
+            #[cfg(feature = "postgres")]
+            Executor::PgTx(tx) => {
+                #[allow(dead_code)]
+                type Driver = sqlx::Postgres;
+                let mut guard = tx.lock().await;
+                let t = guard.as_mut().ok_or_else(tx_done)?;
+                let $e = &mut **t;
+                $body
+            }
+            #[cfg(feature = "mysql")]
+            Executor::MySql(pool) => {
+                #[allow(dead_code)]
+                type Driver = sqlx::MySql;
+                let $e = pool;
+                $body
+            }
+            #[cfg(feature = "mysql")]
+            Executor::MySqlTx(tx) => {
+                #[allow(dead_code)]
+                type Driver = sqlx::MySql;
+                let mut guard = tx.lock().await;
+                let t = guard.as_mut().ok_or_else(tx_done)?;
+                let $e = &mut **t;
+                $body
+            }
+            Executor::Disconnected(why) => Err(not_connected(why)),
+        }
+    };
+}
+
+/// Driver-specific conversions into framework types.
+trait NativeResult {
+    fn into_exec(self) -> ExecResult;
+}
+
+#[cfg(feature = "sqlite")]
+impl NativeResult for sqlx::sqlite::SqliteQueryResult {
+    fn into_exec(self) -> ExecResult {
+        ExecResult { rows_affected: self.rows_affected(), last_insert_id: Some(self.last_insert_rowid()) }
     }
-    out
+}
+
+#[cfg(feature = "postgres")]
+impl NativeResult for sqlx::postgres::PgQueryResult {
+    fn into_exec(self) -> ExecResult {
+        ExecResult { rows_affected: self.rows_affected(), last_insert_id: None }
+    }
+}
+
+#[cfg(feature = "mysql")]
+impl NativeResult for sqlx::mysql::MySqlQueryResult {
+    fn into_exec(self) -> ExecResult {
+        ExecResult { rows_affected: self.rows_affected(), last_insert_id: i64::try_from(self.last_insert_id()).ok() }
+    }
+}
+
+trait NativeRow {
+    fn convert(&self) -> Row;
+}
+
+/// Try decoding a column as each listed type; the first success becomes a `Value`.
+macro_rules! try_decode {
+    ($row:expr, $i:expr, $( $t:ty => $map:expr ),+ $(,)?) => {{
+        let mut out: Option<Value> = None;
+        $(
+            if out.is_none() {
+                if let Ok(v) = sqlx::Row::try_get::<$t, _>($row, $i) {
+                    #[allow(clippy::redundant_closure_call)]
+                    { out = Some(($map)(v)); }
+                }
+            }
+        )+
+        out
+    }};
+}
+
+#[allow(dead_code)]
+fn json_text<T: serde::Serialize>(v: T) -> Value {
+    Value::Text(serde_json::to_string(&v).unwrap_or_default())
+}
+
+#[allow(dead_code)]
+fn rfc3339(v: chrono::DateTime<chrono::Utc>) -> Value {
+    Value::Text(v.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))
+}
+
+#[allow(dead_code)]
+fn naive_dt(v: chrono::NaiveDateTime) -> Value {
+    Value::Text(v.format("%Y-%m-%dT%H:%M:%S%.f").to_string())
+}
+
+fn is_null<R: sqlx::Row>(row: &R, i: usize) -> bool
+where
+    usize: sqlx::ColumnIndex<R>,
+{
+    use sqlx::ValueRef;
+    row.try_get_raw(i).map(|v| v.is_null()).unwrap_or(true)
+}
+
+fn unsupported(name: &str, ty: &str) -> Value {
+    tracing::warn!(column = %name, r#type = %ty, "unsupported column type; returning NULL (cast it in SQL, e.g. col::text)");
+    Value::Null
+}
+
+#[cfg(feature = "sqlite")]
+impl NativeRow for sqlx::sqlite::SqliteRow {
+    fn convert(&self) -> Row {
+        use sqlx::{Column, Row as _, TypeInfo};
+        let mut out = Vec::with_capacity(self.columns().len());
+        for (i, col) in self.columns().iter().enumerate() {
+            let name = col.name().to_string();
+            if is_null(self, i) {
+                out.push((name, Value::Null));
+                continue;
+            }
+            let ty = col.type_info().name().to_ascii_uppercase();
+            let v = match ty.as_str() {
+                "BOOLEAN" | "BOOL" => try_decode!(self, i, bool => Value::Bool, i64 => Value::Int),
+                "REAL" | "FLOAT" | "DOUBLE" => try_decode!(self, i, f64 => Value::Float),
+                "BLOB" => try_decode!(self, i, Vec<u8> => Value::Bytes),
+                _ => None,
+            }
+            .or_else(|| {
+                try_decode!(self, i,
+                    i64 => Value::Int,
+                    f64 => Value::Float,
+                    String => Value::Text,
+                    Vec<u8> => Value::Bytes,
+                )
+            })
+            .unwrap_or_else(|| unsupported(&name, &ty));
+            out.push((name, v));
+        }
+        out
+    }
+}
+
+#[cfg(feature = "postgres")]
+impl NativeRow for sqlx::postgres::PgRow {
+    fn convert(&self) -> Row {
+        use sqlx::types::{chrono as ch, Decimal, Uuid};
+        use sqlx::{Column, Row as _, TypeInfo};
+        let mut out = Vec::with_capacity(self.columns().len());
+        for (i, col) in self.columns().iter().enumerate() {
+            let name = col.name().to_string();
+            if is_null(self, i) {
+                out.push((name, Value::Null));
+                continue;
+            }
+            let ty = col.type_info().name().to_ascii_uppercase();
+            let v = match ty.as_str() {
+                "INT2" | "SMALLINT" | "SMALLSERIAL" => try_decode!(self, i, i16 => |v: i16| Value::Int(v.into())),
+                "INT4" | "INT" | "INTEGER" | "SERIAL" => try_decode!(self, i, i32 => |v: i32| Value::Int(v.into())),
+                "INT8" | "BIGINT" | "BIGSERIAL" => try_decode!(self, i, i64 => Value::Int),
+                "OID" => try_decode!(self, i, sqlx::postgres::types::Oid => |v: sqlx::postgres::types::Oid| Value::Int(v.0.into())),
+                "FLOAT4" | "REAL" => try_decode!(self, i, f32 => |v: f32| Value::Float(v.into())),
+                "FLOAT8" | "DOUBLE PRECISION" => try_decode!(self, i, f64 => Value::Float),
+                "NUMERIC" => try_decode!(self, i, Decimal => |v: Decimal| Value::Text(v.to_string())),
+                "BOOL" | "BOOLEAN" => try_decode!(self, i, bool => Value::Bool),
+                "BYTEA" => try_decode!(self, i, Vec<u8> => Value::Bytes),
+                "UUID" => try_decode!(self, i, Uuid => |v: Uuid| Value::Text(v.to_string())),
+                "JSON" | "JSONB" => try_decode!(self, i, serde_json::Value => |v: serde_json::Value| Value::Text(v.to_string())),
+                "TIMESTAMPTZ" => try_decode!(self, i, ch::DateTime<ch::Utc> => rfc3339),
+                "TIMESTAMP" => try_decode!(self, i, ch::NaiveDateTime => naive_dt),
+                "DATE" => try_decode!(self, i, ch::NaiveDate => |v: ch::NaiveDate| Value::Text(v.to_string())),
+                "TIME" => try_decode!(self, i, ch::NaiveTime => |v: ch::NaiveTime| Value::Text(v.to_string())),
+                "TEXT[]" | "VARCHAR[]" | "BPCHAR[]" | "NAME[]" => try_decode!(self, i, Vec<String> => json_text),
+                "INT2[]" => try_decode!(self, i, Vec<i16> => json_text),
+                "INT4[]" => try_decode!(self, i, Vec<i32> => json_text),
+                "INT8[]" => try_decode!(self, i, Vec<i64> => json_text),
+                "FLOAT4[]" => try_decode!(self, i, Vec<f32> => json_text),
+                "FLOAT8[]" => try_decode!(self, i, Vec<f64> => json_text),
+                "BOOL[]" => try_decode!(self, i, Vec<bool> => json_text),
+                "UUID[]" => try_decode!(self, i, Vec<Uuid> => |v: Vec<Uuid>| json_text(v.iter().map(Uuid::to_string).collect::<Vec<_>>())),
+                "JSONB[]" | "JSON[]" => try_decode!(self, i, Vec<serde_json::Value> => json_text),
+                _ => None,
+            }
+            .or_else(|| try_decode!(self, i, String => Value::Text))
+            .unwrap_or_else(|| unsupported(&name, &ty));
+            out.push((name, v));
+        }
+        out
+    }
+}
+
+#[cfg(feature = "mysql")]
+impl NativeRow for sqlx::mysql::MySqlRow {
+    fn convert(&self) -> Row {
+        use sqlx::types::{chrono as ch, Decimal};
+        use sqlx::{Column, Row as _, TypeInfo};
+        let mut out = Vec::with_capacity(self.columns().len());
+        for (i, col) in self.columns().iter().enumerate() {
+            let name = col.name().to_string();
+            if is_null(self, i) {
+                out.push((name, Value::Null));
+                continue;
+            }
+            let ty = col.type_info().name().to_ascii_uppercase();
+            let v = match ty.as_str() {
+                "BOOLEAN" => try_decode!(self, i, bool => Value::Bool),
+                "TINYINT" => try_decode!(self, i, i8 => |v: i8| Value::Int(v.into())),
+                "SMALLINT" => try_decode!(self, i, i16 => |v: i16| Value::Int(v.into())),
+                "MEDIUMINT" | "INT" => try_decode!(self, i, i32 => |v: i32| Value::Int(v.into())),
+                "BIGINT" => try_decode!(self, i, i64 => Value::Int),
+                "TINYINT UNSIGNED" => try_decode!(self, i, u8 => |v: u8| Value::Int(v.into())),
+                "SMALLINT UNSIGNED" => try_decode!(self, i, u16 => |v: u16| Value::Int(v.into())),
+                "MEDIUMINT UNSIGNED" | "INT UNSIGNED" => try_decode!(self, i, u32 => |v: u32| Value::Int(v.into())),
+                "BIGINT UNSIGNED" => try_decode!(self, i, u64 => |v: u64| i64::try_from(v).map(Value::Int).unwrap_or(Value::Text(v.to_string()))),
+                "FLOAT" => try_decode!(self, i, f32 => |v: f32| Value::Float(v.into())),
+                "DOUBLE" => try_decode!(self, i, f64 => Value::Float),
+                "DECIMAL" => try_decode!(self, i, Decimal => |v: Decimal| Value::Text(v.to_string())),
+                "JSON" => try_decode!(self, i, serde_json::Value => |v: serde_json::Value| Value::Text(v.to_string())),
+                "DATETIME" => try_decode!(self, i, ch::NaiveDateTime => naive_dt),
+                "TIMESTAMP" => try_decode!(self, i, ch::DateTime<ch::Utc> => rfc3339),
+                "DATE" => try_decode!(self, i, ch::NaiveDate => |v: ch::NaiveDate| Value::Text(v.to_string())),
+                "TIME" => try_decode!(self, i, ch::NaiveTime => |v: ch::NaiveTime| Value::Text(v.to_string())),
+                "YEAR" => try_decode!(self, i, u16 => |v: u16| Value::Int(v.into())),
+                "BLOB" | "TINYBLOB" | "MEDIUMBLOB" | "LONGBLOB" | "BINARY" | "VARBINARY" | "BIT" => {
+                    try_decode!(self, i, Vec<u8> => Value::Bytes)
+                }
+                _ => None,
+            }
+            .or_else(|| try_decode!(self, i, String => Value::Text, Vec<u8> => Value::Bytes))
+            .unwrap_or_else(|| unsupported(&name, &ty));
+            out.push((name, v));
+        }
+        out
+    }
+}
+
+fn log_query(log: bool, sql: &str, binds: &[Value], started: Instant) {
+    let ms = started.elapsed().as_secs_f64() * 1000.0;
+    if log {
+        tracing::debug!(target: "chyabrung::sql", sql, binds = ?binds, ms);
+    }
+    chyabrung_core::debug::record_query(sql, ms);
 }
 
 impl Executor {
-    pub(crate) async fn execute(&self, sql: &str, binds: &[Value], log: bool) -> Result<AnyQueryResult> {
-        if log {
-            tracing::debug!(target: "chyabrung::sql", sql, binds = ?binds);
-        }
-        let q = bind_all(sqlx::query::<Any>(sql), binds);
-        match self {
-            Executor::Pool(p) => q.execute(p).await.map_err(db_err),
-            Executor::Tx(tx) => {
-                let mut guard = tx.lock().await;
-                let t = guard.as_mut().ok_or_else(|| Error::internal("Transaction already finished"))?;
-                q.execute(&mut **t).await.map_err(db_err)
-            }
-            Executor::Disconnected(why) => Err(Error::unavailable(format!("Database is not connected: {why}"))),
-        }
+    pub(crate) async fn execute(&self, sql: &str, binds: &[Value], log: bool) -> Result<ExecResult> {
+        let started = Instant::now();
+        let r = on_executor!(self, e => {
+            bind_all!(sqlx::query::<Driver>(sql), binds).execute(e).await.map(NativeResult::into_exec).map_err(db_err)
+        });
+        log_query(log, sql, binds, started);
+        r
     }
 
     pub(crate) async fn fetch(&self, sql: &str, binds: &[Value], log: bool) -> Result<Vec<Row>> {
-        if log {
-            tracing::debug!(target: "chyabrung::sql", sql, binds = ?binds);
-        }
-        let q = bind_all(sqlx::query::<Any>(sql), binds);
-        let rows = match self {
-            Executor::Pool(p) => q.fetch_all(p).await.map_err(db_err)?,
-            Executor::Tx(tx) => {
-                let mut guard = tx.lock().await;
-                let t = guard.as_mut().ok_or_else(|| Error::internal("Transaction already finished"))?;
-                q.fetch_all(&mut **t).await.map_err(db_err)?
-            }
-            Executor::Disconnected(why) => {
-                return Err(Error::unavailable(format!("Database is not connected: {why}")))
-            }
-        };
-        Ok(rows.iter().map(convert_row).collect())
+        let started = Instant::now();
+        let r = on_executor!(self, e => {
+            bind_all!(sqlx::query::<Driver>(sql), binds)
+                .fetch_all(e)
+                .await
+                .map(|rows| rows.iter().map(NativeRow::convert).collect::<Vec<Row>>())
+                .map_err(db_err)
+        });
+        log_query(log, sql, binds, started);
+        r
     }
 
     pub(crate) async fn execute_script(&self, sql: &str) -> Result<()> {
-        match self {
-            Executor::Pool(p) => sqlx::raw_sql(sql).execute(p).await.map(|_| ()).map_err(db_err),
-            Executor::Tx(tx) => {
-                let mut guard = tx.lock().await;
-                let t = guard.as_mut().ok_or_else(|| Error::internal("Transaction already finished"))?;
-                sqlx::raw_sql(sql).execute(&mut **t).await.map(|_| ()).map_err(db_err)
-            }
-            Executor::Disconnected(why) => Err(Error::unavailable(format!("Database is not connected: {why}"))),
-        }
+        on_executor!(self, e => {
+            sqlx::raw_sql(sql).execute(e).await.map(|_| ()).map_err(db_err)
+        })
     }
 }
+
+/// Postgres column types per table (`udt_name`), used to cast bound parameters.
+pub(crate) type ColumnTypes = HashMap<String, Arc<HashMap<String, String>>>;
 
 /// A database handle: a connection pool plus its dialect. Cheap to clone;
 /// register it with `App::state(db)` and extract it with `State<Db>`.
@@ -172,6 +423,7 @@ pub struct Db {
     pub(crate) exec: Executor,
     pub(crate) dialect: Dialect,
     pub(crate) log: bool,
+    pub(crate) types: Arc<RwLock<ColumnTypes>>,
 }
 
 impl std::fmt::Debug for Db {
@@ -195,15 +447,32 @@ fn normalize_url(url: &str, dialect: Dialect) -> String {
     url.to_string()
 }
 
+macro_rules! pool_options {
+    ($opts:ty, $o:expr, $memory:expr) => {{
+        let o: &DbOptions = $o;
+        let mut p = <$opts>::new()
+            .max_connections(if $memory { 1 } else { o.max_connections })
+            .min_connections(if $memory { 1 } else { o.min_connections })
+            .acquire_timeout(o.acquire_timeout);
+        if $memory {
+            p = p.idle_timeout(None).max_lifetime(None);
+        }
+        p
+    }};
+}
+
 impl Db {
     /// Connect to a database URL (`postgres://`, `mysql://`, `sqlite://`).
     pub async fn connect(url: &str) -> Result<Db> {
         Self::connect_with(url, DbOptions::default()).await
     }
 
+    fn with_exec(exec: Executor, dialect: Dialect, log: bool) -> Db {
+        Db { exec, dialect, log, types: Arc::new(RwLock::new(HashMap::new())) }
+    }
+
     /// Connect with custom pool options.
     pub async fn connect_with(url: &str, opts: DbOptions) -> Result<Db> {
-        sqlx::any::install_default_drivers();
         let dialect = Dialect::from_url(url).ok_or_else(|| {
             Error::internal(format!(
                 "Unsupported database URL `{}`: expected postgres://, mysql:// or sqlite://",
@@ -211,22 +480,41 @@ impl Db {
             ))
         })?;
         let memory = url.contains(":memory:");
-        let mut pool = AnyPoolOptions::new()
-            .max_connections(if memory { 1 } else { opts.max_connections })
-            .min_connections(if memory { 1 } else { opts.min_connections })
-            .acquire_timeout(opts.acquire_timeout);
-        if memory {
-            pool = pool.idle_timeout(None).max_lifetime(None);
-        }
-        let pool = pool.connect(&normalize_url(url, dialect)).await.map_err(|e| {
+        let target = normalize_url(url, dialect);
+        let fail = |e: sqlx::Error| {
             let hint = match dialect {
-                Dialect::Sqlite => " (is the chyabrung `sqlite` feature enabled and the directory writable?)",
-                Dialect::Postgres => " (is the `postgres` feature enabled and the server running?)",
-                Dialect::MySql => " (is the `mysql` feature enabled and the server running?)",
+                Dialect::Sqlite => " (is the directory writable?)",
+                Dialect::Postgres | Dialect::MySql => " (is the server running and are the credentials right?)",
             };
             Error::unavailable(format!("Could not connect to {}: {e}{hint}", redact(url))).with_source(e)
-        })?;
-        Ok(Db { exec: Executor::Pool(pool), dialect, log: opts.log_queries })
+        };
+        let _ = (&opts, memory, &target, &fail);
+        let exec = match dialect {
+            #[cfg(feature = "sqlite")]
+            Dialect::Sqlite => Executor::Sqlite(
+                pool_options!(sqlx::sqlite::SqlitePoolOptions, &opts, memory).connect(&target).await.map_err(fail)?,
+            ),
+            #[cfg(feature = "postgres")]
+            Dialect::Postgres => Executor::Pg(
+                pool_options!(sqlx::postgres::PgPoolOptions, &opts, memory).connect(&target).await.map_err(fail)?,
+            ),
+            #[cfg(feature = "mysql")]
+            Dialect::MySql => Executor::MySql(
+                pool_options!(sqlx::mysql::MySqlPoolOptions, &opts, memory).connect(&target).await.map_err(fail)?,
+            ),
+            #[allow(unreachable_patterns)]
+            other => {
+                let feature = match other {
+                    Dialect::Sqlite => "sqlite",
+                    Dialect::Postgres => "postgres",
+                    Dialect::MySql => "mysql",
+                };
+                return Err(Error::internal(format!(
+                    "{other:?} support is not compiled in: enable the `{feature}` feature of chyabrung"
+                )));
+            }
+        };
+        Ok(Self::with_exec(exec, dialect, opts.log_queries))
     }
 
     /// Connect using `DATABASE_URL` (loaded from `.env` if present).
@@ -261,7 +549,7 @@ impl Db {
     /// A handle whose queries all fail with `reason`.
     pub fn disconnected(reason: impl Into<String>) -> Db {
         let reason: String = reason.into();
-        Db { exec: Executor::Disconnected(reason.into()), dialect: Dialect::Sqlite, log: false }
+        Self::with_exec(Executor::Disconnected(reason.into()), Dialect::Sqlite, false)
     }
 
     /// Whether this handle has a live pool.
@@ -274,10 +562,29 @@ impl Db {
         self.dialect
     }
 
-    /// The underlying SQLx pool (for advanced use).
-    pub fn pool(&self) -> Option<&AnyPool> {
+    /// The native SQLite pool (for SQLx queries the builder can't express).
+    #[cfg(feature = "sqlite")]
+    pub fn sqlite_pool(&self) -> Option<&sqlx::SqlitePool> {
         match &self.exec {
-            Executor::Pool(p) => Some(p),
+            Executor::Sqlite(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// The native PostgreSQL pool.
+    #[cfg(feature = "postgres")]
+    pub fn pg_pool(&self) -> Option<&sqlx::PgPool> {
+        match &self.exec {
+            Executor::Pg(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// The native MySQL pool.
+    #[cfg(feature = "mysql")]
+    pub fn mysql_pool(&self) -> Option<&sqlx::MySqlPool> {
+        match &self.exec {
+            Executor::MySql(p) => Some(p),
             _ => None,
         }
     }
@@ -291,7 +598,7 @@ impl Db {
     pub async fn execute(&self, sql: &str, binds: impl IntoIterator<Item = impl Into<Value>>) -> Result<u64> {
         let binds: Vec<Value> = binds.into_iter().map(Into::into).collect();
         let sql = self.dialect.convert_placeholders(sql);
-        Ok(self.exec.execute(&sql, &binds, self.log).await?.rows_affected())
+        Ok(self.exec.execute(&sql, &binds, self.log).await?.rows_affected)
     }
 
     /// Run a query with `?` placeholders and deserialize all rows.
@@ -320,19 +627,76 @@ impl Db {
         self.exec.execute_script(sql).await
     }
 
+    /// Column types of `tables` (Postgres only; cached). Used to cast bound
+    /// parameters so text values work for `TIMESTAMPTZ`, `UUID`, `JSONB`...
+    pub(crate) async fn column_types(&self, tables: &[String]) -> Result<Option<Arc<ColumnTypes>>> {
+        if self.dialect != Dialect::Postgres {
+            return Ok(None);
+        }
+        let missing: Vec<String> = {
+            let cache = match self.types.read() {
+                Ok(c) => c,
+                Err(p) => p.into_inner(),
+            };
+            tables.iter().filter(|t| !cache.contains_key(t.as_str())).cloned().collect()
+        };
+        for t in missing {
+            #[derive(serde::Deserialize)]
+            struct Col {
+                column_name: String,
+                udt_name: String,
+            }
+            let rows = self
+                .exec
+                .fetch(
+                    "SELECT column_name::text AS column_name, udt_name::text AS udt_name FROM information_schema.columns \
+                     WHERE table_name = $1 AND table_schema = ANY(current_schemas(false))",
+                    &[Value::Text(t.clone())],
+                    false,
+                )
+                .await?;
+            let mut map = HashMap::new();
+            for r in rows {
+                if let Ok(c) = from_row::<Col>(r) {
+                    map.insert(c.column_name, c.udt_name);
+                }
+            }
+            let mut cache = match self.types.write() {
+                Ok(c) => c,
+                Err(p) => p.into_inner(),
+            };
+            cache.insert(t, Arc::new(map));
+        }
+        let cache = match self.types.read() {
+            Ok(c) => c,
+            Err(p) => p.into_inner(),
+        };
+        let snapshot: ColumnTypes = tables.iter().filter_map(|t| cache.get(t).map(|m| (t.clone(), m.clone()))).collect();
+        Ok(Some(Arc::new(snapshot)))
+    }
+
+    /// Forget cached column types (after migrations change tables).
+    pub fn clear_schema_cache(&self) {
+        if let Ok(mut c) = self.types.write() {
+            c.clear();
+        }
+    }
+
     /// Begin a transaction. Call [`Tx::commit`] or [`Tx::rollback`];
     /// dropping it without committing rolls back.
     pub async fn begin(&self) -> Result<Tx> {
-        match &self.exec {
-            Executor::Pool(p) => {
-                let t = p.begin().await.map_err(db_err)?;
-                Ok(Tx {
-                    db: Db { exec: Executor::Tx(Arc::new(Mutex::new(Some(t)))), dialect: self.dialect, log: self.log },
-                })
-            }
-            Executor::Tx(_) => Err(Error::internal("Nested transactions are not supported")),
-            Executor::Disconnected(why) => Err(Error::unavailable(format!("Database is not connected: {why}"))),
-        }
+        let exec = match &self.exec {
+            #[cfg(feature = "sqlite")]
+            Executor::Sqlite(p) => Executor::SqliteTx(Arc::new(Mutex::new(Some(p.begin().await.map_err(db_err)?)))),
+            #[cfg(feature = "postgres")]
+            Executor::Pg(p) => Executor::PgTx(Arc::new(Mutex::new(Some(p.begin().await.map_err(db_err)?)))),
+            #[cfg(feature = "mysql")]
+            Executor::MySql(p) => Executor::MySqlTx(Arc::new(Mutex::new(Some(p.begin().await.map_err(db_err)?)))),
+            Executor::Disconnected(why) => return Err(not_connected(why)),
+            #[allow(unreachable_patterns)]
+            _ => return Err(Error::internal("Nested transactions are not supported")),
+        };
+        Ok(Tx { db: Db { exec, dialect: self.dialect, log: self.log, types: self.types.clone() } })
     }
 
     /// Run `f` in a transaction: commit on `Ok`, roll back on `Err`.
@@ -369,8 +733,14 @@ impl Db {
 
     /// Close the pool.
     pub async fn close(&self) {
-        if let Executor::Pool(p) = &self.exec {
-            p.close().await;
+        match &self.exec {
+            #[cfg(feature = "sqlite")]
+            Executor::Sqlite(p) => p.close().await,
+            #[cfg(feature = "postgres")]
+            Executor::Pg(p) => p.close().await,
+            #[cfg(feature = "mysql")]
+            Executor::MySql(p) => p.close().await,
+            _ => {}
         }
     }
 }
@@ -393,27 +763,34 @@ impl std::ops::Deref for Tx {
     }
 }
 
+macro_rules! finish_tx {
+    ($self:expr, $method:ident) => {
+        match &$self.db.exec {
+            #[cfg(feature = "sqlite")]
+            Executor::SqliteTx(t) => t.lock().await.take().ok_or_else(tx_done)?.$method().await.map_err(db_err),
+            #[cfg(feature = "postgres")]
+            Executor::PgTx(t) => t.lock().await.take().ok_or_else(tx_done)?.$method().await.map_err(db_err),
+            #[cfg(feature = "mysql")]
+            Executor::MySqlTx(t) => t.lock().await.take().ok_or_else(tx_done)?.$method().await.map_err(db_err),
+            _ => Err(Error::internal("Not a transaction")),
+        }
+    };
+}
+
 impl Tx {
     /// A `Db` handle bound to this transaction.
     pub fn db(&self) -> Db {
         self.db.clone()
     }
 
-    async fn take(&self) -> Result<sqlx::Transaction<'static, Any>> {
-        match &self.db.exec {
-            Executor::Tx(t) => t.lock().await.take().ok_or_else(|| Error::internal("Transaction already finished")),
-            _ => Err(Error::internal("Not a transaction")),
-        }
-    }
-
     /// Commit.
     pub async fn commit(self) -> Result<()> {
-        self.take().await?.commit().await.map_err(db_err)
+        finish_tx!(self, commit)
     }
 
     /// Roll back.
     pub async fn rollback(self) -> Result<()> {
-        self.take().await?.rollback().await.map_err(db_err)
+        finish_tx!(self, rollback)
     }
 }
 

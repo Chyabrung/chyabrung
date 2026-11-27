@@ -254,19 +254,6 @@ async fn invite(Auth(id): Auth, db: TenantDb, Valid(Json(i)): Valid<Json<Invite>
     Ok(StatusCode::CREATED)
 }
 
-/// Requests on a tenant subdomain only, and sessions must belong to that tenant.
-async fn tenant_guard(req: Request, next: Next) -> Response {
-    let Some(tenant) = req.extensions().get::<Tenant>().cloned() else {
-        return Error::not_found("Open this on your workspace subdomain").into_response();
-    };
-    if let Some(id) = req.extensions().get::<Identity>() {
-        if id.tenant.as_deref() != Some(tenant.slug.as_str()) {
-            return Error::forbidden("This session belongs to another workspace").into_response();
-        }
-    }
-    next(req).await
-}
-
 /// Build the app.
 pub fn app(db: Db, queue: Queue, key: Key) -> App {
     App::new()
@@ -285,7 +272,7 @@ pub fn app(db: Db, queue: Queue, key: Key) -> App {
         })
         .post("/signup", signup)
         .group("/", |r| {
-            r.middleware(tenant_guard)
+            r.middleware(tenant_guard())
                 .post("/login", login)
                 .post("/logout", logout)
                 .group("/", |r| {

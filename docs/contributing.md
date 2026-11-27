@@ -41,6 +41,22 @@ cargo bench -p chyabrung-benches              # in-process dispatch
 
 See [benchmarks.md](benchmarks.md) for methodology and results.
 
+## Documentation website
+
+The pages in `docs/` are also served as a documentation website, with a
+sectioned sidebar, an "On this page" outline, highlighted code with copy
+buttons, and light and dark themes:
+
+```sh
+cargo run -p website                                   # http://127.0.0.1:2008/docs
+cargo run -p website -- --export dist/site             # static site
+cargo run -p website -- --export dist/site --base /chyabrung   # hosted under a sub-path (GitHub Pages)
+```
+
+Pages are re-read on every request, so edits show up when you refresh.
+The sidebar order lives in `docs/nav.toml`. A new page needs an entry there
+to appear in the navigation.
+
 ## Pull requests
 
 - Keep each pull request focused on one change.

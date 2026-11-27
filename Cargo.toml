@@ -17,6 +17,7 @@ members = [
     "examples/fullstack-app",
     "examples/saas-multitenant",
     "benches",
+    "website",
 ]
 
 [workspace.package]
@@ -67,7 +68,7 @@ regex = "1"
 uuid = { version = "1", features = ["v4"] }
 percent-encoding = "2"
 httpdate = "1"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "any"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "chrono", "uuid", "json", "rust_decimal"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 argon2 = "0.5"
 hmac = "0.12"

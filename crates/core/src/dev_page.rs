@@ -33,6 +33,17 @@ fn hint(report: &ErrorReport) -> &'static str {
 
 /// Render an error page.
 pub fn render(report: &ErrorReport, method: &Method, path: &str, dev: bool) -> String {
+    render_with_queries(report, method, path, dev, &[])
+}
+
+/// Render an error page including the SQL queries the request ran (development only).
+pub fn render_with_queries(
+    report: &ErrorReport,
+    method: &Method,
+    path: &str,
+    dev: bool,
+    queries: &[crate::debug::QueryRecord],
+) -> String {
     let status = report.status.as_u16();
     let reason = report.status.canonical_reason().unwrap_or("Error");
     if !dev {
@@ -54,6 +65,17 @@ pub fn render(report: &ErrorReport, method: &Method, path: &str, dev: bool) -> S
         .and_then(|d| serde_json::to_string_pretty(d).ok())
         .map(|d| format!("<h2>Details</h2><pre>{}</pre>", escape(&d)))
         .unwrap_or_default();
+    let query_block = if queries.is_empty() {
+        String::new()
+    } else {
+        let total: f64 = queries.iter().map(|q| q.ms).sum();
+        let items: String = queries
+            .iter()
+            .enumerate()
+            .map(|(i, q)| format!("<li><span class=\"n\">{}</span><code>{}</code> <span class=\"ms\">{:.2} ms</span></li>", i + 1, escape(&q.sql), q.ms))
+            .collect();
+        format!("<h2>Queries ({} · {:.2} ms)</h2><ol>{items}</ol>", queries.len(), total)
+    };
     let hint = hint(report);
     let hint = if hint.is_empty() { String::new() } else { format!("<p class=\"hint\">💡 {hint}</p>") };
     format!(
@@ -68,13 +90,13 @@ code,pre{{font-family:ui-monospace,Menlo,Consolas,monospace}}
 pre{{background:#1c1917;padding:1rem;border-radius:8px;overflow:auto}}
 .hint{{background:#1c1917;border-left:4px solid #f59e0b;padding:.8rem 1rem;border-radius:4px}}
 ol{{list-style:none;padding:0}} li{{background:#1c1917;margin:.4rem 0;padding:.6rem .8rem;border-radius:6px}}
-.n{{display:inline-block;width:1.6rem;color:#a8a29e}}
+.n{{display:inline-block;width:1.6rem;color:#a8a29e}} .ms{{color:#a8a29e;float:right}}
 table td{{padding:.2rem 1rem .2rem 0}} footer{{padding:1rem 3rem;color:#78716c;font-size:.8rem}}
 </style></head><body>
 <header><div class="s">{status} {reason} · <code>{code}</code></div><h1>{message}</h1></header>
 <main>{hint}
 <table><tr><td>Request</td><td><code>{method} {path}</code></td></tr></table>
-{source_block}{details}
+{source_block}{details}{query_block}
 </main><footer>🥁 Chyabrung development error page — shown because APP_ENV=development. Production responses never include these details.</footer></body></html>"#,
         code = escape(&report.code),
         message = escape(&report.message),
@@ -102,5 +124,10 @@ mod tests {
         assert!(!html.contains("<script>"));
         let prod = render(&r, &Method::GET, "/x", false);
         assert!(prod.contains("404"));
+        let q = [crate::debug::QueryRecord { sql: "SELECT * FROM users WHERE id = $1".into(), ms: 1.5 }];
+        let html = render_with_queries(&r, &Method::GET, "/x", true, &q);
+        assert!(html.contains("Queries (1"));
+        assert!(html.contains("SELECT * FROM users"));
+        assert!(!render_with_queries(&r, &Method::GET, "/x", false, &q).contains("SELECT"));
     }
 }

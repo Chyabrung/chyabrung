@@ -106,7 +106,7 @@ pub fn run(name: &str, template: &str, chyabrung_path: Option<&str>) -> CliResul
     extract(tdir, tdir.path(), out, &|text| render(text, name, &dep, &testing_dep, &key))?;
     ok(&format!("created {name}/"));
     println!(
-        "\n  Next steps:\n\n    cd {name}\n    chy migrate\n    chy dev\n\n  Then open http://127.0.0.1:3000 🥁\n"
+        "\n  Next steps:\n\n    cd {name}\n    chy migrate\n    chy dev\n\n  Then open http://127.0.0.1:2007 🥁\n"
     );
     Ok(())
 }

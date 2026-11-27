@@ -14,18 +14,21 @@
 pub mod app;
 pub mod body;
 pub mod config;
+pub mod debug;
 pub mod dev_page;
 pub mod error;
 pub mod extract;
 pub mod handler;
 pub mod logging;
 pub mod middleware;
+pub mod openapi;
 pub mod request;
 pub mod response;
 pub mod router;
 pub mod sse;
 pub mod static_files;
 pub mod validation;
+pub mod welcome;
 pub mod ws;
 
 pub use app::{serve, shutdown_signal, App, AppService};
@@ -38,10 +41,12 @@ pub use extract::{
 };
 pub use handler::{Endpoint, Handler};
 pub use middleware::{Middleware, Next};
+pub use openapi::{OpenApi, RouteDoc, ToSchema};
 pub use request::{ConnectInfo, MatchedPath, PathParams, Request, RequestExt};
 pub use response::{Html, IntoResponse, IntoResponseParts, Json, Redirect, Response, ResponseExt};
 pub use router::{RouteDef, Router, UrlFor};
 pub use validation::{Valid, Validate, ValidationErrors};
+pub use welcome::welcome;
 
 /// Re-exports of the crates Chyabrung builds on.
 pub mod reexports {
@@ -66,11 +71,13 @@ pub mod prelude {
     pub use crate::middleware::{
         compression, cors, logger, rate_limit, request_id, secure_headers, timeout, Middleware, Next,
     };
+    pub use crate::openapi::OpenApi;
     pub use crate::request::{Request, RequestExt};
     pub use crate::response::{Html, IntoResponse, Json, Redirect, Response, ResponseExt};
     pub use crate::router::{Router, UrlFor};
     pub use crate::sse::{Event, Sse};
     pub use crate::validation::{Valid, Validate};
+    pub use crate::welcome::welcome;
     pub use crate::ws::{WebSocket, WebSocketUpgrade};
     pub use http::{Method, StatusCode};
     pub use serde::{Deserialize, Serialize};

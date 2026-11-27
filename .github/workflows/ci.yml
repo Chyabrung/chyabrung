@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --workspace --all-targets
+      - run: cargo test --workspace --all-features
+      - run: cargo clippy --workspace --all-targets --all-features
+
+  databases:
+    name: ORM on PostgreSQL and MySQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: chy
+          POSTGRES_PASSWORD: chy
+          POSTGRES_DB: chyabrung_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U chy" --health-interval 5s --health-timeout 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: chy
+          MYSQL_DATABASE: chyabrung_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pchy" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      CHY_TEST_POSTGRES_URL: postgres://chy:chy@localhost:5432/chyabrung_test
+      CHY_TEST_MYSQL_URL: mysql://root:chy@127.0.0.1:3306/chyabrung_test
+      REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p chyabrung --features full --test orm -- --nocapture
+
+  wasm:
+    name: Browser (wasm32) build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p chyabrung --no-default-features --features hydrate --target wasm32-unknown-unknown
+      - run: cargo check -p fullstack-app --lib --target wasm32-unknown-unknown --no-default-features --features hydrate

@@ -30,7 +30,7 @@ RUST_LOG=info,chyabrung::sql=debug
 ```toml
 [app]
 name = "shop"
-port = 3000
+port = 2007
 
 [database]
 url = "${DATABASE_URL:-sqlite://shop.db}"
@@ -44,7 +44,7 @@ port = 8080
 
 ```rust
 let cfg = Config::load()?;
-let port: u16 = cfg.get_or("app.port", 3000);
+let port: u16 = cfg.get_or("app.port", 2007);
 let from: String = cfg.require("mail.from")?;      // helpful error if missing
 #[derive(Deserialize)] struct Mail { from: String }
 let mail: Mail = cfg.section("mail")?;

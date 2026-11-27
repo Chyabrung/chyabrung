@@ -51,8 +51,18 @@ pub fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
     Some(out)
 }
 
+/// Whether a request path touches a hidden file or folder (`.env`, `.git/`...).
+/// `.well-known/` stays reachable for ACME challenges and `security.txt`.
+fn is_hidden(rel: &str) -> bool {
+    rel.split('/').any(|seg| seg.starts_with('.') && seg != "." && seg != ".well-known")
+}
+
 /// Serve a single file from `root` (used by the router and by SSG output).
+/// Hidden files and folders are never served.
 pub async fn serve_file(root: &Path, rel: &str, headers: &http::HeaderMap) -> Response {
+    if is_hidden(rel) {
+        return Error::not_found("File not found").into_response();
+    }
     let Some(mut path) = safe_join(root, rel) else {
         return Error::not_found("File not found").into_response();
     };
@@ -136,5 +146,26 @@ mod tests {
         assert!(safe_join(root, "a/../../x").is_none());
         assert!(safe_join(root, "..\\x").is_none());
         assert!(safe_join(root, "css/app.css").is_some());
+    }
+
+    #[test]
+    fn hidden_files_are_not_served() {
+        assert!(is_hidden(".env"));
+        assert!(is_hidden(".git/config"));
+        assert!(is_hidden("assets/.secret"));
+        assert!(!is_hidden(".well-known/security.txt"));
+        assert!(!is_hidden("css/app.css"));
+    }
+
+    #[tokio::test]
+    async fn serve_file_refuses_dotfiles() {
+        let dir = std::env::temp_dir().join(format!("chy-static-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".env"), "SECRET=1").unwrap();
+        std::fs::write(dir.join("app.css"), "body{}").unwrap();
+        let h = http::HeaderMap::new();
+        assert_eq!(serve_file(&dir, ".env", &h).await.status(), StatusCode::NOT_FOUND);
+        assert_eq!(serve_file(&dir, "app.css", &h).await.status(), StatusCode::OK);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

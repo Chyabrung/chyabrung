@@ -175,6 +175,8 @@ pub struct Rendered {
 #[derive(Clone)]
 pub struct Templates {
     env: Arc<minijinja::Environment<'static>>,
+    /// Templates that failed to compile, by name, with the error message.
+    errors: Arc<std::collections::HashMap<String, String>>,
 }
 
 impl std::fmt::Debug for Templates {
@@ -192,24 +194,34 @@ impl Default for Templates {
 impl Templates {
     /// No templates.
     pub fn new() -> Self {
-        Self { env: Arc::new(minijinja::Environment::new()) }
+        Self { env: Arc::new(minijinja::Environment::new()), errors: Arc::default() }
     }
 
-    fn env_mut(&mut self) -> &mut minijinja::Environment<'static> {
-        Arc::make_mut(&mut self.env)
+    /// Compile one part (`<name>.<part>`). Syntax errors are logged and kept,
+    /// so `render` reports them instead of a confusing "not found".
+    fn add_part(&mut self, name: &str, part: &str, source: String) -> std::result::Result<(), String> {
+        let full = format!("{name}.{part}");
+        match Arc::make_mut(&mut self.env).add_template_owned(full.clone(), source) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                let msg = format!("Mail template `{full}` has an error: {e}");
+                tracing::error!("{msg}");
+                Arc::make_mut(&mut self.errors).insert(name.to_string(), msg.clone());
+                Err(msg)
+            }
+        }
     }
 
     /// Add a template with a subject and HTML body.
     pub fn add(mut self, name: &str, subject: &str, html: &str) -> Self {
-        let env = self.env_mut();
-        let _ = env.add_template_owned(format!("{name}.subject"), subject.to_string());
-        let _ = env.add_template_owned(format!("{name}.html"), html.to_string());
+        let _ = self.add_part(name, "subject", subject.to_string());
+        let _ = self.add_part(name, "html", html.to_string());
         self
     }
 
     /// Add a plain-text body for a template.
     pub fn add_text(mut self, name: &str, text: &str) -> Self {
-        let _ = self.env_mut().add_template_owned(format!("{name}.text"), text.to_string());
+        let _ = self.add_part(name, "text", text.to_string());
         self
     }
 
@@ -232,18 +244,14 @@ impl Templates {
                 }
                 None => (None, content),
             };
-            let env = t.env_mut();
-            match ext {
-                "html" => {
-                    let _ = env.add_template_owned(format!("{stem}.html"), body);
-                }
-                "txt" => {
-                    let _ = env.add_template_owned(format!("{stem}.text"), body);
-                }
+            let part = match ext {
+                "html" => "html",
+                "txt" => "text",
                 _ => continue,
-            }
+            };
+            t.add_part(&stem, part, body).map_err(Error::internal)?;
             if let Some(s) = subject {
-                let _ = env.add_template_owned(format!("{stem}.subject"), s);
+                t.add_part(&stem, "subject", s).map_err(Error::internal)?;
             }
         }
         Ok(t)
@@ -251,6 +259,9 @@ impl Templates {
 
     /// Render a template.
     pub fn render(&self, name: &str, ctx: impl Serialize) -> Result<Rendered> {
+        if let Some(msg) = self.errors.get(name) {
+            return Err(Error::internal(msg.clone()));
+        }
         let ctx = minijinja::Value::from_serialize(&ctx);
         let render = |part: &str| -> Result<Option<String>> {
             match self.env.get_template(&format!("{name}.{part}")) {
@@ -463,5 +474,16 @@ mod tests {
         let r = t.render("reset", serde_json::json!({"url": "reset-token-123"})).unwrap();
         assert_eq!(r.subject, "Reset your password");
         assert!(r.html.unwrap().contains("reset-token-123"));
+    }
+
+    #[test]
+    fn template_syntax_errors_are_reported() {
+        let t = Templates::new().add("broken", "Hi", "{% if x %}never closed");
+        let err = t.render("broken", serde_json::json!({})).unwrap_err();
+        assert!(err.message().contains("has an error"), "{}", err.message());
+
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("bad.html"), "{{ unclosed").unwrap();
+        assert!(Templates::from_dir(d.path()).is_err());
     }
 }

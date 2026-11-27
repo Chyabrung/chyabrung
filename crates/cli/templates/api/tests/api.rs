@@ -3,7 +3,7 @@ use chyabrung::storage::Storage;
 use chyabrung_testing::{test_db_with, TestClient};
 
 async fn client() -> (TestClient, tempfile::TempDir) {
-    let db = test_db_with(&{{crate_name}}::migrator()).await;
+    let db = test_db_with(&{{crate_name}}::migrator().expect("read migrations")).await;
     let jwt = Jwt::new(b"test-secret-test-secret-test-secret".to_vec()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let storage = Storage::local(dir.path(), "/storage");

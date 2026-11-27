@@ -5,7 +5,7 @@ pages from `app/`, SQL migrations, CSRF-protected forms and Tailwind CSS.
 
 ```sh
 chy migrate && chy db:seed
-chy dev                 # http://127.0.0.1:3000, rebuilds on save, reloads the browser
+chy dev                 # http://127.0.0.1:2007, rebuilds on save, reloads the browser
 cargo test
 chy build --static      # pre-render pages to dist/site
 ```

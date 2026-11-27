@@ -14,7 +14,7 @@ App::new()
 
 - Unknown tenants → `404`. Requests without a subdomain → `404`, unless you
   call `.optional()` (e.g. for a marketing site and signup on the apex domain).
-- `acme.localhost:3000` works in development.
+- `acme.localhost:2007` works outside production (it is ignored when `APP_ENV=production`).
 - `.header("x-tenant")` also accepts the slug from a header (APIs, tests).
 - `.trust_forwarded_host(true)` reads `X-Forwarded-Host` behind a proxy.
 - `www`, `app` and `api` are reserved by default (`.reserved(&[...])`).
@@ -47,9 +47,19 @@ column filter. `db.unscoped()` gives you the raw handle.
 ## Sessions and tenants
 
 Put the tenant on the identity at login (`Identity::with_tenant(slug)`) and
-reject mismatches in a guard, so a session cookie from one workspace is
-useless on another. The `saas-multitenant` example shows the full pattern:
-signup, login, roles, isolation tests and DNS notes.
+add `tenant_guard()` **after** your session (or JWT) middleware. It returns
+`403` when a signed-in identity belongs to another tenant, so a session
+cookie from one workspace is useless on another:
+
+```rust
+App::new()
+    .middleware(tenancy("example.com", DbResolver::new(db.clone())))
+    .middleware(sessions(key))
+    .middleware(tenant_guard())
+```
+
+The `saas-multitenant` example shows the full pattern: signup, login, roles,
+isolation tests and DNS notes.
 
 For production, point a wildcard DNS record (`*.example.com`) at your server
 and issue a wildcard certificate (DNS challenge), or terminate TLS at a CDN.

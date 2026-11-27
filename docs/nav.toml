@@ -1,0 +1,34 @@
+# Sidebar of the documentation website (`cargo run -p website`).
+# Each page is a file in this folder without the `.md` extension.
+
+[[section]]
+title = "Prologue"
+pages = ["overview", "features", "contributing"]
+
+[[section]]
+title = "Getting Started"
+pages = ["getting-started", "configuration", "cli", "deployment"]
+
+[[section]]
+title = "The Basics"
+pages = ["routing", "middleware", "extractors", "validation", "realtime"]
+
+[[section]]
+title = "Frontend"
+pages = ["frontend"]
+
+[[section]]
+title = "Security"
+pages = ["auth"]
+
+[[section]]
+title = "Database"
+pages = ["database", "migrations", "cache"]
+
+[[section]]
+title = "Digging Deeper"
+pages = ["jobs", "mail", "storage", "tenancy"]
+
+[[section]]
+title = "Testing"
+pages = ["testing", "benchmarks"]

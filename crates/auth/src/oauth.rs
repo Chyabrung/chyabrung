@@ -4,7 +4,7 @@
 //! # use chyabrung_core::prelude::*;
 //! # use chyabrung_auth::*;
 //! # fn app() -> App {
-//! let github = OAuth::github("client-id", "client-secret", "http://localhost:3000/auth/github/callback");
+//! let github = OAuth::github("client-id", "client-secret", "http://localhost:2007/auth/github/callback");
 //! App::bare()
 //!     .state(github)
 //!     .get("/auth/github", |State(gh): State<OAuth>, session: Session| async move { gh.redirect(&session) })

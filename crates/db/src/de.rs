@@ -185,6 +185,12 @@ impl<'de> de::Deserializer<'de> for ValueDe {
             Value::Bool(b) => visitor.visit_bool(b),
             Value::Int(i) => visitor.visit_i64(i),
             Value::Float(f) => visitor.visit_f64(f),
+            // JSON/JSONB columns arrive as text: give `serde_json::Value` (and other
+            // self-describing targets) the parsed structure instead of a string.
+            Value::Text(s) if s.starts_with('{') || s.starts_with('[') => match serde_json::from_str::<serde_json::Value>(&s) {
+                Ok(j) => j.deserialize_any(visitor).map_err(|e| RowError(e.to_string())),
+                Err(_) => visitor.visit_string(s),
+            },
             Value::Text(s) => visitor.visit_string(s),
             Value::Bytes(b) => visitor.visit_byte_buf(b),
         }

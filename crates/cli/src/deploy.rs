@@ -168,6 +168,9 @@ pub fn run(dry_run: bool) -> CliResult {
             return Err(format!("`{tool}` not found on PATH (install OpenSSH)"));
         }
     }
+    if let Ok(env) = std::fs::read_to_string(&c.env_file) {
+        check_production_env(&c.env_file, &env)?;
+    }
     step(&format!("deploying {app} to {}", c.remote()));
     crate::util::run(ssh(&c).arg(format!("mkdir -p {}", c.path)))?;
 
@@ -228,8 +231,33 @@ pub fn run(dry_run: bool) -> CliResult {
     Ok(())
 }
 
+/// systemd lets `EnvironmentFile=` override the unit's `APP_ENV=production`,
+/// so an uploaded env file must not switch the server into development mode
+/// (detailed error pages, insecure cookies, throwaway keys).
+fn check_production_env(file: &str, content: &str) -> CliResult {
+    for line in content.lines() {
+        let line = line.trim().trim_start_matches("export ").trim();
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let (k, v) = (k.trim(), v.trim().trim_matches(|c| c == '"' || c == '\''));
+        if (k == "APP_ENV" || k == "CHY_ENV") && !v.eq_ignore_ascii_case("production") {
+            return Err(format!(
+                "{file} sets {k}={v}; production servers must use {k}=production (or remove the line)"
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn env_file_must_stay_in_production() {
+        assert!(check_production_env(".env.production", "APP_KEY=x\nAPP_ENV=production\n").is_ok());
+        assert!(check_production_env(".env.production", "APP_KEY=x\n").is_ok());
+        assert!(check_production_env(".env.production", "APP_ENV=development\n").is_err());
+        assert!(check_production_env(".env.production", "export CHY_ENV=\"local\"\n").is_err());
+    }
+
     use super::*;
 
     fn cfg() -> DeployConfig {

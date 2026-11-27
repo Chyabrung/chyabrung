@@ -14,6 +14,8 @@ struct User {
     updated_at: Option<String>,
 }
 
+impl ModelHooks for User {}
+
 impl Model for User {
     const TABLE: &'static str = "users";
     const PRIMARY_KEY: &'static str = "id";
@@ -40,6 +42,8 @@ struct Post {
     tags: Vec<String>,
     deleted_at: Option<String>,
 }
+
+impl ModelHooks for Post {}
 
 impl Model for Post {
     const TABLE: &'static str = "posts";

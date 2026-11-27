@@ -26,6 +26,73 @@ async fn route_attributes() {
     assert_eq!(c.service().url_for("hello", &[("name", "x")]).unwrap(), "/hello/x");
 }
 
+// ---- controllers ---------------------------------------------------------------
+
+pub struct PostController;
+
+#[controller("/posts")]
+impl PostController {
+    /// List posts.
+    #[get("/")]
+    async fn index() -> &'static str {
+        "all posts"
+    }
+
+    #[get("/:id", name = "posts.show")]
+    async fn show(Path(id): Path<i64>) -> String {
+        Self::label(id)
+    }
+
+    #[post("/")]
+    async fn store(Json(v): Json<serde_json::Value>) -> (StatusCode, Json<serde_json::Value>) {
+        (StatusCode::CREATED, Json(v))
+    }
+
+    #[chyabrung::route("PUT", "/:id")]
+    async fn update(Path(id): Path<i64>) -> String {
+        format!("updated {id}")
+    }
+
+    #[delete("/:id")]
+    async fn destroy(Path(_id): Path<i64>) -> StatusCode {
+        StatusCode::NO_CONTENT
+    }
+
+    // Not a route: a plain helper.
+    fn label(id: i64) -> String {
+        format!("post {id}")
+    }
+}
+
+async fn tag_admin(req: Request, next: Next) -> Response {
+    let mut res = next(req).await;
+    res.headers_mut().insert("x-admin", "1".parse().unwrap());
+    res
+}
+
+pub struct AdminController;
+
+#[controller("/admin", middleware = tag_admin)]
+impl AdminController {
+    #[get("/stats")]
+    async fn stats() -> &'static str {
+        "stats"
+    }
+}
+
+#[tokio::test]
+async fn controllers() {
+    let app = App::bare().mount(PostController).group("/api", |r| r.mount(AdminController));
+    let c = TestClient::new(app);
+    c.get("/posts").send().await.assert_ok().assert_see("all posts");
+    c.get("/posts/7").send().await.assert_ok().assert_see("post 7");
+    c.post("/posts").json(&json!({"a": 1})).send().await.assert_status(201).assert_json_path("a", 1);
+    c.put("/posts/3").send().await.assert_ok().assert_see("updated 3");
+    c.delete("/posts/3").send().await.assert_status(204);
+    c.get("/api/admin/stats").send().await.assert_ok().assert_header("x-admin", "1");
+    assert_eq!(c.service().url_for("posts.show", &[("id", "9")]).unwrap(), "/posts/9");
+}
+
 // ---- validation --------------------------------------------------------------
 
 fn not_admin(s: &String) -> std::result::Result<(), String> {

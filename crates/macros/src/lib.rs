@@ -1,12 +1,14 @@
 //! Procedural macros for Chyabrung. Use them through the `chyabrung` crate:
 //!
 //! - `#[get("/path")]`, `#[post]`, `#[put]`, `#[patch]`, `#[delete]` — route attributes
+//! - `#[controller("/prefix")]` — NestJS-style controllers: route attributes on the methods of an `impl` block
 //! - `#[derive(Validate)]` with `#[validate(required, email, min = 1, max = 10, regex = "..", custom = "fn", url, nested, message = "..")]`
 //! - `#[derive(Model)]` with `#[model(table = "users", primary_key = "id")]`
 //! - `#[server]` — server functions callable from components
 
 use proc_macro::TokenStream;
 
+mod controller;
 mod file_routes;
 mod model;
 mod route;
@@ -33,6 +35,38 @@ route_attr!(get => "GET", post => "POST", put => "PUT", patch => "PATCH", delete
 #[proc_macro_attribute]
 pub fn route(attr: TokenStream, item: TokenStream) -> TokenStream {
     route::expand(None, attr.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// A NestJS-style controller: an `impl` block whose `async fn`s carry route
+/// attributes, all served under one prefix.
+///
+/// ```ignore
+/// pub struct PostController;
+///
+/// #[controller("/posts")]                         // or `#[controller("/posts", middleware = auth())]`
+/// impl PostController {
+///     #[get("/")]
+///     async fn index(State(db): State<Db>) -> Result<Json<Vec<Post>>> { /* ... */ }
+///
+///     #[get("/:id", name = "posts.show")]
+///     async fn show(Path(id): Path<i64>) -> String { format!("post {id}") }
+///
+///     #[post("/")]
+///     async fn store(Json(input): Json<NewPost>) -> StatusCode { /* ... */ }
+/// }
+///
+/// App::new().mount(PostController);           // GET /posts, GET /posts/:id, POST /posts
+/// ```
+///
+/// Handlers are associated functions (no `self`): share data through
+/// `.state(...)` and `State<T>`. Methods without a route attribute stay
+/// ordinary helpers. `middleware = expr` (repeatable) applies to every route
+/// of the controller.
+#[proc_macro_attribute]
+pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
+    controller::expand(attr.into(), item.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }
@@ -73,7 +107,7 @@ pub fn derive_model(input: TokenStream) -> TokenStream {
 ///
 /// ```ignore
 /// chyabrung::ui::file_routes!();          // uses ./app
-/// App::new().pages(pages()).listen("0.0.0.0:3000").await;
+/// App::new().pages(pages()).listen("0.0.0.0:2007").await;
 /// ```
 ///
 /// Page files export `pub fn page(cx: PageContext) -> impl IntoView` or

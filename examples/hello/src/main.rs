@@ -1,7 +1,7 @@
 //! Hello, Chyabrung 🥁
 //!
-//! Run with `cargo run -p hello` and open http://127.0.0.1:3000,
-//! http://127.0.0.1:3000/api/v1/users/1 or /api/v1/users/2.
+//! Run with `cargo run -p hello` and open http://127.0.0.1:2007,
+//! http://127.0.0.1:2007/api/v1/users/1 or /api/v1/users/2.
 
 use chyabrung::prelude::*;
 
@@ -47,6 +47,6 @@ async fn main() {
         .middleware(logger())
         .get("/", home)
         .group("/api/v1", |r| r.get("/users/:id", show_user))
-        .listen("0.0.0.0:3000")
+        .listen("0.0.0.0:2007")
         .await;
 }

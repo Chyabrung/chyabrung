@@ -149,10 +149,17 @@ pub struct Tenancy {
 }
 
 /// Resolve tenants from subdomains of `base_domain` (e.g. `example.com`).
-/// `localhost` subdomains (`acme.localhost`) also work in development.
+/// `localhost` subdomains (`acme.localhost`) also work outside production.
+///
+/// Add [`tenant_guard`] after your session middleware so a user signed in to
+/// one tenant cannot use that session on another tenant's subdomain.
 pub fn tenancy(base_domain: &str, resolver: impl TenantResolver + 'static) -> Tenancy {
     Tenancy {
-        base_domains: vec![base_domain.to_ascii_lowercase(), "localhost".into()],
+        base_domains: if chyabrung_core::config::is_production() {
+            vec![base_domain.to_ascii_lowercase()]
+        } else {
+            vec![base_domain.to_ascii_lowercase(), "localhost".into()]
+        },
         resolver: Arc::new(resolver),
         required: true,
         header: None,
@@ -223,6 +230,46 @@ impl Middleware for Tenancy {
                     return Error::not_found("This page must be accessed on a tenant subdomain").into_response()
                 }
                 None => {}
+            }
+            next(req).await
+        })
+    }
+}
+
+/// Middleware that keeps sessions inside their tenant.
+///
+/// Requires a resolved [`Tenant`] (404 otherwise) and, when someone is
+/// signed in, that their [`Identity`](chyabrung_auth::Identity) belongs to
+/// that tenant (`Identity::with_tenant(tenant.slug)`), returning 403 if not.
+/// Add it **after** `tenancy(..)` and your session or JWT middleware:
+///
+/// ```ignore
+/// App::new()
+///     .middleware(tenancy("example.com", resolver))
+///     .middleware(sessions(key))
+///     .middleware(tenant_guard())
+/// ```
+#[cfg(feature = "auth")]
+pub fn tenant_guard() -> TenantGuard {
+    TenantGuard
+}
+
+/// See [`tenant_guard`].
+#[cfg(feature = "auth")]
+#[derive(Debug, Clone, Copy)]
+pub struct TenantGuard;
+
+#[cfg(feature = "auth")]
+impl Middleware for TenantGuard {
+    fn handle(&self, req: Request, next: Next) -> BoxFuture<'static, Response> {
+        Box::pin(async move {
+            let Some(tenant) = req.extensions().get::<Tenant>().cloned() else {
+                return Error::not_found("Open this on your workspace subdomain").into_response();
+            };
+            if let Some(id) = req.extensions().get::<chyabrung_auth::Identity>() {
+                if id.tenant.as_deref() != Some(tenant.slug.as_str()) {
+                    return Error::forbidden("This session belongs to another workspace").into_response();
+                }
             }
             next(req).await
         })
@@ -344,7 +391,7 @@ mod tests {
         let t = tenancy("example.com", StaticResolver::new());
         assert_eq!(t.slug_from_host("acme.example.com").as_deref(), Some("acme"));
         assert_eq!(t.slug_from_host("acme.example.com:8080").as_deref(), Some("acme"));
-        assert_eq!(t.slug_from_host("acme.localhost:3000").as_deref(), Some("acme"));
+        assert_eq!(t.slug_from_host("acme.localhost:2007").as_deref(), Some("acme"));
         assert_eq!(t.slug_from_host("example.com"), None);
         assert_eq!(t.slug_from_host("www.example.com"), None);
         assert_eq!(t.slug_from_host("evil.com"), None);

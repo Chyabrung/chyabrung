@@ -33,7 +33,7 @@ use tokio::net::TcpListener;
 ///         .middleware(logger())
 ///         .get("/", home)
 ///         .group("/api/v1", |r| r.get("/ping", || async { "pong" }))
-///         .listen("0.0.0.0:3000")
+///         .listen("0.0.0.0:2007")
 ///         .await;
 /// }
 /// ```
@@ -44,6 +44,7 @@ pub struct App {
     body_limit: usize,
     shutdown_timeout: Duration,
     header_read_timeout: Duration,
+    openapi: Option<crate::openapi::OpenApi>,
 }
 
 impl Default for App {
@@ -87,6 +88,7 @@ impl App {
             body_limit: DEFAULT_BODY_LIMIT,
             shutdown_timeout: Duration::from_secs(30),
             header_read_timeout: Duration::from_secs(30),
+            openapi: None,
         }
     }
 
@@ -120,6 +122,27 @@ impl App {
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.router = self.router.name(name);
         self
+    }
+
+    /// Describe the most recently added route in the OpenAPI spec. See [`Router::doc`].
+    pub fn doc(mut self, f: impl FnOnce(crate::openapi::RouteDoc) -> crate::openapi::RouteDoc) -> Self {
+        self.router = self.router.doc(f);
+        self
+    }
+
+    /// Generate an OpenAPI 3.1 spec from the app's routes and serve it at
+    /// `/openapi.json`, with Swagger UI at `/docs`. See [`crate::openapi`].
+    ///
+    /// The spec is built once, when the app starts, from every route
+    /// registered by then (the call can go anywhere in the builder chain).
+    pub fn openapi(mut self, config: crate::openapi::OpenApi) -> Self {
+        self.openapi = Some(config);
+        self
+    }
+
+    /// The OpenAPI spec of the app's routes as they are now (without serving it).
+    pub fn openapi_spec(&self, config: &crate::openapi::OpenApi) -> serde_json::Value {
+        config.build(self.router.documented_routes())
     }
 
     /// Add a group of routes under a prefix. See [`Router::group`].
@@ -201,6 +224,21 @@ impl App {
 
     /// Compile the app into a cloneable service that handles requests in-process.
     pub fn into_service(mut self) -> Result<AppService> {
+        if let Some(cfg) = self.openapi.take() {
+            let spec = Arc::new(cfg.build(self.router.documented_routes()));
+            let page = Arc::new(cfg.docs_html());
+            let spec_ep: Endpoint = Arc::new(move |_req| {
+                let spec = spec.clone();
+                Box::pin(async move { crate::response::Json((*spec).clone()).into_response() })
+            });
+            let page_ep: Endpoint = Arc::new(move |_req| {
+                let page = page.clone();
+                Box::pin(async move { Html((*page).clone()).into_response() })
+            });
+            self.router = std::mem::take(&mut self.router)
+                .endpoint(Some(Method::GET), cfg.spec_url(), spec_ep)
+                .endpoint(Some(Method::GET), cfg.docs_url(), page_ep);
+        }
         let mut extra = self.router.take_middleware();
         let compiled = Arc::new(self.router.compile()?);
         let names = compiled.names.clone();
@@ -248,11 +286,11 @@ impl App {
     }
 
     /// Serve on `APP_HOST`:`APP_PORT` (or `[app] host/port` in `chyabrung.toml`),
-    /// defaulting to `127.0.0.1:3000`.
+    /// defaulting to `127.0.0.1:2007`.
     pub async fn serve(self) {
         let cfg = self.state.get::<Config>().cloned().or_else(|| Config::load().ok()).unwrap_or_default();
         let host: String = cfg.get_or("app.host", "127.0.0.1".to_string());
-        let port: u16 = cfg.get_or("app.port", 3000);
+        let port: u16 = cfg.get_or("app.port", 2007);
         self.listen(&format!("{host}:{port}")).await
     }
 }
@@ -291,15 +329,24 @@ impl AppService {
             .unwrap_or(false)
             .then(|| (req.method().clone(), req.uri().clone()));
         req.extensions_mut().insert(self.inner.ctx.clone());
-        let res = match &self.inner.direct {
-            Some(router) => router.dispatch(req).await,
-            None => (self.inner.endpoint)(req).await,
+        // In development, browser requests collect their SQL for the error page.
+        let log = (html.is_some() && config::is_dev()).then(crate::debug::QueryLog::default);
+        let fut = async {
+            match &self.inner.direct {
+                Some(router) => router.dispatch(req).await,
+                None => (self.inner.endpoint)(req).await,
+            }
+        };
+        let res = match &log {
+            Some(l) => crate::debug::collect_queries(l.clone(), fut).await,
+            None => fut.await,
         };
         if let Some((method, uri)) = html {
             let path = uri.path();
             if let Some(report) = res.extensions().get::<ErrorReport>().cloned() {
                 let (mut parts, _) = res.into_parts();
-                let html = crate::dev_page::render(&report, &method, path, config::is_dev());
+                let queries = log.and_then(|l| l.lock().ok().map(|q| q.clone())).unwrap_or_default();
+                let html = crate::dev_page::render_with_queries(&report, &method, path, config::is_dev(), &queries);
                 let new = Html(html).into_response();
                 parts.headers.insert(
                     http::header::CONTENT_TYPE,
@@ -357,7 +404,13 @@ pub async fn serve(
 ) -> Result<()> {
     let addr = listener.local_addr().ok();
     if let Some(a) = addr {
-        tracing::info!("🥁 Chyabrung listening on http://{a} ({})", config::environment());
+        // 0.0.0.0 / [::] mean "all interfaces" and cannot be opened in a browser.
+        let url = if a.ip().is_unspecified() {
+            format!("http://localhost:{} (all interfaces)", a.port())
+        } else {
+            format!("http://{a}")
+        };
+        tracing::info!("🥁 Chyabrung listening on {url} ({})", config::environment());
     }
     let graceful = GracefulShutdown::new();
     let mut builder = auto::Builder::new(TokioExecutor::new());

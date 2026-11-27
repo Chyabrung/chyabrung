@@ -49,7 +49,7 @@ let migrator = Migrator::new()
 migrator.run(&db).await?;           // e.g. at startup
 ```
 
-Column types: `id`, `string`, `string_len`, `text`, `integer`, `big_integer`,
+Column types: `id`, `string`, `string_len`, `text`, `integer`, `big_integer`, `decimal`,
 `float`, `boolean`, `json`, `timestamp`, `date`, `uuid`, `binary`,
 `foreign_id`. Modifiers: `nullable`, `unique`, `index`, `default`,
 `references`, `on_delete`. Other operations: `alter` (add or drop columns),

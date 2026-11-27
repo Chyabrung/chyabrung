@@ -21,6 +21,13 @@ works with many instances. Data is signed, not encrypted, and must stay
 under ~4 KB. For server-side data use `SessionMiddleware::new(MemoryStore::new(key))`,
 or implement `SessionStore` (e.g. on Redis).
 
+> **Logging out and cookie sessions.** With the default cookie store nothing
+> is kept on the server, so `logout()` clears the cookie in that browser but
+> cannot revoke a copy someone else already has: it stays valid until the
+> session `ttl` (7 days by default) runs out. If you need "log out
+> everywhere" or instant revocation, use a server-side store, or set a
+> shorter `.ttl()`.
+
 ```rust
 async fn cart(session: Session) -> Result<String> {
     let mut items: Vec<String> = session.get("cart").unwrap_or_default();
@@ -64,8 +71,10 @@ App::new()
 ```
 
 Tokens are HS256. `alg` is pinned, signatures are compared in constant
-time, and `exp`/`nbf`/`iss` are checked with 30 s leeway. Expired tokens
-return `401` with code `token_expired`.
+time, and `exp`/`nbf`/`iss` are checked with 30 s leeway. Every token must
+have an `exp` claim (`issue` always adds one). Expired tokens return `401`
+with code `token_expired`. Without `JWT_SECRET`, a key derived from
+`APP_KEY` is used, so tokens and session cookies never share a key.
 
 ## Guards, roles and permissions
 
@@ -100,10 +109,14 @@ App::new().middleware(sessions(key)).middleware(csrf().exempt("/webhooks"))
 
 Unsafe requests (POST/PUT/PATCH/DELETE) must send the token from the
 `chy_csrf` cookie, as a `_token` form field or an `X-CSRF-Token` header;
-otherwise they get `419`. Requests with a `Bearer` token (APIs) are exempt.
+otherwise they get `419`. Multipart (file upload) forms can carry `_token`
+as a field too. Requests with a `Bearer` token (APIs) are exempt, and
+`.exempt("/webhooks")` skips `/webhooks` and everything below it.
 Read the token in handlers with the `CsrfToken` extractor (`token.field()`
 renders the hidden input), or in pages with `cx.extension::<CsrfToken>()`.
-Server functions called from islands send the header automatically.
+Server functions called from islands send the header automatically. Server
+functions also only accept `Content-Type: application/json`, which browsers
+cannot send cross-site without a CORS preflight.
 
 ## OAuth (Google, GitHub)
 

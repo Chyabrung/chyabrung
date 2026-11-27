@@ -20,5 +20,5 @@ async fn main() {
     };
     let cache = Cache::from_env().await.unwrap_or_else(|_| Cache::memory());
     let storage = chyabrung::storage::Storage::local("storage/public", "/storage");
-    rest_api::app(db, jwt, cache, storage).listen("0.0.0.0:3000").await;
+    rest_api::app(db, jwt, cache, storage).listen("0.0.0.0:2007").await;
 }

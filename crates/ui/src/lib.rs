@@ -18,7 +18,7 @@
 //!
 //! #[tokio::main]
 //! async fn main() {
-//!     App::new().pages(pages()).static_files("/assets", "public").listen("0.0.0.0:3000").await;
+//!     App::new().pages(pages()).static_files("/assets", "public").listen("0.0.0.0:2007").await;
 //! }
 //!
 //! // app/page.rs

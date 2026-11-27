@@ -3,6 +3,9 @@
 //! Two stores ship with Chyabrung:
 //! - [`CookieStore`] (default): all data lives in a signed cookie. Stateless and
 //!   multi-instance friendly; keep data small (< 4 KB). Data is signed, not encrypted.
+//!   Because nothing is stored on the server, logging out cannot revoke a copy
+//!   of the cookie someone else already has: it stays valid until it expires.
+//!   Use a server-side store (or a short `ttl`) when you need revocation.
 //! - [`MemoryStore`]: data stays on the server; the cookie holds a signed id.
 //!
 //! Implement [`SessionStore`] for Redis or database storage.
@@ -52,9 +55,9 @@ pub struct CookieStore {
 }
 
 impl CookieStore {
-    /// Create with a signing key.
+    /// Create with a signing key (a purpose-specific subkey is derived from it).
     pub fn new(key: Key) -> Self {
-        Self { key }
+        Self { key: key.derive("session-cookie") }
     }
 }
 
@@ -93,11 +96,16 @@ impl SessionStore for CookieStore {
     }
 }
 
-/// Server-side in-memory session store.
+/// How often [`MemoryStore`] drops expired sessions.
+const SWEEP_EVERY: Duration = Duration::from_secs(60);
+
+/// Server-side in-memory session store. Logging out deletes the session, so
+/// copies of the cookie stop working immediately. Single process only.
 #[derive(Clone)]
 pub struct MemoryStore {
     key: Key,
     map: Arc<Mutex<HashMap<String, (Data, Instant)>>>,
+    last_sweep: Arc<Mutex<Instant>>,
 }
 
 impl std::fmt::Debug for MemoryStore {
@@ -107,9 +115,13 @@ impl std::fmt::Debug for MemoryStore {
 }
 
 impl MemoryStore {
-    /// Create with a key for signing session ids.
+    /// Create with a key for signing session ids (a purpose-specific subkey is derived from it).
     pub fn new(key: Key) -> Self {
-        Self { key, map: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            key: key.derive("session-id"),
+            map: Arc::new(Mutex::new(HashMap::new())),
+            last_sweep: Arc::new(Mutex::new(Instant::now())),
+        }
     }
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, (Data, Instant)>> {
         match self.map.lock() {
@@ -134,9 +146,20 @@ impl SessionStore for MemoryStore {
         }
     }
     async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String> {
-        let mut m = self.lock();
         let now = Instant::now();
-        m.retain(|_, (_, exp)| *exp > now);
+        // Drop expired sessions at most once a minute, not on every request.
+        let sweep = {
+            let mut last = self.last_sweep.lock().unwrap_or_else(|p| p.into_inner());
+            let due = now.duration_since(*last) >= SWEEP_EVERY;
+            if due {
+                *last = now;
+            }
+            due
+        };
+        let mut m = self.lock();
+        if sweep {
+            m.retain(|_, (_, exp)| *exp > now);
+        }
         m.insert(id.to_string(), (data.clone(), now + ttl));
         Ok(self.key.sign(id))
     }
