@@ -27,27 +27,27 @@ product instead of wiring libraries together.
 The name comes from the *chyabrung* (च्याब्रुङ), the traditional drum of the
 Limbu people of Nepal: one instrument that keeps the whole ensemble in rhythm.
 
-To learn more, read the [documentation](docs/README.md), starting with
-[Getting started](docs/getting-started.md), or browse the
+To learn more, read the [documentation](https://github.com/Chyabrung/chyabrung/blob/main/docs/README.md), starting with
+[Getting started](https://github.com/Chyabrung/chyabrung/blob/main/docs/getting-started.md), or browse the
 [API reference](https://docs.rs/chyabrung).
 
 ## Why Chyabrung?
 
-- ⚡ **Fast.** A lean Tokio and Hyper core with HTTP/1.1 and HTTP/2. See the [benchmarks](docs/benchmarks.md).
+- ⚡ **Fast.** A lean Tokio and Hyper core with HTTP/1.1 and HTTP/2. See the [benchmarks](https://github.com/Chyabrung/chyabrung/blob/main/docs/benchmarks.md).
 - 🧩 **Truly fullstack.** Server-rendered pages, interactive islands and type-safe server functions, all in Rust.
 - 🗄️ **Batteries included.** ORM, migrations, authentication, validation, background jobs, mail, file storage and multi-tenancy out of the box.
 - 🛠️ **Productive.** The `chy` CLI creates projects from templates, hot-reloads during development and deploys to a server in one command.
 - 🪶 **Pay for what you use.** Every heavy subsystem sits behind a Cargo feature, so your app only compiles what it needs.
 - 🔒 **Secure by default.** No unsafe code, Argon2id password hashing, CSRF protection and secure headers built in.
 
-See the full [feature list](docs/features.md).
+See the full [feature list](https://github.com/Chyabrung/chyabrung/blob/main/docs/features.md).
 
 ## Contributing
 
 Thank you for considering contributing to Chyabrung! Bug reports,
 documentation, examples and code are all welcome. Please open an
 [issue](https://github.com/Chyabrung/chyabrung/issues) to discuss larger
-changes before sending a pull request. The [contributing guide](docs/contributing.md)
+changes before sending a pull request. The [contributing guide](https://github.com/Chyabrung/chyabrung/blob/main/docs/contributing.md)
 explains how to build, test and benchmark the project.
 
 ## Security Vulnerabilities
@@ -60,14 +60,14 @@ instead. All security vulnerabilities will be promptly addressed.
 ## License
 
 Chyabrung is open-source software licensed under either of the
-[MIT license](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE),
+[MIT license](https://github.com/Chyabrung/chyabrung/blob/main/LICENSE-MIT) or the [Apache License, Version 2.0](https://github.com/Chyabrung/chyabrung/blob/main/LICENSE-APACHE),
 at your option.
 
 ---
 
 <div align="center">
 
-**Crafted with ❤️ in the hills of Nepal** <img src="docs/assets/nepal-flag.svg" alt="Flag of Nepal" height="18" align="top">
+**Crafted with ❤️ in the hills of Nepal** <img src="https://github.com/Chyabrung/chyabrung/raw/main/docs/assets/nepal-flag.svg?sanitize=true" alt="Flag of Nepal" height="18" align="top">
 
 <sub>Like the beat of the chyabrung, may your code always find its rhythm. 🥁</sub>
 
