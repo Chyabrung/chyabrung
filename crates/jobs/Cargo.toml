@@ -29,3 +29,6 @@ redis = { workspace = true, optional = true }
 
 [dev-dependencies]
 chyabrung-db = { workspace = true, features = ["sqlite"] }
+
+[package.metadata.docs.rs]
+all-features = true
