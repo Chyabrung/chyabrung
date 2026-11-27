@@ -38,7 +38,7 @@ async fn maintenance(req: Request, next: Next) -> Response {
 |------------|--------------|
 | `logger()` | one structured log line per request (method, path, status, latency, request id) |
 | `request_id()` | reads or creates `X-Request-Id`, echoes it, extractable as `RequestId` |
-| `cors()` | CORS + preflight. `.allow_origin("https://app.example")`, `.allow_credentials(true)`, `.allow_methods(..)`, `.max_age(..)` |
+| `cors()` | CORS + preflight. `.allow_origin("https://app.example")`, `.allow_credentials(true)` (requires explicit origins), `.allow_methods(..)`, `.max_age(..)` |
 | `compression()` | gzip/deflate for buffered text, JSON, JS, SVG and WASM responses ≥ 860 bytes |
 | `rate_limit(max, window)` | fixed window per client IP. `.trust_proxy(true)`, `.key_by(|req| ...)`. Sends `X-RateLimit-*` and `Retry-After` |
 | `timeout(duration)` | aborts slow handlers with `408` |

@@ -10,7 +10,7 @@ use crate::request::{ConnectInfo, Request, DEFAULT_BODY_LIMIT};
 use crate::response::{Html, IntoResponse, Response};
 use crate::router::{CompiledRouter, RouteDef, Router};
 use http::Method;
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto;
 use hyper_util::server::graceful::GracefulShutdown;
 use std::convert::Infallible;
@@ -43,6 +43,7 @@ pub struct App {
     state: StateMap,
     body_limit: usize,
     shutdown_timeout: Duration,
+    header_read_timeout: Duration,
 }
 
 impl Default for App {
@@ -85,6 +86,7 @@ impl App {
             state: StateMap::new(),
             body_limit: DEFAULT_BODY_LIMIT,
             shutdown_timeout: Duration::from_secs(30),
+            header_read_timeout: Duration::from_secs(30),
         }
     }
 
@@ -180,6 +182,13 @@ impl App {
         self
     }
 
+    /// How long a client may take to send a request's headers before the
+    /// connection is closed (default 30 s). Protects against slowloris attacks.
+    pub fn header_read_timeout(mut self, d: Duration) -> Self {
+        self.header_read_timeout = d;
+        self
+    }
+
     /// Registered routes as `(method, path)` pairs.
     pub fn routes(&self) -> Vec<(String, String)> {
         self.router.routes()
@@ -211,6 +220,7 @@ impl App {
                 endpoint: wrap(chain, dispatch),
                 ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names }),
                 shutdown_timeout: self.shutdown_timeout,
+                header_read_timeout: self.header_read_timeout,
             }),
         })
     }
@@ -253,6 +263,7 @@ struct Inner {
     endpoint: Endpoint,
     ctx: Arc<AppContext>,
     shutdown_timeout: Duration,
+    header_read_timeout: Duration,
 }
 
 /// A compiled application that can handle requests in-process.
@@ -349,7 +360,18 @@ pub async fn serve(
         tracing::info!("🥁 Chyabrung listening on http://{a} ({})", config::environment());
     }
     let graceful = GracefulShutdown::new();
-    let builder = auto::Builder::new(TokioExecutor::new());
+    let mut builder = auto::Builder::new(TokioExecutor::new());
+    // Close connections that never finish sending their headers (slowloris)
+    // and probe idle HTTP/2 connections so dead peers are dropped.
+    builder
+        .http1()
+        .timer(TokioTimer::new())
+        .header_read_timeout(service.inner.header_read_timeout);
+    builder
+        .http2()
+        .timer(TokioTimer::new())
+        .keep_alive_interval(Some(Duration::from_secs(60)))
+        .keep_alive_timeout(Duration::from_secs(20));
     let mut signal = std::pin::pin!(signal);
     loop {
         tokio::select! {

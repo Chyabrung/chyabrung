@@ -113,6 +113,13 @@ async fn csrf_protection() {
             f.get("title").cloned().unwrap_or_default()
         })
         .post("/webhooks/x", || async { "hook" })
+        .post("/upload", |mut m: Multipart| async move {
+            let mut n = 0;
+            while let Ok(Some(_)) = m.next_field().await {
+                n += 1;
+            }
+            n.to_string()
+        })
         .into_service()
         .unwrap();
     let res = svc.call(get("/form", None)).await;
@@ -137,6 +144,29 @@ async fn csrf_protection() {
 
     let r = http::Request::builder().method("POST").uri("/webhooks/x").body(Body::empty()).unwrap();
     assert_eq!(svc.call(r).await.status(), StatusCode::OK);
+
+    // Multipart forms (file uploads) can carry `_token` as a field.
+    let multipart = |tok: &str| {
+        let body = format!(
+            "--XX\r\nContent-Disposition: form-data; name=\"_token\"\r\n\r\n{tok}\r\n--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n\r\nhi\r\n--XX--\r\n"
+        );
+        http::Request::builder()
+            .method("POST")
+            .uri("/upload")
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=XX")
+            .header(header::COOKIE, &cookie)
+            .body(Body::from(body))
+            .unwrap()
+    };
+    assert_eq!(svc.call(multipart(&token)).await.status(), StatusCode::OK);
+    assert_eq!(svc.call(multipart("wrong")).await.status().as_u16(), 419);
+
+    // A planted, malformed cookie is ignored and replaced with a fresh token.
+    let mut r = get("/form", None);
+    r.headers_mut().insert(header::COOKIE, "chy_csrf=%22%3E%3Cscript%3Ealert(1)%3C%2Fscript%3Exxxxxxxxxxxxxxxxxxxxxxxx".parse().unwrap());
+    let res = svc.call(r).await;
+    assert!(cookie_of(&res, "chy_csrf").is_some());
+    assert!(!res.into_body().to_text().await.unwrap().contains('<'));
 }
 
 #[test]

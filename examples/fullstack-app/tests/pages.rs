@@ -40,7 +40,7 @@ async fn server_functions_from_islands() {
         .assert_status(422);
     c.post("/_chy/fn/toggle_todo").header("x-csrf-token", &token).json(&json!({"id": 1})).send().await
         .assert_ok().assert_json_path("done", true);
-    c.post("/_chy/fn/open_count").header("x-csrf-token", &token).send().await.assert_ok().assert_json(json!(1));
+    c.post("/_chy/fn/open_count").header("x-csrf-token", &token).header("content-type", "application/json").send().await.assert_ok().assert_json(json!(1));
 }
 
 #[tokio::test]

@@ -77,7 +77,10 @@ impl Cors {
         self.cfg().expose = Some(headers.join(", "));
         self
     }
-    /// Allow credentials (cookies). The concrete origin is echoed back.
+    /// Allow credentials (cookies). Requires explicit origins via
+    /// [`allow_origin`](Self::allow_origin): with "any origin", credentialed
+    /// requests are refused, because echoing every origin would let any
+    /// website read your users' authenticated responses.
     pub fn allow_credentials(mut self, on: bool) -> Self {
         self.cfg().credentials = on;
         self
@@ -91,13 +94,27 @@ impl Cors {
     fn allowed_origin(&self, origin: &str) -> Option<String> {
         let c = &self.inner;
         if c.any_origin {
-            Some(if c.credentials { origin.to_string() } else { "*".to_string() })
+            if c.credentials {
+                warn_credentials_with_any_origin();
+                None
+            } else {
+                Some("*".to_string())
+            }
         } else if c.origins.iter().any(|o| o == origin) {
             Some(origin.to_string())
         } else {
             None
         }
     }
+}
+
+fn warn_credentials_with_any_origin() {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    WARNED.call_once(|| {
+        tracing::error!(
+            "cors(): allow_credentials(true) needs explicit origins (.allow_origin(\"https://...\"));              credentialed cross-origin requests are being refused"
+        )
+    });
 }
 
 fn set(res: &mut Response, name: header::HeaderName, value: &str) {
@@ -159,5 +176,20 @@ impl Middleware for Cors {
             }
             res
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn credentials_never_reflect_arbitrary_origins() {
+        let c = cors().allow_credentials(true);
+        assert_eq!(c.allowed_origin("https://evil.example"), None);
+        let c = cors().allow_origin("https://app.example").allow_credentials(true);
+        assert_eq!(c.allowed_origin("https://app.example").as_deref(), Some("https://app.example"));
+        assert_eq!(c.allowed_origin("https://evil.example"), None);
+        assert_eq!(cors().allowed_origin("https://any.example").as_deref(), Some("*"));
     }
 }

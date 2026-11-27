@@ -177,7 +177,7 @@ async fn server_function_macro() {
     let c = TestClient::new(app);
     c.post("/_chy/fn/double").json(&json!({"n": 21})).send().await.assert_ok().assert_json(json!(42));
     c.post("/_chy/fn/double").json(&json!({"n": -1})).send().await.assert_status(400);
-    c.post("/_chy/fn/greet").send().await.assert_ok().assert_json(json!("hi"));
+    c.post("/_chy/fn/greet").header("content-type", "application/json").send().await.assert_ok().assert_json(json!("hi"));
 }
 
 #[tokio::test]

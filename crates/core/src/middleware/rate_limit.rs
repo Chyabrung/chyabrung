@@ -8,6 +8,26 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Upper bound on tracked clients, so spoofed or rotating keys cannot exhaust memory.
+const MAX_TRACKED_CLIENTS: usize = 100_000;
+
+/// The client IP as reported by a trusted reverse proxy.
+fn proxy_client_ip(headers: &http::HeaderMap) -> Option<String> {
+    let real = headers.get("x-real-ip").and_then(|v| v.to_str().ok()).map(str::trim).filter(|v| !v.is_empty());
+    if let Some(ip) = real {
+        return Some(ip.to_string());
+    }
+    headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .last()
+        .map(str::to_owned)
+}
+
 type KeyFn = Arc<dyn Fn(&Request) -> String + Send + Sync>;
 
 /// In-memory fixed-window rate limiter keyed by client IP (or a custom key).
@@ -55,7 +75,11 @@ pub fn rate_limit(max: u64, window: Duration) -> RateLimit {
 }
 
 impl RateLimit {
-    /// Use `X-Forwarded-For` / `X-Real-IP` for the client IP (only behind a trusted proxy).
+    /// Read the client IP set by a trusted reverse proxy (only enable behind one).
+    ///
+    /// Uses `X-Real-IP` when present (Nginx sets it to the connecting address),
+    /// otherwise the **last** `X-Forwarded-For` entry, the one appended by your
+    /// proxy. Earlier entries are supplied by the client and never trusted.
     pub fn trust_proxy(mut self, on: bool) -> Self {
         self.trust_proxy = on;
         self
@@ -71,16 +95,7 @@ impl RateLimit {
             return k(req);
         }
         if self.trust_proxy {
-            let fwd = req
-                .headers()
-                .get("x-forwarded-for")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.split(',').next())
-                .map(|s| s.trim().to_string())
-                .or_else(|| {
-                    req.headers().get("x-real-ip").and_then(|v| v.to_str().ok()).map(str::to_owned)
-                });
-            if let Some(ip) = fwd {
+            if let Some(ip) = proxy_client_ip(req.headers()) {
                 return ip;
             }
         }
@@ -102,6 +117,16 @@ impl RateLimit {
             let window = self.window;
             b.map.retain(|_, (start, _)| now.duration_since(*start) < window);
             b.last_sweep = Some(now);
+        }
+        if b.map.len() >= MAX_TRACKED_CLIENTS && !b.map.contains_key(&key) {
+            let window = self.window;
+            b.map.retain(|_, (start, _)| now.duration_since(*start) < window);
+            b.last_sweep = Some(now);
+            if b.map.len() >= MAX_TRACKED_CLIENTS {
+                // Under a flood of distinct keys, start a fresh window rather than grow without bound.
+                tracing::warn!("rate limiter is tracking {} clients; resetting", b.map.len());
+                b.map.clear();
+            }
         }
         let entry = b.map.entry(key).or_insert((now, 0));
         if now.duration_since(entry.0) >= self.window {
@@ -133,5 +158,39 @@ impl Middleware for RateLimit {
             h.insert("x-ratelimit-remaining", HeaderValue::from(remaining));
             res
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(pairs: &[(&str, &str)]) -> http::HeaderMap {
+        let mut h = http::HeaderMap::new();
+        for (k, v) in pairs {
+            h.append(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
+        }
+        h
+    }
+
+    #[test]
+    fn proxy_ip_ignores_client_supplied_forwarded_entries() {
+        // Nginx appends the real address; the spoofed first entry must be ignored.
+        let h = headers(&[("x-forwarded-for", "6.6.6.6, 203.0.113.9")]);
+        assert_eq!(proxy_client_ip(&h).as_deref(), Some("203.0.113.9"));
+        let h = headers(&[("x-forwarded-for", "6.6.6.6"), ("x-forwarded-for", "203.0.113.9")]);
+        assert_eq!(proxy_client_ip(&h).as_deref(), Some("203.0.113.9"));
+        let h = headers(&[("x-forwarded-for", "6.6.6.6, 1.1.1.1"), ("x-real-ip", "203.0.113.9")]);
+        assert_eq!(proxy_client_ip(&h).as_deref(), Some("203.0.113.9"));
+        assert_eq!(proxy_client_ip(&headers(&[])), None);
+    }
+
+    #[test]
+    fn tracked_clients_are_bounded() {
+        let rl = rate_limit(5, Duration::from_secs(60));
+        for i in 0..(MAX_TRACKED_CLIENTS + 10) {
+            rl.hit(format!("k{i}"));
+        }
+        assert!(rl.buckets.lock().unwrap().map.len() <= MAX_TRACKED_CLIENTS);
     }
 }

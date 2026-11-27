@@ -134,6 +134,24 @@ mod host {
                 let Some(handler) = map.get(name.as_str()).copied() else {
                     return Error::not_found(format!("Unknown server function `{name}`")).into_response();
                 };
+                // Only accept JSON: browsers send cross-site `text/plain` or form
+                // POSTs without a CORS preflight, so requiring JSON stops other
+                // sites from calling server functions with the user's cookies.
+                let is_json = req
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.split(';').next())
+                    .map(|v| v.trim().eq_ignore_ascii_case("application/json"))
+                    .unwrap_or(false);
+                if !is_json {
+                    return Error::new(
+                        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                        "Server functions must be called with Content-Type: application/json",
+                    )
+                    .with_code("unsupported_media_type")
+                    .into_response();
+                }
                 let (parts, body) = req.into_parts();
                 let limit = chyabrung_core::request::body_limit_of(&parts.extensions);
                 let bytes = match body.to_bytes_limited(limit).await {

@@ -336,3 +336,29 @@ async fn real_server_http2_cleartext() {
     tx.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn slow_clients_are_disconnected() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let svc = App::bare()
+        .header_read_timeout(std::time::Duration::from_millis(300))
+        .get("/", || async { "hi" })
+        .into_service()
+        .unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(chyabrung_core::serve(listener, svc, async {
+        let _ = rx.await;
+    }));
+
+    // Send half a request and stall: the server must hang up on its own.
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(b"GET / HTTP/1.1\r\nHost: x\r\n").await.unwrap();
+    let mut buf = Vec::new();
+    let read = tokio::time::timeout(std::time::Duration::from_secs(5), s.read_to_end(&mut buf)).await;
+    assert!(read.is_ok(), "server kept a stalled connection open");
+
+    let _ = tx.send(());
+    let _ = server.await;
+}

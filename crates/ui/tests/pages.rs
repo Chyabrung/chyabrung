@@ -148,6 +148,14 @@ async fn server_functions() {
             .body(Body::from(body))
             .unwrap()
     };
+    // A cross-site "simple" request (no JSON content type) is refused.
+    let plain = http::Request::builder()
+        .method("POST")
+        .uri("/_chy/fn/test_add")
+        .header("content-type", "text/plain")
+        .body(Body::from(r#"{"a":2,"b":3}"#))
+        .unwrap();
+    assert_eq!(s.call(plain).await.status().as_u16(), 415);
     let res = s.call(call(r#"{"a":2,"b":3}"#)).await;
     assert_eq!(res.status().as_u16(), 200);
     assert_eq!(res.into_body().to_text().await.unwrap(), "\"sum 5\"");
