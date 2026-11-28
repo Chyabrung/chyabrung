@@ -18,6 +18,21 @@ fn add_mod(dir: &Path, module: &str) -> CliResult {
     Ok(())
 }
 
+/// Append `line` to `dir/mod.rs` unless it is already there.
+fn add_line(dir: &Path, line: &str) -> CliResult {
+    let mod_rs = dir.join("mod.rs");
+    let mut content = std::fs::read_to_string(&mod_rs).unwrap_or_default();
+    if !content.lines().any(|l| l.trim() == line) {
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(line);
+        content.push('\n');
+        std::fs::write(&mod_rs, content).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Remind the user to declare `mod <folder>;` if neither `src/lib.rs` nor `src/main.rs` does.
 fn hint_mod_declared(folder: &str) {
     let declared = ["src/lib.rs", "src/main.rs"].iter().any(|f| {
@@ -55,6 +70,7 @@ pub fn model(name: &str, with_migration: bool) -> CliResult {
     let file = snake(name);
     write_new(&PathBuf::from(format!("src/models/{file}.rs")), &model_source(name))?;
     add_mod(Path::new("src/models"), &file)?;
+    add_line(Path::new("src/models"), &format!("pub use {file}::{};", pascal(name)))?;
     hint_mod_declared("models");
     if with_migration {
         migration(&format!("create_{}_table", plural(&file)))?;
@@ -71,59 +87,54 @@ pub fn controller(name: &str) -> CliResult {
     let src = format!(
         r#"use chyabrung::prelude::*;
 
-/// Handlers for `/{table}`. Mount it in `src/routes/api.rs` (or `web.rs` for pages) with `.mount({ty})`
-/// (inside the `/api` group to serve it at `/api/{table}`).
+/// Handlers for `{table}`. Add them all in `src/routes/api.rs` with
+/// `route.resource("/{table}", {ty});` (served at `/api/{table}`), or one at a
+/// time: `route.get("/{table}", {ty}::index);`.
 ///
-/// Every method with a `#[get]`, `#[post]`, ... attribute is a route under
-/// the prefix in `#[controller]`. Tip: `chy make:resource` also writes the
-/// model, migration, request type and a test.
+/// These handlers work on the `{table}` table directly. With a model and a
+/// request type they get simpler (`async fn show(post: Post) -> Post`):
+/// `chy make:resource` writes all of that, plus a test.
 pub struct {ty};
 
-#[controller("/{table}")]
+#[controller]
 impl {ty} {{
     /// List {table}.
-    #[get("/")]
-    async fn index(State(db): State<Db>, Query(q): Query<serde_json::Value>) -> Result<Json<Page<serde_json::Value>>> {{
-        let page = q["page"].as_str().and_then(|p| p.parse().ok()).unwrap_or(1);
-        Ok(Json(db.table("{table}").order_by_desc("id").paginate(page, 20).await?))
+    async fn index(db: Db) -> Result<Json<Vec<serde_json::Value>>> {{
+        Ok(Json(db.table("{table}").order_by_desc("id").get().await?))
     }}
 
     /// Create one.
-    #[post("/")]
-    async fn store(State(db): State<Db>, Json(input): Json<serde_json::Value>) -> Result<(StatusCode, Json<serde_json::Value>)> {{
+    async fn store(db: Db, Json(input): Json<serde_json::Value>) -> Result<Created<serde_json::Value>> {{
         let id = db.table("{table}").insert_get_id(&input).await?;
-        Ok((StatusCode::CREATED, Json(db.table("{table}").find(id).await?)))
+        Ok(Created(db.table("{table}").find(id).await?))
     }}
 
     /// Show one.
-    #[get("/:id")]
-    async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<serde_json::Value>> {{
+    async fn show(db: Db, Path(id): Path<i64>) -> Result<Json<serde_json::Value>> {{
         Ok(Json(db.table("{table}").find(id).await?))
     }}
 
     /// Update one.
-    #[put("/:id")]
-    async fn update(State(db): State<Db>, Path(id): Path<i64>, Json(input): Json<serde_json::Value>) -> Result<Json<serde_json::Value>> {{
+    async fn update(db: Db, Path(id): Path<i64>, Json(input): Json<serde_json::Value>) -> Result<Json<serde_json::Value>> {{
         db.table("{table}").where_("id", id).update(&input).await?;
         Ok(Json(db.table("{table}").find(id).await?))
     }}
 
     /// Delete one.
-    #[delete("/:id")]
-    async fn destroy(State(db): State<Db>, Path(id): Path<i64>) -> Result<StatusCode> {{
-        let n = db.table("{table}").where_("id", id).delete().await?;
-        if n == 0 {{
+    async fn destroy(db: Db, Path(id): Path<i64>) -> Result<NoContent> {{
+        if db.table("{table}").where_("id", id).delete().await? == 0 {{
             return Err(Error::not_found("Not found"));
         }}
-        Ok(StatusCode::NO_CONTENT)
+        Ok(NoContent)
     }}
 }}
 "#
     );
     write_new(&PathBuf::from(format!("src/controllers/{file}.rs")), &src)?;
     add_mod(Path::new("src/controllers"), &file)?;
+    add_line(Path::new("src/controllers"), &format!("pub use {file}::{ty};"))?;
     hint_mod_declared("controllers");
-    println!("  next: mount it in src/routes/api.rs (or web.rs for pages) with `.mount(crate::controllers::{file}::{ty})`");
+    println!("  next: add `route.resource(\"/{table}\", {ty});` to `routes` in src/routes/api.rs");
     Ok(())
 }
 

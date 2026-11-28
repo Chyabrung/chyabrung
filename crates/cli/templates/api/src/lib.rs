@@ -9,6 +9,7 @@
 //! | (all of the above) | a whole feature: model to test, routes mounted     | `chy make:resource Comment`         |
 //! | `src/models/`      | one struct per database table                      | `chy make:model Post -m`            |
 //! | `src/requests/`    | incoming data and its validation rules             | add a file by hand                  |
+//! | `src/responses/`  | how models look in the API output (JSON resources)  | `chy make:response Post`            |
 //! | `src/middleware/`  | code that runs before or after handlers            | `chy make:middleware EnsureAdmin`   |
 //! | `migrations/`      | SQL that creates and changes tables                | `chy make:migration add_bio_to_users`|
 //! | `database/seeds/`  | sample data for development                        | `chy make:seeder users`             |
@@ -21,6 +22,7 @@ pub mod controllers;
 pub mod middleware;
 pub mod models;
 pub mod requests;
+pub mod responses;
 pub mod routes;
 
 use chyabrung::prelude::*;
@@ -41,8 +43,8 @@ pub fn app(db: Db, jwt: Jwt, cache: Cache, storage: Storage) -> App {
     // Who may do what: `require_permission("posts.update")` or `user.can("posts.update")`.
     let roles = Roles::new().role("admin", &["*"]).role("editor", &["posts.update"]).role("user", &[]);
 
-    let app = App::new()
-        // Shared state: any handler can ask for it with `State(db): State<Db>`.
+    App::new()
+        // Shared state: any handler can ask for it as an argument (`db: Db`, `cache: Cache`).
         .state(db)
         .state(jwt.clone())
         .state(cache)
@@ -65,7 +67,7 @@ pub fn app(db: Db, jwt: Jwt, cache: Cache, storage: Storage) -> App {
         .body_limit(10 * 1024 * 1024) // allow uploads up to 10 MB
         // API docs generated from the routes and the requests/ and models/ types:
         // Swagger UI at /docs, the OpenAPI spec at /openapi.json.
-        .openapi(OpenApi::new("{{app_name}}", env!("CARGO_PKG_VERSION")));
-
-    routes::register(app)
+        .openapi(OpenApi::new("{{app_name}}", env!("CARGO_PKG_VERSION")))
+        // Every URL: `src/routes/web.rs` (pages) and `src/routes/api.rs` (the JSON API).
+        .routes(routes::routes)
 }

@@ -36,11 +36,11 @@ let link = disk.temporary_url("invoices/7.pdf", Duration::from_secs(600))?;   //
 Uploading from a form:
 
 ```rust
-async fn avatar(Auth(u): Auth, State(disk): State<Storage>, mut form: Multipart) -> Result<String> {
+async fn avatar(user: Auth, storage: Storage, mut form: Multipart) -> Result<String> {
     let field = form.next_field().await?.ok_or_else(|| Error::bad_request("no file"))?;
-    let key = format!("avatars/{}.png", u.id);
-    disk.put(&key, field.bytes().await?).await?;
-    Ok(disk.url(&key))
+    let key = format!("avatars/{}.png", user.id);
+    storage.put(&key, field.bytes().await?).await?;
+    Ok(storage.url(&key))
 }
 ```
 

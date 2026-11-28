@@ -28,7 +28,8 @@ async fn maintenance(req: Request, next: Next) -> Response {
 
 - `App::middleware` adds **global** middleware. It runs for every request,
   including 404s. The first one added is the outermost.
-- `Router::middleware` (inside `group`) applies only to that group's routes.
+- `route.middleware(m).group(|route| ...)` runs only for that group's routes,
+  and `route.get(...).middleware(m)` only for that route.
 - Closures capturing state work too: `.middleware(move |req, next| { ... })`.
 - Implement the `Middleware` trait for configurable structs.
 

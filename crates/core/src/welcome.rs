@@ -2,7 +2,9 @@
 //!
 //! ```no_run
 //! # use chyabrung_core::prelude::*;
-//! App::new().get("/", chyabrung_core::welcome);
+//! App::new().routes(|route| {
+//!     route.get("/", chyabrung_core::welcome);
+//! });
 //! ```
 
 use crate::config::{self, Config};

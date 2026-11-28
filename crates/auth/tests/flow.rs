@@ -30,20 +30,24 @@ fn app() -> AppService {
         .state(Roles::new().role("editor", &["posts.*"]))
         .middleware(sessions(key))
         .middleware(authenticate().jwt(jwt()))
-        .get("/count", |s: Session| async move {
-            let n: u32 = s.get("n").unwrap_or(0) + 1;
-            s.insert("n", &n).unwrap();
-            n.to_string()
+        .routes(|route| {
+            route.get("/count", |s: Session| async move {
+                let n: u32 = s.get("n").unwrap_or(0) + 1;
+                s.insert("n", &n).unwrap();
+                n.to_string()
+            });
+            route.get("/login", |s: Session| async move {
+                s.login(&Identity::new("7").with_role("editor")).unwrap();
+                s.flash("msg", "welcome").unwrap();
+                "ok"
+            });
+            route.get("/flash", |s: Session| async move { s.get_flash::<String>("msg").unwrap_or_default() });
+            route.get("/me", |user: Auth| async move { user.id.clone() });
+            route.get("/posts/edit", || async { "editing" }).middleware(require_permission("posts.edit"));
+            route.prefix("/admin").middleware(require_role("admin").redirect_to("/login")).group(|route| {
+                route.get("/", || async { "admin" });
+            });
         })
-        .get("/login", |s: Session| async move {
-            s.login(&Identity::new("7").with_role("editor")).unwrap();
-            s.flash("msg", "welcome").unwrap();
-            "ok"
-        })
-        .get("/flash", |s: Session| async move { s.get_flash::<String>("msg").unwrap_or_default() })
-        .get("/me", |Auth(u): Auth| async move { u.id })
-        .group("/posts", |r| r.middleware(require_permission("posts.edit")).get("/edit", || async { "editing" }))
-        .group("/admin", |r| r.middleware(require_role("admin").redirect_to("/login")).get("/", || async { "admin" }))
         .into_service()
         .unwrap()
 }
@@ -108,17 +112,19 @@ async fn jwt_bearer_and_guards() {
 async fn csrf_protection() {
     let svc = App::bare()
         .middleware(csrf().exempt("/webhooks"))
-        .get("/form", |t: CsrfToken| async move { t.0 })
-        .post("/submit", |Form(f): Form<std::collections::HashMap<String, String>>| async move {
-            f.get("title").cloned().unwrap_or_default()
-        })
-        .post("/webhooks/x", || async { "hook" })
-        .post("/upload", |mut m: Multipart| async move {
-            let mut n = 0;
-            while let Ok(Some(_)) = m.next_field().await {
-                n += 1;
-            }
-            n.to_string()
+        .routes(|route| {
+            route.get("/form", |t: CsrfToken| async move { t.0 });
+            route.post("/submit", |Form(f): Form<std::collections::HashMap<String, String>>| async move {
+                f.get("title").cloned().unwrap_or_default()
+            });
+            route.post("/webhooks/x", || async { "hook" });
+            route.post("/upload", |mut m: Multipart| async move {
+                let mut n = 0;
+                while let Ok(Some(_)) = m.next_field().await {
+                    n += 1;
+                }
+                n.to_string()
+            });
         })
         .into_service()
         .unwrap();
@@ -201,13 +207,15 @@ fn session_csrf_app() -> AppService {
     App::bare()
         .middleware(sessions(key))
         .middleware(csrf())
-        .get("/form", |t: CsrfToken| async move { t.0 })
-        .post("/login", |s: Session| async move {
-            s.login(&Identity::new("1")).unwrap();
-            "in"
+        .routes(|route| {
+            route.get("/form", |t: CsrfToken| async move { t.0 });
+            route.post("/login", |s: Session| async move {
+                s.login(&Identity::new("1")).unwrap();
+                "in"
+            });
+            route.post("/submit", || async { "ok" });
+            route.post("/whoami", |id: Option<Auth>| async move { id.map(|a| a.0.id).unwrap_or_else(|| "nobody".into()) });
         })
-        .post("/submit", || async { "ok" })
-        .post("/whoami", |id: Option<Auth>| async move { id.map(|a| a.0.id).unwrap_or_else(|| "nobody".into()) })
         .into_service()
         .unwrap()
 }
@@ -267,8 +275,10 @@ async fn bearer_header_does_not_carry_a_session_login_past_csrf() {
 async fn expired_jwt_cookie_does_not_lock_visitors_out() {
     let svc = App::bare()
         .middleware(authenticate().jwt(jwt()).jwt_cookie("token"))
-        .get("/", || async { "home" })
-        .get("/me", |Auth(u): Auth| async move { u.id })
+        .routes(|route| {
+            route.get("/", || async { "home" });
+            route.get("/me", |user: Auth| async move { user.id.clone() });
+        })
         .into_service()
         .unwrap();
     let expired = jwt().issue(&serde_json::json!({"id": "1", "exp": 1000})).unwrap();
@@ -293,11 +303,13 @@ async fn session_logins_get_role_permissions_without_authenticate() {
     let svc = App::bare()
         .state(Roles::new().role("editor", &["posts.*"]))
         .middleware(sessions(key))
-        .get("/login", |s: Session| async move {
-            s.login(&Identity::new("7").with_role("editor")).unwrap();
-            "ok"
+        .routes(|route| {
+            route.get("/login", |s: Session| async move {
+                s.login(&Identity::new("7").with_role("editor")).unwrap();
+                "ok"
+            });
+            route.get("/posts/edit", || async { "editing" }).middleware(require_permission("posts.edit"));
         })
-        .group("/posts", |r| r.middleware(require_permission("posts.edit")).get("/edit", || async { "editing" }))
         .into_service()
         .unwrap();
     let res = svc.call(get("/login", None)).await;

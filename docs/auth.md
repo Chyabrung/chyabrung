@@ -44,11 +44,11 @@ Options: `.cookie_name()`, `.ttl()`, `.secure()`, `.same_site()`, `.domain(".exa
 ## Logging in
 
 ```rust
-async fn login(State(db): State<Db>, session: Session, Form(f): Form<Login>) -> Result<Redirect> {
-    let user: Option<User> = User::query().where_("email", f.email).first().await?;
+async fn login(session: Session, input: LoginRequest) -> Result<Redirect> {
+    let user: Option<User> = User::query().where_("email", input.email).first().await?;
     // `check_async` takes as long when the email is unknown as when the password
     // is wrong, so attackers can't time responses to find who has an account.
-    if !password::check_async(f.password, user.as_ref().map(|u| u.password_hash.clone())).await {
+    if !password::check_async(input.password, user.as_ref().map(|u| u.password_hash.clone())).await {
         return Err(Error::unauthorized("Invalid credentials"));
     }
     let user = user.ok_or_else(|| Error::unauthorized("Invalid credentials"))?;
@@ -58,7 +58,7 @@ async fn login(State(db): State<Db>, session: Session, Form(f): Form<Login>) -> 
 
 async fn logout(session: Session) -> Redirect { session.logout(); Redirect::to("/") }
 
-async fn dashboard(Auth(user): Auth) -> String { format!("Hi {}", user.name.unwrap_or_default()) }
+async fn dashboard(user: Auth) -> String { format!("Hi {}", user.name.clone().unwrap_or_default()) }
 ```
 
 `Auth` responds `401` when nobody is logged in. Use `Option<Auth>` for optional auth.
@@ -100,14 +100,18 @@ let roles = Roles::new()
 App::new()
     .state(roles)                                   // sessions() and authenticate() expand role permissions
     .middleware(authenticate().jwt(jwt))
-    .group("/account", |r| r.middleware(require_auth().redirect_to("/login")).get("/", account))
-    .group("/admin", |r| r.middleware(require_role("admin")).get("/", admin))
-    .group("/posts", |r| r.middleware(require_permission("posts.edit")).post("/:id", edit));
+    .routes(|route| {
+        route.get("/account", AccountController::show).middleware(require_auth().redirect_to("/login"));
+        route.prefix("/admin").middleware(require_role("admin")).group(|route| {
+            route.get("/", AdminController::dashboard);
+        });
+        route.post("/posts/{id}", PostController::update).middleware(require_permission("posts.edit"));
+    });
 
 // or inline:
-async fn publish(Auth(u): Auth) -> Result<StatusCode> {
-    u.authorize("posts.publish")?;                  // 403 if missing
-    Ok(StatusCode::NO_CONTENT)
+async fn publish(user: Auth, post: Post) -> Result<NoContent> {
+    user.authorize("posts.publish")?;               // 403 if missing
+    Ok(NoContent)
 }
 ```
 
@@ -141,14 +145,14 @@ cannot send cross-site without a CORS preflight.
 let github = OAuth::github(&id, &secret, "https://app.example.com/auth/github/callback");
 // or OAuth::from_env("github") with GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET / GITHUB_REDIRECT_URL
 
-App::new()
-    .state(github)
-    .get("/auth/github", |State(gh): State<OAuth>, s: Session| async move { gh.redirect(&s) })
-    .get("/auth/github/callback", |State(gh): State<OAuth>, s: Session, Query(cb): Query<OAuthCallback>| async move {
-        let user = gh.callback(&s, &cb).await?;          // verifies state, exchanges code (PKCE), fetches profile
+App::new().state(github).routes(|route| {
+    route.get("/auth/github", |github: OAuth, s: Session| async move { github.redirect(&s) });
+    route.get("/auth/github/callback", |github: OAuth, s: Session, Query(cb): Query<OAuthCallback>| async move {
+        let user = github.callback(&s, &cb).await?;          // verifies state, exchanges code (PKCE), fetches profile
         s.login(&Identity::new(format!("github:{}", user.id)).with_name(user.name.unwrap_or_default()))?;
         Ok::<_, Error>(Redirect::to("/"))
-    })
+    });
+})
 ```
 
 `OAuthUser` has `id`, `email`, `name`, `avatar` and the `raw` profile.

@@ -3,7 +3,7 @@
 //! The Chyabrung frontend, built on [Leptos](https://leptos.dev):
 //!
 //! - **File-based routing** with `chyabrung::ui::file_routes!()`: `app/page.rs` → `/`,
-//!   `app/users/[id]/page.rs` → `/users/:id`, layouts, loading and error pages.
+//!   `app/users/[id]/page.rs` → `/users/{id}`, layouts, loading and error pages.
 //! - **Server-side rendering** of every page, with **streaming** of
 //!   `loading.rs` while async pages fetch data.
 //! - **Islands hydration**: mark interactive components `#[island]` and they

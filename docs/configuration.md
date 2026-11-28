@@ -17,7 +17,15 @@
 `App::new()` loads `.env.<APP_ENV>` and `.env`. Variables already set in the
 process environment always win.
 
-New projects get a `.env` like this:
+New projects get two files with the same settings:
+
+- `.env`: this machine's settings, with a freshly generated `APP_KEY`. It is
+  in `.gitignore`; never commit it.
+- `.env.example`: the same list with an empty `APP_KEY`, committed so others
+  know which settings exist. After cloning, run `cp .env.example .env` and
+  `chy key:generate`.
+
+The `.env` looks like this:
 
 ```dotenv
 APP_NAME="shop"

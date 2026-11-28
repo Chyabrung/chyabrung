@@ -55,9 +55,8 @@ async fn health() -> Json<Health> {
     Json(Health { ok: true, version: env!("CARGO_PKG_VERSION") })
 }
 
-// in app():
-App::new()
-    .get("/health", health)
+// in src/routes/web.rs:
+route.get("/health", health);
 ```
 
 Handlers are plain `async fn`s. Arguments are [extractors](extractors.md)
@@ -70,9 +69,14 @@ anything that implements `IntoResponse`.
 #[derive(Debug, Serialize, Deserialize, Model)]
 pub struct Post { pub id: i64, pub slug: String, pub title: String, pub body: String }
 
-async fn show(Path(slug): Path<String>, State(db): State<Db>) -> Result<Json<Post>> {
-    let post = Post::query().where_("slug", slug).first_or_fail().await?;   // 404 if missing
-    Ok(Json(post))
+// GET /posts/{id}: the post is loaded from the URL, or the client gets a 404.
+async fn show(post: Post) -> Post {
+    post
+}
+
+// GET /posts/by-slug/{slug}
+async fn by_slug(Path(slug): Path<String>) -> Result<Post> {
+    Post::query().where_("slug", slug).first_or_fail().await   // 404 if missing
 }
 ```
 
@@ -96,8 +100,10 @@ struct NewComment {
     email: String,
 }
 
-async fn create(Valid(Json(input)): Valid<Json<NewComment>>) -> StatusCode {
-    StatusCode::CREATED   // invalid input already returned 422 with every field error
+// Invalid input never reaches this function: the client already got a 422
+// with a message for every field.
+async fn create(input: NewComment) -> Result<Created<Comment>> {
+    Ok(Created(Comment::create(&input).await?))
 }
 ```
 
@@ -107,8 +113,10 @@ async fn create(Valid(Json(input)): Valid<Json<NewComment>>) -> StatusCode {
 App::new()
     .middleware(sessions(Key::from_env()?))        // cookie sessions (APP_KEY)
     .middleware(csrf())                            // CSRF for forms
-    .post("/login", login)
-    .group("/admin", |r| r.middleware(require_role("admin")).get("/", dashboard))
+    .routes(|route| {
+        route.post("/login", login);
+        route.get("/admin", dashboard).middleware(require_role("admin"));
+    })
 ```
 
 Hash passwords with `password::hash`, verify with `password::verify`, log in

@@ -6,7 +6,9 @@ developers get up-to-date docs without extra work.
 
 ```rust
 App::new()
-    .mount(PostController)
+    .routes(|route| {
+        route.resource("/posts", PostController);
+    })
     .openapi(OpenApi::new("Blog API", env!("CARGO_PKG_VERSION")));
 ```
 
@@ -17,30 +19,30 @@ The spec is built once, when the app starts, from every route registered by then
 
 ## What gets documented
 
-Every route appears with its method, path and path parameters. Routes declared
-with `#[get]`-style attributes or in a [`#[controller]`](routing.md#controllers)
-are documented from the handler itself:
+Every route appears with its method, path and path parameters. Methods of a
+[`#[controller]`](routing.md#controllers) are documented from the handler itself:
 
 | In the handler | In the spec |
 |---|---|
 | doc comment | summary (first line) and description (the rest) |
+| request type (`input: PostRequest`) | the request body (`POST`, `PUT`, `PATCH`) or query parameters (`GET`), and a `422` response |
+| model (`post: Post`) | its path parameter, typed like the primary key |
 | `Json<T>` / `Form<T>` / `Multipart` argument | request body |
 | `Query<T>` | one query parameter per field |
 | `Path<i64>`, `Path<(String, i64)>` | typed path parameters |
-| `Auth` | bearer-token security and a `401` response |
-| `Valid<...>` | a `422` response with the validation error shape |
-| `-> Json<T>`, `-> Result<Json<T>>` | the `200` response body |
-| `-> (StatusCode, Json<T>)` on a `POST` | a `201` response |
+| `user: Auth` | bearer-token security and a `401` response |
+| `-> Post`, `-> Vec<Post>`, `-> Page<Post>`, `-> Json<T>` (or a `Result` of one) | the `200` response body |
+| `-> Created<T>` | a `201` response with that body |
+| `-> NoContent` | a `204` response |
 | `-> StatusCode` on a `DELETE` | a `204` response |
-| `:id` in the path | a `404` response |
+| `{id}` in the path | a `404` response |
 | controller name | the tag (section): `PostController` → `Post` |
 
 ```rust
 /// Create a post.
 ///
 /// The author is the logged-in user.
-#[post("/")]
-async fn store(Auth(user): Auth, Valid(Json(input)): Valid<Json<PostRequest>>) -> Result<(StatusCode, Json<Post>)> { ... }
+async fn store(user: Auth, input: PostRequest) -> Result<Created<Post>> { ... }
 ```
 
 ## Schemas
@@ -70,16 +72,12 @@ pub struct TokenResponse {
 
 ## Hand-written routes
 
-Closures and plain function routes can be described with `.doc(...)`:
+Closures and plain functions can be described with `.doc(...)`:
 
 ```rust
-App::new()
-    .get("/health", || async { "ok" })
-    .doc(|d| d.summary("Health check").tag("System"))
-    .post("/import", import)
-    .doc(|d| d.json_body(|c| ImportRequest::schema(c)).auth())
-    .get("/internal", internal)
-    .doc(|d| d.hidden()); // leave it out of the spec
+route.get("/health", || async { "ok" }).doc(|d| d.summary("Health check").tag("System"));
+route.post("/import", import).doc(|d| d.json_body(|c| ImportRequest::schema(c)).auth());
+route.get("/internal", internal).doc(|d| d.hidden()); // leave it out of the spec
 ```
 
 Static files, server functions and `/docs` itself are never listed.

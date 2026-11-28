@@ -17,7 +17,9 @@ Handler arguments are extractors. All but the last implement
 | `Method`, `Uri`, `MatchedPath`, `ConnectInfo` | request metadata | — |
 | `UrlFor` | URL generation for named routes | — |
 | `String`, `Bytes`, `Body`, `Request` | raw body / request | 413 |
-| `Valid<Json<T>>`, `Valid<Form<T>>`, `Valid<Query<T>>` | validated input | 422 |
+| a `#[derive(Validate)]` type, e.g. `input: PostRequest` | the request input (query for `GET`, JSON or form body otherwise), validated | 422 |
+| a `#[derive(Model)]` type, e.g. `post: Post` | the row named by `{post}` or `{id}` in the URL | 404 |
+| `Db`, `Cache`, `Jwt`, `Storage`, `Mailer`, `Queue`, `OAuth` | the one registered with `.state(...)` | 500 |
 | `Option<T>` | `None` instead of an error | — |
 | `Result<T>` | the error, to handle yourself | — |
 | `Auth`, `Session`, `CsrfToken` (auth) | identity, session, CSRF token | 401 / 500 |
@@ -28,11 +30,7 @@ Handler arguments are extractors. All but the last implement
 #[derive(Deserialize)]
 struct Search { q: String, page: Option<u32> }
 
-async fn search(
-    State(db): State<Db>,
-    Query(s): Query<Search>,
-    headers: Headers,
-) -> Result<Json<Vec<Post>>> {
+async fn search(db: Db, headers: Headers, Query(s): Query<Search>) -> Result<Json<Vec<Post>>> {
     let ua = headers.get("user-agent").unwrap_or("?");
     tracing::info!(%ua, "search");
     Ok(Json(Post::query().where_like("title", format!("%{}%", s.q)).get().await?))

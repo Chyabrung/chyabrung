@@ -19,6 +19,7 @@ async fn register(c: &TestClient, email: &str) -> String {
         .assert_status(201);
     let v: serde_json::Value = res.json();
     assert!(v["user"].get("password_hash").is_none(), "password hash must not leak");
+    assert!(v["user"].get("email").is_some(), "UserResource lists the email");
     v["token"].as_str().unwrap().to_string()
 }
 
@@ -31,7 +32,7 @@ async fn auth_flow() {
     c.post("/api/auth/register").json(&json!({"name": "Ann", "email": "ann@example.com", "password": "secret-password"}))
         .send().await.assert_status(409);
     c.get("/api/me").send().await.assert_unauthorized();
-    c.get("/api/me").bearer(&token).send().await.assert_ok().assert_json_path("email", "ann@example.com");
+    c.get("/api/me").bearer(&token).send().await.assert_ok().assert_json_path("data.email", "ann@example.com");
     c.post("/api/auth/login").json(&json!({"email": "ann@example.com", "password": "wrong-password"})).send().await
         .assert_unauthorized();
     c.post("/api/auth/login").json(&json!({"email": "ANN@example.com", "password": "secret-password"})).send().await
@@ -47,16 +48,20 @@ async fn posts_crud_and_ownership() {
     let post: serde_json::Value = c
         .post("/api/posts").bearer(&ann).json(&json!({"title": "Hello world", "body": "First!", "published": true}))
         .send().await.assert_status(201).json();
-    let id = post["id"].as_i64().unwrap();
+    let id = post["data"]["id"].as_i64().unwrap();
     c.post("/api/posts").bearer(&ann).json(&json!({"title": "Draft post", "body": "wip"})).send().await.assert_status(201);
 
-    c.get("/api/posts").send().await.assert_ok().assert_json_path("total", 1).assert_json_path("data.0.title", "Hello world");
-    c.get(&format!("/api/posts/{id}")).send().await.assert_ok().assert_json_path("published", true);
+    c.get("/api/posts").send().await.assert_ok()
+        .assert_json_path("meta.total", 1)
+        .assert_json_path("data.0.title", "Hello world")
+        .assert_json_path("data.0.author.name", "Ann") // eager-loaded through PostResource
+        .assert_json_path("links.next", serde_json::Value::Null);
+    c.get(&format!("/api/posts/{id}")).send().await.assert_ok().assert_json_path("data.published", true);
     c.get("/api/posts/999").send().await.assert_not_found();
 
     c.put(&format!("/api/posts/{id}")).bearer(&bob).json(&json!({"title": "Hacked!", "body": "x"})).send().await.assert_forbidden();
     c.put(&format!("/api/posts/{id}")).bearer(&ann).json(&json!({"title": "Hello again", "body": "Edited", "published": true}))
-        .send().await.assert_ok().assert_json_path("title", "Hello again");
+        .send().await.assert_ok().assert_json_path("data.title", "Hello again");
     c.get("/api/stats").send().await.assert_ok().assert_json_path("posts", 2).assert_json_path("users", 2);
     c.delete(&format!("/api/posts/{id}")).bearer(&bob).send().await.assert_forbidden();
     c.delete(&format!("/api/posts/{id}")).bearer(&ann).send().await.assert_status(204);

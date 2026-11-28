@@ -9,7 +9,9 @@
 //!     res.headers_mut().insert("x-powered-by", "chyabrung".parse().unwrap());
 //!     res
 //! }
-//! let app = App::new().middleware(add_header).get("/", || async { "hi" });
+//! let app = App::new().middleware(add_header).routes(|route| {
+//!     route.get("/", || async { "hi" });
+//! });
 //! ```
 //!
 //! Built-in middleware: [`logger`], [`cors`], [`compression`],

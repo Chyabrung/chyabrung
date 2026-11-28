@@ -6,13 +6,13 @@
 use chyabrung::prelude::*;
 use chyabrung::tenancy::Tenant;
 
-/// Add the browser pages to the app.
-pub fn register(app: App) -> App {
+/// The browser routes.
+pub fn routes(route: &mut Route) {
     // On the main domain: the product. On a workspace subdomain: its name.
-    app.get("/", |t: Option<Tenant>| async move {
+    route.get("/", |t: Option<Tenant>| async move {
         match t {
             Some(t) => Json(json!({ "workspace": t.name })),
-            None => Json(json!({ "product": "Chyabrung SaaS", "signup": "POST /signup" })),
+            None => Json(json!({ "product": "Chyabrung SaaS", "signup": "POST /api/signup" })),
         }
-    })
+    });
 }

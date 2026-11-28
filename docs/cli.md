@@ -13,7 +13,7 @@ chy --help
 | `chy build [--static] [--no-wasm]` | minified CSS, WASM islands (`dist/pkg`), release binary; `--static` pre-renders to `dist/site` |
 | `chy make:model Post [-m]` | `src/models/post.rs` (+ migration with `-m`) |
 | `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
-| `chy make:controller PostController` | a `#[controller("/posts")]` with CRUD handlers |
+| `chy make:controller PostController` | a `#[controller]` with `index`, `store`, `show`, `update` and `destroy` |
 | `chy make:migration create_posts_table` | `migrations/<timestamp>_create_posts_table.rs` with `up` / `down` (pre-filled for `create_*_table` and `add_*_to_*_table`) |
 | `chy make:search posts -c title,body` | migration that adds the full-text search index for your database ([Database](database.md#full-text-search)) |
 | `chy make:middleware EnsureAdmin` | middleware skeleton |
@@ -109,7 +109,7 @@ global middleware (every route): request_id, logger, cors
 METHOD  PATH                NAME        MIDDLEWARE
 GET     /                   home        -
 POST    /api/auth/login     -           rate_limit
-GET     /api/posts/:id      posts.show  authenticate
+GET     /api/posts/{id}     posts.show  authenticate
 ```
 
 Middleware that every route shares is listed once at the top. Middleware names

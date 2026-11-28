@@ -4,10 +4,12 @@
 //! # use chyabrung_core::prelude::*;
 //! # use chyabrung_auth::*;
 //! let jwt = Jwt::new(b"0123456789abcdef0123456789abcdef".to_vec()).unwrap();
-//! let app = App::bare()
-//!     .middleware(authenticate().jwt(jwt))
-//!     .group("/admin", |r| r.middleware(require_role("admin")).get("/", || async { "admin" }))
-//!     .group("/posts", |r| r.middleware(require_permission("posts.edit")).get("/edit", || async { "edit" }));
+//! let app = App::bare().middleware(authenticate().jwt(jwt)).routes(|route| {
+//!     route.prefix("/admin").middleware(require_role("admin")).group(|route| {
+//!         route.get("/", || async { "admin" });
+//!     });
+//!     route.get("/posts/edit", || async { "edit" }).middleware(require_permission("posts.edit"));
+//! });
 //! ```
 
 use crate::identity::{Identity, Roles};

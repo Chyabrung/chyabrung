@@ -22,8 +22,8 @@ app/
 │   ├── layout.rs          wraps /blog/*
 │   ├── loading.rs         streamed while /blog/* pages load
 │   ├── page.rs            /blog
-│   └── [slug]/page.rs     /blog/:slug
-├── docs/[...path]/page.rs /docs/*path
+│   └── [slug]/page.rs     /blog/{slug}
+├── docs/[...path]/page.rs /docs/{*path}
 ├── (marketing)/pricing/page.rs   /pricing  (route group: not part of the URL)
 └── _components/...        private folder, never routed
 ```

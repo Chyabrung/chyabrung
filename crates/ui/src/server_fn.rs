@@ -111,7 +111,7 @@ mod host {
         context()?.extract::<T>().await
     }
 
-    /// The `/_chy/fn/:name` endpoint.
+    /// The `/_chy/fn/{name}` endpoint.
     pub(crate) fn endpoint() -> Endpoint {
         let map: Arc<HandlerMap> = {
             let mut m = std::collections::HashMap::new();

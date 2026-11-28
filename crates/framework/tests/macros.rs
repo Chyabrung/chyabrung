@@ -5,57 +5,36 @@ use chyabrung::prelude::*;
 use chyabrung::tenancy::{tenancy, StaticResolver, Tenant, TenantDb};
 use chyabrung_testing::TestClient;
 
-// ---- route attributes ------------------------------------------------------
-
-#[get("/hello/:name", name = "hello")]
-async fn hello(Path(name): Path<String>) -> String {
-    format!("Hello, {name}!")
-}
-
-#[post("/items")]
-async fn create_item(Json(v): Json<serde_json::Value>) -> (StatusCode, Json<serde_json::Value>) {
-    (StatusCode::CREATED, Json(v))
-}
-
-#[tokio::test]
-async fn route_attributes() {
-    let app = App::bare().mount(hello).mount(create_item);
-    let c = TestClient::new(app);
-    c.get("/hello/Ann").send().await.assert_ok().assert_see("Hello, Ann!");
-    c.post("/items").json(&json!({"a": 1})).send().await.assert_status(201).assert_json_path("a", 1);
-    assert_eq!(c.service().url_for("hello", &[("name", "x")]).unwrap(), "/hello/x");
-}
-
 // ---- controllers ---------------------------------------------------------------
 
 pub struct PostController;
 
-#[controller("/posts")]
+#[controller]
 impl PostController {
     /// List posts.
-    #[get("/")]
     async fn index() -> &'static str {
         "all posts"
     }
 
-    #[get("/:id", name = "posts.show")]
     async fn show(Path(id): Path<i64>) -> String {
         Self::label(id)
     }
 
-    #[post("/")]
     async fn store(Json(v): Json<serde_json::Value>) -> (StatusCode, Json<serde_json::Value>) {
         (StatusCode::CREATED, Json(v))
     }
 
-    #[chyabrung::route("PUT", "/:id")]
     async fn update(Path(id): Path<i64>) -> String {
         format!("updated {id}")
     }
 
-    #[delete("/:id")]
     async fn destroy(Path(_id): Path<i64>) -> StatusCode {
         StatusCode::NO_CONTENT
+    }
+
+    /// Publish a post.
+    async fn publish(Path(id): Path<i64>) -> String {
+        format!("published {id}")
     }
 
     // Not a route: a plain helper.
@@ -72,25 +51,58 @@ async fn tag_admin(req: Request, next: Next) -> Response {
 
 pub struct AdminController;
 
-#[controller("/admin", middleware = tag_admin)]
+#[controller]
 impl AdminController {
-    #[get("/stats")]
     async fn stats() -> &'static str {
         "stats"
     }
 }
 
+async fn hello(Path(name): Path<String>) -> String {
+    format!("Hello, {name}!")
+}
+
+fn routes(route: &mut Route) {
+    route.get("/hello/{name}", hello).name("hello");
+    route.resource("/posts", PostController);
+    route.post("/posts/{id}/publish", PostController::publish).name("posts.publish");
+    route.prefix("/api").middleware(tag_admin).group(|route| {
+        route.get("/admin/stats", AdminController::stats);
+    });
+}
+
 #[tokio::test]
-async fn controllers() {
-    let app = App::bare().mount(PostController).group("/api", |r| r.mount(AdminController));
-    let c = TestClient::new(app);
+async fn controllers_and_resources() {
+    let c = TestClient::new(App::bare().routes(routes));
+    c.get("/hello/Ann").send().await.assert_ok().assert_see("Hello, Ann!");
     c.get("/posts").send().await.assert_ok().assert_see("all posts");
     c.get("/posts/7").send().await.assert_ok().assert_see("post 7");
     c.post("/posts").json(&json!({"a": 1})).send().await.assert_status(201).assert_json_path("a", 1);
     c.put("/posts/3").send().await.assert_ok().assert_see("updated 3");
+    c.patch("/posts/3").send().await.assert_ok().assert_see("updated 3");
     c.delete("/posts/3").send().await.assert_status(204);
+    c.post("/posts/3/publish").send().await.assert_ok().assert_see("published 3");
+    // No `create` or `edit` methods, so no such routes.
+    c.get("/posts/create").send().await.assert_status(400);
     c.get("/api/admin/stats").send().await.assert_ok().assert_header("x-admin", "1");
-    assert_eq!(c.service().url_for("posts.show", &[("id", "9")]).unwrap(), "/posts/9");
+    let svc = c.service();
+    assert_eq!(svc.url_for("posts.index", &[]).unwrap(), "/posts");
+    assert_eq!(svc.url_for("posts.show", &[("id", "9")]).unwrap(), "/posts/9");
+    assert_eq!(svc.url_for("posts.destroy", &[("id", "9")]).unwrap(), "/posts/9");
+    assert_eq!(svc.url_for("hello", &[("name", "x")]).unwrap(), "/hello/x");
+}
+
+#[test]
+fn controller_methods_document_themselves() {
+    let spec = App::bare().routes(routes).openapi_spec(&OpenApi::new("T", "1"));
+    let index = &spec["paths"]["/posts"]["get"];
+    assert_eq!(index["summary"], "List posts.");
+    assert_eq!(index["tags"][0], "Post");
+    assert_eq!(index["operationId"], "post_index");
+    assert!(spec["paths"]["/posts"]["post"]["responses"]["201"].is_object(), "store answers 201");
+    assert!(spec["paths"]["/posts/{id}"]["delete"]["responses"]["204"].is_object(), "destroy answers 204");
+    assert_eq!(spec["paths"]["/posts/{id}"]["get"]["parameters"][0]["name"], "id");
+    assert_eq!(spec["paths"]["/posts/{id}/publish"]["post"]["summary"], "Publish a post.");
 }
 
 // ---- validation --------------------------------------------------------------
@@ -148,8 +160,10 @@ fn validation_rules() {
 }
 
 #[tokio::test]
-async fn valid_extractor_returns_422() {
-    let app = App::bare().post("/signup", |Valid(Json(s)): Valid<Json<SignUp>>| async move { s.name });
+async fn input_types_are_validated() {
+    let app = App::bare().routes(|route| {
+        route.post("/signup", |s: SignUp| async move { s.name });
+    });
     let c = TestClient::new(app);
     c.post("/signup")
         .json(&json!({"name": "A", "email": "x", "username": "ok", "age": 20, "tags": []}))
@@ -253,7 +267,7 @@ async fn file_based_routing() {
     let pages = routes::pages();
     let mut paths = pages.paths();
     paths.sort();
-    assert_eq!(paths, vec!["/", "/about", "/pricing", "/users/:id"]);
+    assert_eq!(paths, vec!["/", "/about", "/pricing", "/users/{id}"]);
     let app = App::bare().pages(pages);
     let c = TestClient::new(app);
     c.get("/").html().send().await.assert_ok().assert_see("<title>Home</title>").assert_see("root-layout");
@@ -277,12 +291,14 @@ async fn subdomain_tenancy_and_scoping() {
     let app = App::bare()
         .state(db)
         .middleware(tenancy("example.com", resolver))
-        .get("/", |t: Tenant| async move { t.name })
-        .post("/notes", |tdb: TenantDb, Json(v): Json<serde_json::Value>| async move {
-            tdb.insert("notes", &json!({"body": v["body"]})).await.map(|id| id.to_string())
-        })
-        .get("/notes", |tdb: TenantDb| async move {
-            tdb.table("notes").pluck::<String>("body").await.map(Json)
+        .routes(|route| {
+            route.get("/", |t: Tenant| async move { t.name });
+            route.post("/notes", |tdb: TenantDb, Json(v): Json<serde_json::Value>| async move {
+                tdb.insert("notes", &json!({"body": v["body"]})).await.map(|id| id.to_string())
+            });
+            route.get("/notes", |tdb: TenantDb| async move {
+                tdb.table("notes").pluck::<String>("body").await.map(Json)
+            });
         });
     let c = TestClient::new(app);
     c.get("/").host("acme.example.com").send().await.assert_ok().assert_see("Acme");
@@ -337,33 +353,28 @@ mod docs_api {
 
     pub struct ArticleController;
 
-    #[controller("/articles")]
+    #[controller]
     impl ArticleController {
         /// List articles.
         ///
         /// Newest first.
-        #[get("/")]
-        async fn index(Valid(Query(_q)): Valid<Query<ListQuery>>) -> Result<Json<Vec<Article>>> {
+        async fn index(_q: ListQuery) -> Result<Json<Vec<Article>>> {
             Ok(Json(vec![]))
         }
 
-        #[get("/:id")]
         async fn show(Path(id): Path<i64>) -> Json<Article> {
             Json(Article { id, title: "t".into(), secret: "s".into() })
         }
 
         /// Create an article.
-        #[post("/")]
-        async fn store(Valid(Json(a)): Valid<Json<ArticleRequest>>) -> (StatusCode, Json<Article>) {
-            (StatusCode::CREATED, Json(Article { id: 1, title: a.title, secret: String::new() }))
+        async fn store(a: ArticleRequest) -> Created<Article> {
+            Created(Article { id: 1, title: a.title, secret: String::new() })
         }
 
-        #[delete("/:id")]
         async fn destroy(Path(_id): Path<i64>) -> StatusCode {
             StatusCode::NO_CONTENT
         }
 
-        #[get("/status")]
         async fn status() -> Json<Status> {
             Json(Status::Draft)
         }
@@ -371,11 +382,12 @@ mod docs_api {
 
     pub fn app() -> App {
         App::bare()
-            .mount(ArticleController)
-            .get("/plain/:slug", |Path(s): Path<String>| async move { s })
-            .doc(|d| d.summary("Plain route").tag("Misc"))
-            .get("/hidden", || async { "x" })
-            .doc(|d| d.hidden())
+            .routes(|route| {
+                route.get("/articles/status", ArticleController::status);
+                route.resource("/articles", ArticleController);
+                route.get("/plain/{slug}", |Path(s): Path<String>| async move { s }).doc(|d| d.summary("Plain route").tag("Misc"));
+                route.get("/hidden", || async { "x" }).doc(|d| d.hidden());
+            })
             .openapi(OpenApi::new("Test API", "1.2.3"))
     }
 

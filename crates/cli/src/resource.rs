@@ -191,23 +191,171 @@ pub fn request_source(n: &Names, fields: &[FieldSpec]) -> String {
     format!(
         r#"use chyabrung::prelude::*;
 
-/// `POST /api/{table}` and `PUT /api/{table}/:id`
+/// The input for creating or changing a {label}.
+///
+/// Take it as the **last** argument of a handler: `async fn store(input: {ty}Request)`.
+/// It is read from the JSON or form body (the query string for `GET`) and
+/// checked against the rules below. When a rule fails, the client gets a
+/// `422` response with a message for each field, and the handler doesn't run.
+///
+/// Rules: `required`, `email`, `url`, `min = 3`, `max = 255` (characters for
+/// text, the value for numbers), `regex = "^[a-z0-9-]+$"`, `custom = "my_check"`
+/// and `message = "Your own message."`. Combine them: `#[validate(required, email)]`.
 #[derive(Debug, Deserialize, Serialize, Validate)]
 pub struct {ty}Request {{
 {body}}}
 "#,
-        table = n.table,
         ty = n.ty,
+        label = n.file.replace('_', " "),
     )
 }
 
+/// `chy make:request Post [--fields "title,body:text"]`: a validated input type in `src/requests/`.
+pub fn request(name: &str, fields: Option<&str>) -> CliResult {
+    if !Path::new("Cargo.toml").exists() {
+        return Err("no Cargo.toml here: run `chy make:request` inside a Chyabrung app".into());
+    }
+    let fields = parse_fields(fields)?;
+    let base = snake(name);
+    let n = Names::new(base.trim_end_matches("_request"));
+    if n.ty.is_empty() {
+        return Err("give the request a name, e.g. `chy make:request Post`".into());
+    }
+    let path = PathBuf::from(format!("src/requests/{}.rs", n.file));
+    if path.exists() {
+        return Err(format!("{} already exists; nothing was created", path.display()));
+    }
+    write_new(&path, &request_source(&n, &fields))?;
+    register_module(Path::new("src/requests"), &n.file, Some(&format!("{}Request", n.ty)))?;
+    println!();
+    println!("  next: add rules to the fields in {}, then take it in a handler:", path.display());
+    println!("      async fn store(input: {}Request) -> Result<Created<{}>> {{ ... }}", n.ty, n.ty);
+    Ok(())
+}
+
+/// The API resource for a model: how it looks as JSON. `columns` are the
+/// model's fields between `id` and the timestamps.
+pub fn response_source(n: &Names, columns: &[String]) -> String {
+    let mut keys = vec!["id".to_string()];
+    keys.extend(columns.iter().filter(|c| !matches!(c.as_str(), "id" | "created_at" | "updated_at")).cloned());
+    keys.extend(["created_at".to_string(), "updated_at".to_string()]);
+    let width = keys.iter().map(|k| k.len()).max().unwrap_or(0);
+    let lines: String = keys
+        .iter()
+        .map(|k| format!("            \"{k}\": {pad}self.{k},\n", pad = " ".repeat(width - k.len())))
+        .collect();
+    format!(
+        r#"//! How a {label} looks in the API.
+
+use crate::models::{ty};
+use chyabrung::prelude::*;
+
+/// A {label} as JSON. Add, rename or leave out fields here without changing
+/// the `{table}` table. `self` reads the {ty}'s fields.
+///
+/// Return it from a controller: `{ty}Resource::make({var})` for one
+/// (`{{"data": {{...}}}}`), `{ty}Resource::collection(page)` for a list.
+#[resource({ty})]
+pub struct {ty}Resource;
+
+impl JsonResource for {ty}Resource {{
+    fn to_array(&self) -> JsonValue {{
+        json!({{
+{lines}        }})
+    }}
+}}
+"#,
+        ty = n.ty,
+        table = n.table,
+        var = n.file,
+        label = n.file.replace('_', " "),
+    )
+}
+
+/// The `pub` fields of the model in `src/models/<file>.rs`, leaving out
+/// relations (`#[model(...)]` fields) and fields serde never sends.
+pub fn model_columns(source: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut skip = false;
+    let mut in_struct = false;
+    for line in source.lines() {
+        let t = line.trim();
+        if t.starts_with("pub struct ") && t.ends_with('{') {
+            in_struct = true;
+            continue;
+        }
+        if !in_struct {
+            continue;
+        }
+        if t == "}" {
+            break;
+        }
+        if t.starts_with("#[") {
+            if t.starts_with("#[model(") || (t.starts_with("#[serde(") && t.contains("skip")) {
+                skip = true;
+            }
+            continue;
+        }
+        if let Some(rest) = t.strip_prefix("pub ") {
+            if let Some((name, _)) = rest.split_once(':') {
+                if !skip {
+                    out.push(name.trim().to_string());
+                }
+            }
+            skip = false;
+        }
+    }
+    out
+}
+
+/// Write `src/responses/<file>_resource.rs` and list it in `src/responses/mod.rs`.
+fn write_response(n: &Names, columns: &[String]) -> CliResult {
+    write_new(&PathBuf::from(format!("src/responses/{}_resource.rs", n.file)), &response_source(n, columns))?;
+    register_module(Path::new("src/responses"), &format!("{}_resource", n.file), Some(&format!("{}Resource", n.ty)))?;
+    let declared = ["src/lib.rs", "src/main.rs"]
+        .iter()
+        .any(|f| std::fs::read_to_string(f).is_ok_and(|s| s.lines().any(|l| l.trim().trim_start_matches("pub ") == "mod responses;")));
+    if !declared {
+        println!("  add `pub mod responses;` to src/lib.rs");
+    }
+    Ok(())
+}
+
+/// `chy make:response Post`: how the `Post` model looks as JSON, in `src/responses/`.
+pub fn response(name: &str) -> CliResult {
+    if !Path::new("Cargo.toml").exists() {
+        return Err("no Cargo.toml here: run `chy make:response` inside a Chyabrung app".into());
+    }
+    let base = snake(name);
+    let base = base.trim_end_matches("_resource").trim_end_matches("_response");
+    let n = Names::new(base);
+    if n.ty.is_empty() {
+        return Err("give the model a name, e.g. `chy make:response Post`".into());
+    }
+    let path = PathBuf::from(format!("src/responses/{}_resource.rs", n.file));
+    if path.exists() {
+        return Err(format!("{} already exists; nothing was created", path.display()));
+    }
+    let model = format!("src/models/{}.rs", n.file);
+    let columns = match std::fs::read_to_string(&model) {
+        Ok(src) => model_columns(&src),
+        Err(_) => {
+            println!("  {model} not found: the resource lists `id` and the timestamps; add the other fields by hand");
+            Vec::new()
+        }
+    };
+    write_response(&n, &columns)?;
+    println!();
+    println!("  next: return it from a controller:");
+    println!("      async fn show({}: {}) -> Resource<{}Resource> {{ {}Resource::make({}) }}", n.file, n.ty, n.ty, n.ty, n.file);
+    Ok(())
+}
+
 pub fn controller_source(n: &Names, fields: &[FieldSpec], page_query: bool) -> String {
-    let assign: String = fields.iter().map(|f| format!("        item.{0} = input.{0};\n", f.name)).collect();
+    let var = &n.file;
+    let assign: String = fields.iter().map(|f| format!("        {var}.{0} = input.{0};\n", f.name)).collect();
     let (index_args, page) = if page_query {
-        (
-            "Valid(Query(q)): Valid<Query<PageQuery>>",
-            ".paginate(q.page.unwrap_or(1), q.per_page.unwrap_or(20))",
-        )
+        ("q: PageQuery", ".paginate(q.page.unwrap_or(1), q.per_page.unwrap_or(20))")
     } else {
         ("", ".paginate(1, 20)")
     };
@@ -215,56 +363,55 @@ pub fn controller_source(n: &Names, fields: &[FieldSpec], page_query: bool) -> S
     format!(
         r#"//! Create, read, update and delete {table}.
 //!
-//! Every method with a `#[get]`, `#[post]`, ... attribute is a route under
-//! the controller's prefix. The controller is mounted in `src/routes/api.rs`.
-//! To require a logged-in user, add an `Auth(user): Auth` argument.
+//! The methods have the standard names (`index`, `store`, `show`, `update`,
+//! `destroy`), so `route.resource("/{table}", {ty}Controller)` in
+//! `src/routes/api.rs` adds them all.
+//!
+//! - `{var}: {ty}` loads the {label} named in the URL (`/{table}/{{id}}`), or answers `404`.
+//! - `input: {ty}Request` is the request body, already checked against its rules.
+//! - `{ty}Resource` (in `src/responses/`) decides how a {label} looks as JSON.
+//! - To require a logged-in user, add a `user: Auth` argument.
 
 use crate::models::{ty};
 use crate::requests::{requests};
+use crate::responses::{ty}Resource;
 use chyabrung::prelude::*;
 
 pub struct {ty}Controller;
 
-#[controller("/{table}")]
+#[controller]
 impl {ty}Controller {{
     /// List {table}, newest first.
-    #[get("/")]
-    async fn index({index_args}) -> Result<Json<Page<{ty}>>> {{
-        Ok(Json({ty}::query().latest(){page}.await?))
+    async fn index({index_args}) -> Result<ResourceCollection<{ty}Resource>> {{
+        Ok({ty}Resource::collection({ty}::query().latest(){page}.await?))
     }}
 
-    /// Create a {file}.
-    #[post("/")]
-    async fn store(Valid(Json(input)): Valid<Json<{ty}Request>>) -> Result<(StatusCode, Json<{ty}>)> {{
-        let item = {ty}::create(&input).await?;
-        Ok((StatusCode::CREATED, Json(item)))
+    /// Create a {label}.
+    async fn store(input: {ty}Request) -> Result<Resource<{ty}Resource>> {{
+        Ok({ty}Resource::make({ty}::create(&input).await?).created())
     }}
 
-    /// Show one {file} (`404` if it does not exist).
-    #[get("/:id", name = "{table}.show")]
-    async fn show(Path(id): Path<i64>) -> Result<Json<{ty}>> {{
-        Ok(Json({ty}::find(id).await?))
+    /// Show one {label}.
+    async fn show({var}: {ty}) -> Resource<{ty}Resource> {{
+        {ty}Resource::make({var})
     }}
 
-    /// Update a {file}.
-    #[put("/:id")]
-    async fn update(Path(id): Path<i64>, Valid(Json(input)): Valid<Json<{ty}Request>>) -> Result<Json<{ty}>> {{
-        let mut item = {ty}::find(id).await?;
-{assign}        item.save().await?;
-        Ok(Json(item.refresh().await?))
+    /// Update a {label}.
+    async fn update(mut {var}: {ty}, input: {ty}Request) -> Result<Resource<{ty}Resource>> {{
+{assign}        {var}.save().await?;
+        Ok({ty}Resource::make({var}.refresh().await?))
     }}
 
-    /// Delete a {file}.
-    #[delete("/:id")]
-    async fn destroy(Path(id): Path<i64>) -> Result<StatusCode> {{
-        {ty}::find(id).await?.delete().await?;
-        Ok(StatusCode::NO_CONTENT)
+    /// Delete a {label}.
+    async fn destroy({var}: {ty}) -> Result<NoContent> {{
+        {var}.delete().await?;
+        Ok(NoContent)
     }}
 }}
 "#,
         table = n.table,
         ty = n.ty,
-        file = n.file.replace('_', " "),
+        label = n.file.replace('_', " "),
     )
 }
 
@@ -275,8 +422,8 @@ pub fn test_source(n: &Names, fields: &[FieldSpec], krate: &str) -> String {
     };
     let first = &fields[0];
     let (created, updated) = (obj(1), obj(2));
-    let check_created = format!("assert_json_path(\"{}\", {})", first.name, first.kind.sample(&first.name, 1));
-    let check_updated = format!("assert_json_path(\"{}\", {})", first.name, first.kind.sample(&first.name, 2));
+    let check_created = format!("assert_json_path(\"data.{}\", {})", first.name, first.kind.sample(&first.name, 1));
+    let check_updated = format!("assert_json_path(\"data.{}\", {})", first.name, first.kind.sample(&first.name, 2));
     // A complete body with one required text field left empty: parsed fine, then rejected by the rules.
     let invalid = fields
         .iter()
@@ -318,9 +465,9 @@ async fn {file}_crud() {{
     let (c, _d) = client().await;
 {invalid}
     let item: serde_json::Value = c.post("/api/{table}").json(&{created}).send().await.assert_status(201).json();
-    let id = item["id"].as_i64().unwrap();
+    let id = item["data"]["id"].as_i64().unwrap();
 
-    c.get("/api/{table}").send().await.assert_ok().assert_json_path("total", 1);
+    c.get("/api/{table}").send().await.assert_ok().assert_json_path("meta.total", 1);
     c.get(&format!("/api/{table}/{{id}}")).send().await.assert_ok().{check_created};
     c.put(&format!("/api/{table}/{{id}}")).json(&{updated}).send().await.assert_ok().{check_updated};
     c.delete(&format!("/api/{table}/{{id}}")).send().await.assert_status(204);
@@ -375,24 +522,28 @@ fn insert_after_last(content: &str, prefix: &str, line: &str) -> String {
     out
 }
 
-/// The marker line in `src/routes/api.rs` where new controllers are mounted.
+/// The marker line in `src/routes/api.rs` where new resources are added.
 pub const ROUTES_MARKER: &str = "// chy:resources";
 
-/// Mount the controller in `src/routes/api.rs`, at the `// chy:resources` marker.
-/// Returns false (and changes nothing) when there is no marker.
+/// Add `route.resource("/comments", CommentController);` to `src/routes/api.rs`,
+/// at the `// chy:resources` marker. Returns `None` (and changes nothing)
+/// when there is no marker.
 pub fn add_route(routes: &str, n: &Names) -> Option<String> {
-    let mount = format!(".mount({}Controller)", n.ty);
-    if routes.contains(&mount) {
+    let line = format!("route.resource(\"/{}\", {}Controller);", n.table, n.ty);
+    if routes.contains(&line) {
         return Some(routes.to_string());
     }
     let idx = routes.lines().position(|l| l.trim_start().starts_with(ROUTES_MARKER))?;
     let mut lines: Vec<String> = routes.lines().map(str::to_owned).collect();
     let indent: String = lines[idx].chars().take_while(|c| c.is_whitespace()).collect();
-    lines.insert(idx, format!("{indent}{mount}"));
-    let import = format!("use crate::controllers::{}_controller::{}Controller;", n.file, n.ty);
-    if !lines.iter().any(|l| l.trim() == import) {
-        let at = lines.iter().rposition(|l| l.starts_with("use ")).map(|i| i + 1).unwrap_or(0);
-        lines.insert(at, import);
+    lines.insert(idx, format!("{indent}{line}"));
+    // `use crate::controllers::*;` already brings every controller in.
+    if !lines.iter().any(|l| l.trim() == "use crate::controllers::*;") {
+        let import = format!("use crate::controllers::{}Controller;", n.ty);
+        if !lines.iter().any(|l| l.trim() == import) {
+            let at = lines.iter().rposition(|l| l.starts_with("use ")).map(|i| i + 1).unwrap_or(0);
+            lines.insert(at, import);
+        }
     }
     let mut out = lines.join("\n");
     out.push('\n');
@@ -434,8 +585,9 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     // request + controller
     write_new(&PathBuf::from(format!("src/requests/{}.rs", n.file)), &request_source(&n, &fields))?;
     register_module(Path::new("src/requests"), &n.file, Some(&format!("{}Request", n.ty)))?;
+    write_response(&n, &fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>())?;
     write_new(&controller_file, &controller_source(&n, &fields, page_query))?;
-    register_module(Path::new("src/controllers"), &format!("{}_controller", n.file), None)?;
+    register_module(Path::new("src/controllers"), &format!("{}_controller", n.file), Some(&format!("{}Controller", n.ty)))?;
 
     // route
     let routes_path = Path::new("src/routes/api.rs");
@@ -444,7 +596,7 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
         Some(updated) => {
             if updated != routes {
                 std::fs::write(routes_path, updated).map_err(|e| e.to_string())?;
-                ok(&format!("mounted {}Controller in src/routes/api.rs (/api/{})", n.ty, n.table));
+                ok(&format!("added route.resource(\"/{}\", {}Controller) to src/routes/api.rs", n.table, n.ty));
             }
             true
         }
@@ -457,12 +609,12 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     println!();
     if !mounted {
         println!(
-            "  add the routes in src/routes/api.rs, inside the `/api` group:\n      .mount(crate::controllers::{}_controller::{}Controller)\n  (or add a `{ROUTES_MARKER}` line there and `make:resource` will do it for you)",
-            n.file, n.ty
+            "  add this line to `routes` in src/routes/api.rs:\n      route.resource(\"/{}\", {}Controller);\n  (or add a `{ROUTES_MARKER}` line there and `make:resource` will do it for you)",
+            n.table, n.ty
         );
     }
     println!("  next: `chy migrate` to create the `{}` table, then `cargo test`", n.table);
-    println!("  docs: GET /api/{0}, POST /api/{0}, GET|PUT|DELETE /api/{0}/:id (see /docs)", n.table);
+    println!("  docs: GET /api/{0}, POST /api/{0}, GET|PUT|PATCH|DELETE /api/{0}/{{id}} (see /docs)", n.table);
     Ok(())
 }
 
@@ -497,19 +649,39 @@ mod tests {
         assert!(rs.contains("schema.drop_if_exists(\"blog_posts\")"));
         assert!(request_source(&n, &f).contains("#[validate(required, max = 255)]\n    pub title: String,"));
         let c = controller_source(&n, &f, true);
-        assert!(c.contains("#[controller(\"/blog_posts\")]"));
-        assert!(c.contains("item.draft = input.draft;"));
+        assert!(c.contains("#[controller]\nimpl BlogPostController"));
+        assert!(!c.contains("#[get"), "no route attributes");
+        assert!(c.contains("blog_post.draft = input.draft;"));
+        assert!(c.contains("async fn show(blog_post: BlogPost) -> Resource<BlogPostResource>"));
+        assert!(!c.contains("Valid"), "no old extractor wrappers");
         assert!(test_source(&n, &f, "app").contains("assert_invalid(\"title\")"));
     }
 
     #[test]
-    fn mounts_at_marker() {
+    fn writes_responses_from_model_fields() {
+        let model = "use chyabrung::prelude::*;\n\n#[derive(Model)]\npub struct Post {\n    pub id: i64,\n    pub title: String,\n    #[serde(skip_serializing, default)]\n    pub secret: String,\n    #[model(belongs_to)]\n    #[serde(default)]\n    pub author: Option<User>,\n    pub created_at: Option<String>,\n}\n";
+        assert_eq!(model_columns(model), vec!["id", "title", "created_at"]);
+        let src = response_source(&Names::new("BlogPost"), &["title".into(), "draft".into()]);
+        assert!(src.contains("#[resource(BlogPost)]\npub struct BlogPostResource;"));
+        assert!(src.contains("\"title\":      self.title,"), "{src}");
+        assert!(src.contains("\"updated_at\": self.updated_at,"));
+        let c = controller_source(&Names::new("BlogPost"), &parse_fields(Some("title")).unwrap(), false);
+        assert!(c.contains("BlogPostResource::collection("));
+        assert!(c.contains("BlogPostResource::make(BlogPost::create(&input).await?).created()"));
+    }
+
+    #[test]
+    fn adds_resource_at_marker() {
         let n = Names::new("Comment");
-        let routes = "use crate::controllers::post_controller::PostController;\nuse chyabrung::prelude::*;\n\nfn r() {\n    x.group(\"/api\", |r| {\n        r.mount(PostController)\n            // chy:resources (keep this line)\n    })\n}\n";
+        let routes = "use crate::controllers::*;\nuse chyabrung::prelude::*;\n\npub fn routes(route: &mut Route) {\n    route.resource(\"/posts\", PostController);\n\n    // chy:resources (keep this line)\n}\n";
         let out = add_route(routes, &n).unwrap();
-        assert!(out.contains("            .mount(CommentController)\n            // chy:resources"));
-        assert!(out.contains("use crate::controllers::comment_controller::CommentController;\n"));
+        assert!(out.contains("    route.resource(\"/comments\", CommentController);\n    // chy:resources"), "{out}");
+        assert!(!out.contains("use crate::controllers::CommentController;"), "the glob import covers it");
         assert_eq!(add_route(&out, &n).unwrap(), out, "running twice changes nothing");
         assert!(add_route("fn r() {}", &n).is_none());
+        // Without the glob import, the controller is imported.
+        let out = add_route("use chyabrung::prelude::*;\n// chy:resources\n", &n).unwrap();
+        assert!(out.contains("use crate::controllers::CommentController;\n"));
     }
+
 }

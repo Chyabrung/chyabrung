@@ -21,7 +21,7 @@ fn client(c: &Ctx) -> TestClient {
 }
 
 async fn signup(c: &TestClient, ws: &str, email: &str) {
-    c.post("/signup")
+    c.post("/api/signup")
         .host("example.test")
         .json(&json!({"workspace": ws, "company": format!("{ws} inc"), "name": "Owner", "email": email, "password": "password123"}))
         .send()
@@ -34,10 +34,10 @@ async fn signup_queues_welcome_email() {
     let ctx = setup().await;
     let c = client(&ctx);
     signup(&c, "acme", "ann@acme.test").await;
-    c.post("/signup").host("example.test")
+    c.post("/api/signup").host("example.test")
         .json(&json!({"workspace": "Bad Name!", "company": "x", "name": "x", "email": "x@y.z", "password": "password123"}))
         .send().await.assert_invalid("workspace");
-    c.post("/signup").host("example.test")
+    c.post("/api/signup").host("example.test")
         .json(&json!({"workspace": "acme", "company": "x", "name": "x", "email": "x@y.z", "password": "password123"}))
         .send().await.assert_status(409);
 
@@ -60,22 +60,22 @@ async fn tenants_are_isolated() {
     signup(&acme, "globex", "gus@globex.test").await;
 
     acme.get("/").host("acme.example.test").send().await.assert_json_path("workspace", "acme inc");
-    acme.get("/projects").host("acme.example.test").send().await.assert_unauthorized();
-    acme.post("/login").host("acme.example.test").json(&json!({"email": "gus@globex.test", "password": "password123"}))
+    acme.get("/api/projects").host("acme.example.test").send().await.assert_unauthorized();
+    acme.post("/api/login").host("acme.example.test").json(&json!({"email": "gus@globex.test", "password": "password123"}))
         .send().await.assert_unauthorized();
-    acme.post("/login").host("acme.example.test").json(&json!({"email": "ann@acme.test", "password": "password123"}))
+    acme.post("/api/login").host("acme.example.test").json(&json!({"email": "ann@acme.test", "password": "password123"}))
         .send().await.assert_ok().assert_json_path("role", "owner");
-    globex.post("/login").host("globex.example.test").json(&json!({"email": "gus@globex.test", "password": "password123"}))
+    globex.post("/api/login").host("globex.example.test").json(&json!({"email": "gus@globex.test", "password": "password123"}))
         .send().await.assert_ok();
 
-    acme.post("/projects").host("acme.example.test").json(&json!({"name": "Rocket"})).send().await.assert_status(201);
-    globex.post("/projects").host("globex.example.test").json(&json!({"name": "Anvil"})).send().await.assert_status(201);
-    acme.get("/projects").host("acme.example.test").send().await.assert_json(json!([{"id": 1, "name": "Rocket"}]));
-    globex.get("/projects").host("globex.example.test").send().await.assert_json(json!([{"id": 2, "name": "Anvil"}]));
+    acme.post("/api/projects").host("acme.example.test").json(&json!({"name": "Rocket"})).send().await.assert_status(201);
+    globex.post("/api/projects").host("globex.example.test").json(&json!({"name": "Anvil"})).send().await.assert_status(201);
+    acme.get("/api/projects").host("acme.example.test").send().await.assert_json(json!([{"id": 1, "name": "Rocket"}]));
+    globex.get("/api/projects").host("globex.example.test").send().await.assert_json(json!([{"id": 2, "name": "Anvil"}]));
 
     // Acme's session cookie is useless on Globex, and Globex can't delete Acme's project.
-    acme.get("/projects").host("globex.example.test").send().await.assert_forbidden();
-    globex.delete("/projects/1").host("globex.example.test").send().await.assert_not_found();
+    acme.get("/api/projects").host("globex.example.test").send().await.assert_forbidden();
+    globex.delete("/api/projects/1").host("globex.example.test").send().await.assert_not_found();
     acme.get("/nope").host("unknown.example.test").send().await.assert_not_found();
 }
 
@@ -85,23 +85,23 @@ async fn roles_and_permissions() {
     let owner = client(&ctx);
     let member = client(&ctx);
     signup(&owner, "acme", "ann@acme.test").await;
-    owner.post("/login").host("acme.example.test").json(&json!({"email": "ann@acme.test", "password": "password123"}))
+    owner.post("/api/login").host("acme.example.test").json(&json!({"email": "ann@acme.test", "password": "password123"}))
         .send().await.assert_ok();
-    owner.post("/members").host("acme.example.test")
+    owner.post("/api/members").host("acme.example.test")
         .json(&json!({"name": "Mo", "email": "mo@acme.test", "password": "password123"}))
         .send().await.assert_status(201);
-    owner.get("/members").host("acme.example.test").send().await.assert_ok().assert_json_path("1.email", "mo@acme.test");
-    owner.post("/projects").host("acme.example.test").json(&json!({"name": "P"})).send().await.assert_status(201);
+    owner.get("/api/members").host("acme.example.test").send().await.assert_ok().assert_json_path("1.email", "mo@acme.test");
+    owner.post("/api/projects").host("acme.example.test").json(&json!({"name": "P"})).send().await.assert_status(201);
 
-    member.post("/login").header("x-tenant", "acme").json(&json!({"email": "mo@acme.test", "password": "password123"}))
+    member.post("/api/login").header("x-tenant", "acme").json(&json!({"email": "mo@acme.test", "password": "password123"}))
         .send().await.assert_ok().assert_json_path("role", "member");
-    member.get("/projects").header("x-tenant", "acme").send().await.assert_ok();
-    member.delete("/projects/1").header("x-tenant", "acme").send().await.assert_forbidden();
-    member.get("/members").header("x-tenant", "acme").send().await.assert_forbidden();
-    member.post("/members").header("x-tenant", "acme")
+    member.get("/api/projects").header("x-tenant", "acme").send().await.assert_ok();
+    member.delete("/api/projects/1").header("x-tenant", "acme").send().await.assert_forbidden();
+    member.get("/api/members").header("x-tenant", "acme").send().await.assert_forbidden();
+    member.post("/api/members").header("x-tenant", "acme")
         .json(&json!({"name": "X", "email": "x@acme.test", "password": "password123"}))
         .send().await.assert_forbidden();
-    owner.delete("/projects/1").host("acme.example.test").send().await.assert_status(204);
-    member.post("/logout").header("x-tenant", "acme").send().await.assert_status(204);
-    member.get("/me").header("x-tenant", "acme").send().await.assert_unauthorized();
+    owner.delete("/api/projects/1").host("acme.example.test").send().await.assert_status(204);
+    member.post("/api/logout").header("x-tenant", "acme").send().await.assert_status(204);
+    member.get("/api/me").header("x-tenant", "acme").send().await.assert_unauthorized();
 }

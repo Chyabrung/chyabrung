@@ -1,8 +1,9 @@
 //! Input validation.
 //!
-//! Derive [`Validate`] with `#[derive(Validate)]` (from the `chyabrung`
-//! crate) and wrap extractors in [`Valid`] to reject invalid input with a
-//! `422` response listing every failing field:
+//! Describe the input of a request with a struct that derives `Validate`,
+//! and take it as a handler argument. It is read from the query string
+//! (`GET`, `DELETE`) or from the JSON or form body (`POST`, `PUT`, `PATCH`),
+//! and checked; invalid input gets a `422` response listing every failing field:
 //!
 //! ```ignore
 //! #[derive(Deserialize, Validate)]
@@ -17,8 +18,10 @@
 //!     handle: String,
 //! }
 //!
-//! async fn sign_up(Valid(Json(input)): Valid<Json<SignUp>>) -> Result<Json<User>> { ... }
+//! async fn sign_up(input: SignUp) -> Result<Created<User>> { ... }
 //! ```
+//!
+//! The input type reads the request body, so it must be the **last** argument.
 //!
 //! The JSON error looks like:
 //! ```json
@@ -30,10 +33,67 @@ use crate::error::{Error, Result};
 use crate::extract::{Form, FromRequest, FromRequestParts, Query};
 use crate::request::Request;
 use crate::response::Json;
-use http::request::Parts;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::BTreeMap;
+
+/// The `M` of [`FromRequest`] for `#[derive(Validate)]` input types (generated code only).
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub struct ViaInput;
+
+/// Read and validate a request's input: the query string for `GET`, `HEAD`,
+/// `DELETE` and `OPTIONS`, otherwise the JSON or form body (by `Content-Type`).
+/// `#[derive(Validate)]` makes input types call this when used as arguments.
+pub async fn read_input<T: Validate + DeserializeOwned + Send>(req: Request) -> Result<T> {
+    use http::Method;
+    let from_query = matches!(*req.method(), Method::GET | Method::HEAD | Method::DELETE | Method::OPTIONS);
+    let read = async {
+        if from_query {
+        let (mut parts, _) = req.into_parts();
+        Query::<T>::from_request_parts(&mut parts).await.map(|q| q.0)
+    } else {
+        let ct = req
+            .headers()
+            .get(http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if ct.starts_with("application/x-www-form-urlencoded") {
+            Form::<T>::from_request(req).await.map(|f| f.0)
+        } else if ct.starts_with("application/json") || (ct.starts_with("application/") && ct.contains("+json")) {
+            Json::<T>::from_request(req).await.map(|j| j.0)
+        } else {
+            Err(Error::new(
+                http::StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "Send the data as JSON (`Content-Type: application/json`) or as a form (`application/x-www-form-urlencoded`)",
+            )
+            .with_code("unsupported_media_type"))
+        }
+        }
+    };
+    let input = read.await.map_err(missing_field_is_invalid)?;
+    input.validate()?;
+    Ok(input)
+}
+
+/// A field left out entirely is reported like any failed rule (`422` with
+/// "The email field is required."), not as a broken request.
+fn missing_field_is_invalid(e: Error) -> Error {
+    let field = e
+        .message()
+        .split_once("missing field `")
+        .and_then(|(_, rest)| rest.split_once('`'))
+        .map(|(name, _)| name.to_string());
+    match field {
+        Some(name) => {
+            let mut errors = ValidationErrors::new();
+            errors.add(name.clone(), format!("The {} field is required.", name.replace('_', " ")));
+            errors.into()
+        }
+        None => e,
+    }
+}
 
 /// A type that can validate itself.
 pub trait Validate {
@@ -113,35 +173,6 @@ impl From<ValidationErrors> for Error {
     fn from(e: ValidationErrors) -> Self {
         Error::unprocessable("The given data was invalid.")
             .with_details(serde_json::json!({ "fields": e.fields }))
-    }
-}
-
-/// Extractor wrapper that validates the inner value: `Valid<Json<T>>`,
-/// `Valid<Form<T>>` or `Valid<Query<T>>`.
-#[derive(Debug, Clone, Copy)]
-pub struct Valid<T>(pub T);
-
-impl<T: Validate + DeserializeOwned + Send> FromRequest for Valid<Json<T>> {
-    async fn from_request(req: Request) -> Result<Self> {
-        let json = Json::<T>::from_request(req).await?;
-        json.0.validate()?;
-        Ok(Valid(json))
-    }
-}
-
-impl<T: Validate + DeserializeOwned + Send> FromRequest for Valid<Form<T>> {
-    async fn from_request(req: Request) -> Result<Self> {
-        let form = Form::<T>::from_request(req).await?;
-        form.0.validate()?;
-        Ok(Valid(form))
-    }
-}
-
-impl<T: Validate + DeserializeOwned + Send> FromRequestParts for Valid<Query<T>> {
-    async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
-        let q = Query::<T>::from_request_parts(parts).await?;
-        q.0.validate()?;
-        Ok(Valid(q))
     }
 }
 

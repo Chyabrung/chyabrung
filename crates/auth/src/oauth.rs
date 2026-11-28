@@ -5,14 +5,14 @@
 //! # use chyabrung_auth::*;
 //! # fn app() -> App {
 //! let github = OAuth::github("client-id", "client-secret", "http://localhost:2007/auth/github/callback");
-//! App::bare()
-//!     .state(github)
-//!     .get("/auth/github", |State(gh): State<OAuth>, session: Session| async move { gh.redirect(&session) })
-//!     .get("/auth/github/callback", |State(gh): State<OAuth>, session: Session, q: Query<OAuthCallback>| async move {
-//!         let user = gh.callback(&session, &q.0).await?;
+//! App::bare().state(github).routes(|route| {
+//!     route.get("/auth/github", |github: OAuth, session: Session| async move { github.redirect(&session) });
+//!     route.get("/auth/github/callback", |github: OAuth, session: Session, q: Query<OAuthCallback>| async move {
+//!         let user = github.callback(&session, &q.0).await?;
 //!         session.login(&Identity::new(format!("github:{}", user.id)).with_name(user.name.unwrap_or_default()))?;
 //!         Ok::<_, Error>(Redirect::to("/"))
-//!     })
+//!     });
+//! })
 //! # }
 //! ```
 
@@ -328,6 +328,13 @@ fn primary_verified_email(list: &serde_json::Value) -> Option<String> {
         .iter()
         .find(|e| flag(e, "primary") && flag(e, "verified"))
         .and_then(|e| e.get("email")?.as_str().map(str::to_owned))
+}
+
+/// `github: OAuth` in a handler: the provider registered with `.state(...)`.
+impl chyabrung_core::FromRequestParts for OAuth {
+    async fn from_request_parts(parts: &mut chyabrung_core::reexports::http::request::Parts) -> Result<Self> {
+        chyabrung_core::extract::state_from_parts(parts)
+    }
 }
 
 #[cfg(test)]

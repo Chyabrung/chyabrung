@@ -14,7 +14,9 @@
 //!     .tenant(Tenant::new("2", "globex", "Globex"));
 //! let app = App::bare()
 //!     .middleware(tenancy("example.com", resolver))
-//!     .get("/", |t: Tenant| async move { format!("Welcome to {}", t.name) });
+//!     .routes(|route| {
+//!         route.get("/", |t: Tenant| async move { format!("Welcome to {}", t.name) });
+//!     });
 //! ```
 
 use chyabrung_core::middleware::{Middleware, Next};

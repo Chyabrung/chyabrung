@@ -20,7 +20,8 @@
 - [Cache](cache.md): memory and Redis, `remember`
 
 ## Security
-- [Validation](validation.md): `#[derive(Validate)]` and `Valid<T>`
+- [Validation](validation.md): request types with `#[derive(Validate)]`, taken as handler arguments
+- [API resources](resources.md): how models look as JSON (`#[resource]`, `Resource<T>`, collections)
 - [Authentication](auth.md): Argon2, sessions, JWT, guards, roles and permissions, CSRF, OAuth
 
 ## Frontend

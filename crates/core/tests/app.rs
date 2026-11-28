@@ -34,28 +34,31 @@ async fn show(Path(id): Path<i64>) -> Json<User> {
 fn app() -> App {
     App::bare()
         .state(Counter(Arc::new(Mutex::new(0))))
-        .get("/", || async { "Hello from Chyabrung 🥁" })
-        .get("/users/:id", show)
-        .name("users.show")
-        .post("/users", |Json(u): Json<User>| async move { (StatusCode::CREATED, Json(u)) })
-        .get("/count", |State(c): State<Counter>| async move {
-            let mut g = c.0.lock().unwrap();
-            *g += 1;
-            g.to_string()
-        })
-        .get("/link", |u: UrlFor| async move { u.url("users.show", &[("id", "9")]) })
-        .get("/files/*path", |Path(p): Path<String>| async move { p })
-        .group("/api/v1", |r| {
-            r.middleware(|req: Request, next: Next| async move {
+        .routes(|route| {
+            route.get("/", || async { "Hello from Chyabrung 🥁" });
+            route.get("/users/{id}", show).name("users.show");
+            route.post("/users", |Json(u): Json<User>| async move { (StatusCode::CREATED, Json(u)) });
+            route.get("/count", |State(c): State<Counter>| async move {
+                let mut g = c.0.lock().unwrap();
+                *g += 1;
+                g.to_string()
+            });
+            route.get("/link", |u: UrlFor| async move { u.url("users.show", &[("id", "9")]) });
+            route.get("/files/{*path}", |Path(p): Path<String>| async move { p });
+            let group_header = |req: Request, next: Next| async move {
                 let mut res = next(req).await;
                 res.headers_mut().insert("x-group", "v1".parse().unwrap());
                 res
-            })
-            .get("/ping", || async { "pong" })
-            .group("/admin", |r| r.get("/stats", || async { "stats" }))
+            };
+            route.prefix("/api/v1").middleware(group_header).group(|route| {
+                route.get("/ping", || async { "pong" });
+                route.prefix("/admin").group(|route| {
+                    route.get("/stats", || async { "stats" });
+                });
+            });
+            route.get("/fail", || async { Err::<String, _>(Error::forbidden("nope")) });
+            route.get("/redirect", || async { Redirect::to("/") });
         })
-        .get("/fail", || async { Err::<String, _>(Error::forbidden("nope")) })
-        .get("/redirect", || async { Redirect::to("/") })
 }
 
 #[tokio::test]
@@ -178,8 +181,10 @@ async fn middleware_order_and_builtins() {
         .middleware(secure_headers().hsts(31536000))
         .middleware(cors().allow_origin("https://ok.dev"))
         .middleware(compression())
-        .get("/", || async { "x".repeat(5000) })
-        .get("/rid", |rid: chyabrung_core::middleware::RequestId| async move { rid.0 })
+        .routes(|route| {
+            route.get("/", || async { "x".repeat(5000) });
+            route.get("/rid", |rid: chyabrung_core::middleware::RequestId| async move { rid.0 });
+        })
         .into_service()
         .unwrap();
 
@@ -218,7 +223,9 @@ async fn middleware_order_and_builtins() {
 async fn rate_limit_and_timeout() {
     let svc = App::bare()
         .middleware(rate_limit(2, Duration::from_secs(60)))
-        .get("/", || async { "ok" })
+        .routes(|route| {
+            route.get("/", || async { "ok" });
+        })
         .into_service()
         .unwrap();
     assert_eq!(call(&svc, req("GET", "/")).await.0, StatusCode::OK);
@@ -229,9 +236,11 @@ async fn rate_limit_and_timeout() {
 
     let svc = App::bare()
         .middleware(timeout(Duration::from_millis(20)))
-        .get("/slow", || async {
-            tokio::time::sleep(Duration::from_secs(5)).await;
-            "late"
+        .routes(|route| {
+            route.get("/slow", || async {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                "late"
+            });
         })
         .into_service()
         .unwrap();
@@ -258,8 +267,10 @@ async fn static_files_and_etag() {
 #[tokio::test]
 async fn route_conflicts_are_reported() {
     let err = App::bare()
-        .get("/a", || async { "1" })
-        .get("/a", || async { "2" })
+        .routes(|route| {
+            route.get("/a", || async { "1" });
+            route.get("/a", || async { "2" });
+        })
         .into_service()
         .err()
         .unwrap();
@@ -267,21 +278,65 @@ async fn route_conflicts_are_reported() {
 }
 
 #[tokio::test]
+async fn old_parameter_syntax_gets_a_helpful_error() {
+    let err = App::bare()
+        .routes(|route| {
+            route.get("/users/:id", || async { "x" });
+        })
+        .into_service()
+        .err()
+        .unwrap();
+    assert!(err.message().contains("`{id}`"), "{}", err.message());
+}
+
+async fn tag(req: Request, next: Next) -> Response {
+    let mut res = next(req).await;
+    res.headers_mut().insert("x-tag", "yes".parse().unwrap());
+    res
+}
+
+#[tokio::test]
+async fn route_middleware_and_named_groups() {
+    let svc = App::bare()
+        .routes(|route| {
+            route.get("/open", || async { "open" });
+            route.get("/tagged", || async { "tagged" }).middleware(tag).name("tagged");
+            route.prefix("/admin").name("admin.").middleware(tag).group(|route| {
+                route.get("/", || async { "dash" }).name("dashboard");
+                route.get("/users/{id}", |Path(id): Path<u32>| async move { id.to_string() }).name("users.show");
+            });
+        })
+        .into_service()
+        .unwrap();
+    let (_, b, h) = call(&svc, req("GET", "/tagged")).await;
+    assert_eq!((b.as_str(), h["x-tag"].to_str().unwrap()), ("tagged", "yes"));
+    let (_, _, h) = call(&svc, req("GET", "/open")).await;
+    assert!(!h.contains_key("x-tag"));
+    let (_, b, h) = call(&svc, req("GET", "/admin")).await;
+    assert_eq!((b.as_str(), h["x-tag"].to_str().unwrap()), ("dash", "yes"));
+    assert_eq!(svc.url_for("admin.dashboard", &[]).unwrap(), "/admin");
+    assert_eq!(svc.url_for("admin.users.show", &[("id", "3")]).unwrap(), "/admin/users/3");
+    assert_eq!(svc.url_for("tagged", &[]).unwrap(), "/tagged");
+}
+
+#[tokio::test]
 async fn real_server_http1_websocket_and_graceful_shutdown() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let svc = App::bare()
-        .get("/", || async { "hi" })
-        .get("/ws", |ws: WebSocketUpgrade| async move {
-            ws.on_upgrade(|mut socket| async move {
-                while let Some(Ok(msg)) = socket.recv().await {
-                    if let chyabrung_core::ws::Message::Text(t) = msg {
-                        if socket.send_text(format!("echo:{t}")).await.is_err() {
-                            break;
+        .routes(|route| {
+            route.get("/", || async { "hi" });
+            route.get("/ws", |ws: WebSocketUpgrade| async move {
+                ws.on_upgrade(|mut socket| async move {
+                    while let Some(Ok(msg)) = socket.recv().await {
+                        if let chyabrung_core::ws::Message::Text(t) = msg {
+                            if socket.send_text(format!("echo:{t}")).await.is_err() {
+                                break;
+                            }
                         }
                     }
-                }
-            })
+                })
+            });
         })
         .into_service()
         .unwrap();
@@ -315,7 +370,12 @@ async fn real_server_http2_cleartext() {
     use http_body_util::{BodyExt, Empty};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let svc = App::bare().get("/", |req: Request| async move { format!("{:?}", req.version()) }).into_service().unwrap();
+    let svc = App::bare()
+        .routes(|route| {
+            route.get("/", |req: Request| async move { format!("{:?}", req.version()) });
+        })
+        .into_service()
+        .unwrap();
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let server = tokio::spawn(chyabrung_core::serve(listener, svc, async {
         let _ = rx.await;
@@ -344,7 +404,9 @@ async fn slow_clients_are_disconnected() {
     let addr = listener.local_addr().unwrap();
     let svc = App::bare()
         .header_read_timeout(std::time::Duration::from_millis(300))
-        .get("/", || async { "hi" })
+        .routes(|route| {
+            route.get("/", || async { "hi" });
+        })
         .into_service()
         .unwrap();
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
@@ -371,9 +433,12 @@ async fn audit(req: Request, next: Next) -> Response {
 fn route_table_lists_names_and_middleware() {
     let app = App::bare()
         .middleware(cors())
-        .get("/", || async { "home" })
-        .name("home")
-        .group("/admin", |r| r.middleware(audit).get("/stats", || async { "s" }).name("admin.stats"));
+        .routes(|route| {
+            route.get("/", || async { "home" }).name("home");
+            route.prefix("/admin").middleware(audit).group(|route| {
+                route.get("/stats", || async { "s" }).name("admin.stats");
+            });
+        });
     let rows = app.route_table();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].method, "GET");

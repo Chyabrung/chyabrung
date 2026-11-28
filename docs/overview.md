@@ -10,7 +10,7 @@ use chyabrung::prelude::*;
 #[derive(Serialize, Deserialize)]
 struct User { id: i64, name: String }
 
-async fn show_user(Path(id): Path<i64>, State(db): State<Db>) -> Result<Json<User>> {
+async fn show_user(db: Db, Path(id): Path<i64>) -> Result<Json<User>> {
     let user = db.table("users").find(id).await?;   // missing row → structured 404 JSON
     Ok(Json(user))
 }
@@ -20,8 +20,10 @@ async fn main() {
     App::new()
         .state(Db::connect_env().await)
         .middleware(logger())
-        .get("/", || async { "Hello from Chyabrung 🥁" })
-        .group("/api/v1", |r| r.get("/users/:id", show_user))
+        .routes(|route| {
+            route.get("/", || async { "Hello from Chyabrung 🥁" });
+            route.get("/api/users/{id}", show_user);
+        })
         .listen("0.0.0.0:2007")
         .await;
 }
@@ -30,7 +32,7 @@ async fn main() {
 ## Fullstack pages with file-based routing
 
 ```rust
-// app/blog/[slug]/page.rs  →  GET /blog/:slug   (server-rendered)
+// app/blog/[slug]/page.rs  →  GET /blog/{slug}   (server-rendered)
 use chyabrung::prelude::*;
 use chyabrung::ui::prelude::*;
 

@@ -17,7 +17,7 @@ impl PathParams {
     }
 }
 
-/// The route pattern that matched the request (e.g. `/users/:id`).
+/// The route pattern that matched the request (e.g. `/users/{id}`).
 #[derive(Debug, Clone)]
 pub struct MatchedPath(pub std::sync::Arc<str>);
 

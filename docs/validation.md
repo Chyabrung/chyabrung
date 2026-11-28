@@ -41,11 +41,22 @@ skip `email`, `url` and `regex`; add `required` to forbid them.
 
 ## In handlers
 
+Take the type as a handler argument. It must be the **last** one, because
+it reads the request body:
+
 ```rust
-async fn sign_up(Valid(Json(input)): Valid<Json<SignUp>>) -> StatusCode { StatusCode::CREATED }
-async fn search(Valid(Query(q)): Valid<Query<Search>>) -> String { q.term }
-async fn contact(Valid(Form(f)): Valid<Form<Contact>>) -> Redirect { Redirect::to("/thanks") }
+async fn sign_up(input: SignUp) -> Result<Created<User>> { ... }   // POST: JSON or form body
+async fn search(input: Search) -> String { input.term }            // GET: the query string
+async fn contact(input: Contact) -> Redirect { Redirect::to("/thanks") }
 ```
+
+`GET`, `HEAD` and `DELETE` requests read the query string. Other methods
+read the body: JSON (`Content-Type: application/json`) or an HTML form
+(`application/x-www-form-urlencoded`). A field that is missing completely
+counts as a failed `required` rule.
+
+`chy make:request Post --fields "title,body:text"` writes a request type
+to `src/requests/` with rules filled in.
 
 Invalid input gets a `422`:
 

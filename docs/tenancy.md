@@ -9,7 +9,9 @@ use chyabrung::tenancy::*;
 App::new()
     .state(db.clone())
     .middleware(tenancy("example.com", DbResolver::new(db.clone())))   // `tenants` table: id, slug, name[, database_url]
-    .get("/", |t: Tenant| async move { format!("Welcome to {}", t.name) })
+    .routes(|route| {
+        route.get("/", |t: Tenant| async move { format!("Welcome to {}", t.name) });
+    })
 ```
 
 - Unknown tenants → `404`. Requests without a subdomain → `404`, unless you
@@ -29,8 +31,8 @@ async fn projects(db: TenantDb) -> Result<Json<Vec<Project>>> {
     Ok(Json(db.table("projects").get().await?))          // WHERE tenant_id = <current tenant>
 }
 
-async fn create(db: TenantDb, Json(p): Json<NewProject>) -> Result<StatusCode> {
-    db.insert("projects", &p).await?;                     // sets tenant_id
+async fn create(db: TenantDb, input: NewProject) -> Result<StatusCode> {
+    db.insert("projects", &input).await?;                 // sets tenant_id
     Ok(StatusCode::CREATED)
 }
 ```

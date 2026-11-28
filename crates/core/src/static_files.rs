@@ -17,7 +17,7 @@ pub(crate) fn register(router: Router, prefix: &str, dir: PathBuf) -> Router {
     let dir = Arc::new(dir);
     let ep = endpoint(dir);
     router
-        .endpoint(Some(Method::GET), &join_path(prefix, "/*chy_static_path"), ep.clone())
+        .endpoint(Some(Method::GET), &join_path(prefix, "/{*chy_static_path}"), ep.clone())
         .endpoint(Some(Method::GET), prefix, ep)
 }
 

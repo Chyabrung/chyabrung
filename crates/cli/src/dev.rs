@@ -75,7 +75,7 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
     {
         let tx = tx.clone();
         rt.spawn(async move {
-            let app = App::bare().middleware(cors()).get("/_chy/livereload", move || {
+            let livereload = move || {
                 let rx = tx.subscribe();
                 async move {
                     let stream = futures_util::stream::unfold(rx, |mut rx| async move {
@@ -86,6 +86,9 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
                     });
                     Sse::new(stream).keep_alive(Duration::from_secs(15))
                 }
+            };
+            let app = App::bare().middleware(cors()).routes(|route| {
+                route.get("/_chy/livereload", livereload);
             });
             if let Err(e) = app.try_listen(&format!("127.0.0.1:{reload_port}")).await {
                 eprintln!("live reload disabled: {}", e.message());

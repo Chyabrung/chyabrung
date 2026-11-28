@@ -15,7 +15,7 @@ async fn home() -> &'static str {
     "Hello from Chyabrung 🥁"
 }
 
-async fn show_user(Path(id): Path<i64>, State(db): State<Db>) -> Result<Json<User>> {
+async fn show_user(db: Db, Path(id): Path<i64>) -> Result<Json<User>> {
     let user = db.table("users").find(id).await?;
     Ok(Json(user))
 }
@@ -45,8 +45,10 @@ async fn main() {
 
     app.state(db)
         .middleware(logger())
-        .get("/", home)
-        .group("/api/v1", |r| r.get("/users/:id", show_user))
+        .routes(|route| {
+            route.get("/", home);
+            route.get("/api/v1/users/{id}", show_user);
+        })
         .listen("0.0.0.0:2007")
         .await;
 }

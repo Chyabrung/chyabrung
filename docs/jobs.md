@@ -35,7 +35,7 @@ impl Job for SendInvoice {
 let queue = Queue::database(db.clone()).await?;     // or Queue::memory(), Queue::redis(url).await?
 App::new().state(queue.clone());
 
-async fn checkout(State(queue): State<Queue>) -> Result<StatusCode> {
+async fn checkout(queue: Queue) -> Result<StatusCode> {
     queue.dispatch(SendInvoice { order_id: 7 }).await?;
     queue.on("emails").dispatch_later(SendReminder { id: 7 }, Duration::from_secs(3600)).await?;
     Ok(StatusCode::ACCEPTED)

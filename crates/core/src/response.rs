@@ -201,6 +201,46 @@ impl<T: Serialize> IntoResponse for Json<T> {
     }
 }
 
+/// Types that answer as JSON when returned from a handler, alone or in a
+/// `Vec`. `#[derive(Model)]` implements it, so a handler can return `Post`
+/// or `Vec<Post>` directly.
+pub trait JsonResponse: Serialize {}
+
+impl<T: JsonResponse> IntoResponse for Vec<T> {
+    fn into_response(self) -> Response {
+        Json(self).into_response()
+    }
+}
+
+/// `201 Created` with a JSON body: return `Created(post)` after creating something.
+///
+/// ```
+/// # use chyabrung_core::prelude::*;
+/// async fn store() -> Created<&'static str> { Created("made") }
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Created<T>(pub T);
+
+impl<T: Serialize> IntoResponse for Created<T> {
+    fn into_response(self) -> Response {
+        let mut res = Json(self.0).into_response();
+        if res.status() == StatusCode::OK {
+            *res.status_mut() = StatusCode::CREATED;
+        }
+        res
+    }
+}
+
+/// `204 No Content`: return `NoContent` after deleting something.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NoContent;
+
+impl IntoResponse for NoContent {
+    fn into_response(self) -> Response {
+        StatusCode::NO_CONTENT.into_response()
+    }
+}
+
 // ---- Html -----------------------------------------------------------------
 
 /// An HTML response.

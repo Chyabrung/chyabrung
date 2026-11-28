@@ -95,7 +95,9 @@ pub fn current_state<T: Clone + Send + Sync + 'static>() -> Option<T> {
 /// #[derive(Clone)]
 /// struct Greeting(&'static str);
 /// async fn hello(State(g): State<Greeting>) -> &'static str { g.0 }
-/// let app = App::new().state(Greeting("hi")).get("/", hello);
+/// let app = App::new().state(Greeting("hi")).routes(|route| {
+///     route.get("/", hello);
+/// });
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct State<T>(pub T);

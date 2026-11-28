@@ -131,7 +131,7 @@ impl Roles {
 /// ```
 /// # use chyabrung_core::prelude::*;
 /// # use chyabrung_auth::Auth;
-/// async fn me(Auth(user): Auth) -> String { format!("hello {}", user.id) }
+/// async fn me(user: Auth) -> String { format!("hello {}", user.id) }
 /// ```
 #[derive(Debug, Clone)]
 pub struct Auth(pub Identity);
@@ -160,6 +160,13 @@ pub fn has_role(role: impl Into<String>) -> impl Fn(&chyabrung_core::Request) ->
 pub fn has_permission(permission: impl Into<String>) -> impl Fn(&chyabrung_core::Request) -> bool + Send + Sync + 'static {
     let permission = permission.into();
     move |req| req.extensions().get::<Identity>().is_some_and(|id| id.can(&permission))
+}
+
+/// `user: Auth` marks the route as "login required" in the API docs.
+impl chyabrung_core::openapi::DescribeArg for Auth {
+    fn describe_arg(doc: chyabrung_core::openapi::RouteDoc, _method: &str) -> chyabrung_core::openapi::RouteDoc {
+        doc.auth()
+    }
 }
 
 impl FromRequestParts for Auth {

@@ -18,7 +18,9 @@
 //!     let _ = session.insert("visits", &n);
 //!     format!("visit #{n}")
 //! }
-//! let app = App::bare().middleware(sessions(Key::generate())).get("/", visit);
+//! let app = App::bare().middleware(sessions(Key::generate())).routes(|route| {
+//!     route.get("/", visit);
+//! });
 //! ```
 
 use crate::crypto::{random_token, Key};

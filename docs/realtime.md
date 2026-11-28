@@ -18,7 +18,8 @@ async fn chat(ws: WebSocketUpgrade) -> Response {
     })
 }
 
-App::new().get("/ws", chat)
+// src/routes/web.rs
+route.get("/ws", chat);
 ```
 
 `socket.send_json(&value)` sends JSON. For broadcast (chat rooms,

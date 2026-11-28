@@ -25,6 +25,7 @@ pub mod middleware;
 pub mod openapi;
 pub mod request;
 pub mod response;
+pub mod route;
 pub mod router;
 pub mod sse;
 pub mod static_files;
@@ -40,13 +41,14 @@ pub use extract::{
     Cookie, Cookies, Extension, Field, Form, FromRequest, FromRequestParts, Headers, Multipart, Path, Query,
     RawQuery, SameSite, State, StateMap,
 };
-pub use handler::{Endpoint, Handler};
+pub use handler::{Documented, Endpoint, Handler};
 pub use middleware::{Middleware, Next};
 pub use openapi::{OpenApi, RouteDoc, ToSchema};
 pub use request::{ConnectInfo, MatchedPath, PathParams, Request, RequestExt};
-pub use response::{Html, IntoResponse, IntoResponseParts, Json, Redirect, Response, ResponseExt};
-pub use router::{RouteDef, RouteInfo, Router, UrlFor};
-pub use validation::{Valid, Validate, ValidationErrors};
+pub use response::{Created, Html, IntoResponse, IntoResponseParts, Json, JsonResponse, NoContent, Redirect, Response, ResponseExt};
+pub use route::{Group, ResourceOptions, ResourceRoutes, Route, RouteOptions};
+pub use router::{RouteInfo, Router, UrlFor};
+pub use validation::{Validate, ValidationErrors};
 pub use welcome::welcome;
 
 /// Re-exports of the crates Chyabrung builds on.
@@ -74,10 +76,11 @@ pub mod prelude {
     };
     pub use crate::openapi::OpenApi;
     pub use crate::request::{Request, RequestExt};
-    pub use crate::response::{Html, IntoResponse, Json, Redirect, Response, ResponseExt};
-    pub use crate::router::{Router, UrlFor};
+    pub use crate::response::{Created, Html, IntoResponse, Json, NoContent, Redirect, Response, ResponseExt};
+    pub use crate::route::Route;
+    pub use crate::router::UrlFor;
     pub use crate::sse::{Event, Sse};
-    pub use crate::validation::{Valid, Validate};
+    pub use crate::validation::Validate;
     pub use crate::welcome::welcome;
     pub use crate::ws::{WebSocket, WebSocketUpgrade};
     pub use http::{Method, StatusCode};

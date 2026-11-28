@@ -75,7 +75,23 @@ enum Cmd {
     /// Generate a controller (`#[controller]` with CRUD handlers)
     #[command(name = "make:controller")]
     MakeController { name: String },
-    /// Generate a full resource: model, migration, request, controller, route and test
+    /// Generate a request: a validated input type in `src/requests/`
+    #[command(name = "make:request")]
+    MakeRequest {
+        /// e.g. `Post` (makes `PostRequest`)
+        name: String,
+        /// Fields, e.g. "title,body:text,published:bool,note:string?"
+        /// (types: string, text, int, float, bool; `?` = optional). Default: "name:string"
+        #[arg(short, long)]
+        fields: Option<String>,
+    },
+    /// Generate an API resource: how a model looks as JSON, in `src/responses/`
+    #[command(name = "make:response")]
+    MakeResponse {
+        /// The model, e.g. `Post` (makes `PostResource`)
+        name: String,
+    },
+    /// Generate a full resource: model, migration, request, response, controller, route and test
     #[command(name = "make:resource")]
     MakeResource {
         /// e.g. `Comment`
@@ -194,6 +210,8 @@ fn main() {
         Cmd::MakeModel { name, migration } => make::model(&name, migration),
         Cmd::MakeController { name } => make::controller(&name),
         Cmd::MakeResource { name, fields } => resource::run(&name, fields.as_deref()),
+        Cmd::MakeRequest { name, fields } => resource::request(&name, fields.as_deref()),
+        Cmd::MakeResponse { name } => resource::response(&name),
         Cmd::MakeMigration { name } => make::migration(&name).map(|_| ()),
         Cmd::MakeSearch { table, columns } => make::search(&table, &columns),
         Cmd::MakeMiddleware { name } => make::middleware(&name),

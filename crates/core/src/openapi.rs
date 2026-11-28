@@ -4,16 +4,17 @@
 //! # use chyabrung_core::prelude::*;
 //! # use chyabrung_core::openapi::OpenApi;
 //! App::new()
-//!     .get("/ping", || async { "pong" })
+//!     .routes(|route| {
+//!         route.get("/ping", || async { "pong" });
+//!     })
 //!     .openapi(OpenApi::new("My API", "1.0.0")); // GET /docs and GET /openapi.json
 //! ```
 //!
 //! Every route appears in the spec with its method, path and path
-//! parameters. Routes declared with `#[get]`, `#[post]`, ... or inside a
-//! `#[controller]` are documented in more detail, read from the handler's
-//! signature: the doc comment (summary and description), the request body
+//! parameters. Methods of a `#[controller]` are documented in more detail,
+//! read from the handler's signature: the doc comment (summary and description), the request body
 //! (`Json<T>`, `Form<T>`, `Multipart`), query parameters (`Query<T>`), typed
-//! path parameters (`Path<T>`), authentication (`Auth`), validation (`Valid<..>`
+//! path parameters (`Path<T>`), authentication (`Auth`), validation (an input type
 //! adds a `422` response) and the response body (`Json<T>`).
 //!
 //! Types describe themselves through [`ToSchema`]. `#[derive(Validate)]` and
@@ -21,8 +22,9 @@
 //! constraints); other types use `#[derive(ToSchema)]`. A type without a
 //! schema is documented as "any JSON".
 //!
-//! Routes registered with a hand-written [`Router::doc`](crate::Router::doc)
-//! can be documented the same way, and `.doc(|d| d.hidden())` leaves a route out.
+//! Other routes can be described by hand with
+//! [`RouteOptions::doc`](crate::RouteOptions::doc), and `.doc(|d| d.hidden())`
+//! leaves a route out.
 
 use crate::response::Json;
 use serde_json::{json, Map, Value};
@@ -206,8 +208,8 @@ pub fn annotate(mut schema: Value, key: &str, value: Value) -> Value {
 /// A function returning a schema; non-capturing closures coerce to it.
 pub type SchemaFn = fn(&mut Components) -> Value;
 
-/// OpenAPI details of one route. Built by the route macros, or by hand with
-/// [`Router::doc`](crate::Router::doc).
+/// OpenAPI details of one route. Built by `#[controller]`, or by hand with
+/// [`RouteOptions::doc`](crate::RouteOptions::doc).
 #[derive(Clone, Debug, Default)]
 pub struct RouteDoc {
     summary: Option<String>,
@@ -429,22 +431,17 @@ fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// `/users/:id/*rest` → (`/users/{id}/{rest}`, `["id", "rest"]`).
+/// `/users/{id}/{*rest}` → (`/users/{id}/{rest}`, `["id", "rest"]`).
 fn openapi_path(path: &str) -> (String, Vec<String>) {
     let mut names = Vec::new();
     let p = path
         .split('/')
-        .map(|seg| {
-            if let Some(n) = seg.strip_prefix(':') {
+        .map(|seg| match seg.strip_prefix("{*").or_else(|| seg.strip_prefix('{')).and_then(|s| s.strip_suffix('}')) {
+            Some(n) => {
                 names.push(n.to_string());
                 format!("{{{n}}}")
-            } else if let Some(n) = seg.strip_prefix('*') {
-                let n = if n.is_empty() { "rest" } else { n };
-                names.push(n.to_string());
-                format!("{{{n}}}")
-            } else {
-                seg.to_string()
             }
+            None => seg.to_string(),
         })
         .collect::<Vec<_>>()
         .join("/");
@@ -557,12 +554,62 @@ fn status_text(status: u16) -> &'static str {
     }
 }
 
+/// How a handler argument shows up in the API docs, for types taken directly
+/// as arguments: `#[derive(Validate)]` input types (query or body),
+/// `#[derive(Model)]` types (a path parameter) and `Auth` (login required).
+pub trait DescribeArg {
+    /// Add this argument to a route's docs; `method` is `GET`, `POST`, ...
+    fn describe_arg(doc: RouteDoc, method: &str) -> RouteDoc;
+}
+
 #[doc(hidden)]
 pub mod __private {
     //! Used by the macros: the schema of `T` when it implements [`ToSchema`],
-    //! "any JSON" otherwise (autoref specialization).
-    use super::{Components, ToSchema, Value};
+    //! "any JSON" otherwise, and argument docs when `T` implements
+    //! [`DescribeArg`] (autoref specialization).
+    use super::{Components, DescribeArg, RouteDoc, SchemaFn, ToSchema, Value};
     use std::marker::PhantomData;
+
+    pub struct ArgProbe<T: ?Sized>(pub PhantomData<T>);
+
+    pub trait ViaDescribeArg {
+        fn chy_arg(&self, d: RouteDoc, method: &str) -> RouteDoc;
+    }
+    impl<T: DescribeArg + ?Sized> ViaDescribeArg for &ArgProbe<T> {
+        fn chy_arg(&self, d: RouteDoc, method: &str) -> RouteDoc {
+            T::describe_arg(d, method)
+        }
+    }
+
+    pub trait ViaNoArgDoc {
+        fn chy_arg(&self, d: RouteDoc, method: &str) -> RouteDoc;
+    }
+    impl<T: ?Sized> ViaNoArgDoc for ArgProbe<T> {
+        fn chy_arg(&self, d: RouteDoc, _: &str) -> RouteDoc {
+            d
+        }
+    }
+
+    pub struct ResponseProbe<T: ?Sized>(pub PhantomData<T>);
+
+    /// The JSON schema of a response type, when it has one.
+    pub trait ViaResponseSchema {
+        fn chy_response(&self) -> Option<SchemaFn>;
+    }
+    impl<T: ToSchema> ViaResponseSchema for &ResponseProbe<T> {
+        fn chy_response(&self) -> Option<SchemaFn> {
+            Some(T::schema)
+        }
+    }
+
+    pub trait ViaNoResponseSchema {
+        fn chy_response(&self) -> Option<SchemaFn>;
+    }
+    impl<T: ?Sized> ViaNoResponseSchema for ResponseProbe<T> {
+        fn chy_response(&self) -> Option<SchemaFn> {
+            None
+        }
+    }
 
     pub struct Probe<T: ?Sized>(pub PhantomData<T>);
 
@@ -598,7 +645,7 @@ mod tests {
             .json_response(200, Vec::<String>::schema)
             .auth();
         let hidden = RouteDoc::default().hidden();
-        let spec = OpenApi::new("T", "1").build([(Some("GET"), "/users/:id", &doc), (Some("GET"), "/secret", &hidden)]);
+        let spec = OpenApi::new("T", "1").build([(Some("GET"), "/users/{id}", &doc), (Some("GET"), "/secret", &hidden)]);
         let op = &spec["paths"]["/users/{id}"]["get"];
         assert_eq!(op["summary"], "Show a user");
         assert_eq!(op["parameters"][0]["schema"]["type"], "integer");

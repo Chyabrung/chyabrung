@@ -25,18 +25,20 @@ async fn notes_db(seed: &str) -> Db {
     db
 }
 
-/// Handlers with no `State(db)` at all.
+/// Handlers with no `db: Db` argument at all.
 fn app(db: Db) -> App {
     App::bare()
         .state(db)
-        .get("/notes/:id", |Path(id): Path<i64>| async move { Note::find(id).await.map(|n| n.body) })
-        .post("/notes", |Json(v): Json<serde_json::Value>| async move {
-            let mut note = Note::create(&v).await?;
-            note.body = format!("{} (edited)", note.body);
-            note.save().await?;
-            Ok::<_, Error>(Json(note.refresh().await?))
+        .routes(|route| {
+            route.get("/notes/{id}", |Path(id): Path<i64>| async move { Note::find(id).await.map(|n| n.body) });
+            route.post("/notes", |Json(v): Json<serde_json::Value>| async move {
+                let mut note = Note::create(&v).await?;
+                note.body = format!("{} (edited)", note.body);
+                note.save().await?;
+                Ok::<_, Error>(Json(note.refresh().await?))
+            });
+            route.get("/count", || async { Note::query().count().await.map(|n| n.to_string()) });
         })
-        .get("/count", || async { Note::query().count().await.map(|n| n.to_string()) })
 }
 
 #[tokio::test]
@@ -133,7 +135,9 @@ async fn tenant_databases_are_used_by_models() {
             .state(notes_db("central").await)
             .state(dbs)
             .middleware(tenancy("example.com", resolver))
-            .get("/", || async { Note::find(1).await.map(|n| n.body) }),
+            .routes(|route| {
+                route.get("/", || async { Note::find(1).await.map(|n| n.body) });
+            }),
     );
     c.get("/").host("acme.example.com").send().await.assert_ok().assert_see("acme note");
     c.get("/").host("globex.example.com").send().await.assert_ok().assert_see("globex note");

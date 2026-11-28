@@ -81,16 +81,10 @@ fn summary_description(lines: &[String]) -> (String, String) {
 
 // ---- route docs ----------------------------------------------------------------
 
-/// Options for [`route_doc`].
-pub struct DocCtx<'a> {
-    pub method: &'a str,
-    pub path: &'a str,
-    pub tag: Option<String>,
-    pub operation_id: String,
-}
-
-/// `.doc(|d| ...)` for a handler, read from its signature and doc comment.
-pub fn route_doc(sig: &Signature, attrs: &[Attribute], ctx: DocCtx<'_>) -> TokenStream {
+/// A `RouteDoc` expression for a handler, read from its signature and doc
+/// comment. It uses a `method: &str` variable in scope (the HTTP method the
+/// handler is routed with), which decides `201` for creates and `204` for deletes.
+pub fn route_doc(sig: &Signature, attrs: &[Attribute], tag: Option<String>, operation_id: String) -> TokenStream {
     let mut calls = Vec::new();
     let (summary, description) = summary_description(&doc_lines(attrs));
     if !summary.is_empty() {
@@ -99,23 +93,17 @@ pub fn route_doc(sig: &Signature, attrs: &[Attribute], ctx: DocCtx<'_>) -> Token
     if !description.is_empty() {
         calls.push(quote!(.description(#description)));
     }
-    if let Some(t) = &ctx.tag {
+    if let Some(t) = &tag {
         calls.push(quote!(.tag(#t)));
     }
-    let op = &ctx.operation_id;
-    calls.push(quote!(.operation_id(#op)));
+    calls.push(quote!(.operation_id(#operation_id)));
 
-    let path_params = ctx.path.split('/').filter(|s| s.starts_with(':') || s.starts_with('*')).count();
     let mut has_body = false;
+    // Arguments without a wrapper (`input: PostRequest`, `post: Post`) describe themselves.
+    let mut arg_docs = Vec::new();
     for arg in &sig.inputs {
         let FnArg::Typed(pt) = arg else { continue };
-        let mut ty = &*pt.ty;
-        if let Some((i, Some(inner))) = seg(ty) {
-            if i == "Valid" {
-                calls.push(quote!(.validated()));
-                ty = inner;
-            }
-        }
+        let ty = &*pt.ty;
         let Some((ident, inner)) = seg(ty) else { continue };
         match (ident.to_string().as_str(), inner) {
             ("Json", Some(t)) => {
@@ -136,73 +124,103 @@ pub fn route_doc(sig: &Signature, attrs: &[Attribute], ctx: DocCtx<'_>) -> Token
                 let p = probe(t);
                 calls.push(quote!(.query(#p)));
             }
+            // Path parameters are documented in order; their names come from the route path.
             ("Path", Some(t)) => match t {
-                Type::Tuple(tup) if tup.elems.len() == path_params => {
+                Type::Tuple(tup) => {
                     for e in &tup.elems {
                         let p = probe(e);
                         calls.push(quote!(.path_param(#p)));
                     }
                 }
-                t if path_params == 1 && seg(t).is_some_and(|(i, _)| SCALARS.contains(&i.to_string().as_str())) => {
+                t if seg(t).is_some_and(|(i, _)| SCALARS.contains(&i.to_string().as_str())) => {
                     let p = probe(t);
                     calls.push(quote!(.path_param(#p)));
                 }
                 _ => {}
             },
             ("Auth", _) => calls.push(quote!(.auth())),
-            _ => {}
+            _ => arg_docs.push(quote! {
+                let d = (&&ArgProbe::<#ty>(::core::marker::PhantomData)).chy_arg(d, method);
+            }),
         }
     }
 
-    if let Some(resp) = response_doc(&sig.output, ctx.method, has_body) {
-        calls.push(resp);
-    }
-    quote!(.doc(|d: ::chyabrung::openapi::RouteDoc| d #(#calls)*))
+    let response = response_doc(&sig.output, has_body);
+    quote!({
+        #[allow(unused_imports)]
+        use ::chyabrung::openapi::__private::{
+            ArgProbe, ResponseProbe, ViaDescribeArg as _, ViaNoArgDoc as _, ViaNoResponseSchema as _, ViaResponseSchema as _,
+        };
+        let d = ::chyabrung::openapi::RouteDoc::default() #(#calls)*;
+        #(#arg_docs)*
+        #response
+    })
 }
 
-fn response_doc(output: &ReturnType, method: &str, has_body: bool) -> Option<TokenStream> {
-    let ReturnType::Type(_, ty) = output else { return None };
+/// Statements ending in the `RouteDoc` with its response added (uses `d` and `method`).
+fn response_doc(output: &ReturnType, has_body: bool) -> TokenStream {
+    let done = quote!(d);
+    let ReturnType::Type(_, ty) = output else { return done };
     let mut ty = &**ty;
     if let Some((i, Some(inner))) = seg(ty) {
         if i == "Result" {
             ty = inner;
         }
     }
-    let created = method == "POST" && has_body;
     let (with_status, body) = match ty {
         Type::Tuple(t) => {
             let with_status = t.elems.iter().any(|e| is(e, "StatusCode"));
             (with_status, t.elems.iter().find(|e| !is(e, "StatusCode")).cloned())
         }
         t if is(t, "StatusCode") => {
-            let code: u16 = if method == "DELETE" { 204 } else { 200 };
-            return Some(quote!(.response(#code, "", ::core::option::Option::None)));
+            return quote! {
+                let code: u16 = if method == "DELETE" { 204 } else { 200 };
+                d.response(code, "", ::core::option::Option::None)
+            };
+        }
+        t if is(t, "NoContent") => return quote!(d.response(204, "", ::core::option::Option::None)),
+        t if is(t, "Created") => {
+            let Some((_, Some(inner))) = seg(t) else { return done };
+            let p = probe(inner);
+            return quote!(d.response(201, "application/json", ::core::option::Option::Some(#p)));
         }
         t => (false, Some(t.clone())),
     };
-    let code: u16 = if with_status && created { 201 } else { 200 };
-    let body = body?;
+    // A `(StatusCode, body)` answer to a POST with a body is a create: `201`.
+    let code = quote!(let code: u16 = if #with_status && #has_body && method == "POST" { 201 } else { 200 };);
+    let Some(body) = body else { return done };
     if let Some((i, inner)) = seg(&body) {
         match (i.to_string().as_str(), inner) {
             ("Json", Some(t)) => {
                 let p = probe(t);
-                return Some(quote!(.response(#code, "application/json", ::core::option::Option::Some(#p))));
+                return quote!(#code d.response(code, "application/json", ::core::option::Option::Some(#p)));
             }
-            ("Html", _) => return Some(quote!(.response(#code, "text/html", ::core::option::Option::None))),
+            ("Html", _) => return quote!(#code d.response(code, "text/html", ::core::option::Option::None)),
             ("String", _) => {
-                return Some(quote!(.response(#code, "text/plain", ::core::option::Option::Some(
+                return quote!(#code d.response(code, "text/plain", ::core::option::Option::Some(
                     |_: &mut ::chyabrung::openapi::Components| ::chyabrung::serde_json::json!({"type": "string"})
-                ))))
+                )))
             }
             _ => {}
         }
     }
     if matches!(&body, Type::Reference(r) if is(&r.elem, "str")) {
-        return Some(quote!(.response(#code, "text/plain", ::core::option::Option::Some(
+        return quote!(#code d.response(code, "text/plain", ::core::option::Option::Some(
             |_: &mut ::chyabrung::openapi::Components| ::chyabrung::serde_json::json!({"type": "string"})
-        ))));
+        )));
     }
-    Some(quote!(.response(#code, "", ::core::option::Option::None)))
+    // `impl IntoResponse` and the like can't be named: no schema.
+    if matches!(&body, Type::ImplTrait(_) | Type::Infer(_)) {
+        return quote!(#code d.response(code, "", ::core::option::Option::None));
+    }
+    // Any other type: JSON with its schema when it has one (`Post`, `Vec<Post>`, `Page<Post>`).
+    quote! {
+        #code
+        match (&&ResponseProbe::<#body>(::core::marker::PhantomData)).chy_response() {
+            ::core::option::Option::Some(schema) => d.response(code, "application/json", ::core::option::Option::Some(schema)),
+            ::core::option::Option::None => d.response(code, "", ::core::option::Option::None),
+        }
+    }
 }
 
 // ---- ToSchema derive -----------------------------------------------------------

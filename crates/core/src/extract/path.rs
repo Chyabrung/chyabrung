@@ -10,7 +10,7 @@ use std::fmt;
 
 /// Extract typed path parameters.
 ///
-/// - a single value: `Path(id): Path<i64>` for `/users/:id`
+/// - a single value: `Path(id): Path<i64>` for `/users/{id}`
 /// - a tuple: `Path((user, post)): Path<(i64, String)>`
 /// - a struct with fields named after the params.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

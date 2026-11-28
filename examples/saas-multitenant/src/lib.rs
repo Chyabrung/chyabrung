@@ -3,7 +3,7 @@
 //! - `POST http://example.test/signup` creates a tenant + owner and queues a welcome email.
 //! - `POST http://acme.example.test/login` logs in (session cookie scoped to the tenant).
 //! - `GET|POST http://acme.example.test/projects` — data isolated per tenant.
-//! - `DELETE /projects/:id` needs the `projects.delete` permission (owner/admin).
+//! - `DELETE /projects/{id}` needs the `projects.delete` permission (owner/admin).
 //! - `GET /members` is owner-only.
 
 use chyabrung::jobs::{Job, JobContext, Queue, Scheduler, Worker};
@@ -124,24 +124,24 @@ struct Member {
 
 // ---- handlers ------------------------------------------------------------------
 
-async fn signup(State(db): State<Db>, State(queue): State<Queue>, Valid(Json(s)): Valid<Json<Signup>>) -> Result<(StatusCode, Json<serde_json::Value>)> {
-    if ["www", "app", "api", "admin"].contains(&s.workspace.as_str()) {
+async fn signup(db: Db, queue: Queue, input: Signup) -> Result<Created<serde_json::Value>> {
+    if ["www", "app", "api", "admin"].contains(&input.workspace.as_str()) {
         return Err(Error::unprocessable("This workspace name is reserved."));
     }
-    let hash = password::hash_async(s.password).await?;
-    let email = s.email.to_lowercase();
-    let (slug, name) = (s.workspace.clone(), s.name.clone());
+    let hash = password::hash_async(input.password).await?;
+    let email = input.email.to_lowercase();
+    let (slug, name) = (input.workspace.clone(), input.name.clone());
     let tenant_id = db
         .transaction(|tx| async move {
-            let tid = tx.table("tenants").insert_get_id(&json!({ "slug": s.workspace, "name": s.company })).await?;
+            let tid = tx.table("tenants").insert_get_id(&json!({ "slug": input.workspace, "name": input.company })).await?;
             tx.table("users")
-                .insert(&json!({ "tenant_id": tid.to_string(), "name": s.name, "email": email, "password_hash": hash, "role": "owner" }))
+                .insert(&json!({ "tenant_id": tid.to_string(), "name": input.name, "email": email, "password_hash": hash, "role": "owner" }))
                 .await?;
             Ok(tid)
         })
         .await?;
-    queue.dispatch(SendWelcomeEmail { email: s.email, name, tenant: slug.clone() }).await?;
-    Ok((StatusCode::CREATED, Json(json!({ "tenant_id": tenant_id, "url": format!("https://{slug}.{BASE_DOMAIN}") }))))
+    queue.dispatch(SendWelcomeEmail { email: input.email, name, tenant: slug.clone() }).await?;
+    Ok(Created(json!({ "tenant_id": tenant_id, "url": format!("https://{slug}.{BASE_DOMAIN}") })))
 }
 
 fn permissions_for(role: &str) -> &'static [&'static str] {
@@ -152,7 +152,7 @@ fn permissions_for(role: &str) -> &'static [&'static str] {
     }
 }
 
-async fn login(tenant: Tenant, State(db): State<Db>, session: Session, Valid(Json(l)): Valid<Json<Login>>) -> Result<Json<serde_json::Value>> {
+async fn login(tenant: Tenant, db: Db, session: Session, input: Login) -> Result<Json<serde_json::Value>> {
     #[derive(Deserialize)]
     struct Row {
         id: i64,
@@ -160,45 +160,46 @@ async fn login(tenant: Tenant, State(db): State<Db>, session: Session, Valid(Jso
         password_hash: String,
         role: String,
     }
-    let row: Option<Row> = db.table("users").where_("tenant_id", tenant.id.clone()).where_("email", l.email.to_lowercase()).first().await?;
+    let row: Option<Row> = db.table("users").where_("tenant_id", tenant.id.clone()).where_("email", input.email.to_lowercase()).first().await?;
     let invalid = || Error::unauthorized("Invalid email or password.");
-    let row = row.ok_or_else(invalid)?;
-    if !password::verify_async(l.password, row.password_hash).await {
+    // Same response time whether or not the email exists.
+    if !password::check_async(input.password, row.as_ref().map(|r| r.password_hash.clone())).await {
         return Err(invalid());
     }
-    let mut id = Identity::new(row.id.to_string()).with_name(row.name).with_role(row.role.clone()).with_tenant(tenant.slug.clone());
+    let row = row.ok_or_else(invalid)?;
+    let mut identity = Identity::new(row.id.to_string()).with_name(row.name).with_role(row.role.clone()).with_tenant(tenant.slug.clone());
     for p in permissions_for(&row.role) {
-        id = id.with_permission(*p);
+        identity = identity.with_permission(*p);
     }
-    session.login(&id)?;
+    session.login(&identity)?;
     Ok(Json(json!({ "ok": true, "role": row.role })))
 }
 
-async fn logout(session: Session) -> StatusCode {
+async fn logout(session: Session) -> NoContent {
     session.logout();
-    StatusCode::NO_CONTENT
+    NoContent
 }
 
-async fn me(Auth(id): Auth, tenant: Tenant) -> Json<serde_json::Value> {
-    Json(json!({ "id": id.id, "name": id.name, "roles": id.roles, "tenant": tenant.name }))
+async fn me(user: Auth, tenant: Tenant) -> Json<serde_json::Value> {
+    Json(json!({ "id": user.id, "name": user.name, "roles": user.roles, "tenant": tenant.name }))
 }
 
-async fn list_projects(Auth(id): Auth, db: TenantDb) -> Result<Json<Vec<serde_json::Value>>> {
-    id.authorize("projects.view")?;
+async fn list_projects(user: Auth, db: TenantDb) -> Result<Json<Vec<serde_json::Value>>> {
+    user.authorize("projects.view")?;
     Ok(Json(db.table("projects").select(&["id", "name"]).order_by("id").get().await?))
 }
 
-async fn create_project(Auth(id): Auth, db: TenantDb, Valid(Json(p)): Valid<Json<NewProject>>) -> Result<(StatusCode, Json<serde_json::Value>)> {
-    id.authorize("projects.create")?;
-    let pid = db.insert("projects", &json!({ "name": p.name, "created_at": chyabrung::db::model::now() })).await?;
-    Ok((StatusCode::CREATED, Json(json!({ "id": pid, "name": p.name }))))
+async fn create_project(user: Auth, db: TenantDb, input: NewProject) -> Result<Created<serde_json::Value>> {
+    user.authorize("projects.create")?;
+    let id = db.insert("projects", &json!({ "name": input.name, "created_at": chyabrung::db::model::now() })).await?;
+    Ok(Created(json!({ "id": id, "name": input.name })))
 }
 
-async fn delete_project(Auth(id): Auth, db: TenantDb, Path(pid): Path<i64>) -> Result<StatusCode> {
-    id.authorize("projects.delete")?;
-    match db.table("projects").where_("id", pid).delete().await? {
+async fn delete_project(user: Auth, db: TenantDb, Path(id): Path<i64>) -> Result<NoContent> {
+    user.authorize("projects.delete")?;
+    match db.table("projects").where_("id", id).delete().await? {
         0 => Err(Error::not_found("Project not found")),
-        _ => Ok(StatusCode::NO_CONTENT),
+        _ => Ok(NoContent),
     }
 }
 
@@ -206,15 +207,16 @@ async fn members(db: TenantDb) -> Result<Json<Vec<Member>>> {
     Ok(Json(db.table("users").select(&["id", "name", "email", "role"]).order_by("id").get().await?))
 }
 
-async fn invite(Auth(id): Auth, db: TenantDb, Valid(Json(i)): Valid<Json<Invite>>) -> Result<StatusCode> {
-    id.authorize("members.invite")?;
-    let role = i.role.unwrap_or_else(|| "member".into());
+async fn invite(user: Auth, db: TenantDb, input: Invite) -> Result<Created<serde_json::Value>> {
+    user.authorize("members.invite")?;
+    let role = input.role.unwrap_or_else(|| "member".into());
     if !["admin", "member"].contains(&role.as_str()) {
         return Err(Error::unprocessable("role must be admin or member"));
     }
-    let hash = password::hash_async(i.password).await?;
-    db.insert("users", &json!({ "name": i.name, "email": i.email.to_lowercase(), "password_hash": hash, "role": role })).await?;
-    Ok(StatusCode::CREATED)
+    let hash = password::hash_async(input.password).await?;
+    let email = input.email.to_lowercase();
+    let id = db.insert("users", &json!({ "name": input.name, "email": email, "password_hash": hash, "role": role })).await?;
+    Ok(Created(json!({ "id": id, "email": email, "role": role })))
 }
 
 /// Build the app.
@@ -227,25 +229,28 @@ pub fn app(db: Db, queue: Queue, key: Key) -> App {
         .middleware(secure_headers())
         .middleware(tenancy(BASE_DOMAIN, DbResolver::new(db)).optional().header("x-tenant"))
         .middleware(sessions(key))
-        .get("/", |t: Option<Tenant>| async move {
-            match t {
-                Some(t) => Json(json!({ "workspace": t.name })),
-                None => Json(json!({ "product": "Chyabrung SaaS", "signup": "POST /signup" })),
-            }
-        })
-        .post("/signup", signup)
-        .group("/", |r| {
-            r.middleware(tenant_guard())
-                .post("/login", login)
-                .post("/logout", logout)
-                .group("/", |r| {
-                    r.middleware(require_auth())
-                        .get("/me", me)
-                        .get("/projects", list_projects)
-                        .post("/projects", create_project)
-                        .delete("/projects/:id", delete_project)
-                        .post("/members", invite)
-                        .group("/members", |r| r.middleware(require_role("owner")).get("/", members))
-                })
-        })
+        .routes(routes)
+}
+
+/// Every URL of the app.
+fn routes(route: &mut Route) {
+    route.get("/", |t: Option<Tenant>| async move {
+        match t {
+            Some(t) => Json(json!({ "workspace": t.name })),
+            None => Json(json!({ "product": "Chyabrung SaaS", "signup": "POST /signup" })),
+        }
+    });
+    route.post("/signup", signup);
+    route.middleware(tenant_guard()).group(|route| {
+        route.post("/login", login);
+        route.post("/logout", logout);
+        route.middleware(require_auth()).group(|route| {
+            route.get("/me", me);
+            route.get("/projects", list_projects);
+            route.post("/projects", create_project);
+            route.delete("/projects/{id}", delete_project);
+            route.post("/members", invite);
+            route.get("/members", members).middleware(require_role("owner"));
+        });
+    });
 }

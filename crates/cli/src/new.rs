@@ -59,6 +59,14 @@ fn extract(dir: &Dir<'_>, base: &Path, out: &Path, vars: &dyn Fn(&str) -> String
             target.set_file_name(stripped);
         }
         if fname == "env.example" {
+            // `.env` holds this machine's settings and the new APP_KEY (never committed).
+            // `.env.example` lists the same settings with an empty APP_KEY, for the repository.
+            let example = target.with_file_name(".env.example");
+            if let Some(parent) = example.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let text = f.contents_utf8().unwrap_or_default().replace("{{app_key}}", "");
+            std::fs::write(&example, vars(&text)).map_err(|e| format!("cannot write {}: {e}", example.display()))?;
             target.set_file_name(".env");
         }
         if fname == "gitignore" {
@@ -165,7 +173,11 @@ mod tests {
             let out = d.path().join(t);
             extract(tdir, tdir.path(), &out, &|text| render(text, "demo", "chyabrung = \"0.1\"", "chyabrung-testing = \"0.1\"", "k")).unwrap();
             assert!(out.join("Cargo.toml").is_file(), "{t}: Cargo.toml");
-            assert!(out.join(".env").is_file(), "{t}: .env");
+            let env = std::fs::read_to_string(out.join(".env")).unwrap();
+            let example = std::fs::read_to_string(out.join(".env.example")).unwrap();
+            assert!(env.lines().any(|l| l == "APP_KEY=k"), "{t}: .env gets the new key");
+            assert!(example.lines().any(|l| l == "APP_KEY="), "{t}: .env.example has an empty key");
+            assert_eq!(env.replace("APP_KEY=k", "APP_KEY="), example, "{t}: same settings in both");
             assert!(out.join("src/main.rs").is_file(), "{t}: main.rs");
             let cargo = std::fs::read_to_string(out.join("Cargo.toml")).unwrap();
             assert!(cargo.contains("name = \"demo\""));

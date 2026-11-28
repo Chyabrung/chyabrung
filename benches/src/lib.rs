@@ -17,14 +17,14 @@ pub const FILLER_ROUTES: usize = 50;
 /// The Chyabrung app.
 pub fn chyabrung_app() -> chyabrung::App {
     use chyabrung::prelude::*;
-    let mut app = App::bare()
-        .get("/", || async { "Hello, World!" })
-        .get("/json", || async { Json(Message { message: "Hello, World!", id: 0 }) })
-        .get("/users/:id", |Path(id): Path<u64>| async move { Json(Message { message: "user", id }) });
-    for i in 0..FILLER_ROUTES {
-        app = app.get(&format!("/filler/{i}/items/:id"), || async { "filler" });
-    }
-    app
+    App::bare().routes(|route| {
+        route.get("/", || async { "Hello, World!" });
+        route.get("/json", || async { Json(Message { message: "Hello, World!", id: 0 }) });
+        route.get("/users/{id}", |Path(id): Path<u64>| async move { Json(Message { message: "user", id }) });
+        for i in 0..FILLER_ROUTES {
+            route.get(&format!("/filler/{i}/items/{{id}}"), || async { "filler" });
+        }
+    })
 }
 
 /// The Axum app.

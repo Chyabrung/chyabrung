@@ -7,9 +7,10 @@
 //! use chyabrung_testing::TestClient;
 //!
 //! # #[tokio::main(flavor = "current_thread")] async fn main() {
-//! let app = App::bare()
-//!     .get("/", || async { "Hello" })
-//!     .post("/echo", |Json(v): Json<serde_json::Value>| async move { Json(v) });
+//! let app = App::bare().routes(|route| {
+//!     route.get("/", || async { "Hello" });
+//!     route.post("/echo", |Json(v): Json<serde_json::Value>| async move { Json(v) });
+//! });
 //! let client = TestClient::new(app);
 //!
 //! client.get("/").send().await.assert_ok().assert_see("Hello");

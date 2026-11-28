@@ -13,8 +13,12 @@
 //! async fn main() {
 //!     App::new()
 //!         .middleware(logger())
-//!         .get("/", home)
-//!         .group("/api/v1", |r| r.get("/ping", || async { "pong" }))
+//!         .routes(|route| {
+//!             route.get("/", home);
+//!             route.prefix("/api").group(|route| {
+//!                 route.get("/ping", || async { "pong" });
+//!             });
+//!         })
 //!         .listen("0.0.0.0:2007")
 //!         .await;
 //! }
@@ -24,7 +28,7 @@
 //!
 //! | feature    | enables                                                  |
 //! |------------|----------------------------------------------------------|
-//! | `macros`   | `#[get]`…, `#[controller]`, `#[derive(Validate / Model / ToSchema)]` (default) |
+//! | `macros`   | `#[controller]`, `#[derive(Validate / Model / ToSchema)]` (default) |
 //! | `sqlite` / `postgres` / `mysql` | the [`db`] module with that driver   |
 //! | `redis`    | Redis cache (and Redis job queue with `jobs`)            |
 //! | `auth`     | [`auth`]: sessions, JWT, Argon2, guards, CSRF, OAuth     |
@@ -48,7 +52,7 @@ pub use serde;
 pub use serde_json;
 
 #[cfg(all(feature = "macros", not(target_arch = "wasm32")))]
-pub use chyabrung_macros::{controller, delete, get, head, options, patch, post, put, route};
+pub use chyabrung_macros::controller;
 
 /// Validation: the `Validate` trait, rules and (with `macros`) the derive.
 #[cfg(not(target_arch = "wasm32"))]
@@ -109,6 +113,10 @@ pub mod storage {
     pub use chyabrung_storage::*;
 }
 
+/// API resources: how models look as JSON (`#[resource(Model)]`, `JsonResource`).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod resource;
+
 #[cfg(all(feature = "tenancy", not(target_arch = "wasm32")))]
 pub mod tenancy;
 
@@ -119,7 +127,7 @@ pub mod prelude {
     pub use chyabrung_core::{Error, Result};
 
     #[cfg(feature = "macros")]
-    pub use chyabrung_macros::{controller, delete, get, patch, post, put, ToSchema, Validate};
+    pub use chyabrung_macros::{controller, resource, ToSchema, Validate};
 
     #[cfg(feature = "db")]
     pub use chyabrung_db::{
@@ -154,6 +162,7 @@ pub mod prelude {
     #[cfg(all(feature = "tenancy", feature = "auth"))]
     pub use crate::tenancy::tenant_guard;
 
+    pub use crate::resource::{merge, merge_when, when, JsonResource, JsonValue, Resource, ResourceCollection};
     pub use async_trait::async_trait;
     pub use chyabrung_core::reexports::tracing;
     pub use serde::{Deserialize, Serialize};

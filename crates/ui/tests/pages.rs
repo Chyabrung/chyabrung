@@ -25,7 +25,7 @@ fn pages() -> Pages {
             static_params: None,
         })
         .page(PageDef {
-            path: "/users/:id",
+            path: "/users/{id}",
             dirs: &["", "users", "users/[id]"],
             kind: PageFn::Async(Arc::new(|cx: PageContext| {
                 Box::pin(async move {

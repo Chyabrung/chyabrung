@@ -22,10 +22,30 @@ pub type Endpoint = Arc<dyn Fn(Request) -> BoxFuture<'static, Response> + Send +
 /// - all arguments are extractors and only the last one consumes the body,
 /// - the return type implements `IntoResponse`,
 /// - the future is `Send` (don't hold non-`Send` values across `.await`).
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be used as a route handler",
+    label = "this is not a valid handler",
+    note = "a handler is an `async fn` whose arguments can all be read from the request",
+    note = "the argument that reads the body (an input type like `PostRequest`, `Json<T>`, `Form<T>` or `Multipart`) must be the last one",
+    note = "the return type must be something a response can be made from: a model, `Vec<Model>`, `Created<T>`, `NoContent`, `Json<T>`, `Html<T>`, `String`, `StatusCode`, or a `Result` of one"
+)]
 pub trait Handler<T>: Clone + Send + Sync + 'static {
     /// Call the handler with the request.
     fn call(&self, req: Request) -> BoxFuture<'static, Response>;
+
+    /// API docs for this handler when routed with `method` (`GET`, `POST`, ...).
+    /// `#[controller]` methods describe themselves from their signature and
+    /// doc comment; plain functions have none.
+    fn doc(&self, method: &str) -> Option<crate::openapi::RouteDoc> {
+        let _ = method;
+        None
+    }
 }
+
+/// The `T` of [`Handler`] for `#[controller]` methods (generated code only).
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub struct Documented;
 
 impl<F, Fut, R> Handler<()> for F
 where

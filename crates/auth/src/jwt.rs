@@ -133,6 +133,13 @@ impl Jwt {
     }
 }
 
+/// `jwt: Jwt` in a handler: the one registered with `.state(...)`.
+impl chyabrung_core::FromRequestParts for Jwt {
+    async fn from_request_parts(parts: &mut chyabrung_core::reexports::http::request::Parts) -> chyabrung_core::Result<Self> {
+        chyabrung_core::extract::state_from_parts(parts)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

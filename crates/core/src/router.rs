@@ -10,13 +10,6 @@ use http::{header, HeaderValue, Method, StatusCode};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Something that registers routes on a router — implemented by the
-/// `#[get]`, `#[post]`, ... attribute macros.
-pub trait RouteDef {
-    /// Register the route(s).
-    fn register(self, router: Router) -> Router;
-}
-
 pub(crate) struct RouteEntry {
     pub(crate) method: Option<Method>,
     pub(crate) path: String,
@@ -36,7 +29,7 @@ pub(crate) struct RouteEntry {
 pub struct RouteInfo {
     /// `GET`, `POST`, ... or `ANY`.
     pub method: String,
-    /// The path pattern, e.g. `/users/:id`.
+    /// The path pattern, e.g. `/users/{id}`.
     pub path: String,
     /// The route name, if one was given with `.name(...)`.
     pub name: Option<String>,
@@ -44,16 +37,9 @@ pub struct RouteInfo {
     pub middleware: Vec<String>,
 }
 
-/// A collection of routes, used for the app itself and for route groups.
-///
-/// ```
-/// # use chyabrung_core::prelude::*;
-/// let api = Router::new()
-///     .get("/users", || async { "list" })
-///     .get("/users/:id", |Path(id): Path<u32>| async move { format!("user {id}") })
-///     .name("users.show");
-/// let app = App::new().nest("/api", api);
-/// ```
+/// The route table behind [`App`](crate::App) and [`Route`](crate::Route).
+/// Apps add routes with [`App::routes`](crate::App::routes); this type is
+/// for extensions (static files, pages, API docs).
 #[derive(Default)]
 pub struct Router {
     prefix: String,
@@ -93,32 +79,23 @@ pub fn join_path(prefix: &str, path: &str) -> String {
     }
 }
 
-/// Convert `:param` / `*rest` syntax into matchit's `{param}` / `{*rest}`.
-pub(crate) fn to_matchit(path: &str) -> String {
-    path.split('/')
-        .map(|seg| {
-            if let Some(name) = seg.strip_prefix(':') {
-                format!("{{{name}}}")
-            } else if let Some(name) = seg.strip_prefix('*') {
-                let name = if name.is_empty() { "rest" } else { name };
-                format!("{{*{name}}}")
-            } else {
-                seg.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-macro_rules! method_fns {
-    ($($name:ident => $method:ident),*) => {
-        $(
-            #[doc = concat!("Register a `", stringify!($method), "` route.")]
-            pub fn $name<H: Handler<T>, T: 'static>(self, path: &str, handler: H) -> Self {
-                self.route(Method::$method, path, handler)
-            }
-        )*
-    };
+/// Check a path pattern: parameters are `{name}`, and `{*name}` (the rest of
+/// the path) may only be the last segment.
+pub(crate) fn check_path(path: &str) -> std::result::Result<(), String> {
+    let segments: Vec<&str> = path.split('/').collect();
+    for (i, seg) in segments.iter().enumerate() {
+        if let Some(name) = seg.strip_prefix(':') {
+            return Err(format!("`{path}`: write the parameter as `{{{name}}}`, not `:{name}`"));
+        }
+        if let Some(name) = seg.strip_prefix('*') {
+            let name = if name.is_empty() { "rest" } else { name };
+            return Err(format!("`{path}`: write the rest of the path as `{{*{name}}}`, not `*{name}`"));
+        }
+        if seg.starts_with("{*") && i + 1 != segments.len() {
+            return Err(format!("`{path}`: `{seg}` matches the rest of the path, so it must be the last segment"));
+        }
+    }
+    Ok(())
 }
 
 impl Router {
@@ -127,38 +104,77 @@ impl Router {
         Self::default()
     }
 
-    /// Register a handler for a method and path.
-    pub fn route<H: Handler<T>, T: 'static>(self, method: Method, path: &str, handler: H) -> Self {
-        self.endpoint(Some(method), path, into_endpoint(handler)).documented()
-    }
-
-    /// Register a handler for any method.
-    pub fn any<H: Handler<T>, T: 'static>(self, path: &str, handler: H) -> Self {
-        self.endpoint(None, path, into_endpoint(handler)).documented()
-    }
-
-    fn documented(mut self) -> Self {
-        if let Some(r) = self.routes.last_mut() {
-            r.doc.get_or_insert_with(RouteDoc::default);
+    /// Register a handler for a method (`None`: any method) and path. The
+    /// handler's own API docs (from `#[controller]`) are kept.
+    pub fn route<H: Handler<T>, T: 'static>(self, method: Option<Method>, path: &str, handler: H) -> Self {
+        let doc = handler.doc(method.as_ref().map(Method::as_str).unwrap_or("GET")).unwrap_or_default();
+        let mut router = self.endpoint(method, path, into_endpoint(handler));
+        if let Some(r) = router.routes.last_mut() {
+            r.doc = Some(doc);
         }
-        self
+        router
     }
 
-    /// Describe the most recently added route in the OpenAPI spec
-    /// (see [`App::openapi`](crate::App::openapi)).
-    ///
-    /// ```
-    /// # use chyabrung_core::prelude::*;
-    /// let r = Router::new()
-    ///     .get("/health", || async { "ok" })
-    ///     .doc(|d| d.summary("Health check").tag("System"));
-    /// ```
-    pub fn doc(mut self, f: impl FnOnce(RouteDoc) -> RouteDoc) -> Self {
-        match self.routes.last_mut() {
-            Some(r) => r.doc = Some(f(r.doc.take().unwrap_or_default())),
-            None => self.errors.push("`.doc(...)` called before any route was added".into()),
+    /// How many routes there are (positions for the `*_at` helpers).
+    pub(crate) fn len(&self) -> usize {
+        self.routes.len()
+    }
+
+    /// Name the route at `idx`.
+    pub(crate) fn name_at(&mut self, idx: usize, name: String) {
+        if let Some(r) = self.routes.get_mut(idx) {
+            if let Some(old) = r.name.replace(name.clone()) {
+                self.names.retain(|(n, _)| *n != old);
+            }
+            self.names.push((name, r.path.clone()));
         }
-        self
+    }
+
+    /// Wrap the route at `idx` in middleware (inside any added before).
+    pub(crate) fn middleware_at(&mut self, idx: usize, m: BoxMiddleware) {
+        if let Some(r) = self.routes.get_mut(idx) {
+            r.middleware.extend(chain_names(std::slice::from_ref(&m)));
+            r.endpoint = wrap(vec![m], r.endpoint.clone());
+        }
+    }
+
+    /// Change the API docs of the route at `idx`.
+    pub(crate) fn doc_at(&mut self, idx: usize, f: impl FnOnce(RouteDoc) -> RouteDoc) {
+        if let Some(r) = self.routes.get_mut(idx) {
+            r.doc = Some(f(r.doc.take().unwrap_or_default()));
+        }
+    }
+
+    /// Put `prefix` in front of every route name (for named groups).
+    pub(crate) fn prefix_names(&mut self, prefix: &str) {
+        for r in &mut self.routes {
+            if let Some(n) = &mut r.name {
+                *n = format!("{prefix}{n}");
+            }
+        }
+        for (n, _) in &mut self.names {
+            *n = format!("{prefix}{n}");
+        }
+    }
+
+    /// An empty router whose routes start with `prefix` (for groups).
+    pub(crate) fn with_prefix(prefix: &str) -> Self {
+        Router { prefix: prefix.to_string(), ..Router::default() }
+    }
+
+    /// This router's path prefix.
+    pub(crate) fn prefix(&self) -> &str {
+        &self.prefix
+    }
+
+    /// Add group middleware (applied when the router is absorbed).
+    pub(crate) fn push_middleware(&mut self, m: BoxMiddleware) {
+        self.middleware.push(m);
+    }
+
+    /// Record a mistake in the route definitions; reported when the app starts.
+    pub(crate) fn error(&mut self, e: String) {
+        self.errors.push(e);
     }
 
     /// Routes that appear in the OpenAPI spec: `(method, path, doc)`.
@@ -169,27 +185,14 @@ impl Router {
             .collect()
     }
 
-    method_fns!(get => GET, post => POST, put => PUT, patch => PATCH, delete => DELETE, head => HEAD, options => OPTIONS);
 
     /// Register a raw [`Endpoint`].
     pub fn endpoint(mut self, method: Option<Method>, path: &str, endpoint: Endpoint) -> Self {
         let path = join_path(&self.prefix, path);
-        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, middleware: Vec::new() });
-        self
-    }
-
-    /// Name the most recently added route so URLs can be generated with
-    /// [`UrlFor`].
-    pub fn name(mut self, name: impl Into<String>) -> Self {
-        let name = name.into();
-        match self.routes.last_mut() {
-            Some(r) => {
-                let path = r.path.clone();
-                r.name = Some(name.clone());
-                self.names.push((name, path));
-            }
-            None => self.errors.push(format!("`.name(\"{name}\")` called before any route was added")),
+        if let Err(e) = check_path(&path) {
+            self.errors.push(e);
         }
+        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, middleware: Vec::new() });
         self
     }
 
@@ -200,37 +203,8 @@ impl Router {
         self
     }
 
-    /// Add a group of routes under a prefix. Middleware added inside the
-    /// closure only applies to the group.
-    ///
-    /// ```
-    /// # use chyabrung_core::prelude::*;
-    /// let r = Router::new().group("/admin", |r| r.get("/stats", || async { "stats" }));
-    /// ```
-    pub fn group(self, prefix: &str, f: impl FnOnce(Router) -> Router) -> Self {
-        let child = Router { prefix: join_path(&self.prefix, prefix), ..Router::default() };
-        let child = f(child);
-        self.absorb(child, false)
-    }
-
-    /// Mount another router under a prefix.
-    pub fn nest(self, prefix: &str, mut other: Router) -> Self {
-        let full = join_path(&self.prefix, prefix);
-        for r in &mut other.routes {
-            r.path = join_path(&full, &r.path);
-        }
-        for (_, p) in &mut other.names {
-            *p = join_path(&full, p);
-        }
-        self.absorb(other, false)
-    }
-
-    /// Merge another router's routes (paths are kept as-is).
-    pub fn merge(self, other: Router) -> Self {
-        self.absorb(other, true)
-    }
-
-    fn absorb(mut self, child: Router, keep_fallback: bool) -> Self {
+    /// Add a child router's routes, wrapped in its middleware.
+    pub(crate) fn absorb(mut self, child: Router, keep_fallback: bool) -> Self {
         let chain = child.middleware;
         let chain_label = chain_names(&chain);
         for r in child.routes {
@@ -247,23 +221,10 @@ impl Router {
         self
     }
 
-    /// Register routes defined with the `#[get]`-style attribute macros.
-    pub fn mount<R: RouteDef>(self, route: R) -> Self {
-        route.register(self)
-    }
-
     /// Handler for requests that match no route (default: JSON 404).
     pub fn fallback<H: Handler<T>, T: 'static>(mut self, handler: H) -> Self {
         self.fallback = Some(into_endpoint(handler));
         self
-    }
-
-    /// List registered routes as `(method, path)`.
-    pub fn routes(&self) -> Vec<(String, String)> {
-        self.routes
-            .iter()
-            .map(|r| (r.method.as_ref().map(|m| m.to_string()).unwrap_or_else(|| "ANY".into()), r.path.clone()))
-            .collect()
     }
 
     /// Every route with its name and middleware; `outer` is middleware that
@@ -299,7 +260,7 @@ impl Router {
                 Some(i) => *i,
                 None => {
                     let i = table.len();
-                    matcher.insert(to_matchit(&r.path), i).map_err(|e| {
+                    matcher.insert(r.path.as_str(), i).map_err(|e| {
                         Error::internal(format!("Route conflict for `{}`: {e}", r.path))
                     })?;
                     index.insert(r.path.clone(), i);
@@ -437,7 +398,7 @@ pub struct UrlFor {
 }
 
 impl UrlFor {
-    /// Build the URL for a named route, substituting `:params`.
+    /// Build the URL for a named route, filling in its `{params}`.
     pub fn url(&self, name: &str, params: &[(&str, &str)]) -> Result<String> {
         let pattern = self
             .names
@@ -445,11 +406,7 @@ impl UrlFor {
             .ok_or_else(|| Error::internal(format!("No route named `{name}`")))?;
         let mut out = Vec::new();
         for seg in pattern.split('/') {
-            let key = seg
-                .strip_prefix(':')
-                .or_else(|| seg.strip_prefix('*'))
-                .or_else(|| seg.strip_prefix("{*").and_then(|s| s.strip_suffix('}')))
-                .or_else(|| seg.strip_prefix('{').and_then(|s| s.strip_suffix('}')));
+            let key = seg.strip_prefix("{*").or_else(|| seg.strip_prefix('{')).and_then(|s| s.strip_suffix('}'));
             match key {
                 Some(k) => {
                     let v = params
@@ -493,16 +450,19 @@ mod tests {
     }
 
     #[test]
-    fn converts_syntax() {
-        assert_eq!(to_matchit("/users/:id/posts/:post"), "/users/{id}/posts/{post}");
-        assert_eq!(to_matchit("/files/*path"), "/files/{*path}");
-        assert_eq!(to_matchit("/x/{id}"), "/x/{id}");
+    fn checks_paths() {
+        assert!(check_path("/users/{id}/posts/{post}").is_ok());
+        assert!(check_path("/files/{*path}").is_ok());
+        let e = check_path("/users/:id").unwrap_err();
+        assert!(e.contains("`{id}`"), "{e}");
+        assert!(check_path("/files/*path").unwrap_err().contains("`{*path}`"));
+        assert!(check_path("/files/{*path}/x").is_err());
     }
 
     #[test]
     fn url_for() {
         let mut names = HashMap::new();
-        names.insert("u".to_string(), "/users/:id/posts/:slug".to_string());
+        names.insert("u".to_string(), "/users/{id}/posts/{slug}".to_string());
         let u = UrlFor { names };
         assert_eq!(u.url("u", &[("id", "5"), ("slug", "a b")]).ok().as_deref(), Some("/users/5/posts/a%20b"));
         assert!(u.url("u", &[("id", "5")]).is_err());

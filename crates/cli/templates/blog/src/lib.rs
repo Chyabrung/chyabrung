@@ -51,16 +51,18 @@ pub fn migrator() -> Result<Migrator> {
 
 /// Build the app.
 pub fn app(db: Db, key: Key) -> App {
-    let app = App::new()
+    App::new()
         .state(db)
         .middleware(logger())
         .middleware(compression())
         .middleware(secure_headers())
         .middleware(sessions(key))
         .middleware(csrf())
-        .static_files("/assets", "public");
-    // Every URL: `src/routes/web.rs` (pages) and `src/routes/api.rs` (JSON API).
-    routes::register(app)
+        .static_files("/assets", "public")
+        // Every URL: `src/routes/web.rs` (pages) and `src/routes/api.rs` (JSON API).
+        .routes(routes::routes)
+        // The `app/` pages last, so their "not found" page answers every other URL.
+        .pages(routes::pages())
 }
 
 /// Paths to pre-render with `chy build --static`.

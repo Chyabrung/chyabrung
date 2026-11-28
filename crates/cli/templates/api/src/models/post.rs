@@ -9,6 +9,10 @@ pub struct Post {
     pub title: String,
     pub body: String,
     pub published: bool,
+    /// The user who wrote it, filled by `Post::query().with(&["author"])`.
+    #[model(belongs_to(foreign_key = "user_id"))]
+    #[serde(default)]
+    pub author: Option<super::User>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }

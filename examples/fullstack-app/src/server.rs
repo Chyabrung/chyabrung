@@ -13,7 +13,7 @@ pub fn migrator() -> Migrator {
 }
 
 /// Classic HTML form handler (works without JavaScript).
-async fn create_todo(State(db): State<Db>, session: Session, Form(form): Form<HashMap<String, String>>) -> Result<Redirect> {
+async fn create_todo(db: Db, session: Session, Form(form): Form<HashMap<String, String>>) -> Result<Redirect> {
     let title = form.get("title").map(|t| t.trim().to_string()).unwrap_or_default();
     if title.is_empty() {
         session.flash("error", "Please enter a title")?;
@@ -35,7 +35,9 @@ pub fn app(db: Db, key: Key) -> App {
         .middleware(secure_headers())
         .middleware(sessions(key))
         .middleware(csrf())
-        .post("/todos", create_todo)
+        .routes(|route| {
+            route.post("/todos", create_todo);
+        })
         .static_files("/assets", "public")
         .pages(pages)
 }

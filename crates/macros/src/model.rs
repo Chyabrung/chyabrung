@@ -147,6 +147,7 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     };
     let mut columns = Vec::new();
     let mut pk_field = None;
+    let mut pk_ty = None;
     let mut relations: Vec<Relation> = Vec::new();
     for f in fields {
         let Some(ident) = &f.ident else { continue };
@@ -193,6 +194,7 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         }
         if pk.as_deref() == Some(col.as_str()) || (pk.is_none() && col == "id") {
             pk_field = Some(ident.clone());
+            pk_ty = Some(f.ty.clone());
         }
     }
     if let Some(bad) = searchable.iter().find(|s| !columns.contains(s)) {
@@ -308,7 +310,52 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     } else {
         crate::openapi::derive_schema(&input, crate::openapi::Side::Output, |_| quote!())?
     };
+    // In handlers: `post: Post` loads the post named by the URL (`{post}` or
+    // `{id}`, 404 if missing), and a model returned from a handler answers as JSON.
+    // A model that is also an input type (`#[validate]` rules) is read from the
+    // request body instead, so it gets no URL binding.
+    let web_impl = match (&pk_ty, input.generics.params.is_empty()) {
+        (Some(key_ty), true) => {
+            let binding = if crate::openapi::has_validate_rules(&input) {
+                quote!()
+            } else {
+                let key_probe = crate::openapi::probe(key_ty);
+                quote! {
+                    impl ::chyabrung::FromRequestParts for #name {
+                        async fn from_request_parts(
+                            parts: &mut ::chyabrung::http::request::Parts,
+                        ) -> ::chyabrung::Result<Self> {
+                            let raw = #db::web::route_key(parts, #self_snake)?;
+                            let key: #key_ty = ::std::str::FromStr::from_str(raw)
+                                .map_err(|_| #db::web::not_found(<Self as #db::Model>::TABLE, raw))?;
+                            <Self as #db::Model>::find(key).await
+                        }
+                    }
+
+                    impl ::chyabrung::openapi::DescribeArg for #name {
+                        fn describe_arg(d: ::chyabrung::openapi::RouteDoc, _method: &str) -> ::chyabrung::openapi::RouteDoc {
+                            d.path_param(#key_probe)
+                        }
+                    }
+                }
+            };
+            quote! {
+                #binding
+
+                impl ::chyabrung::JsonResponse for #name {}
+
+                impl ::chyabrung::IntoResponse for #name {
+                    fn into_response(self) -> ::chyabrung::Response {
+                        ::chyabrung::IntoResponse::into_response(::chyabrung::Json(self))
+                    }
+                }
+            }
+        }
+        _ => quote!(),
+    };
     Ok(quote! {
+        #web_impl
+
         impl #impl_g #db::Model for #name #ty_g #where_c {
             const TABLE: &'static str = #table;
             const PRIMARY_KEY: &'static str = #pk_name;

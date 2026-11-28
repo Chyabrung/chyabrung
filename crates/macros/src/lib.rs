@@ -1,7 +1,6 @@
 //! Procedural macros for Chyabrung. Use them through the `chyabrung` crate:
 //!
-//! - `#[get("/path")]`, `#[post]`, `#[put]`, `#[patch]`, `#[delete]` — route attributes
-//! - `#[controller("/prefix")]` — controllers: route attributes on the methods of an `impl` block
+//! - `#[controller]` — controllers: the `async fn`s of an `impl` block become routable handlers
 //! - `#[derive(ToSchema)]` — OpenAPI schemas (also emitted by `Validate` and `Model`)
 //! - `#[derive(Validate)]` with `#[validate(required, email, min = 1, max = 10, regex = "..", custom = "fn", url, nested, message = "..")]`
 //! - `#[derive(Model)]` with `#[model(table = "users", primary_key = "id")]`
@@ -14,62 +13,66 @@ mod file_routes;
 mod migrations;
 mod model;
 mod openapi;
-mod route;
+mod resource;
 mod server;
 mod validate;
 
-macro_rules! route_attr {
-    ($($name:ident => $method:literal),*) => {
-        $(
-            #[doc = concat!("Declare a `", $method, "` route: `#[", stringify!($name), "(\"/path\")]` or `#[", stringify!($name), "(\"/path\", name = \"route.name\")]`.\n\nThe function becomes a value you register with `App::mount(fn_name)`.")]
-            #[proc_macro_attribute]
-            pub fn $name(attr: TokenStream, item: TokenStream) -> TokenStream {
-                route::expand(Some($method), attr.into(), item.into())
-                    .unwrap_or_else(syn::Error::into_compile_error)
-                    .into()
-            }
-        )*
-    };
-}
-
-route_attr!(get => "GET", post => "POST", put => "PUT", patch => "PATCH", delete => "DELETE", head => "HEAD", options => "OPTIONS");
-
-/// Declare a route with an explicit method: `#[route("GET", "/path")]`.
-#[proc_macro_attribute]
-pub fn route(attr: TokenStream, item: TokenStream) -> TokenStream {
-    route::expand(None, attr.into(), item.into())
-        .unwrap_or_else(syn::Error::into_compile_error)
-        .into()
-}
-
-/// A controller: an `impl` block whose `async fn`s carry route
-/// attributes, all served under one prefix.
+/// A controller: an `impl` block whose `async fn`s are route handlers.
 ///
 /// ```ignore
 /// pub struct PostController;
 ///
-/// #[controller("/posts")]                         // or `#[controller("/posts", middleware = auth())]`
+/// #[controller]
 /// impl PostController {
-///     #[get("/")]
-///     async fn index(State(db): State<Db>) -> Result<Json<Vec<Post>>> { /* ... */ }
+///     /// Every post.
+///     async fn index() -> Result<Json<Vec<Post>>> { /* ... */ }
 ///
-///     #[get("/:id", name = "posts.show")]
-///     async fn show(Path(id): Path<i64>) -> String { format!("post {id}") }
+///     /// One post.
+///     async fn show(Path(id): Path<i64>) -> Result<Json<Post>> { /* ... */ }
 ///
-///     #[post("/")]
-///     async fn store(Json(input): Json<NewPost>) -> StatusCode { /* ... */ }
+///     /// Publish a post.
+///     async fn publish(Path(id): Path<i64>) -> StatusCode { /* ... */ }
 /// }
 ///
-/// App::new().mount(PostController);           // GET /posts, GET /posts/:id, POST /posts
+/// // in src/routes/api.rs
+/// route.resource("/posts", PostController);                    // GET /posts, GET /posts/{id}
+/// route.post("/posts/{id}/publish", PostController::publish);  // any other method
 /// ```
 ///
-/// Handlers are associated functions (no `self`): share data through
-/// `.state(...)` and `State<T>`. Methods without a route attribute stay
-/// ordinary helpers. `middleware = expr` (repeatable) applies to every route
-/// of the controller.
+/// - Each `async fn` becomes a value like `PostController::show` that you
+///   pass to `route.get(...)`. Its doc comment and signature describe it in
+///   the API docs.
+/// - Methods named `index`, `create`, `store`, `show`, `edit`, `update` and
+///   `destroy` are what `route.resource(...)` adds.
+/// - Handlers take no `self`: share data with `.state(...)` and `State<T>`.
+///   Plain (non-`async`) `fn`s stay ordinary helpers.
+/// - `#[controller(tag = "Blog")]` sets the API docs group (default: the
+///   type name without `Controller`).
 #[proc_macro_attribute]
 pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
     controller::expand(attr.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Make an API resource: how a model looks as JSON in your API.
+///
+/// ```ignore
+/// #[resource(Post)]
+/// pub struct PostResource;
+///
+/// impl JsonResource for PostResource {
+///     fn to_array(&self) -> JsonValue {
+///         json!({ "id": self.id, "title": self.title })   // `self` reads the Post
+///     }
+/// }
+/// ```
+///
+/// Return `PostResource::make(post)` or `PostResource::collection(posts)` from a
+/// handler. See `chyabrung::resource` for `when`, `merge_when` and `when_loaded`.
+#[proc_macro_attribute]
+pub fn resource(attr: TokenStream, item: TokenStream) -> TokenStream {
+    resource::expand(attr.into(), item.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

@@ -28,6 +28,7 @@ pub mod schema;
 pub mod search;
 pub mod seed;
 pub mod value;
+pub mod web;
 
 pub use cache::{Cache, CacheStore, MemoryStore};
 pub use db::{db_err, Db, DbOptions, Tx};

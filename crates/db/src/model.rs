@@ -775,7 +775,7 @@ impl<M: Model> ModelQuery<M> {
     }
 }
 
-fn singular(table: &str) -> String {
+pub(crate) fn singular(table: &str) -> String {
     let t = table.strip_suffix("ies").map(|s| format!("{s}y")).or_else(|| table.strip_suffix('s').map(str::to_owned));
     let t = t.unwrap_or_else(|| table.to_string());
     let mut c = t.chars();

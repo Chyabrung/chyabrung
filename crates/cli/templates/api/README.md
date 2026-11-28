@@ -29,6 +29,7 @@ chy build        # optimized release build
 │   │   └── realtime_controller.rs Server-Sent Events and WebSocket
 │   ├── models/              one struct per database table (User, Post)
 │   ├── requests/            incoming data and its validation rules
+│   ├── responses/           how models look in the JSON output (PostResource, UserResource)
 │   └── middleware/          code that runs before/after handlers (empty at first)
 ├── migrations/              SQL that creates and changes tables
 ├── database/seeds/          sample data for development
@@ -36,6 +37,7 @@ chy build        # optimized release build
 ├── storage/public/          user uploads (created automatically, not in git)
 ├── tests/                   automated tests
 ├── .env                     secrets and local settings (not in git)
+├── .env.example             the same settings without secrets (in git)
 └── chyabrung.toml           app settings: name, port, database, deploy
 ```
 
@@ -57,6 +59,8 @@ controllers/        PostController::show
    ▼
 models/             Post::find(1)  →  database
    ▼
+responses/          PostResource picks the fields clients see
+   ▼
 JSON response
 ```
 
@@ -77,13 +81,14 @@ It creates:
 | `src/models/comment.rs` | the `Comment` model |
 | `migrations/..._create_comments_table.*.sql` | the table |
 | `src/requests/comment.rs` | `CommentRequest` with validation rules |
+| `src/responses/comment_resource.rs` | `CommentResource`: the fields clients see |
 | `src/controllers/comment_controller.rs` | `#[controller("/comments")]` with index, store, show, update, destroy |
-| `src/routes/api.rs` | `.mount(CommentController)` added inside `/api` |
+| `src/routes/api.rs` | `route.resource("/comments", CommentController)` |
 | `tests/comment.rs` | a create/read/update/delete test |
 
 Field types: `string`, `text`, `int`, `float`, `bool`; add `?` for an optional
 column (`bio:text?`). Without `--fields` you get one `name` column. Then edit
-the files as you like: for example add an `Auth(user): Auth` argument to a
+the files as you like: for example add a `user: Auth` argument to a
 handler to require a logged-in user.
 
 Smaller generators exist for single pieces: `chy make:model Comment -m`,
@@ -92,8 +97,8 @@ Smaller generators exist for single pieces: `chy make:model Comment -m`,
 ## API docs
 
 `/docs` shows Swagger UI and `/openapi.json` the OpenAPI 3.1 spec, generated
-from the routes when the app starts. For `#[controller]` and `#[get]`-style
-routes, the handler's doc comment becomes the summary, and its arguments
+from the routes when the app starts. For `#[controller]` methods,
+the handler's doc comment becomes the summary, and its arguments
 document the request body (`Json<PostRequest>`), query (`Query<PageQuery>`),
 path parameters, login (`Auth`) and validation (`422`). Types in `requests/`
 and `models/` describe themselves; for other types add `#[derive(ToSchema)]`.
@@ -107,9 +112,9 @@ and `models/` describe themselves; for other types add `#[derive(ToSchema)]`.
 | `GET` | `/api/me` | the logged-in user (send `Authorization: Bearer <token>`) |
 | `GET` | `/api/posts` | published posts (`?page=1&per_page=10`) |
 | `POST` | `/api/posts` | create a post (logged in) |
-| `GET` | `/api/posts/:id` | one post |
-| `PUT` | `/api/posts/:id` | edit your post |
-| `DELETE` | `/api/posts/:id` | delete your post |
+| `GET` | `/api/posts/{id}` | one post |
+| `PUT` | `/api/posts/{id}` | edit your post |
+| `DELETE` | `/api/posts/{id}` | delete your post |
 | `GET` | `/api/stats` | counts, cached for a minute |
 | `POST` | `/api/upload` | upload a file (logged in, multipart) |
 | `GET` | `/api/events` | live events (Server-Sent Events) |

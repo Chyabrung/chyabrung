@@ -23,7 +23,7 @@ release profile (`lto = "thin"`, `codegen-units = 1`), Axum 0.8. Median time per
 
 \* Chyabrung's 404 builds a structured JSON error body
 (`{"error":{"status":404,"code":"not_found","message":"No route for GET /nope"}}`);
-Axum returns an empty body. Use `.fallback(...)` for a cheaper custom 404.
+Axum returns an empty body. Use `route.fallback(...)` for a cheaper custom 404.
 
 Where the speed comes from:
 - one shared `Arc` request context, inserted as a single extension per request;

@@ -45,22 +45,24 @@ async fn main() {
     App::new()
         .state(site)
         .middleware(compression())
-        .get("/", move || {
-            let to = h1.clone();
-            async move { Redirect::temporary(to) }
+        .routes(|route| {
+            route.get("/", move || {
+                let to = h1.clone();
+                async move { Redirect::temporary(to) }
+            });
+            route.get("/docs", move || {
+                let to = h2.clone();
+                async move { Redirect::temporary(to) }
+            });
+            route.get("/docs/{page}", |Path(page): Path<String>, State(site): State<Arc<Site>>| async move {
+                match site.page(&page) {
+                    Some(html) => Html(html).into_response(),
+                    None => Error::not_found(format!("No documentation page `{page}`")).into_response(),
+                }
+            });
+            route.get("/_docs/site.css", || async { asset(CSS, "text/css; charset=utf-8") });
+            route.get("/_docs/site.js", || async { asset(JS, "text/javascript; charset=utf-8") });
         })
-        .get("/docs", move || {
-            let to = h2.clone();
-            async move { Redirect::temporary(to) }
-        })
-        .get("/docs/:page", |Path(page): Path<String>, State(site): State<Arc<Site>>| async move {
-            match site.page(&page) {
-                Some(html) => Html(html).into_response(),
-                None => Error::not_found(format!("No documentation page `{page}`")).into_response(),
-            }
-        })
-        .get("/_docs/site.css", || async { asset(CSS, "text/css; charset=utf-8") })
-        .get("/_docs/site.js", || async { asset(JS, "text/javascript; charset=utf-8") })
         .static_files("/docs/assets", dir.join("assets"))
         .listen(&addr)
         .await;

@@ -114,8 +114,8 @@ fn project(r: &mut Report, cargo_toml: Option<&str>) {
 fn env_file(r: &mut Report) {
     if Path::new(".env").is_file() {
         r.line(Level::Ok, ".env", "");
-    } else if Path::new(".env.example").is_file() || Path::new("env.example").is_file() {
-        r.line(Level::Warn, ".env", "missing; copy .env.example to .env");
+    } else if Path::new(".env.example").is_file() {
+        r.line(Level::Warn, ".env", "missing; copy .env.example to .env, then run `chy key:generate`");
     } else {
         r.line(Level::Skip, ".env", "not present");
     }

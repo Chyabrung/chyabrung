@@ -4,11 +4,12 @@ use crate::body::Body;
 use crate::config::{self, Config};
 use crate::error::{Error, ErrorReport, Result};
 use crate::extract::{AppContext, StateMap};
-use crate::handler::{Endpoint, Handler};
+use crate::handler::Endpoint;
 use crate::middleware::{wrap, BoxMiddleware, Middleware};
 use crate::request::{ConnectInfo, Request, DEFAULT_BODY_LIMIT};
 use crate::response::{Html, IntoResponse, Response};
-use crate::router::{CompiledRouter, RouteDef, Router};
+use crate::route::Route;
+use crate::router::{CompiledRouter, Router};
 use http::Method;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto;
@@ -31,8 +32,12 @@ use tokio::net::TcpListener;
 /// async fn main() {
 ///     App::new()
 ///         .middleware(logger())
-///         .get("/", home)
-///         .group("/api/v1", |r| r.get("/ping", || async { "pong" }))
+///         .routes(|route| {
+///             route.get("/", home);
+///             route.prefix("/api").group(|route| {
+///                 route.get("/ping", || async { "pong" });
+///             });
+///         })
 ///         .listen("0.0.0.0:2007")
 ///         .await;
 /// }
@@ -58,18 +63,6 @@ impl std::fmt::Debug for App {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("App").field("router", &self.router).finish_non_exhaustive()
     }
-}
-
-macro_rules! app_methods {
-    ($($name:ident),*) => {
-        $(
-            #[doc = concat!("Register a `", stringify!($name), "` route. See [`Router::", stringify!($name), "`].")]
-            pub fn $name<H: Handler<T>, T: 'static>(mut self, path: &str, handler: H) -> Self {
-                self.router = self.router.$name(path, handler);
-                self
-            }
-        )*
-    };
 }
 
 impl App {
@@ -113,23 +106,19 @@ impl App {
         self
     }
 
-    /// Register a route for a method.
-    pub fn route<H: Handler<T>, T: 'static>(mut self, method: Method, path: &str, handler: H) -> Self {
-        self.router = self.router.route(method, path, handler);
-        self
-    }
-
-    app_methods!(get, post, put, patch, delete, head, options, any);
-
-    /// Name the most recently added route.
-    pub fn name(mut self, name: impl Into<String>) -> Self {
-        self.router = self.router.name(name);
-        self
-    }
-
-    /// Describe the most recently added route in the OpenAPI spec. See [`Router::doc`].
-    pub fn doc(mut self, f: impl FnOnce(crate::openapi::RouteDoc) -> crate::openapi::RouteDoc) -> Self {
-        self.router = self.router.doc(f);
+    /// Add routes. Pass a closure or a `routes(route: &mut Route)` function:
+    ///
+    /// ```
+    /// # use chyabrung_core::prelude::*;
+    /// fn routes(route: &mut Route) {
+    ///     route.get("/", || async { "home" });
+    /// }
+    /// let app = App::new().routes(routes);
+    /// ```
+    pub fn routes(mut self, f: impl FnOnce(&mut Route)) -> Self {
+        let mut route = Route::new(std::mem::take(&mut self.router));
+        f(&mut route);
+        self.router = route.router;
         self
     }
 
@@ -168,36 +157,6 @@ impl App {
         config.build(self.router.documented_routes())
     }
 
-    /// Add a group of routes under a prefix. See [`Router::group`].
-    pub fn group(mut self, prefix: &str, f: impl FnOnce(Router) -> Router) -> Self {
-        self.router = self.router.group(prefix, f);
-        self
-    }
-
-    /// Mount a router under a prefix.
-    pub fn nest(mut self, prefix: &str, router: Router) -> Self {
-        self.router = self.router.nest(prefix, router);
-        self
-    }
-
-    /// Merge a router's routes.
-    pub fn merge(mut self, router: Router) -> Self {
-        self.router = self.router.merge(router);
-        self
-    }
-
-    /// Register a route defined with `#[get]`, `#[post]`, ...
-    pub fn mount<R: RouteDef>(mut self, route: R) -> Self {
-        self.router = self.router.mount(route);
-        self
-    }
-
-    /// Set the handler for unmatched requests.
-    pub fn fallback<H: Handler<T>, T: 'static>(mut self, handler: H) -> Self {
-        self.router = self.router.fallback(handler);
-        self
-    }
-
     /// Serve files from `dir` under the URL `prefix` (e.g. `/assets`).
     pub fn static_files(mut self, prefix: &str, dir: impl Into<PathBuf>) -> Self {
         self.router = crate::static_files::register(self.router, prefix, dir.into());
@@ -233,11 +192,6 @@ impl App {
     pub fn header_read_timeout(mut self, d: Duration) -> Self {
         self.header_read_timeout = d;
         self
-    }
-
-    /// Registered routes as `(method, path)` pairs.
-    pub fn routes(&self) -> Vec<(String, String)> {
-        self.router.routes()
     }
 
     /// Every route with its method, path, name and middleware (outermost

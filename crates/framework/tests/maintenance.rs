@@ -19,8 +19,10 @@ async fn down_page_bypass_admins_and_up() {
     let app = App::bare()
         .middleware(fake_auth)
         .maintenance(Maintenance::new().file(&file).allow(has_role("admin")).except("/health"))
-        .get("/", || async { "home" })
-        .get("/health", || async { "ok" });
+        .routes(|route| {
+            route.get("/", || async { "home" });
+            route.get("/health", || async { "ok" });
+        });
     let c = TestClient::new(app);
 
     c.get("/").send().await.assert_ok().assert_see("home");
@@ -47,7 +49,7 @@ async fn down_page_bypass_admins_and_up() {
 
     assert!(maintenance::up(&file).unwrap());
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-    TestClient::new(App::bare().maintenance(Maintenance::new().file(&file)).get("/", || async { "home" }))
+    TestClient::new(App::bare().maintenance(Maintenance::new().file(&file)).routes(home))
         .get("/")
         .send()
         .await
@@ -57,6 +59,10 @@ async fn down_page_bypass_admins_and_up() {
 #[tokio::test]
 async fn bare_apps_ignore_the_file() {
     // `App::bare()` (tests) has no maintenance check unless asked for.
-    let c = TestClient::new(App::bare().get("/", || async { "home" }));
+    let c = TestClient::new(App::bare().routes(home));
     c.get("/").send().await.assert_ok();
+}
+
+fn home(route: &mut Route) {
+    route.get("/", || async { "home" });
 }

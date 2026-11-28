@@ -6,8 +6,8 @@
 //! |------------------------------|-----------------------------------|
 //! | `app/page.rs`                | `/`                               |
 //! | `app/about/page.rs`          | `/about`                          |
-//! | `app/users/[id]/page.rs`     | `/users/:id`                      |
-//! | `app/docs/[...slug]/page.rs` | `/docs/*slug`                     |
+//! | `app/users/[id]/page.rs`     | `/users/{id}`                     |
+//! | `app/docs/[...slug]/page.rs` | `/docs/{*slug}`                   |
 //! | `app/(marketing)/x/page.rs`  | `/x` (route group, not in URL)    |
 //! | `layout.rs`                  | wraps pages in that dir and below |
 //! | `loading.rs`                 | streamed while an async page loads|
@@ -45,10 +45,10 @@ fn segment(name: &str) -> Option<String> {
         return None;
     }
     if let Some(inner) = name.strip_prefix("[...").and_then(|s| s.strip_suffix(']')) {
-        return Some(format!("*{inner}"));
+        return Some(format!("{{*{inner}}}"));
     }
     if let Some(inner) = name.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-        return Some(format!(":{inner}"));
+        return Some(format!("{{{inner}}}"));
     }
     Some(name.to_string())
 }

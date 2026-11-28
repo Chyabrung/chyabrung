@@ -2,27 +2,31 @@
 //!
 //! Start here. Routes are split by who calls them:
 //!
-//! | File            | What goes there                                         |
-//! |-----------------|---------------------------------------------------------|
-//! | `web.rs`        | pages people open in a browser (`/`, `/about`, ...)     |
-//! | `api.rs`        | the JSON API under `/api`, plus WebSockets and events   |
+//! | File     | What goes there                                         | URLs       |
+//! |----------|---------------------------------------------------------|------------|
+//! | `web.rs` | pages people open in a browser, the WebSocket           | `/...`     |
+//! | `api.rs` | the JSON API for apps and other services                | `/api/...` |
 //!
-//! Each line in those files connects an HTTP method and a path to a handler
-//! in `src/controllers/`. Groups share a URL prefix and middleware.
+//! One line per route:
 //!
-//! - `.get("/me", auth_controller::me)` connects one URL to one function.
-//! - `.mount(PostController)` adds every route of a `#[controller]` at once.
-//! - `:id` in a path is a parameter, read in the handler with `Path(id)`.
-//! - Run `cargo run` or `chy dev` and open http://127.0.0.1:2007/docs for the API docs.
-//! - `chy routes` lists every route of the app.
+//! ```ignore
+//! route.get("/posts/{id}", PostController::show);       // `{id}` is read with `Path(id)`
+//! route.resource("/posts", PostController);             // index, store, show, update, destroy
+//! route.prefix("/admin").middleware(require_role("admin")).group(|route| {
+//!     route.get("/stats", StatsController::index);      // GET /admin/stats
+//! });
+//! ```
+//!
+//! Run `chy routes` to list every route, or open http://127.0.0.1:2007/docs
+//! for the API docs.
 
 use chyabrung::prelude::*;
 
 mod api;
 mod web;
 
-/// Add all routes to the app: the API, then the web pages.
-pub fn register(app: App) -> App {
-    let app = api::register(app);
-    web::register(app)
+/// Every route of the app: the API under `/api`, then the web pages.
+pub fn routes(route: &mut Route) {
+    route.prefix("/api").group(api::routes);
+    web::routes(route);
 }

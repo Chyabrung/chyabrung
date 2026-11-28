@@ -1,61 +1,50 @@
 //! Create, read, update and delete posts.
 //!
-//! A controller groups the routes of one feature under a prefix: every
-//! method with a `#[get]`, `#[post]`, ... attribute is a route. It is mounted in `src/routes/api.rs`, inside `/api`.
+//! Its methods have the standard names (`index`, `store`, `show`, `update`,
+//! `destroy`), so one line in `src/routes/api.rs` adds them all:
+//! `route.resource("/posts", PostController)`.
 
 use crate::models::Post;
 use crate::requests::{PageQuery, PostRequest};
+use crate::responses::PostResource;
 use chyabrung::prelude::*;
 
 pub struct PostController;
 
-#[controller("/posts")]
+#[controller]
 impl PostController {
-    /// Published posts, newest first (`?page=1&per_page=10`).
-    #[get("/")]
-    async fn index(Valid(Query(q)): Valid<Query<PageQuery>>) -> Result<Json<Page<Post>>> {
+    /// Published posts with their authors, newest first (`?page=1&per_page=10`).
+    async fn index(input: PageQuery) -> Result<ResourceCollection<PostResource>> {
         let page = Post::query()
+            .with(&["author"])
             .where_("published", true)
             .latest()
-            .paginate(q.page.unwrap_or(1), q.per_page.unwrap_or(10))
+            .paginate(input.page.unwrap_or(1), input.per_page.unwrap_or(10))
             .await?;
-        Ok(Json(page))
+        Ok(PostResource::collection(page))
     }
 
     /// Create a post (logged in).
-    #[post("/")]
-    async fn store(
-        Auth(user): Auth,
-        State(cache): State<Cache>,
-        Valid(Json(input)): Valid<Json<PostRequest>>,
-    ) -> Result<(StatusCode, Json<Post>)> {
-        let post = Post::create(
-                        &json!({
-                "user_id": user.id.parse::<i64>().unwrap_or_default(),
-                "title": input.title,
-                "body": input.body,
-                "published": input.published,
-            }),
-        )
+    async fn store(user: Auth, cache: Cache, input: PostRequest) -> Result<Resource<PostResource>> {
+        let post = Post::create(&json!({
+            "user_id": user.id.parse::<i64>().unwrap_or_default(),
+            "title": input.title,
+            "body": input.body,
+            "published": input.published,
+        }))
         .await?;
         cache.forget("stats").await?;
-        Ok((StatusCode::CREATED, Json(post)))
+        Ok(PostResource::make(post).created())
     }
 
-    /// One post (`404` if it does not exist).
-    #[get("/:id", name = "posts.show")]
-    async fn show(Path(id): Path<i64>) -> Result<Json<Post>> {
-        Ok(Json(Post::find(id).await?))
+    /// One post with its author (`404` if it does not exist).
+    async fn show(post: Post) -> Result<Resource<PostResource>> {
+        let post = Post::query().with(&["author"]).where_("id", post.id).first_or_fail().await?;
+        Ok(PostResource::make(post))
     }
 
     /// Update a post (its author or an editor).
-    #[put("/:id")]
-    async fn update(
-        Auth(user): Auth,
-        Path(id): Path<i64>,
-        Valid(Json(input)): Valid<Json<PostRequest>>,
-    ) -> Result<Json<Post>> {
-        let mut post = Post::find(id).await?;
+    async fn update(user: Auth, mut post: Post, input: PostRequest) -> Result<Resource<PostResource>> {
         if !post.can_be_changed_by(&user, "posts.update") {
             return Err(Error::forbidden("You can only change your own posts."));
         }
@@ -63,22 +52,16 @@ impl PostController {
         post.body = input.body;
         post.published = input.published;
         post.save().await?;
-        Ok(Json(post.refresh().await?))
+        Ok(PostResource::make(post.refresh().await?))
     }
 
     /// Delete a post (its author or an admin).
-    #[delete("/:id")]
-    async fn destroy(
-        Auth(user): Auth,
-        State(cache): State<Cache>,
-        Path(id): Path<i64>,
-    ) -> Result<StatusCode> {
-        let post = Post::find(id).await?;
+    async fn destroy(user: Auth, cache: Cache, post: Post) -> Result<NoContent> {
         if !post.can_be_changed_by(&user, "posts.delete") {
             return Err(Error::forbidden("You can only change your own posts."));
         }
         post.delete().await?;
         cache.forget("stats").await?;
-        Ok(StatusCode::NO_CONTENT)
+        Ok(NoContent)
     }
 }
