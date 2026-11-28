@@ -202,53 +202,53 @@ async fn scenario(db: Db) {
     let d = db.dialect();
 
     // Mass assignment: `role` is guarded; force_create bypasses it.
-    let ann = User::create(&db, &json!({"name": "Ann", "email": "ann@x.io", "role": "admin", "settings": {"theme": "dark", "n": 3}}))
+    let ann = User::on(&db).create(&json!({"name": "Ann", "email": "ann@x.io", "role": "admin", "settings": {"theme": "dark", "n": 3}}))
         .await
         .unwrap();
     assert_eq!(ann.role, "user", "guarded column ignored");
     assert!(ann.active);
     assert_eq!(ann.settings, Some(json!({"theme": "dark", "n": 3})), "{d:?} json column");
     assert!(ann.created_at.as_deref().unwrap_or_default().starts_with("20"));
-    let admin = User::force_create(&db, &json!({"name": "Root", "email": "root@x.io", "role": "admin"})).await.unwrap();
+    let admin = User::on(&db).force_create(&json!({"name": "Root", "email": "root@x.io", "role": "admin"})).await.unwrap();
     assert_eq!(admin.role, "admin");
-    let bob = User::create(&db, &json!({"name": "Bob", "email": "bob@x.io"})).await.unwrap();
+    let bob = User::on(&db).create(&json!({"name": "Bob", "email": "bob@x.io"})).await.unwrap();
 
     // fill + save.
     let mut b = bob.clone();
     b.fill(&json!({"name": "Bobby", "role": "admin"})).unwrap();
-    b.save(&db).await.unwrap();
-    let b = User::find(&db, bob.id).await.unwrap();
+    b.save_on(&db).await.unwrap();
+    let b = User::on(&db).find(bob.id).await.unwrap();
     assert_eq!((b.name.as_str(), b.role.as_str()), ("Bobby", "user"));
 
     // Hooks: slug is generated, `created` runs, `creating` can cancel.
     let before = POSTS_CREATED.load(Ordering::SeqCst);
-    let p1 = Post::create(&db, &json!({"user_id": ann.id, "title": "Hello World", "published": true, "published_at": "2024-05-01T10:00:00Z", "price": "19.99"}))
+    let p1 = Post::on(&db).create(&json!({"user_id": ann.id, "title": "Hello World", "published": true, "published_at": "2024-05-01T10:00:00Z", "price": "19.99"}))
         .await
         .unwrap();
     assert_eq!(p1.slug, "hello-world");
     assert_eq!(p1.price.as_deref(), Some("19.99"), "{d:?} decimal");
     assert!(p1.published_at.as_deref().unwrap_or_default().starts_with("2024-05-01T10:00:00"), "{d:?} timestamp: {:?}", p1.published_at);
-    let p2 = Post::create(&db, &json!({"user_id": ann.id, "title": "Draft"})).await.unwrap();
-    let p3 = Post::create(&db, &json!({"user_id": bob.id, "title": "Bob Post", "published": true})).await.unwrap();
+    let p2 = Post::on(&db).create(&json!({"user_id": ann.id, "title": "Draft"})).await.unwrap();
+    let p3 = Post::on(&db).create(&json!({"user_id": bob.id, "title": "Bob Post", "published": true})).await.unwrap();
     assert_eq!(POSTS_CREATED.load(Ordering::SeqCst) - before, 3);
-    let err = Post::create(&db, &json!({"user_id": ann.id, "title": "forbidden"})).await.unwrap_err();
+    let err = Post::on(&db).create(&json!({"user_id": ann.id, "title": "forbidden"})).await.unwrap_err();
     assert_eq!(err.status().as_u16(), 422);
 
     // Profiles, roles, comments (polymorphic).
-    Profile::create(&db, &json!({"user_id": ann.id, "bio": "Drummer"})).await.unwrap();
-    let editor = Role::create(&db, &json!({"name": "editor"})).await.unwrap();
-    let writer = Role::create(&db, &json!({"name": "writer"})).await.unwrap();
+    Profile::on(&db).create(&json!({"user_id": ann.id, "bio": "Drummer"})).await.unwrap();
+    let editor = Role::on(&db).create(&json!({"name": "editor"})).await.unwrap();
+    let writer = Role::on(&db).create(&json!({"name": "writer"})).await.unwrap();
     db.table("role_user")
         .insert_many(&[json!({"user_id": ann.id, "role_id": editor.id}), json!({"user_id": ann.id, "role_id": writer.id}), json!({"user_id": bob.id, "role_id": writer.id})])
         .await
         .unwrap();
-    let video = Video::create(&db, &json!({"title": "Drum solo"})).await.unwrap();
+    let video = Video::on(&db).create(&json!({"title": "Drum solo"})).await.unwrap();
     for (ty, id, body) in [("posts", p1.id, "Nice post"), ("posts", p1.id, "+1"), ("videos", video.id, "Great video"), ("posts", p3.id, "Hi Bob")] {
-        Comment::create(&db, &json!({"commentable_type": ty, "commentable_id": id, "body": body})).await.unwrap();
+        Comment::on(&db).create(&json!({"commentable_type": ty, "commentable_id": id, "body": body})).await.unwrap();
     }
 
     // Nested eager loading.
-    let users = User::query(&db).with(&["posts.comments", "posts.author", "profile", "roles"]).order_by("id").get().await.unwrap();
+    let users = User::on(&db).with(&["posts.comments", "posts.author", "profile", "roles"]).order_by("id").get().await.unwrap();
     let a = &users[0];
     assert_eq!(a.name, "Ann");
     assert_eq!(a.posts.len(), 2);
@@ -261,30 +261,33 @@ async fn scenario(db: Db) {
     assert_eq!(role_names, ["editor", "writer"]);
     let root = users.iter().find(|u| u.id == admin.id).unwrap();
     assert!(root.posts.is_empty() && root.profile.is_none() && root.roles.is_empty());
-    let v: Video = Video::query(&db).with(&["comments"]).find(video.id).await.unwrap();
+    let v: Video = Video::on(&db).with(&["comments"]).find(video.id).await.unwrap();
     assert_eq!(v.comments.len(), 1);
-    assert!(User::query(&db).with(&["nope"]).get().await.unwrap_err().message().contains("no relation `nope`"));
+    assert!(User::on(&db).with(&["nope"]).get().await.unwrap_err().message().contains("no relation `nope`"));
 
     // Counts and existence.
-    let counted = User::query(&db).with_count(&["posts"]).order_by("id").get().await.unwrap();
+    let counted = User::on(&db).with_count(&["posts"]).order_by("id").get().await.unwrap();
     let counts: Vec<i64> = counted.iter().map(|u| u.posts_count.unwrap_or(-1)).collect();
     assert_eq!(counts, [2, 0, 1]);
-    let with_published = User::query(&db).where_has("posts", |q| q.where_("published", true)).order_by("id").get().await.unwrap();
+    let with_published = User::on(&db).where_has("posts", |q| q.where_("published", true)).order_by("id").get().await.unwrap();
     assert_eq!(with_published.iter().map(|u| u.id).collect::<Vec<_>>(), [ann.id, bob.id]);
-    assert_eq!(User::query(&db).doesnt_have("posts").count().await.unwrap(), 1);
-    assert_eq!(User::query(&db).has("roles").count().await.unwrap(), 2);
-    assert_eq!(Post::query(&db).where_has("comments", |q| q.where_like("body", "%Bob%")).count().await.unwrap(), 1);
+    assert_eq!(User::on(&db).doesnt_have("posts").count().await.unwrap(), 1);
+    assert_eq!(User::on(&db).has("roles").count().await.unwrap(), 2);
+    assert_eq!(Post::on(&db).where_has("comments", |q| q.where_like("body", "%Bob%")).count().await.unwrap(), 1);
 
     // Polymorphic access from both sides.
-    let c: Comment = Comment::query(&db).where_("body", "Great video").first_or_fail().await.unwrap();
-    assert_eq!(c.morph_to::<Video>(&db, &c.commentable_type, c.commentable_id).await.unwrap().map(|v| v.title), Some("Drum solo".into()));
-    assert!(c.morph_to::<Post>(&db, &c.commentable_type, c.commentable_id).await.unwrap().is_none());
-    assert_eq!(p1.morph_many::<Comment>(&db, "commentable").count().await.unwrap(), 2);
+    let c: Comment = Comment::on(&db).where_("body", "Great video").first_or_fail().await.unwrap();
+    db.scope(async {
+        assert_eq!(c.morph_to::<Video>(&c.commentable_type, c.commentable_id).await.unwrap().map(|v| v.title), Some("Drum solo".into()));
+        assert!(c.morph_to::<Post>(&c.commentable_type, c.commentable_id).await.unwrap().is_none());
+        assert_eq!(p1.morph_many::<Comment>("commentable").count().await.unwrap(), 2);
+    })
+    .await;
 
     // Scopes and global scopes.
-    assert_eq!(Post::query(&db).scope(published).count().await.unwrap(), 2);
-    assert_eq!(PublishedPost::query(&db).count().await.unwrap(), 2);
-    assert_eq!(PublishedPost::query(&db).without_global_scope().count().await.unwrap(), 3);
+    assert_eq!(Post::on(&db).scope(published).count().await.unwrap(), 2);
+    assert_eq!(PublishedPost::on(&db).count().await.unwrap(), 2);
+    assert_eq!(PublishedPost::on(&db).without_global_scope().count().await.unwrap(), 3);
 
     // Query builder: groups, columns, between, subqueries, having, unions.
     let q = db.table("users").where_("active", true).where_group(|q| q.where_("name", "Ann").or_where("name", "Bobby"));
@@ -310,7 +313,7 @@ async fn scenario(db: Db) {
     let tags = db.table("tags");
     tags.insert_many(&[json!({"name": "rust", "uses": 1}), json!({"name": "web", "uses": 1})]).await.unwrap();
     tags.upsert(&[json!({"name": "rust", "uses": 5}), json!({"name": "drums", "uses": 2})], &["name"], &["uses"]).await.unwrap();
-    let rust: Tag = Tag::query(&db).where_("name", "rust").first_or_fail().await.unwrap();
+    let rust: Tag = Tag::on(&db).where_("name", "rust").first_or_fail().await.unwrap();
     assert_eq!(rust.uses, 5);
     assert_eq!(tags.count().await.unwrap(), 3);
     tags.insert_or_ignore(&[json!({"name": "web", "uses": 99}), json!({"name": "new", "uses": 1})]).await.unwrap();
@@ -319,17 +322,17 @@ async fn scenario(db: Db) {
 
     // Locking inside a transaction (no-op on SQLite).
     db.transaction(|tx| async move {
-        let t: Tag = Tag::query(&tx).where_("name", "rust").lock_for_update().first_or_fail().await?;
+        let t: Tag = Tag::on(&tx).where_("name", "rust").lock_for_update().first_or_fail().await?;
         tx.table("tags").where_("id", t.id).increment("uses", 1).await?;
         Ok(())
     })
     .await
     .unwrap();
-    assert_eq!(Tag::query(&db).where_("name", "rust").first_or_fail().await.unwrap().uses, 6);
+    assert_eq!(Tag::on(&db).where_("name", "rust").first_or_fail().await.unwrap().uses, 6);
 
     // Chunking.
     let mut seen = Vec::new();
-    let n = User::query(&db).chunk(2, |batch| {
+    let n = User::on(&db).chunk(2, |batch| {
         seen.extend(batch.into_iter().map(|u| u.id));
         async { Ok(()) }
     }).await.unwrap();
@@ -343,12 +346,12 @@ async fn scenario(db: Db) {
     assert_eq!(batches, 2);
 
     // Soft deletes hide the user from relations and queries; restore brings them back.
-    bob.delete(&db).await.unwrap();
-    let p3_loaded: Post = Post::query(&db).with(&["author"]).find(p3.id).await.unwrap();
+    bob.delete_on(&db).await.unwrap();
+    let p3_loaded: Post = Post::on(&db).with(&["author"]).find(p3.id).await.unwrap();
     assert!(p3_loaded.author.is_none(), "soft-deleted author hidden");
-    assert_eq!(User::query(&db).count().await.unwrap(), 2);
-    bob.restore(&db).await.unwrap();
-    assert_eq!(User::query(&db).count().await.unwrap(), 3);
+    assert_eq!(User::on(&db).count().await.unwrap(), 2);
+    bob.restore_on(&db).await.unwrap();
+    assert_eq!(User::on(&db).count().await.unwrap(), 3);
 
     // Native types: UUID and DATE round-trip as text.
     let uuid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";

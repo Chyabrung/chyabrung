@@ -27,7 +27,7 @@
 //!     comments: Vec<Comment>,
 //! }
 //!
-//! let users = User::query(&db).with(&["posts.comments", "roles"]).with_count(&["posts"]).get().await?;
+//! let users = User::on(&db).with(&["posts.comments", "roles"]).with_count(&["posts"]).get().await?;
 //! ```
 
 use crate::db::Db;

@@ -3,8 +3,8 @@ name = "{{app_name}}"
 host = "${APP_HOST:-127.0.0.1}"
 port = 2007
 
-[database]
-url = "${DATABASE_URL:-sqlite://{{crate_name}}.db}"
+# The database connection comes from DB_CONNECTION, DB_DATABASE, ... in .env
+# (DATABASE_URL, if set, wins). Without those, `[database] url = "..."` here is used.
 
 [environments.production.app]
 host = "127.0.0.1"

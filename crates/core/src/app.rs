@@ -425,9 +425,12 @@ impl AppService {
                 None => (self.inner.endpoint)(req).await,
             }
         };
+        // The app's state is reachable from anywhere in this request
+        // (`current_state`), e.g. for `Post::find(id)` without `&db`.
+        let ctx = self.inner.ctx.clone();
         let res = match &log {
-            Some(l) => crate::debug::collect_queries(l.clone(), fut).await,
-            None => fut.await,
+            Some(l) => crate::extract::with_app_context(ctx, crate::debug::collect_queries(l.clone(), fut)).await,
+            None => crate::extract::with_app_context(ctx, fut).await,
         };
         if let Some((method, uri)) = html {
             let path = uri.path();

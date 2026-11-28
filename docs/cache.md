@@ -19,7 +19,7 @@ let once: Option<String> = cache.pull("flash").await?;   // get + forget
 // The workhorse: compute once, then serve from cache.
 let stats: Stats = cache
     .remember("stats", Some(Duration::from_secs(300)), || async {
-        Ok(Stats { users: User::query(&db).count().await? })
+        Ok(Stats { users: User::query().count().await? })
     })
     .await?;
 ```

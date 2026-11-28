@@ -93,12 +93,12 @@ impl PostController {
     /// List posts.
     #[get("/")]
     async fn index(State(db): State<Db>) -> Result<Json<Vec<Post>>> {
-        Ok(Json(Post::query(&db).latest().get().await?))
+        Ok(Json(Post::query().latest().get().await?))
     }
 
     #[get("/:id", name = "posts.show")]
     async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<Post>> {
-        Ok(Json(Post::find(&db, id).await?))
+        Ok(Json(Post::find(id).await?))
     }
 
     #[post("/")]

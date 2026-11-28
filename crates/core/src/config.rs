@@ -361,3 +361,87 @@ mod tests {
         assert_eq!(Environment::parse("staging"), Environment::Custom("staging".into()));
     }
 }
+
+/// A setting from the environment, treating empty values and the word
+/// `null` (as in Laravel-style `.env` files) as unset.
+pub fn env_value(key: &str) -> Option<String> {
+    std::env::var(key).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && !v.eq_ignore_ascii_case("null"))
+}
+
+/// The default SQLite file when `DB_CONNECTION=sqlite` has no `DB_DATABASE`.
+pub const DEFAULT_SQLITE_PATH: &str = "database/database.sqlite";
+
+/// The database URL, from (first match wins):
+///
+/// 1. `DATABASE_URL`, e.g. `postgres://user:pass@host/db` (Docker, hosting providers);
+/// 2. `DB_CONNECTION` (`sqlite`, `pgsql`/`postgres`, `mysql`/`mariadb`) with
+///    `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`;
+/// 3. `[database] url` in `chyabrung.toml`;
+/// 4. SQLite at `database/database.sqlite`.
+///
+/// Loads `.env` first.
+pub fn database_url() -> std::result::Result<String, String> {
+    load_dotenv();
+    if let Some(url) = env_value("DATABASE_URL") {
+        return Ok(url);
+    }
+    if let Some(conn) = env_value("DB_CONNECTION") {
+        return database_url_from_parts(&conn, &env_value);
+    }
+    if let Some(url) = Config::load().ok().and_then(|c| c.get::<String>("database.url")).filter(|u| !u.trim().is_empty()) {
+        return Ok(url);
+    }
+    Ok(format!("sqlite://{DEFAULT_SQLITE_PATH}"))
+}
+
+/// Build a URL from `DB_*` style parts (`get` looks a key up).
+pub fn database_url_from_parts(connection: &str, get: &dyn Fn(&str) -> Option<String>) -> std::result::Result<String, String> {
+    use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+    let enc = |s: &str| utf8_percent_encode(s, NON_ALPHANUMERIC).to_string();
+    let (scheme, default_port) = match connection.trim().to_ascii_lowercase().as_str() {
+        "sqlite" | "sqlite3" => {
+            let path = get("DB_DATABASE").unwrap_or_else(|| DEFAULT_SQLITE_PATH.to_string());
+            return Ok(if path == ":memory:" { "sqlite::memory:".into() } else { format!("sqlite://{}", path.replace('\\', "/")) });
+        }
+        "pgsql" | "postgres" | "postgresql" | "pg" => ("postgres", 5432),
+        "mysql" | "mariadb" => ("mysql", 3306),
+        other => return Err(format!("unknown DB_CONNECTION `{other}`: use sqlite, pgsql or mysql")),
+    };
+    let database = get("DB_DATABASE").ok_or_else(|| format!("DB_CONNECTION={connection} needs DB_DATABASE (the database name) in .env"))?;
+    let host = get("DB_HOST").unwrap_or_else(|| "127.0.0.1".into());
+    let port = get("DB_PORT").and_then(|p| p.parse::<u16>().ok()).unwrap_or(default_port);
+    let auth = match (get("DB_USERNAME"), get("DB_PASSWORD")) {
+        (Some(u), Some(p)) => format!("{}:{}@", enc(&u), enc(&p)),
+        (Some(u), None) => format!("{}@", enc(&u)),
+        _ => String::new(),
+    };
+    let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host };
+    Ok(format!("{scheme}://{auth}{host}:{port}/{}", enc(&database)))
+}
+
+#[cfg(test)]
+mod database_url_tests {
+    use super::database_url_from_parts;
+    use std::collections::HashMap;
+
+    fn url(conn: &str, vars: &[(&str, &str)]) -> Result<String, String> {
+        let m: HashMap<String, String> = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        database_url_from_parts(conn, &|k| m.get(k).cloned())
+    }
+
+    #[test]
+    fn builds_urls() {
+        assert_eq!(url("sqlite", &[]).unwrap(), "sqlite://database/database.sqlite");
+        assert_eq!(url("sqlite", &[("DB_DATABASE", "data\\app.db")]).unwrap(), "sqlite://data/app.db");
+        assert_eq!(
+            url("mysql", &[("DB_DATABASE", "shop"), ("DB_USERNAME", "root"), ("DB_PASSWORD", "p@ss:w/rd")]).unwrap(),
+            "mysql://root:p%40ss%3Aw%2Frd@127.0.0.1:3306/shop"
+        );
+        assert_eq!(
+            url("pgsql", &[("DB_DATABASE", "app"), ("DB_HOST", "db"), ("DB_PORT", "6543"), ("DB_USERNAME", "u")]).unwrap(),
+            "postgres://u@db:6543/app"
+        );
+        assert!(url("mysql", &[]).unwrap_err().contains("DB_DATABASE"));
+        assert!(url("oracle", &[]).is_err());
+    }
+}

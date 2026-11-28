@@ -44,7 +44,7 @@ Options: `.cookie_name()`, `.ttl()`, `.secure()`, `.same_site()`, `.domain(".exa
 
 ```rust
 async fn login(State(db): State<Db>, session: Session, Form(f): Form<Login>) -> Result<Redirect> {
-    let user: User = User::query(&db).where_("email", f.email).first_or_fail().await?;
+    let user: User = User::query().where_("email", f.email).first_or_fail().await?;
     if !password::verify(&f.password, &user.password_hash) {
         return Err(Error::unauthorized("Invalid credentials"));
     }

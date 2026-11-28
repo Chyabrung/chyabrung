@@ -8,7 +8,7 @@ code runs on all three. Enable drivers with the `sqlite`, `postgres` and
 ## Connecting
 
 ```rust
-let db = Db::connect_env().await;                  // DATABASE_URL; never panics (queries return 503 if down)
+let db = Db::connect_env().await;                  // DB_* / DATABASE_URL in .env; never panics (queries return 503 if down)
 let db = Db::try_connect_env().await?;             // same, but returns the error
 let db = Db::connect("postgres://user:pass@localhost/app").await?;
 let db = Db::connect_with(url, DbOptions { max_connections: 20, ..Default::default() }).await?;
@@ -134,7 +134,7 @@ Write `?` placeholders. They are converted to `$1, $2...` on PostgreSQL.
 
 ```rust
 db.transaction(|tx| async move {
-    let acct: Account = Account::query(&tx).where_("id", from).lock_for_update().first_or_fail().await?;
+    let acct: Account = Account::on(&tx).where_("id", from).lock_for_update().first_or_fail().await?;
     tx.table("accounts").where_("id", from).decrement("balance", amount).await?;
     tx.table("accounts").where_("id", to).increment("balance", amount).await?;
     Ok(())
@@ -162,17 +162,65 @@ pub struct User {
 ```
 
 ```rust
-let u = User::create(&db, &json!({"name": "Ann", "email": "ann@x.io"})).await?;  // sets timestamps
-let u = User::find(&db, 1).await?;                     // 404: "User 1 not found"
-let many = User::query(&db).find_many([1, 2, 3]).await?;
-let admins = User::query(&db).where_("role", "admin").latest().paginate(1, 20).await?;
+let u = User::create(&json!({"name": "Ann", "email": "ann@x.io"})).await?;  // sets timestamps
+let u = User::find(1).await?;                        // 404: "User 1 not found"
+let all = User::all().await?;
+let many = User::query().find_many([1, 2, 3]).await?;
+let admins = User::query().where_("role", "admin").latest().paginate(1, 20).await?;
 let mut u = u;
-u.fill(&input)?;                                       // respects fillable / guarded
-u.save(&db).await?;
-u.delete(&db).await?;                                  // soft delete
-u.restore(&db).await?;
-u.force_delete(&db).await?;
-let fresh = u.refresh(&db).await?;
+u.fill(&input)?;                                     // respects fillable / guarded
+u.save().await?;
+u.delete().await?;                                   // soft delete
+u.restore().await?;
+u.force_delete().await?;
+let fresh = u.refresh().await?;
+```
+
+### Where the database comes from
+
+Model calls don't take a `&db`. They use the **current database**, found in
+this order:
+
+1. inside `db.scope(async { ... })`, or a `db.transaction(...)` closure: that database (or transaction);
+2. in a request: the `Db` registered with `App::new().state(db)`. Each app uses its own,
+   so tests with separate databases stay isolated. With database-per-tenant
+   (`TenantDatabases`), it is the tenant's database;
+3. otherwise, the global default: the first `Db::connect_env()` connection, or
+   one set with `Db::set_global(db)`. This covers `tokio::spawn`ed tasks and jobs.
+
+Without any of these, the call fails with an error that explains the fix.
+
+To use a specific database, put `on(&db)` in front, or add `_on` to the
+instance methods:
+
+```rust
+let u = User::on(&db).find(1).await?;                // also on(&tx) in a transaction
+let u = User::on(&db).create(&input).await?;
+u.save_on(&db).await?;                               // delete_on, force_delete_on, restore_on, refresh_on
+```
+
+In tests, either call `on(&db)` or run the code in `db.scope(...)`:
+
+```rust
+let db = test_db().await;
+db.scope(async {
+    let post = Post::create(&json!({"title": "Hi"})).await.unwrap();
+    assert_eq!(Post::all().await.unwrap().len(), 1);
+}).await;
+```
+
+A query picks its database **when it is built**, so build it inside the
+scope: `db.scope(async { Post::query().count().await })`, not
+`db.scope(Post::query().count())`.
+
+Inside a transaction, the short form joins the transaction automatically:
+
+```rust
+db.transaction(|_tx| async {
+    let order = Order::create(&input).await?;        // in the transaction
+    Payment::create(&json!({"order_id": order.id, "amount": order.total})).await?;
+    Ok(())
+}).await?;
 ```
 
 Model options: `#[model(table = "...", primary_key = "...", timestamps,
@@ -226,21 +274,21 @@ pub struct Post {
 
 ```rust
 // Eager loading, nested, one query per relation (no N+1):
-let users = User::query(&db).with(&["posts.comments", "posts.author", "profile", "roles"]).get().await?;
+let users = User::query().with(&["posts.comments", "posts.author", "profile", "roles"]).get().await?;
 
 // Counts and existence:
-let users = User::query(&db).with_count(&["posts"]).get().await?;                    // users[0].posts_count
-let authors = User::query(&db).where_has("posts", |q| q.where_("published", true)).get().await?;
-let lurkers = User::query(&db).doesnt_have("posts").get().await?;
-let with_roles = User::query(&db).has("roles").count().await?;
+let users = User::query().with_count(&["posts"]).get().await?;                    // users[0].posts_count
+let authors = User::query().where_has("posts", |q| q.where_("published", true)).get().await?;
+let lurkers = User::query().doesnt_have("posts").get().await?;
+let with_roles = User::query().has("roles").count().await?;
 
 // Polymorphic, from either side:
-let comments = post.morph_many::<Comment>(&db, "commentable").get().await?;
-let parent: Option<Post> = comment.morph_to::<Post>(&db, &comment.commentable_type, comment.commentable_id).await?;
+let comments = post.morph_many::<Comment>("commentable").get().await?;
+let parent: Option<Post> = comment.morph_to::<Post>(&comment.commentable_type, comment.commentable_id).await?;
 
 // Ad-hoc relation queries still work:
-let posts = user.has_many::<Post>(&db, "user_id").order_by("id").get().await?;
-let roles = user.belongs_to_many::<Role>(&db, "role_user", "user_id", "role_id").get().await?;
+let posts = user.has_many::<Post>("user_id").order_by("id").get().await?;
+let roles = user.belongs_to_many::<Role>("role_user", "user_id", "role_id").get().await?;
 ```
 
 Polymorphic `*_type` columns store the model's `MORPH_NAME`, which is its
@@ -252,7 +300,7 @@ table name unless you set `morph_name`.
 fn published(q: ModelQuery<Post>) -> ModelQuery<Post> { q.where_("published", true) }
 fn by(user: i64) -> impl FnOnce(ModelQuery<Post>) -> ModelQuery<Post> { move |q| q.where_("user_id", user) }
 
-let posts = Post::query(&db).scope(published).scope(by(7)).latest().get().await?;
+let posts = Post::query().scope(published).scope(by(7)).latest().get().await?;
 ```
 
 A **global scope** applies to every query of a model. Skip it with
@@ -298,7 +346,7 @@ struct Post { id: i64, title: String, body: String, published: bool }
 schema.search_index("posts", &["title", "body"]);   // down: schema.drop_search_index("posts")
 
 // query: best matches first, chains like any other query
-let hits = Post::search(&db, "drum").where_("published", true).paginate(page, 20).await?;
+let hits = Post::search("drum").where_("published", true).paginate(page, 20).await?;
 let rows: Vec<serde_json::Value> = db.table("posts").search(&["title", "body"], "drum").get().await?;
 ```
 
@@ -325,7 +373,7 @@ let rows: Vec<serde_json::Value> = db.table("posts").search(&["title", "body"], 
 ### Chunking
 
 ```rust
-User::query(&db).where_("active", true).chunk(500, |users| async move {
+User::query().where_("active", true).chunk(500, |users| async move {
     for u in users { /* ... */ }
     Ok(())
 }).await?;

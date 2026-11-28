@@ -164,35 +164,40 @@ async fn transactions_commit_and_rollback() {
 #[tokio::test]
 async fn models_and_relationships() {
     let db = setup().await;
-    let ann = User::create(&db, &json!({"name": "Ann", "email": "ann@x.io"})).await.unwrap();
+    let ann = User::on(&db).create(&json!({"name": "Ann", "email": "ann@x.io"})).await.unwrap();
     assert!(ann.created_at.is_some());
     for t in ["One", "Two"] {
-        Post::create(&db, &json!({"user_id": ann.id, "title": t, "tags": ["rust", "web"]})).await.unwrap();
+        Post::on(&db).create(&json!({"user_id": ann.id, "title": t, "tags": ["rust", "web"]})).await.unwrap();
     }
-    let posts = ann.has_many::<Post>(&db, "user_id").order_by("title").get().await.unwrap();
-    assert_eq!(posts.len(), 2);
-    assert_eq!(posts[0].tags, vec!["rust", "web"]);
-    let author: Option<User> = posts[0].belongs_to::<User>(&db, posts[0].user_id).await.unwrap();
-    assert_eq!(author.map(|a| a.name), Some("Ann".to_string()));
-    let first: Option<Post> = ann.has_one::<Post>(&db, "user_id").await.unwrap();
-    assert!(first.is_some());
+    // Relation helpers use the current database: `db.scope` sets it here.
+    let posts = db.scope(async {
+        let posts = ann.has_many::<Post>("user_id").order_by("title").get().await.unwrap();
+        assert_eq!(posts.len(), 2);
+        assert_eq!(posts[0].tags, vec!["rust", "web"]);
+        let author: Option<User> = posts[0].belongs_to::<User>(posts[0].user_id).await.unwrap();
+        assert_eq!(author.map(|a| a.name), Some("Ann".to_string()));
+        let first: Option<Post> = ann.has_one::<Post>("user_id").await.unwrap();
+        assert!(first.is_some());
 
-    // eager loading
-    let users = User::all(&db).await.unwrap();
-    let grouped = User::load_many::<Post>(&db, &users, "user_id").await.unwrap();
-    assert_eq!(grouped.get(&ann.id.to_string()).map(Vec::len), Some(2));
+        // eager loading
+        let users = User::all().await.unwrap();
+        let grouped = User::load_many::<Post>(&users, "user_id").await.unwrap();
+        assert_eq!(grouped.get(&ann.id.to_string()).map(Vec::len), Some(2));
+        posts
+    })
+    .await;
 
     // save and soft delete
     let mut a = ann.clone();
     a.name = "Annie".into();
-    a.save(&db).await.unwrap();
-    assert_eq!(User::find(&db, ann.id).await.unwrap().name, "Annie");
+    a.save_on(&db).await.unwrap();
+    assert_eq!(User::on(&db).find(ann.id).await.unwrap().name, "Annie");
 
-    posts[0].delete(&db).await.unwrap();
-    assert_eq!(Post::query(&db).count().await.unwrap(), 1);
-    assert_eq!(Post::query(&db).with_trashed().count().await.unwrap(), 2);
-    assert_eq!(Post::query(&db).only_trashed().count().await.unwrap(), 1);
-    let err = Post::find(&db, posts[0].id).await.unwrap_err();
+    posts[0].delete_on(&db).await.unwrap();
+    assert_eq!(Post::on(&db).count().await.unwrap(), 1);
+    assert_eq!(Post::on(&db).with_trashed().count().await.unwrap(), 2);
+    assert_eq!(Post::on(&db).only_trashed().count().await.unwrap(), 1);
+    let err = Post::on(&db).find(posts[0].id).await.unwrap_err();
     assert!(err.message().contains("Post"));
 }
 
@@ -211,7 +216,7 @@ async fn factories_and_seeders() {
         }
     }
     run_seeders(&db, &[&DemoSeeder]).await.unwrap();
-    assert_eq!(User::query(&db).count().await.unwrap(), 8);
+    assert_eq!(User::on(&db).count().await.unwrap(), 8);
 }
 
 #[tokio::test]

@@ -17,6 +17,13 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
+tokio::task_local! {
+    static SCOPED_DB: Db;
+}
+
+/// The global default database (see [`Db::current`]).
+static GLOBAL_DB: std::sync::RwLock<Option<Db>> = std::sync::RwLock::new(None);
+
 /// Options for opening a connection pool.
 #[derive(Debug, Clone)]
 pub struct DbOptions {
@@ -432,6 +439,15 @@ impl std::fmt::Debug for Db {
     }
 }
 
+/// Create the folder of a SQLite file (`sqlite://database/app.sqlite` → `database/`).
+fn create_sqlite_dir(url: &str) {
+    let path = url.trim_start_matches("sqlite://").trim_start_matches("sqlite:");
+    let path = path.split('?').next().unwrap_or("");
+    if let Some(dir) = std::path::Path::new(path).parent().filter(|d| !d.as_os_str().is_empty()) {
+        let _ = std::fs::create_dir_all(dir);
+    }
+}
+
 fn normalize_url(url: &str, dialect: Dialect) -> String {
     // `sqlite://C:/dir/app.db` (Windows drive letter) -> `sqlite:C:/dir/app.db`
     if let Some(rest) = url.strip_prefix("sqlite://") {
@@ -480,6 +496,9 @@ impl Db {
             ))
         })?;
         let memory = url.contains(":memory:");
+        if dialect == Dialect::Sqlite && !memory {
+            create_sqlite_dir(url);
+        }
         let target = normalize_url(url, dialect);
         let fail = |e: sqlx::Error| {
             let hint = match dialect {
@@ -517,28 +536,85 @@ impl Db {
         Ok(Self::with_exec(exec, dialect, opts.log_queries))
     }
 
-    /// Connect using `DATABASE_URL` (loaded from `.env` if present).
+    /// Connect using the database settings in `.env`: `DATABASE_URL`, or
+    /// `DB_CONNECTION` with `DB_HOST`, `DB_PORT`, `DB_DATABASE`,
+    /// `DB_USERNAME` and `DB_PASSWORD` (see [`chyabrung_core::config::database_url`]).
     ///
     /// Never fails: if the variable is missing or the connection fails, the
     /// error is logged and every query returns a `503` explaining why. Use
     /// [`Db::try_connect_env`] to handle the error at startup.
     pub async fn connect_env() -> Db {
-        match Self::try_connect_env().await {
+        let db = match Self::try_connect_env().await {
             Ok(db) => db,
             Err(e) => {
                 tracing::error!("{}", e.message());
                 Db::disconnected(e.message())
             }
+        };
+        Self::set_global_if_unset(&db);
+        db
+    }
+
+    /// Connect using the database settings in `.env`, returning errors.
+    ///
+    /// The first database connected this way also becomes the
+    /// [global default](Db::current), so models work without `&db`.
+    pub async fn try_connect_env() -> Result<Db> {
+        let url = chyabrung_core::config::database_url().map_err(Error::internal)?;
+        let db = Self::connect(&url).await?;
+        Self::set_global_if_unset(&db);
+        Ok(db)
+    }
+
+    /// The database models use when no `&db` is given (`Post::find(id)`,
+    /// `post.save()`), looked up in this order:
+    ///
+    /// 1. the database of an enclosing [`Db::scope`] (and inside
+    ///    [`Db::transaction`], the transaction);
+    /// 2. the `Db` registered with `App::state(db)` on the app handling the
+    ///    current request;
+    /// 3. the global default: the first [`Db::connect_env`] connection, or
+    ///    one set with [`Db::set_global`].
+    pub fn current() -> Result<Db> {
+        if let Ok(db) = SCOPED_DB.try_with(Db::clone) {
+            return Ok(db);
+        }
+        if let Some(db) = chyabrung_core::extract::current_state::<Db>() {
+            return Ok(db);
+        }
+        let global = GLOBAL_DB.read().unwrap_or_else(|e| e.into_inner());
+        global.clone().ok_or_else(|| {
+            Error::internal(
+                "No database for this model call: register it with `App::new().state(db)`, connect with `Db::connect_env()`, or pass one explicitly (`Post::on(&db)`, `post.save_on(&db)`)",
+            )
+        })
+    }
+
+    /// Make `db` the global default (see [`Db::current`]).
+    pub fn set_global(db: Db) {
+        *GLOBAL_DB.write().unwrap_or_else(|e| e.into_inner()) = Some(db);
+    }
+
+    fn set_global_if_unset(db: &Db) {
+        let mut g = GLOBAL_DB.write().unwrap_or_else(|e| e.into_inner());
+        if g.is_none() {
+            *g = Some(db.clone());
         }
     }
 
-    /// Connect using `DATABASE_URL`, returning errors.
-    pub async fn try_connect_env() -> Result<Db> {
-        chyabrung_core::config::load_dotenv();
-        let url = std::env::var("DATABASE_URL").map_err(|_| {
-            Error::internal("DATABASE_URL is not set. Add e.g. `DATABASE_URL=sqlite://app.db` to your .env file")
-        })?;
-        Self::connect(&url).await
+    /// Run `fut` with this database as the [current](Db::current) one, so
+    /// model calls inside it use it. Handy in tests and background tasks:
+    ///
+    /// ```no_run
+    /// # use chyabrung_db::Db;
+    /// # async fn run(db: Db) {
+    /// db.scope(async {
+    ///     // Post::create(&json!({...})).await?; uses `db`
+    /// }).await;
+    /// # }
+    /// ```
+    pub async fn scope<F: Future>(&self, fut: F) -> F::Output {
+        SCOPED_DB.scope(self.clone(), fut).await
     }
 
     /// A fresh in-memory SQLite database (great for tests).
@@ -717,7 +793,8 @@ impl Db {
         Fut: Future<Output = Result<T>>,
     {
         let tx = self.begin().await?;
-        match f(tx.db.clone()).await {
+        // Model calls without `&db` inside the closure use the transaction.
+        match SCOPED_DB.scope(tx.db.clone(), f(tx.db.clone())).await {
             Ok(v) => {
                 tx.commit().await?;
                 Ok(v)

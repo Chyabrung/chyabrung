@@ -133,7 +133,7 @@ async fn insert_model<M: Model>(db: Db, mut value: serde_json::Value) -> Result<
     } else {
         Value::Int(qb.insert_get_key(&value, M::PRIMARY_KEY).await?)
     };
-    let model = M::query(&db).with_trashed().without_global_scope().find(id).await?;
+    let model = M::on(&db).with_trashed().without_global_scope().find(id).await?;
     model.created(&db).await?;
     Ok(model)
 }
@@ -166,8 +166,15 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
         &[]
     }
 
-    /// Start a typed query.
-    fn query(db: &Db) -> ModelQuery<Self> {
+    /// Start a typed query on the [current database](Db::current):
+    /// `Post::query().where_("published", true).latest().get().await?`.
+    fn query() -> ModelQuery<Self> {
+        Self::on(&current_db())
+    }
+
+    /// Start a typed query on a specific database (or transaction):
+    /// `Post::on(&db).find(1).await?`.
+    fn on(db: &Db) -> ModelQuery<Self> {
         ModelQuery {
             qb: db.table(Self::TABLE),
             db: db.clone(),
@@ -180,41 +187,33 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
 
     /// Full-text search over [`SEARCHABLE`](Model::SEARCHABLE) columns,
     /// best matches first. Returns a query, so it chains:
-    /// `Post::search(&db, "drum").where_("published", true).paginate(1, 20)`.
+    /// `Post::search("drum").where_("published", true).paginate(1, 20)`.
     /// The table needs a search index; see [`crate::search`].
-    fn search(db: &Db, term: &str) -> ModelQuery<Self> {
-        Self::query(db).search(term)
+    fn search(term: &str) -> ModelQuery<Self> {
+        Self::query().search(term)
     }
 
     /// Find by primary key (404 if missing).
-    fn find(db: &Db, id: impl Into<Value>) -> impl Future<Output = Result<Self>> + Send {
-        let q = Self::query(db);
+    fn find(id: impl Into<Value>) -> impl Future<Output = Result<Self>> + Send {
+        let q = Self::query();
         let id = id.into();
         async move { q.find(id).await }
     }
 
     /// All rows.
-    fn all(db: &Db) -> impl Future<Output = Result<Vec<Self>>> + Send {
-        let q = Self::query(db);
+    fn all() -> impl Future<Output = Result<Vec<Self>>> + Send {
+        let q = Self::query();
         async move { q.get().await }
     }
 
     /// Insert a row from user data (respecting `FILLABLE`/`GUARDED`) and return the model.
-    fn create<D: Serialize>(db: &Db, data: &D) -> impl Future<Output = Result<Self>> + Send {
-        let db = db.clone();
-        let value = serde_json::to_value(data);
-        async move {
-            let mut value = value?;
-            mass_assign::<Self>(&mut value);
-            insert_model::<Self>(db, value).await
-        }
+    fn create<D: Serialize>(data: &D) -> impl Future<Output = Result<Self>> + Send {
+        Self::query().create(data)
     }
 
     /// Insert without mass-assignment protection (trusted data only).
-    fn force_create<D: Serialize>(db: &Db, data: &D) -> impl Future<Output = Result<Self>> + Send {
-        let db = db.clone();
-        let value = serde_json::to_value(data);
-        async move { insert_model::<Self>(db, value?).await }
+    fn force_create<D: Serialize>(data: &D) -> impl Future<Output = Result<Self>> + Send {
+        Self::query().force_create(data)
     }
 
     /// Fill attributes from user data (respecting `FILLABLE`/`GUARDED`). Call `save` to persist.
@@ -235,7 +234,13 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     }
 
     /// Persist changes to all columns of this instance (by primary key).
-    fn save(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
+    fn save(&self) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        async move { self.save_on(&db).await }
+    }
+
+    /// [`save`](Model::save) on a specific database (or transaction).
+    fn save_on(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
         let db = db.clone();
         let pk = self.primary_key_value();
         let value = serde_json::to_value(self);
@@ -259,7 +264,13 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     }
 
     /// Delete this row (soft delete when enabled).
-    fn delete(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
+    fn delete(&self) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        async move { self.delete_on(&db).await }
+    }
+
+    /// [`delete`](Model::delete) on a specific database (or transaction).
+    fn delete_on(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
         let db = db.clone();
         let q = db.table(Self::TABLE).where_(Self::PRIMARY_KEY, self.primary_key_value());
         async move {
@@ -274,7 +285,13 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     }
 
     /// Permanently delete this row, even with soft deletes.
-    fn force_delete(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
+    fn force_delete(&self) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        async move { self.force_delete_on(&db).await }
+    }
+
+    /// [`force_delete`](Model::force_delete) on a specific database (or transaction).
+    fn force_delete_on(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
         let db = db.clone();
         let q = db.table(Self::TABLE).where_(Self::PRIMARY_KEY, self.primary_key_value());
         async move {
@@ -285,41 +302,53 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     }
 
     /// Undo a soft delete.
-    fn restore(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
+    fn restore(&self) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        async move { self.restore_on(&db).await }
+    }
+
+    /// [`restore`](Model::restore) on a specific database (or transaction).
+    fn restore_on(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
         let q = db.table(Self::TABLE).where_(Self::PRIMARY_KEY, self.primary_key_value());
         async move { q.update(&serde_json::json!({ "deleted_at": null })).await.map(|_| ()) }
     }
 
     /// Re-fetch this model from the database.
-    fn refresh(&self, db: &Db) -> impl Future<Output = Result<Self>> + Send {
-        let q = Self::query(db).with_trashed().without_global_scope();
+    fn refresh(&self) -> impl Future<Output = Result<Self>> + Send {
+        let db = current_db();
+        async move { self.refresh_on(&db).await }
+    }
+
+    /// [`refresh`](Model::refresh) on a specific database (or transaction).
+    fn refresh_on(&self, db: &Db) -> impl Future<Output = Result<Self>> + Send {
+        let q = Self::on(db).with_trashed().without_global_scope();
         let id = self.primary_key_value();
         async move { q.find(id).await }
     }
 
     /// One-to-many: rows of `R` whose `foreign_key` equals this model's key.
-    fn has_many<R: Model>(&self, db: &Db, foreign_key: &str) -> ModelQuery<R> {
-        R::query(db).where_(foreign_key, self.primary_key_value())
+    fn has_many<R: Model>(&self, foreign_key: &str) -> ModelQuery<R> {
+        R::query().where_(foreign_key, self.primary_key_value())
     }
 
     /// One-to-one: the first `R` whose `foreign_key` equals this model's key.
-    fn has_one<R: Model>(&self, db: &Db, foreign_key: &str) -> impl Future<Output = Result<Option<R>>> + Send {
-        let q = R::query(db).where_(foreign_key, self.primary_key_value());
+    fn has_one<R: Model>(&self, foreign_key: &str) -> impl Future<Output = Result<Option<R>>> + Send {
+        let q = R::query().where_(foreign_key, self.primary_key_value());
         async move { q.first().await }
     }
 
     /// Inverse relation: the `R` referenced by a foreign key value of this model.
-    fn belongs_to<R: Model>(&self, db: &Db, foreign_key_value: impl Into<Value>) -> impl Future<Output = Result<Option<R>>> + Send {
-        let q = R::query(db).where_(R::PRIMARY_KEY, foreign_key_value);
+    fn belongs_to<R: Model>(&self, foreign_key_value: impl Into<Value>) -> impl Future<Output = Result<Option<R>>> + Send {
+        let q = R::query().where_(R::PRIMARY_KEY, foreign_key_value);
         async move { q.first().await }
     }
 
     /// Many-to-many through a pivot table.
     ///
-    /// `user.belongs_to_many::<Role>(&db, "role_user", "user_id", "role_id")`
-    fn belongs_to_many<R: Model>(&self, db: &Db, pivot: &str, foreign_key: &str, related_key: &str) -> ModelQuery<R> {
+    /// `user.belongs_to_many::<Role>("role_user", "user_id", "role_id")`
+    fn belongs_to_many<R: Model>(&self, pivot: &str, foreign_key: &str, related_key: &str) -> ModelQuery<R> {
         let related = format!("{}.{}", R::TABLE, R::PRIMARY_KEY);
-        let mut q = R::query(db);
+        let mut q = R::query();
         q.qb = q
             .qb
             .select(&[&format!("{}.*", R::TABLE)])
@@ -329,18 +358,18 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     }
 
     /// Polymorphic children: rows of `C` with `{name}_type = MORPH_NAME` and `{name}_id = key`.
-    fn morph_many<C: Model>(&self, db: &Db, name: &str) -> ModelQuery<C> {
-        C::query(db)
+    fn morph_many<C: Model>(&self, name: &str) -> ModelQuery<C> {
+        C::query()
             .where_(&format!("{name}_type"), Self::MORPH_NAME)
             .where_(&format!("{name}_id"), self.primary_key_value())
     }
 
     /// Polymorphic parent: `P` if `morph_type` names it, otherwise `None`.
     ///
-    /// `comment.morph_to::<Post>(&db, &comment.commentable_type, comment.commentable_id)`
-    fn morph_to<P: Model>(&self, db: &Db, morph_type: &str, id: impl Into<Value>) -> impl Future<Output = Result<Option<P>>> + Send {
+    /// `comment.morph_to::<Post>(&comment.commentable_type, comment.commentable_id)`
+    fn morph_to<P: Model>(&self, morph_type: &str, id: impl Into<Value>) -> impl Future<Output = Result<Option<P>>> + Send {
         let matches = morph_type == P::MORPH_NAME;
-        let q = P::query(db).where_(&format!("{}.{}", P::TABLE, P::PRIMARY_KEY), id);
+        let q = P::query().where_(&format!("{}.{}", P::TABLE, P::PRIMARY_KEY), id);
         async move {
             if matches {
                 q.first().await
@@ -352,13 +381,9 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
 
     /// Eager-load a has-many relation for many parents in one query.
     /// Returns children grouped by the parent's primary key (as a string).
-    fn load_many<R: Model>(
-        db: &Db,
-        parents: &[Self],
-        foreign_key: &str,
-    ) -> impl Future<Output = Result<HashMap<String, Vec<R>>>> + Send {
+    fn load_many<R: Model>(parents: &[Self], foreign_key: &str) -> impl Future<Output = Result<HashMap<String, Vec<R>>>> + Send {
         let keys: Vec<Value> = parents.iter().map(Model::primary_key_value).collect();
-        let q = R::query(db).where_in(foreign_key, keys);
+        let q = R::query().where_in(foreign_key, keys);
         let fk = foreign_key.to_string();
         async move {
             let rows = q.builder().get_rows().await?;
@@ -371,6 +396,12 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
             Ok(out)
         }
     }
+}
+
+/// The [current database](Db::current), or a handle whose queries explain
+/// why there is none.
+fn current_db() -> Db {
+    Db::current().unwrap_or_else(|e| Db::disconnected(e.message()))
 }
 
 /// A typed query for a [`Model`].
@@ -642,6 +673,23 @@ impl<M: Model> ModelQuery<M> {
     /// Fetch all.
     pub async fn get(&self) -> Result<Vec<M>> {
         self.load(self.builder()).await
+    }
+    /// Insert a row from user data (respecting `FILLABLE`/`GUARDED`) on this
+    /// query's database: `Post::on(&db).create(&input)`.
+    pub fn create<D: Serialize>(&self, data: &D) -> impl Future<Output = Result<M>> + Send {
+        let db = self.db.clone();
+        let value = serde_json::to_value(data);
+        async move {
+            let mut value = value?;
+            mass_assign::<M>(&mut value);
+            insert_model::<M>(db, value).await
+        }
+    }
+    /// Insert without mass-assignment protection (trusted data only).
+    pub fn force_create<D: Serialize>(&self, data: &D) -> impl Future<Output = Result<M>> + Send {
+        let db = self.db.clone();
+        let value = serde_json::to_value(data);
+        async move { insert_model::<M>(db, value?).await }
     }
     /// Fetch the first.
     pub async fn first(&self) -> Result<Option<M>> {

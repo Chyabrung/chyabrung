@@ -70,6 +70,24 @@ pub fn app_context(ext: &http::Extensions) -> Option<&AppContext> {
     ext.get::<Arc<AppContext>>().map(|a| &**a)
 }
 
+tokio::task_local! {
+    static CURRENT_APP: Arc<AppContext>;
+}
+
+/// Run `fut` with `ctx` as the current app (done for every request).
+pub(crate) async fn with_app_context<F: std::future::Future>(ctx: Arc<AppContext>, fut: F) -> F::Output {
+    CURRENT_APP.scope(ctx, fut).await
+}
+
+/// State registered with `App::state(value)` on the app handling the
+/// current request, without an extractor. `None` outside a request (for
+/// example in a `tokio::spawn`ed task or a background job).
+///
+/// This is how `Post::find(id)` finds the app's `Db` on its own.
+pub fn current_state<T: Clone + Send + Sync + 'static>() -> Option<T> {
+    CURRENT_APP.try_with(|c| c.state.get::<T>().cloned()).ok().flatten()
+}
+
 /// Extract shared application state registered with `App::state(value)`.
 ///
 /// ```

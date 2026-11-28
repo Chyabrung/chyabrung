@@ -180,7 +180,7 @@ impl<M: Factory> FactoryBuilder<M> {
         let items = self.make();
         let mut out = Vec::with_capacity(items.len());
         for m in items {
-            out.push(M::create(db, &m).await?);
+            out.push(M::on(db).create(&m).await?);
         }
         Ok(out)
     }

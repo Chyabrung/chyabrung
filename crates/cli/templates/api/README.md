@@ -53,7 +53,7 @@ requests/           checks the input (422 with messages if invalid)
    ▼
 controllers/        PostController::show
    ▼
-models/             Post::find(&db, 1)  →  database
+models/             Post::find(1)  →  database
    ▼
 JSON response
 ```

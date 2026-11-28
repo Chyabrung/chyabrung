@@ -4,9 +4,6 @@ use chyabrung::prelude::*;
 
 #[tokio::main]
 async fn main() {
-    if std::env::var_os("DATABASE_URL").is_none() {
-        std::env::set_var("DATABASE_URL", "sqlite://{{crate_name}}.db");
-    }
     chyabrung::config::load_dotenv();
     let db = Db::connect_env().await;
     if let Err(e) = {{crate_name}}::migrator().run(&db).await {
@@ -20,7 +17,7 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let mailer = Mailer::from_env().unwrap_or_else(|_| Mailer::log("Chyabrung SaaS <hello@example.test>"));
+    let mailer = Mailer::from_env().unwrap_or_else(|_| Mailer::log("hello@example.com"));
     let key = Key::from_env().unwrap_or_else(|_| Key::generate());
 
     // Background worker and scheduler run alongside the web server.

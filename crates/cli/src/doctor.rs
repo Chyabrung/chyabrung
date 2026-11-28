@@ -179,7 +179,7 @@ fn database(r: &mut Report, cargo_toml: Option<&str>) {
                 || Path::new("migrations").is_dir();
             if uses_db {
                 // Not fatal: the app may fall back to a default URL in code.
-                r.line(Level::Warn, "DATABASE_URL", format!("{e}; skipped connection and migration checks"));
+                r.line(Level::Warn, "database", format!("{e}; skipped connection and migration checks"));
             } else {
                 r.line(Level::Skip, "database", "not configured");
             }

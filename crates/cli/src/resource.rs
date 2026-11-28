@@ -180,11 +180,11 @@ pub fn controller_source(n: &Names, fields: &[FieldSpec], page_query: bool) -> S
     let assign: String = fields.iter().map(|f| format!("        item.{0} = input.{0};\n", f.name)).collect();
     let (index_args, page) = if page_query {
         (
-            "State(db): State<Db>, Valid(Query(q)): Valid<Query<PageQuery>>",
+            "Valid(Query(q)): Valid<Query<PageQuery>>",
             ".paginate(q.page.unwrap_or(1), q.per_page.unwrap_or(20))",
         )
     } else {
-        ("State(db): State<Db>", ".paginate(1, 20)")
+        ("", ".paginate(1, 20)")
     };
     let requests = if page_query { format!("{{PageQuery, {}Request}}", n.ty) } else { format!("{}Request", n.ty) };
     format!(
@@ -205,34 +205,34 @@ impl {ty}Controller {{
     /// List {table}, newest first.
     #[get("/")]
     async fn index({index_args}) -> Result<Json<Page<{ty}>>> {{
-        Ok(Json({ty}::query(&db).latest(){page}.await?))
+        Ok(Json({ty}::query().latest(){page}.await?))
     }}
 
     /// Create a {file}.
     #[post("/")]
-    async fn store(State(db): State<Db>, Valid(Json(input)): Valid<Json<{ty}Request>>) -> Result<(StatusCode, Json<{ty}>)> {{
-        let item = {ty}::create(&db, &input).await?;
+    async fn store(Valid(Json(input)): Valid<Json<{ty}Request>>) -> Result<(StatusCode, Json<{ty}>)> {{
+        let item = {ty}::create(&input).await?;
         Ok((StatusCode::CREATED, Json(item)))
     }}
 
     /// Show one {file} (`404` if it does not exist).
     #[get("/:id", name = "{table}.show")]
-    async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<{ty}>> {{
-        Ok(Json({ty}::find(&db, id).await?))
+    async fn show(Path(id): Path<i64>) -> Result<Json<{ty}>> {{
+        Ok(Json({ty}::find(id).await?))
     }}
 
     /// Update a {file}.
     #[put("/:id")]
-    async fn update(State(db): State<Db>, Path(id): Path<i64>, Valid(Json(input)): Valid<Json<{ty}Request>>) -> Result<Json<{ty}>> {{
-        let mut item = {ty}::find(&db, id).await?;
-{assign}        item.save(&db).await?;
-        Ok(Json(item.refresh(&db).await?))
+    async fn update(Path(id): Path<i64>, Valid(Json(input)): Valid<Json<{ty}Request>>) -> Result<Json<{ty}>> {{
+        let mut item = {ty}::find(id).await?;
+{assign}        item.save().await?;
+        Ok(Json(item.refresh().await?))
     }}
 
     /// Delete a {file}.
     #[delete("/:id")]
-    async fn destroy(State(db): State<Db>, Path(id): Path<i64>) -> Result<StatusCode> {{
-        {ty}::find(&db, id).await?.delete(&db).await?;
+    async fn destroy(Path(id): Path<i64>) -> Result<StatusCode> {{
+        {ty}::find(id).await?.delete().await?;
         Ok(StatusCode::NO_CONTENT)
     }}
 }}

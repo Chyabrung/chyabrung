@@ -340,12 +340,19 @@ impl Mailer {
     }
 
     /// Configure from env: `MAIL_MAILER` (`smtp`|`log`|`memory`), `MAIL_HOST`,
-    /// `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_ENCRYPTION`
-    /// (`tls`|`starttls`|`none`), `MAIL_FROM`.
+    /// `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SCHEME`
+    /// (`smtps` for implicit TLS, `smtp` for STARTTLS) or `MAIL_ENCRYPTION`
+    /// (`tls`|`starttls`|`none`), and the sender as `MAIL_FROM_ADDRESS` +
+    /// `MAIL_FROM_NAME` (or `MAIL_FROM="Name <addr>"`). Empty values and
+    /// `null` count as unset.
     pub fn from_env() -> Result<Self> {
         chyabrung_core::config::load_dotenv();
-        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-        let from = var("MAIL_FROM").unwrap_or_else(|| "Chyabrung <no-reply@localhost>".into());
+        let var = chyabrung_core::config::env_value;
+        let from = match (var("MAIL_FROM_ADDRESS"), var("MAIL_FROM_NAME")) {
+            (Some(addr), Some(name)) => format!("{} <{addr}>", name.replace(['<', '>', '"'], "")),
+            (Some(addr), None) => addr,
+            _ => var("MAIL_FROM").unwrap_or_else(|| "Chyabrung <no-reply@localhost>".into()),
+        };
         match var("MAIL_MAILER").as_deref().unwrap_or("smtp") {
             "log" => return Ok(Self::log(&from)),
             "memory" => return Ok(Self::memory(&from)),
@@ -355,9 +362,11 @@ impl Mailer {
             tracing::warn!("MAIL_HOST not set; mail will be logged instead of sent");
             return Ok(Self::log(&from));
         };
-        let enc = match var("MAIL_ENCRYPTION").as_deref() {
-            Some("tls") | Some("ssl") => Encryption::Tls,
-            Some("none") => Encryption::None,
+        let enc = match (var("MAIL_ENCRYPTION").as_deref(), var("MAIL_SCHEME").as_deref()) {
+            (Some("tls") | Some("ssl"), _) | (None, Some("smtps")) => Encryption::Tls,
+            (Some("none"), _) => Encryption::None,
+            // A local catcher (Mailpit, MailHog) on a non-standard port speaks plain SMTP.
+            (None, None) if matches!(var("MAIL_HOST").as_deref(), Some("127.0.0.1" | "localhost")) => Encryption::None,
             _ => Encryption::StartTls,
         };
         let default_port = match enc {

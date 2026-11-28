@@ -254,14 +254,14 @@ pub fn search_sql(dialect: chyabrung_db::Dialect, table: &str, columns: &[&str])
 }
 
 /// `chy make:search posts --columns title,body`: a migration that creates the
-/// full-text search index for the database in `DATABASE_URL`.
+/// full-text search index for the app's database (DB_CONNECTION / DATABASE_URL in .env).
 pub fn search(table: &str, columns: &str) -> CliResult {
     let table = snake(table);
     let cols: Vec<&str> = columns.split(',').map(str::trim).filter(|c| !c.is_empty()).collect();
     let dialect = match crate::db::database_url() {
-        Ok(url) => chyabrung_db::Dialect::from_url(&url).ok_or_else(|| format!("unknown database in DATABASE_URL: {url}"))?,
+        Ok(url) => chyabrung_db::Dialect::from_url(&url).ok_or_else(|| format!("unknown database URL: {url}"))?,
         Err(_) => {
-            println!("  DATABASE_URL is not set; writing SQLite SQL");
+            println!("  no database configured; writing SQLite SQL");
             chyabrung_db::Dialect::Sqlite
         }
     };

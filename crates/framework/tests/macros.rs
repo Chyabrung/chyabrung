@@ -208,12 +208,13 @@ async fn model_derive() {
     for st in s.statements() {
         db.execute(st, Vec::<Value>::new()).await.unwrap();
     }
-    let c = Category::create(&db, &json!({"name": "Drums"})).await.unwrap();
+    let c = Category::on(&db).create(&json!({"name": "Drums"})).await.unwrap();
     assert!(c.created_at.is_some());
-    Product::create(&db, &Product { sku: "CHY-1".into(), category_id: c.id, computed: Some("x".into()) }).await.unwrap();
-    let products = c.has_many::<Product>(&db, "category_id").get().await.unwrap();
+    Product::on(&db).create(&Product { sku: "CHY-1".into(), category_id: c.id, computed: Some("x".into()) }).await.unwrap();
+    // Build the query inside the scope: it picks its database when it is created.
+    let products = db.scope(async { c.has_many::<Product>("category_id").get().await }).await.unwrap();
     assert_eq!(products[0].sku, "CHY-1");
-    let found = Product::find(&db, "CHY-1").await.unwrap();
+    let found = Product::on(&db).find("CHY-1").await.unwrap();
     assert_eq!(found.category_id, c.id);
 }
 

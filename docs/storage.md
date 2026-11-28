@@ -15,7 +15,7 @@ let disk = Storage::s3(S3Config {
     path_style: false,
     public_url: Some("https://cdn.example.com".into()),
 });
-let disk = Storage::from_env()?;        // STORAGE_DRIVER=local|s3|r2 (see below)
+let disk = Storage::from_env()?;        // FILESYSTEM_DISK=local|s3|r2 (see below)
 
 App::new().state(disk)
 ```
@@ -44,13 +44,28 @@ async fn avatar(Auth(u): Auth, State(disk): State<Storage>, mut form: Multipart)
 }
 ```
 
-Environment variables for `Storage::from_env()`:
+Environment variables for `Storage::from_env()`. `FILESYSTEM_DISK` picks the disk:
 
-| driver | variables |
+| `FILESYSTEM_DISK` | variables |
 |--------|-----------|
-| `local` | `STORAGE_ROOT` (default `storage/app/public`), `STORAGE_URL` (default `/storage`) |
-| `s3` | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PUBLIC_URL` |
+| `local` (default) | `STORAGE_ROOT` (default `storage/app/public`), `STORAGE_URL` (default `/storage`) |
+| `s3` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, `AWS_URL` (public base URL), `AWS_USE_PATH_STYLE_ENDPOINT` |
 | `r2` | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_PUBLIC_URL` |
+
+`s3` works with any S3-compatible service: set `AWS_ENDPOINT` for MinIO,
+DigitalOcean Spaces or Cloudflare R2 (`https://<account>.r2.cloudflarestorage.com`,
+region `auto`). The older `STORAGE_DRIVER` and `S3_*` names still work.
+
+```dotenv
+FILESYSTEM_DISK=s3
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_DEFAULT_REGION=auto
+AWS_BUCKET=uploads
+AWS_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+AWS_URL=https://files.example.com
+AWS_USE_PATH_STYLE_ENDPOINT=true
+```
 
 Requests are signed with AWS Signature V4. The implementation is verified
 against AWS's published test vectors. Paths with `..` are rejected.

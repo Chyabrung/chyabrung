@@ -22,7 +22,8 @@ pub use body_extractors::{Form, Query, RawQuery};
 pub use cookies::{Cookie, Cookies, SameSite};
 pub use multipart::{Field, Multipart};
 pub use path::{deserialize_params, Path};
-pub use state::{app_context, state_from_parts, AppContext, Extension, State, StateMap};
+pub(crate) use state::with_app_context;
+pub use state::{app_context, current_state, state_from_parts, AppContext, Extension, State, StateMap};
 
 use crate::body::Body;
 use crate::error::{Error, Result};

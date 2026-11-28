@@ -32,8 +32,9 @@ chy --help
 | `chy docker [--force]` | `Dockerfile`, `.dockerignore` and `docker-compose.yml` (app + PostgreSQL + Redis) |
 | `chy deploy [--dry-run]` | one-command VPS deploy ([Deployment](deployment.md)) |
 
-The database commands read `DATABASE_URL` (from `.env`) or `[database] url`
-in `chyabrung.toml`. They support SQLite, PostgreSQL and MySQL.
+The database commands use the app's own settings: `DB_CONNECTION` and the
+other `DB_*` values in `.env`, or `DATABASE_URL`, or `[database] url` in
+`chyabrung.toml` (see [Configuration](configuration.md#database-settings)). They support SQLite, PostgreSQL and MySQL.
 
 Generators register new modules in the folder's `mod.rs` (for example
 `src/models/mod.rs`). Add `mod models;` to your crate root once.

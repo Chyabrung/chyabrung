@@ -137,22 +137,20 @@ fn identity_for(u: &User) -> Identity {
 // ---- handlers ----------------------------------------------------------------------
 
 async fn register(
-    State(db): State<Db>,
     State(jwt): State<Jwt>,
     Valid(Json(input)): Valid<Json<Register>>,
 ) -> Result<(StatusCode, Json<TokenResponse>)> {
     let hash = password::hash_async(input.password).await?;
     let user = User::create(
-        &db,
-        &json!({ "name": input.name, "email": input.email.to_lowercase(), "password_hash": hash, "role": "user" }),
+                &json!({ "name": input.name, "email": input.email.to_lowercase(), "password_hash": hash, "role": "user" }),
     )
     .await?;
     let token = jwt.issue(&identity_for(&user))?;
     Ok((StatusCode::CREATED, Json(TokenResponse { token, user })))
 }
 
-async fn login(State(db): State<Db>, State(jwt): State<Jwt>, Valid(Json(input)): Valid<Json<Login>>) -> Result<Json<TokenResponse>> {
-    let user: Option<User> = User::query(&db).where_("email", input.email.to_lowercase()).first().await?;
+async fn login(State(jwt): State<Jwt>, Valid(Json(input)): Valid<Json<Login>>) -> Result<Json<TokenResponse>> {
+    let user: Option<User> = User::query().where_("email", input.email.to_lowercase()).first().await?;
     let invalid = || Error::unauthorized("These credentials do not match our records.");
     let user = user.ok_or_else(invalid)?;
     if !password::verify_async(input.password, user.password_hash.clone()).await {
@@ -161,27 +159,26 @@ async fn login(State(db): State<Db>, State(jwt): State<Jwt>, Valid(Json(input)):
     Ok(Json(TokenResponse { token: jwt.issue(&identity_for(&user))?, user }))
 }
 
-async fn me(Auth(id): Auth, State(db): State<Db>) -> Result<Json<User>> {
-    Ok(Json(User::find(&db, id.id.parse::<i64>().unwrap_or_default()).await?))
+async fn me(Auth(id): Auth) -> Result<Json<User>> {
+    Ok(Json(User::find(id.id.parse::<i64>().unwrap_or_default()).await?))
 }
 
-async fn list_posts(State(db): State<Db>, Query(p): Query<Paging>) -> Result<Json<Page<Post>>> {
-    let page = Post::query(&db).where_("published", true).latest().paginate(p.page.unwrap_or(1), p.per_page.unwrap_or(10)).await?;
+async fn list_posts(Query(p): Query<Paging>) -> Result<Json<Page<Post>>> {
+    let page = Post::query().where_("published", true).latest().paginate(p.page.unwrap_or(1), p.per_page.unwrap_or(10)).await?;
     Ok(Json(page))
 }
 
-async fn create_post(Auth(id): Auth, State(db): State<Db>, State(cache): State<Cache>, Valid(Json(input)): Valid<Json<PostInput>>) -> Result<(StatusCode, Json<Post>)> {
+async fn create_post(Auth(id): Auth, State(cache): State<Cache>, Valid(Json(input)): Valid<Json<PostInput>>) -> Result<(StatusCode, Json<Post>)> {
     let post = Post::create(
-        &db,
-        &json!({ "user_id": id.id.parse::<i64>().unwrap_or_default(), "title": input.title, "body": input.body, "published": input.published }),
+                &json!({ "user_id": id.id.parse::<i64>().unwrap_or_default(), "title": input.title, "body": input.body, "published": input.published }),
     )
     .await?;
     cache.forget("stats").await?;
     Ok((StatusCode::CREATED, Json(post)))
 }
 
-async fn show_post(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<Post>> {
-    Ok(Json(Post::find(&db, id).await?))
+async fn show_post(Path(id): Path<i64>) -> Result<Json<Post>> {
+    Ok(Json(Post::find(id).await?))
 }
 
 fn ensure_owner(id: &Identity, post: &Post, permission: &str) -> Result<()> {
@@ -192,28 +189,28 @@ fn ensure_owner(id: &Identity, post: &Post, permission: &str) -> Result<()> {
     }
 }
 
-async fn update_post(Auth(id): Auth, State(db): State<Db>, Path(pid): Path<i64>, Valid(Json(input)): Valid<Json<PostInput>>) -> Result<Json<Post>> {
-    let mut post = Post::find(&db, pid).await?;
+async fn update_post(Auth(id): Auth, Path(pid): Path<i64>, Valid(Json(input)): Valid<Json<PostInput>>) -> Result<Json<Post>> {
+    let mut post = Post::find(pid).await?;
     ensure_owner(&id, &post, "posts.update")?;
     post.title = input.title;
     post.body = input.body;
     post.published = input.published;
-    post.save(&db).await?;
-    Ok(Json(post.refresh(&db).await?))
+    post.save().await?;
+    Ok(Json(post.refresh().await?))
 }
 
-async fn delete_post(Auth(id): Auth, State(db): State<Db>, State(cache): State<Cache>, Path(pid): Path<i64>) -> Result<StatusCode> {
-    let post = Post::find(&db, pid).await?;
+async fn delete_post(Auth(id): Auth, State(cache): State<Cache>, Path(pid): Path<i64>) -> Result<StatusCode> {
+    let post = Post::find(pid).await?;
     ensure_owner(&id, &post, "posts.delete")?;
-    post.delete(&db).await?;
+    post.delete().await?;
     cache.forget("stats").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn stats(State(db): State<Db>, State(cache): State<Cache>) -> Result<Json<serde_json::Value>> {
+async fn stats(State(cache): State<Cache>) -> Result<Json<serde_json::Value>> {
     let v = cache
         .remember("stats", Some(Duration::from_secs(60)), || async {
-            Ok(json!({ "users": User::query(&db).count().await?, "posts": Post::query(&db).count().await? }))
+            Ok(json!({ "users": User::query().count().await?, "posts": Post::query().count().await? }))
         })
         .await?;
     Ok(Json(v))

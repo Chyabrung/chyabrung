@@ -35,7 +35,7 @@ async fn search(
 ) -> Result<Json<Vec<Post>>> {
     let ua = headers.get("user-agent").unwrap_or("?");
     tracing::info!(%ua, "search");
-    Ok(Json(Post::query(&db).where_like("title", format!("%{}%", s.q)).get().await?))
+    Ok(Json(Post::query().where_like("title", format!("%{}%", s.q)).get().await?))
 }
 ```
 

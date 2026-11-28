@@ -9,15 +9,21 @@ App::new().state(mailer)
 
 ```dotenv
 MAIL_MAILER=smtp            # smtp | log | memory
+MAIL_SCHEME=null            # null: STARTTLS (587) | smtps: TLS (465)
 MAIL_HOST=smtp.postmarkapp.com
 MAIL_PORT=587
 MAIL_USERNAME=...
 MAIL_PASSWORD=...
-MAIL_ENCRYPTION=starttls    # starttls (587) | tls (465) | none (local dev, e.g. Mailpit on 1025)
-MAIL_FROM="Shop <hello@shop.test>"
+MAIL_FROM_ADDRESS="hello@shop.test"
+MAIL_FROM_NAME="${APP_NAME}"
 ```
 
-If `MAIL_HOST` is unset, mail is logged instead of sent.
+New projects start with `MAIL_MAILER=log` (messages go to the log). For a
+local mail catcher such as Mailpit, use `MAIL_MAILER=smtp` with
+`MAIL_HOST=127.0.0.1` and its SMTP port (`1025`); plain SMTP is used for
+`127.0.0.1` and `localhost`. `MAIL_ENCRYPTION=starttls|tls|none` and
+`MAIL_FROM="Shop <hello@shop.test>"` are also accepted. Empty values and
+`null` count as unset. If `MAIL_HOST` is unset, mail is logged instead of sent.
 
 ## Sending
 

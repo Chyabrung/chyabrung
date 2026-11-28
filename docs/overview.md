@@ -37,7 +37,7 @@ use chyabrung::ui::prelude::*;
 pub async fn page(cx: PageContext) -> Result<impl IntoView> {
     let slug = cx.param("slug").unwrap_or_default().to_string();
     let db: Db = cx.state()?;
-    let post: Post = Post::query(&db).where_("slug", slug).first_or_fail().await?;
+    let post: Post = Post::query().where_("slug", slug).first_or_fail().await?;
     cx.title(post.title.clone());
     Ok(view! {
         <article>

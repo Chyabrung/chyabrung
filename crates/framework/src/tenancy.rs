@@ -231,6 +231,19 @@ impl Middleware for Tenancy {
                 }
                 None => {}
             }
+            // Database per tenant: models without `&db` (`Post::find(id)`)
+            // must use the tenant's database for the rest of the request.
+            #[cfg(feature = "db")]
+            if let Some(t) = req.extensions().get::<Tenant>().cloned() {
+                let dbs = chyabrung_core::extract::app_context(req.extensions())
+                    .and_then(|c| c.state().get::<TenantDatabases>().cloned());
+                if let Some(dbs) = dbs {
+                    return match dbs.get(&t).await {
+                        Ok(db) => db.scope(next(req)).await,
+                        Err(e) => e.into_response(),
+                    };
+                }
+            }
             next(req).await
         })
     }

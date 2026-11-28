@@ -4,18 +4,10 @@ use crate::util::{ok, step, CliResult};
 use chyabrung_db::{Db, Migrator};
 use std::path::Path;
 
+/// The app's database URL, resolved exactly as the app does it
+/// (`DATABASE_URL`, then `DB_CONNECTION` + `DB_*`, then `chyabrung.toml`).
 pub(crate) fn database_url() -> CliResult<String> {
-    let _ = dotenvy::dotenv();
-    if let Ok(u) = std::env::var("DATABASE_URL") {
-        return Ok(u);
-    }
-    let cfg = crate::util::config();
-    cfg.get("database")
-        .and_then(|d| d.get("url"))
-        .and_then(|u| u.as_str())
-        .map(chyabrung_core::config::interpolate)
-        .filter(|u| !u.is_empty())
-        .ok_or_else(|| "DATABASE_URL is not set (add it to .env or [database] url in chyabrung.toml)".into())
+    chyabrung_core::config::database_url()
 }
 
 pub(crate) fn runtime() -> CliResult<tokio::runtime::Runtime> {

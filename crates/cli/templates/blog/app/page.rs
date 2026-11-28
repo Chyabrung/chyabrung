@@ -4,8 +4,7 @@ use chyabrung::ui::prelude::*;
 
 pub async fn page(cx: PageContext) -> Result<impl IntoView> {
     cx.title("Home");
-    let db: Db = cx.state()?;
-    let posts = Post::query(&db).order_by_desc("id").get().await?;
+    let posts = Post::query().order_by_desc("id").get().await?;
     let list = if posts.is_empty() {
         view! { <p class="text-stone-500">"No posts yet. Run `chy db:seed` or write one!"</p> }.into_any()
     } else {

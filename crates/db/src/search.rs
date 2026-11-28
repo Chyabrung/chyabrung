@@ -19,7 +19,7 @@
 //! Then search through a model with `#[model(searchable = "title, body")]`:
 //!
 //! ```ignore
-//! let hits = Post::search(&db, "drum").limit(10).get().await?;
+//! let hits = Post::on(&db).search("drum").limit(10).get().await?;
 //! ```
 //!
 //! User input is always bound, never spliced into SQL. On SQLite it is also

@@ -14,8 +14,8 @@ pub struct PostController;
 impl PostController {
     /// Published posts, newest first (`?page=1&per_page=10`).
     #[get("/")]
-    async fn index(State(db): State<Db>, Valid(Query(q)): Valid<Query<PageQuery>>) -> Result<Json<Page<Post>>> {
-        let page = Post::query(&db)
+    async fn index(Valid(Query(q)): Valid<Query<PageQuery>>) -> Result<Json<Page<Post>>> {
+        let page = Post::query()
             .where_("published", true)
             .latest()
             .paginate(q.page.unwrap_or(1), q.per_page.unwrap_or(10))
@@ -27,13 +27,11 @@ impl PostController {
     #[post("/")]
     async fn store(
         Auth(user): Auth,
-        State(db): State<Db>,
         State(cache): State<Cache>,
         Valid(Json(input)): Valid<Json<PostRequest>>,
     ) -> Result<(StatusCode, Json<Post>)> {
         let post = Post::create(
-            &db,
-            &json!({
+                        &json!({
                 "user_id": user.id.parse::<i64>().unwrap_or_default(),
                 "title": input.title,
                 "body": input.body,
@@ -47,42 +45,40 @@ impl PostController {
 
     /// One post (`404` if it does not exist).
     #[get("/:id", name = "posts.show")]
-    async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<Post>> {
-        Ok(Json(Post::find(&db, id).await?))
+    async fn show(Path(id): Path<i64>) -> Result<Json<Post>> {
+        Ok(Json(Post::find(id).await?))
     }
 
     /// Update a post (its author or an editor).
     #[put("/:id")]
     async fn update(
         Auth(user): Auth,
-        State(db): State<Db>,
         Path(id): Path<i64>,
         Valid(Json(input)): Valid<Json<PostRequest>>,
     ) -> Result<Json<Post>> {
-        let mut post = Post::find(&db, id).await?;
+        let mut post = Post::find(id).await?;
         if !post.can_be_changed_by(&user, "posts.update") {
             return Err(Error::forbidden("You can only change your own posts."));
         }
         post.title = input.title;
         post.body = input.body;
         post.published = input.published;
-        post.save(&db).await?;
-        Ok(Json(post.refresh(&db).await?))
+        post.save().await?;
+        Ok(Json(post.refresh().await?))
     }
 
     /// Delete a post (its author or an admin).
     #[delete("/:id")]
     async fn destroy(
         Auth(user): Auth,
-        State(db): State<Db>,
         State(cache): State<Cache>,
         Path(id): Path<i64>,
     ) -> Result<StatusCode> {
-        let post = Post::find(&db, id).await?;
+        let post = Post::find(id).await?;
         if !post.can_be_changed_by(&user, "posts.delete") {
             return Err(Error::forbidden("You can only change your own posts."));
         }
-        post.delete(&db).await?;
+        post.delete().await?;
         cache.forget("stats").await?;
         Ok(StatusCode::NO_CONTENT)
     }

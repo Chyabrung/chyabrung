@@ -17,12 +17,73 @@
 `App::new()` loads `.env.<APP_ENV>` and `.env`. Variables already set in the
 process environment always win.
 
+New projects get a `.env` like this:
+
 ```dotenv
+APP_NAME="shop"
 APP_ENV=development
 APP_KEY=base64:...            # chy key:generate
-DATABASE_URL=sqlite://app.db
-REDIS_URL=redis://127.0.0.1:6379
-RUST_LOG=info,chyabrung::sql=debug
+APP_HOST=127.0.0.1
+APP_PORT=2007
+
+DB_CONNECTION=sqlite
+# DB_HOST=127.0.0.1
+# DB_PORT=3306
+# DB_DATABASE=shop
+# DB_USERNAME=root
+# DB_PASSWORD=
+
+MAIL_MAILER=log
+MAIL_SCHEME=null
+MAIL_HOST=127.0.0.1
+MAIL_PORT=2525
+MAIL_USERNAME=null
+MAIL_PASSWORD=null
+MAIL_FROM_ADDRESS="hello@example.com"
+MAIL_FROM_NAME="${APP_NAME}"
+
+FILESYSTEM_DISK=local
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_DEFAULT_REGION=auto
+AWS_BUCKET=
+AWS_ENDPOINT=
+AWS_URL=
+AWS_USE_PATH_STYLE_ENDPOINT=true
+
+RUST_LOG=info
+```
+
+Empty values and `null` count as unset, and `${VAR}` refers to another variable.
+
+### Database settings
+
+The app, `chy migrate` and the other commands find the database the same way
+(first match wins):
+
+1. `DATABASE_URL`, a full URL such as `postgres://user:pass@host:5432/shop`
+   (Docker and most hosting providers set this);
+2. `DB_CONNECTION` with the `DB_*` settings:
+
+   | `DB_CONNECTION` | Uses | Defaults |
+   |---|---|---|
+   | `sqlite` | `DB_DATABASE`: the file | `database/database.sqlite` (the folder is created) |
+   | `pgsql` (or `postgres`) | `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | `127.0.0.1`, `5432` |
+   | `mysql` (or `mariadb`) | the same | `127.0.0.1`, `3306` |
+
+   Passwords with special characters need no escaping;
+3. `[database] url` in `chyabrung.toml`;
+4. SQLite at `database/database.sqlite`.
+
+To use MySQL, enable the driver with `chy add mysql`, then set:
+
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=shop
+DB_USERNAME=root
+DB_PASSWORD=secret
 ```
 
 ## `chyabrung.toml`
@@ -31,9 +92,6 @@ RUST_LOG=info,chyabrung::sql=debug
 [app]
 name = "shop"
 port = 2007
-
-[database]
-url = "${DATABASE_URL:-sqlite://shop.db}"
 
 [mail]
 from = "Shop <hello@shop.test>"
@@ -51,10 +109,10 @@ let mail: Mail = cfg.section("mail")?;
 App::new().config(cfg);                             // then State<Config> in handlers
 ```
 
-Lookup order for `cfg.get("database.url")`:
-1. the environment variable `DATABASE_URL`,
-2. `[environments.<env>.database] url`,
-3. `[database] url`.
+Lookup order for `cfg.get("app.port")`:
+1. the environment variable `APP_PORT` (dots become underscores, upper-cased),
+2. `[environments.<env>.app] port`,
+3. `[app] port`.
 
 `${VAR}` and `${VAR:-default}` are expanded in strings.
 

@@ -31,7 +31,7 @@ struct NewPost {
     body: String,
 }
 
-async fn create_post(State(db): State<Db>, session: Session, Form(form): Form<HashMap<String, String>>) -> Result<Redirect> {
+async fn create_post(session: Session, Form(form): Form<HashMap<String, String>>) -> Result<Redirect> {
     let input = NewPost {
         title: form.get("title").cloned().unwrap_or_default(),
         body: form.get("body").cloned().unwrap_or_default(),
@@ -41,7 +41,7 @@ async fn create_post(State(db): State<Db>, session: Session, Form(form): Form<Ha
         return Ok(Redirect::to("/posts/new"));
     }
     let slug = slugify(&input.title);
-    Post::create(&db, &json!({ "slug": slug, "title": input.title, "body": input.body, "created_at": chyabrung::db::model::now() }))
+    Post::create(&json!({ "slug": slug, "title": input.title, "body": input.body, "created_at": chyabrung::db::model::now() }))
         .await?;
     Ok(Redirect::to(format!("/posts/{slug}")))
 }

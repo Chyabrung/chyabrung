@@ -71,7 +71,7 @@ anything that implements `IntoResponse`.
 pub struct Post { pub id: i64, pub slug: String, pub title: String, pub body: String }
 
 async fn show(Path(slug): Path<String>, State(db): State<Db>) -> Result<Json<Post>> {
-    let post = Post::query(&db).where_("slug", slug).first_or_fail().await?;   // 404 if missing
+    let post = Post::query().where_("slug", slug).first_or_fail().await?;   // 404 if missing
     Ok(Json(post))
 }
 ```
