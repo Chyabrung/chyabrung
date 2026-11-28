@@ -1,8 +1,7 @@
 //! Create, read, update and delete posts.
 //!
-//! A controller groups the routes of one feature under a prefix, like a
-//! NestJS `@Controller('posts')`: every method with a `#[get]`, `#[post]`, ...
-//! attribute is a route. It is mounted in `src/routes.rs`, inside `/api`.
+//! A controller groups the routes of one feature under a prefix: every
+//! method with a `#[get]`, `#[post]`, ... attribute is a route. It is mounted in `src/routes.rs`, inside `/api`.
 
 use crate::models::Post;
 use crate::requests::{PageQuery, PostRequest};

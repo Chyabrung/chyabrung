@@ -1,7 +1,7 @@
 //! Procedural macros for Chyabrung. Use them through the `chyabrung` crate:
 //!
 //! - `#[get("/path")]`, `#[post]`, `#[put]`, `#[patch]`, `#[delete]` — route attributes
-//! - `#[controller("/prefix")]` — NestJS-style controllers: route attributes on the methods of an `impl` block
+//! - `#[controller("/prefix")]` — controllers: route attributes on the methods of an `impl` block
 //! - `#[derive(ToSchema)]` — OpenAPI schemas (also emitted by `Validate` and `Model`)
 //! - `#[derive(Validate)]` with `#[validate(required, email, min = 1, max = 10, regex = "..", custom = "fn", url, nested, message = "..")]`
 //! - `#[derive(Model)]` with `#[model(table = "users", primary_key = "id")]`
@@ -41,7 +41,7 @@ pub fn route(attr: TokenStream, item: TokenStream) -> TokenStream {
         .into()
 }
 
-/// A NestJS-style controller: an `impl` block whose `async fn`s carry route
+/// A controller: an `impl` block whose `async fn`s carry route
 /// attributes, all served under one prefix.
 ///
 /// ```ignore

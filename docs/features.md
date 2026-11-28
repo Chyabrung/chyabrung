@@ -7,7 +7,7 @@ Everything Chyabrung includes, how to switch subsystems on with Cargo features, 
 <table>
 <tr><th>Area</th><th>What you get</th></tr>
 <tr><td><b>HTTP core</b></td><td>App builder · HTTP/1.1 + HTTP/2 (h2c) · graceful shutdown · <code>IntoResponse</code> for strings, <code>Json</code>, <code>Html</code>, status codes, tuples, <code>Redirect</code> and cookies · structured JSON errors · developer error pages</td></tr>
-<tr><td><b>Routing</b></td><td>All HTTP methods · <code>:params</code> and <code>*wildcards</code> · groups and prefixes · named routes with <code>UrlFor</code> · <code>#[get("/path")]</code> attributes · NestJS-style <code>#[controller("/posts")]</code> · automatic 404 / 405 / HEAD / OPTIONS</td></tr>
+<tr><td><b>Routing</b></td><td>All HTTP methods · <code>:params</code> and <code>*wildcards</code> · groups and prefixes · named routes with <code>UrlFor</code> · <code>#[get("/path")]</code> attributes · <code>#[controller("/posts")]</code> controllers · automatic 404 / 405 / HEAD / OPTIONS</td></tr>
 <tr><td><b>API docs</b></td><td>OpenAPI 3.1 generated from routes, handler signatures and <code>requests/</code> / <code>models/</code> types · validation rules as schema constraints · Swagger UI at <code>/docs</code></td></tr>
 <tr><td><b>Extractors</b></td><td><code>Path</code> · <code>Query</code> · <code>Json</code> · <code>Form</code> · <code>State</code> · <code>Headers</code> · <code>Cookies</code> · <code>Multipart</code> uploads · <code>Extension</code> · <code>Valid&lt;T&gt;</code></td></tr>
 <tr><td><b>Middleware</b></td><td>Plain <code>next(req)</code> functions · logger · CORS · gzip/deflate · rate limiting · request IDs · timeouts · secure headers</td></tr>

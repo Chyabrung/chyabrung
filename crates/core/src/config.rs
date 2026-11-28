@@ -363,7 +363,7 @@ mod tests {
 }
 
 /// A setting from the environment, treating empty values and the word
-/// `null` (as in Laravel-style `.env` files) as unset.
+/// `null` (common in `.env` files) as unset.
 pub fn env_value(key: &str) -> Option<String> {
     std::env::var(key).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && !v.eq_ignore_ascii_case("null"))
 }

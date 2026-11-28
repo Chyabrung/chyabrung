@@ -1,4 +1,4 @@
-//! `#[controller("/prefix")]`: NestJS-style controllers.
+//! `#[controller("/prefix")]`: controllers that group routes under a prefix.
 //!
 //! ```ignore
 //! pub struct PostController;

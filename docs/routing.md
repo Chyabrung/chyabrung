@@ -82,8 +82,8 @@ Available: `#[get]`, `#[post]`, `#[put]`, `#[patch]`, `#[delete]`, `#[head]`,
 
 ## Controllers
 
-A controller groups the routes of one feature under a prefix, like a NestJS
-`@Controller('posts')` with `@Get()` methods:
+A controller groups the routes of one feature under one prefix. Each method
+with a route attribute becomes a route:
 
 ```rust
 pub struct PostController;
