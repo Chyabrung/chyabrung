@@ -28,6 +28,7 @@ use syn::{Attribute, Expr, Ident, ImplItem, ItemImpl, LitStr, Token};
 struct ControllerArgs {
     prefix: LitStr,
     middleware: Vec<Expr>,
+    tag: Option<LitStr>,
 }
 
 fn parse_controller_args(input: ParseStream) -> syn::Result<ControllerArgs> {
@@ -36,6 +37,7 @@ fn parse_controller_args(input: ParseStream) -> syn::Result<ControllerArgs> {
         return Err(syn::Error::new(prefix.span(), "controller prefixes must start with `/`"));
     }
     let mut middleware = Vec::new();
+    let mut tag = None;
     while input.peek(Token![,]) {
         input.parse::<Token![,]>()?;
         if input.is_empty() {
@@ -45,11 +47,16 @@ fn parse_controller_args(input: ParseStream) -> syn::Result<ControllerArgs> {
         input.parse::<Token![=]>()?;
         if key == "middleware" {
             middleware.push(input.parse::<Expr>()?);
+        } else if key == "tag" {
+            tag = Some(input.parse::<LitStr>()?);
         } else {
-            return Err(syn::Error::new(key.span(), "unknown controller option; expected `middleware = <expr>`"));
+            return Err(syn::Error::new(
+                key.span(),
+                "unknown controller option; expected `middleware = <expr>` or `tag = \"...\"`",
+            ));
         }
     }
-    Ok(ControllerArgs { prefix, middleware })
+    Ok(ControllerArgs { prefix, middleware, tag })
 }
 
 /// The HTTP method of a route attribute, by its last path segment
@@ -78,6 +85,15 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     if !imp.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(&imp.generics, "`#[controller]` does not support generic controllers"));
     }
+
+    // OpenAPI tag and operationId prefix: `PostController` → "Post" / "post".
+    let ty_name = match &*imp.self_ty {
+        syn::Type::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default(),
+        _ => String::new(),
+    };
+    let base = ty_name.strip_suffix("Controller").filter(|b| !b.is_empty()).unwrap_or(&ty_name).to_string();
+    let tag = args.tag.as_ref().map(LitStr::value).unwrap_or_else(|| base.clone());
+    let op_prefix = snake(&base);
 
     let mut routes = Vec::new();
     for item in &mut imp.items {
@@ -118,9 +134,20 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         let path = &route_args.path;
         let ident = &f.sig.ident;
         let name = route_args.name.as_ref().map(|n| quote!(.name(#n)));
+        // Read before the rustdoc line below is added, so it stays out of the OpenAPI description.
+        let doc_calls = crate::openapi::route_doc(
+            &f.sig,
+            &f.attrs,
+            crate::openapi::DocCtx {
+                method: &method_str,
+                path: &crate::route::join(&args.prefix.value(), &path.value()),
+                tag: Some(tag.clone()).filter(|t| !t.is_empty()),
+                operation_id: if op_prefix.is_empty() { ident.to_string() } else { format!("{op_prefix}_{ident}") },
+            },
+        );
         let doc = format!("\n\nRoute `{method_str} {}` (relative to the controller prefix).", path.value());
         f.attrs.push(syn::parse_quote!(#[doc = #doc]));
-        routes.push(quote!(.route(#method_ts, #path, Self::#ident) #name));
+        routes.push(quote!(.route(#method_ts, #path, Self::#ident) #name #doc_calls));
     }
     if routes.is_empty() {
         return Err(syn::Error::new_spanned(
@@ -141,4 +168,19 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             }
         }
     })
+}
+
+fn snake(s: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if c.is_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }

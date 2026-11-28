@@ -30,6 +30,31 @@ fn number(expr: &Expr) -> syn::Result<(TokenStream, String)> {
     }
 }
 
+/// Statements turning validation rules into schema constraints on `s`.
+fn schema_rules(r: &Rules) -> TokenStream {
+    let oa = quote!(::chyabrung::openapi);
+    let mut out = Vec::new();
+    if r.min.is_some() || r.max.is_some() {
+        let opt = |v: &Option<(TokenStream, String)>| match v {
+            Some((n, _)) => quote!(::core::option::Option::Some(#n)),
+            None => quote!(::core::option::Option::None),
+        };
+        let (min, max) = (opt(&r.min), opt(&r.max));
+        out.push(quote!(let s = #oa::constrain(s, #min, #max);));
+    }
+    let mut set = |k: &str, v: TokenStream| out.push(quote!(let s = #oa::annotate(s, #k, ::chyabrung::serde_json::json!(#v));));
+    if r.email {
+        set("format", quote!("email"));
+    }
+    if r.url {
+        set("format", quote!("uri"));
+    }
+    if let Some(re) = &r.regex {
+        set("pattern", quote!(#re));
+    }
+    quote!(#(#out)*)
+}
+
 fn parse_rules(field: &syn::Field) -> syn::Result<Rules> {
     let mut r = Rules::default();
     for attr in field.attrs.iter().filter(|a| a.path().is_ident("validate")) {
@@ -178,7 +203,17 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             });
         }
     }
+    // OpenAPI schema with the rules as constraints (so `ToSchema` and `Model`
+    // step aside when a field has `#[validate]` rules).
+    let schema_impl = {
+        // The rules parsed without error above, so `unwrap_or_default` never hides one.
+        crate::openapi::derive_schema(&input, crate::openapi::Side::Input, |f| {
+            parse_rules(f).map(|r| schema_rules(&r)).unwrap_or_default()
+        })?
+    };
     Ok(quote! {
+        #schema_impl
+
         impl #impl_g #v::Validate for #name #ty_g #where_c {
             #[allow(unused_imports)]
             fn validate(&self) -> ::std::result::Result<(), #v::ValidationErrors> {

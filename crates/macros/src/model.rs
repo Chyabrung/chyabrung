@@ -112,7 +112,9 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut hooks = false;
     let mut fillable: Vec<String> = Vec::new();
     let mut guarded: Vec<String> = Vec::new();
+    let mut searchable: Vec<String> = Vec::new();
     let mut morph_name: Option<String> = None;
+    let mut no_schema = false;
     for attr in input.attrs.iter().filter(|a| a.path().is_ident("model")) {
         attr.parse_nested_meta(|m| {
             let key = m.path.get_ident().map(|i| i.to_string()).unwrap_or_default();
@@ -124,10 +126,12 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 "hooks" => hooks = true,
                 "fillable" => fillable = list(&m.value()?.parse::<LitStr>()?.value()),
                 "guarded" => guarded = list(&m.value()?.parse::<LitStr>()?.value()),
+                "searchable" => searchable = list(&m.value()?.parse::<LitStr>()?.value()),
                 "morph_name" => morph_name = Some(m.value()?.parse::<LitStr>()?.value()),
+                "no_schema" => no_schema = true,
                 _ => {
                     return Err(m.error(
-                        "expected `table`, `primary_key`, `timestamps`, `soft_deletes`, `hooks`, `fillable`, `guarded` or `morph_name`",
+                        "expected `table`, `primary_key`, `timestamps`, `soft_deletes`, `hooks`, `fillable`, `guarded`, `searchable`, `morph_name` or `no_schema`",
                     ))
                 }
             }
@@ -190,6 +194,9 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         if pk.as_deref() == Some(col.as_str()) || (pk.is_none() && col == "id") {
             pk_field = Some(ident.clone());
         }
+    }
+    if let Some(bad) = searchable.iter().find(|s| !columns.contains(s)) {
+        return Err(syn::Error::new_spanned(name, format!("searchable column `{bad}` is not a field of {name}")));
     }
     let pk_name = pk.unwrap_or_else(|| "id".to_string());
     let pk_value = match &pk_field {
@@ -294,6 +301,13 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     } else {
         quote!(impl #impl_g #db::ModelHooks for #name #ty_g #where_c {})
     };
+    // OpenAPI schema, unless turned off or `#[derive(Validate)]` (seen through
+    // its `#[validate]` field rules) already emits one.
+    let schema_impl = if no_schema || crate::openapi::has_validate_rules(&input) {
+        quote!()
+    } else {
+        crate::openapi::derive_schema(&input, crate::openapi::Side::Output, |_| quote!())?
+    };
     Ok(quote! {
         impl #impl_g #db::Model for #name #ty_g #where_c {
             const TABLE: &'static str = #table;
@@ -302,6 +316,7 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             const SOFT_DELETES: bool = #soft_deletes;
             const FILLABLE: &'static [&'static str] = &[#(#fillable),*];
             const GUARDED: &'static [&'static str] = &[#(#guarded),*];
+            const SEARCHABLE: &'static [&'static str] = &[#(#searchable),*];
             #morph
             fn columns() -> &'static [&'static str] {
                 &[#(#columns),*]
@@ -312,5 +327,6 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             #relations_fn
         }
         #hooks_impl
+        #schema_impl
     })
 }

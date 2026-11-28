@@ -176,7 +176,8 @@ let fresh = u.refresh(&db).await?;
 ```
 
 Model options: `#[model(table = "...", primary_key = "...", timestamps,
-soft_deletes, fillable = "a, b", guarded = "role, is_admin", morph_name = "...", hooks)]`.
+soft_deletes, fillable = "a, b", guarded = "role, is_admin", searchable = "title, body",
+morph_name = "...", hooks)]`.
 
 - **Mass assignment:** `create` and `fill` keep only `fillable` columns
   (when set) and always drop `guarded` ones. `force_create` bypasses both,
@@ -283,6 +284,44 @@ Available hooks: `creating(&mut data)`, `created`, `updating(&mut data)`,
 cancels the operation. Hooks run for `create`, `save` and `delete` on a
 model, not for bulk `query().update()` / `query().delete()`.
 
+### Full-text search
+
+Mark the columns to search, create the index once in a migration, then call
+`search`. It uses each database's own search engine, not `LIKE`:
+
+```rust
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model(searchable = "title, body")]
+struct Post { id: i64, title: String, body: String, published: bool }
+
+// migration
+schema.search_index("posts", &["title", "body"]);   // down: schema.drop_search_index("posts")
+
+// query: best matches first, chains like any other query
+let hits = Post::search(&db, "drum").where_("published", true).paginate(page, 20).await?;
+let rows: Vec<serde_json::Value> = db.table("posts").search(&["title", "body"], "drum").get().await?;
+```
+
+| database   | how it searches | what `search_index` creates |
+|------------|-----------------|-----------------------------|
+| PostgreSQL | `to_tsvector('english', …) @@ websearch_to_tsquery('english', ?)`, ranked by `ts_rank` | a GIN index on the same expression |
+| MySQL      | `MATCH (…) AGAINST (? IN NATURAL LANGUAGE MODE)`, ranked by its score | a `FULLTEXT` index |
+| SQLite     | FTS5 `MATCH`, ranked by `bm25` | a `posts_fts` FTS5 table (porter stemming) plus triggers that keep it in sync; existing rows are indexed |
+
+- The search term is always a bound parameter. On SQLite, every word is
+  quoted so FTS5 operators typed by users (`AND`, `*`, `"`) are plain text,
+  and all words must match. PostgreSQL accepts web-style syntax:
+  `"snare drum"`, `drum or tabla`, `drum -snare`.
+- PostgreSQL and SQLite match word stems (`drums` finds `drum`). MySQL matches
+  whole words and ignores words shorter than `innodb_ft_min_token_size` (3).
+- An empty or blank term leaves the query unchanged (all rows).
+- Soft-deleted rows stay hidden, as in every other query.
+- Call `.reorder()` to drop the relevance order, e.g. for `latest()`.
+- On SQLite the FTS table is keyed by the integer primary key. Use
+  `search_index_by_key` and `search_by_key` if it isn't `id`.
+- If you write the migration in SQL, `chyabrung_db::search::index_statements`
+  returns the exact statements for a dialect.
+
 ### Chunking
 
 ```rust
@@ -304,12 +343,12 @@ target (`RUST_LOG=chyabrung::sql=debug`).
 
 ## Testing against real databases
 
-The ORM test suite (`crates/framework/tests/orm.rs`) always runs on SQLite.
-It also runs on real servers when these variables are set:
+The ORM and search test suites (`crates/framework/tests/orm.rs`, `search.rs`) always run on SQLite.
+They also run on real servers when these variables are set:
 
 ```sh
-CHY_TEST_POSTGRES_URL=postgres://user:pass@localhost/chyabrung_test cargo test -p chyabrung --features full --test orm
-CHY_TEST_MYSQL_URL=mysql://user:pass@localhost/chyabrung_test       cargo test -p chyabrung --features full --test orm
+CHY_TEST_POSTGRES_URL=postgres://user:pass@localhost/chyabrung_test cargo test -p chyabrung --features full --test orm --test search
+CHY_TEST_MYSQL_URL=mysql://user:pass@localhost/chyabrung_test       cargo test -p chyabrung --features full --test orm --test search
 ```
 
 Use a dedicated database: the tests drop and recreate their tables. CI runs

@@ -6,6 +6,7 @@ A JSON API built with [Chyabrung](https://github.com/Chyabrung/chyabrung) 🥁.
 
 ```sh
 chy dev          # http://127.0.0.1:2007, rebuilds and restarts on every save
+                 # API docs (Swagger UI): http://127.0.0.1:2007/docs
 cargo test       # run the tests in tests/
 chy build        # optimized release build
 ```
@@ -20,7 +21,7 @@ chy build        # optimized release build
 │   ├── routes.rs            ★ every URL of the app: start here
 │   ├── controllers/         handlers that answer requests, one file per feature
 │   │   ├── auth_controller.rs     register, login, me
-│   │   ├── post_controller.rs     index, store, show, update, destroy
+│   │   ├── post_controller.rs     #[controller("/posts")]: index, store, show, update, destroy
 │   │   ├── stats_controller.rs
 │   │   ├── upload_controller.rs
 │   │   └── realtime_controller.rs Server-Sent Events and WebSocket
@@ -50,7 +51,7 @@ middleware          logging, CORS, auth... (src/lib.rs)
    ▼
 requests/           checks the input (422 with messages if invalid)
    ▼
-controllers/        post_controller::show
+controllers/        PostController::show
    ▼
 models/             Post::find(&db, 1)  →  database
    ▼
@@ -59,16 +60,41 @@ JSON response
 
 ## Adding a feature: comments
 
+One command writes the whole feature and connects it:
+
 ```sh
-chy make:model Comment -m              # src/models/comment.rs + a migration
-chy make:controller CommentController  # src/controllers/comment_controller.rs
+chy make:resource Comment --fields "body:text,post_id:int,approved:bool"
 chy migrate                            # create the table
+cargo test                             # includes the new tests/comment.rs
 ```
 
-1. Edit the migration in `migrations/` to add your columns, and the fields in `src/models/comment.rs`.
-2. Add a `CommentRequest` with validation rules in `src/requests/`.
-3. Connect the URLs in `src/routes.rs`, e.g. `.get("/comments", comment_controller::index)`.
-4. Add a test in `tests/`.
+It creates:
+
+| File | What it is |
+|---|---|
+| `src/models/comment.rs` | the `Comment` model |
+| `migrations/..._create_comments_table.*.sql` | the table |
+| `src/requests/comment.rs` | `CommentRequest` with validation rules |
+| `src/controllers/comment_controller.rs` | `#[controller("/comments")]` with index, store, show, update, destroy |
+| `src/routes.rs` | `.mount(CommentController)` added inside `/api` |
+| `tests/comment.rs` | a create/read/update/delete test |
+
+Field types: `string`, `text`, `int`, `float`, `bool`; add `?` for an optional
+column (`bio:text?`). Without `--fields` you get one `name` column. Then edit
+the files as you like: for example add an `Auth(user): Auth` argument to a
+handler to require a logged-in user.
+
+Smaller generators exist for single pieces: `chy make:model Comment -m`,
+`chy make:controller CommentController`, `chy make:migration add_bio_to_users`.
+
+## API docs
+
+`/docs` shows Swagger UI and `/openapi.json` the OpenAPI 3.1 spec, generated
+from the routes when the app starts. For `#[controller]` and `#[get]`-style
+routes, the handler's doc comment becomes the summary, and its arguments
+document the request body (`Json<PostRequest>`), query (`Query<PageQuery>`),
+path parameters, login (`Auth`) and validation (`422`). Types in `requests/`
+and `models/` describe themselves; for other types add `#[derive(ToSchema)]`.
 
 ## Endpoints
 
@@ -86,3 +112,4 @@ chy migrate                            # create the table
 | `POST` | `/api/upload` | upload a file (logged in, multipart) |
 | `GET` | `/api/events` | live events (Server-Sent Events) |
 | `GET` | `/ws` | WebSocket echo |
+| `GET` | `/docs` | API docs (Swagger UI), from `/openapi.json` |

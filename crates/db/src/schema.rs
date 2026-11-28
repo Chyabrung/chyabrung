@@ -347,6 +347,32 @@ impl Schema {
         });
     }
 
+    /// Create the full-text search index for `columns` (see [`crate::search`]):
+    /// a GIN index on PostgreSQL, a `FULLTEXT` index on MySQL, and an FTS5
+    /// table with sync triggers on SQLite (keyed by the integer `id` column).
+    ///
+    /// # Panics
+    /// If `columns` is empty or a name is not a plain identifier.
+    pub fn search_index(&mut self, table: &str, columns: &[&str]) {
+        self.search_index_by_key(table, "id", columns);
+    }
+
+    /// [`search_index`](Self::search_index) for a table whose integer key is not `id`.
+    ///
+    /// # Panics
+    /// If `columns` is empty or a name is not a plain identifier.
+    pub fn search_index_by_key(&mut self, table: &str, key: &str, columns: &[&str]) {
+        match crate::search::index_statements(self.dialect, table, key, columns) {
+            Ok(stmts) => self.statements.extend(stmts),
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    /// Remove what [`search_index`](Self::search_index) created.
+    pub fn drop_search_index(&mut self, table: &str) {
+        self.statements.extend(crate::search::drop_index_statements(self.dialect, table));
+    }
+
     /// A raw statement.
     pub fn raw(&mut self, sql: impl Into<String>) {
         self.statements.push(sql.into());

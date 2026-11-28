@@ -4,7 +4,7 @@ use crate::util::{ok, run as exec, step, which, CliResult};
 use std::path::Path;
 use std::process::Command;
 
-fn supports_hydration() -> bool {
+pub(crate) fn supports_hydration() -> bool {
     std::fs::read_to_string("Cargo.toml")
         .map(|s| s.contains("cdylib") && s.contains("hydrate"))
         .unwrap_or(false)

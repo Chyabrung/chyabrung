@@ -7,7 +7,8 @@
 **Quick tour:** [Chyabrung at a glance](overview.md), short code examples of the API, pages and server functions.
 
 ## Backend
-- [Routing](routing.md): methods, params, groups, named routes, route attributes, responses
+- [Routing](routing.md): methods, params, groups, named routes, route attributes, controllers, responses
+- [API docs](openapi.md): OpenAPI spec and Swagger UI generated from routes and types
 - [Requests and extractors](extractors.md): Path, Query, Json, Form, State, Headers, Cookies, Multipart, uploads
 - [Middleware](middleware.md): `next(req)`, logger, CORS, compression, rate limiting, request IDs, timeouts, secure headers
 - [Configuration, errors and logging](configuration.md): `.env`, `chyabrung.toml`, environments, JSON errors, dev error pages, tracing

@@ -7,8 +7,13 @@ mod build;
 mod db;
 mod deploy;
 mod dev;
+mod docker;
+mod doctor;
+mod maintenance;
 mod make;
 mod new;
+mod resource;
+mod routes;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -66,12 +71,31 @@ enum Cmd {
         #[arg(short, long)]
         migration: bool,
     },
-    /// Generate a controller with CRUD handlers
+    /// Generate a controller (`#[controller]` with CRUD handlers)
     #[command(name = "make:controller")]
     MakeController { name: String },
+    /// Generate a full resource: model, migration, request, controller, route and test
+    #[command(name = "make:resource")]
+    MakeResource {
+        /// e.g. `Comment`
+        name: String,
+        /// Columns, e.g. "body:text,post_id:int,approved:bool,note:string?"
+        /// (types: string, text, int, float, bool; `?` = optional). Default: "name:string"
+        #[arg(short, long)]
+        fields: Option<String>,
+    },
     /// Generate a migration (`create_posts_table` pre-fills CREATE TABLE)
     #[command(name = "make:migration")]
     MakeMigration { name: String },
+    /// Generate a migration that adds a full-text search index (for `Model::search`)
+    #[command(name = "make:search")]
+    MakeSearch {
+        /// Table, e.g. `posts`
+        table: String,
+        /// Columns to search, e.g. "title,body"
+        #[arg(short, long)]
+        columns: String,
+    },
     /// Generate a middleware
     #[command(name = "make:middleware")]
     MakeMiddleware { name: String },
@@ -84,6 +108,26 @@ enum Cmd {
     /// Generate a seeder SQL file
     #[command(name = "make:seeder")]
     MakeSeeder { name: String },
+    /// Put the app into maintenance mode: a 503 "back soon" page (admins and the bypass URL get through)
+    Down {
+        /// Message shown to visitors
+        #[arg(short, long)]
+        message: Option<String>,
+        /// Seconds clients should wait before retrying (Retry-After header)
+        #[arg(long)]
+        retry: Option<u64>,
+        /// Bypass path: opening /<secret> lets you use the site (default: random)
+        #[arg(long)]
+        secret: Option<String>,
+        /// Don't create a bypass URL
+        #[arg(long, conflicts_with = "secret")]
+        no_secret: bool,
+        /// Let an IP address through (repeatable)
+        #[arg(long)]
+        allow: Vec<String>,
+    },
+    /// End maintenance mode
+    Up,
     /// Run pending migrations
     Migrate,
     /// Roll back the last batch of migrations
@@ -108,6 +152,23 @@ enum Cmd {
         #[arg(long)]
         show: bool,
     },
+    /// Print every route: method, path, name and middleware
+    Routes {
+        /// Extra cargo features
+        #[arg(long)]
+        features: Option<String>,
+        /// Print JSON instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check the setup: APP_KEY, database, migrations, port and tools
+    Doctor,
+    /// Generate a Dockerfile, .dockerignore and docker-compose.yml (app + PostgreSQL + Redis)
+    Docker {
+        /// Overwrite existing files
+        #[arg(long)]
+        force: bool,
+    },
     /// Deploy to a VPS: build, upload, systemd, Nginx and Let's Encrypt
     Deploy {
         /// Print the plan and generated files without running anything
@@ -125,17 +186,26 @@ fn main() {
         Cmd::Build { static_site, no_wasm } => build::run(static_site, !no_wasm),
         Cmd::MakeModel { name, migration } => make::model(&name, migration),
         Cmd::MakeController { name } => make::controller(&name),
+        Cmd::MakeResource { name, fields } => resource::run(&name, fields.as_deref()),
         Cmd::MakeMigration { name } => make::migration(&name).map(|_| ()),
+        Cmd::MakeSearch { table, columns } => make::search(&table, &columns),
         Cmd::MakeMiddleware { name } => make::middleware(&name),
         Cmd::MakeJob { name } => make::job(&name),
         Cmd::MakePage { path } => make::page(&path),
         Cmd::MakeSeeder { name } => make::seeder(&name),
+        Cmd::Down { message, retry, secret, no_secret, allow } => {
+            maintenance::down(maintenance::DownOptions { message, retry, secret, no_secret, allow })
+        }
+        Cmd::Up => maintenance::up(),
         Cmd::Migrate => db::migrate(),
         Cmd::MigrateRollback { step } => db::rollback(step),
         Cmd::MigrateStatus => db::status(),
         Cmd::MigrateFresh => db::fresh(),
         Cmd::DbSeed => db::seed(),
         Cmd::KeyGenerate { show } => util::key_generate(show),
+        Cmd::Routes { features, json } => routes::run(features.as_deref(), json),
+        Cmd::Doctor => doctor::run(),
+        Cmd::Docker { force } => docker::run(force),
         Cmd::Deploy { dry_run } => deploy::run(dry_run),
     };
     if let Err(e) = result {

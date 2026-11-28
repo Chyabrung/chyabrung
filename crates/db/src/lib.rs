@@ -8,6 +8,7 @@
 //! - [`Model`]: typed models with relations, eager loading, scopes, hooks and mass-assignment rules
 //! - [`Schema`] + [`Migrator`]: migrations with up/down (Rust or SQL files)
 //! - [`Seeder`], [`Factory`], [`Faker`]: test and demo data
+//! - [`search`]: full-text search on each database's own engine (`Post::search(&db, "drum")`)
 //! - [`Cache`]: memory or Redis with `get` / `set` / `remember`
 //!
 //! Enable drivers with the `sqlite` (default), `postgres` and `mysql` features.
@@ -24,6 +25,7 @@ pub mod model;
 pub mod query;
 pub mod relation;
 pub mod schema;
+pub mod search;
 pub mod seed;
 pub mod value;
 

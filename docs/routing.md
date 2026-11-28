@@ -80,6 +80,47 @@ App::new().mount(hello);
 Available: `#[get]`, `#[post]`, `#[put]`, `#[patch]`, `#[delete]`, `#[head]`,
 `#[options]` and `#[route("METHOD", "/path")]`.
 
+## Controllers
+
+A controller groups the routes of one feature under a prefix, like a NestJS
+`@Controller('posts')` with `@Get()` methods:
+
+```rust
+pub struct PostController;
+
+#[controller("/posts")]
+impl PostController {
+    /// List posts.
+    #[get("/")]
+    async fn index(State(db): State<Db>) -> Result<Json<Vec<Post>>> {
+        Ok(Json(Post::query(&db).latest().get().await?))
+    }
+
+    #[get("/:id", name = "posts.show")]
+    async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<Post>> {
+        Ok(Json(Post::find(&db, id).await?))
+    }
+
+    #[post("/")]
+    async fn store(Valid(Json(input)): Valid<Json<PostRequest>>) -> StatusCode {
+        StatusCode::CREATED
+    }
+
+    // No route attribute: an ordinary helper.
+    fn page_size() -> u64 { 20 }
+}
+
+App::new().mount(PostController);                      // /posts, /posts/:id
+App::new().group("/api", |r| r.mount(PostController)); // /api/posts, /api/posts/:id
+```
+
+- Handlers are `async fn` without `self`; share data with `.state(...)` and `State<T>`.
+- Controller middleware: `#[controller("/admin", middleware = require_role("admin"))]`
+  (repeat `middleware = ...` for several). It runs only for that controller's routes.
+- `tag = "Posts"` sets the section in the [API docs](openapi.md) (default: the name without `Controller`).
+- `chy make:controller PostController` writes one; `chy make:resource Post` also
+  writes the model, migration, request type and a test, and mounts it.
+
 ## 404, 405, HEAD and OPTIONS
 
 - Unknown paths → `404` JSON (`{"error":{"status":404,"code":"not_found",...}}`),

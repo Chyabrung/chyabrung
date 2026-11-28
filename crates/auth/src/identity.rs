@@ -143,6 +143,25 @@ impl std::ops::Deref for Auth {
     }
 }
 
+/// A request rule: the logged-in user has `role`. Use it to let admins
+/// through maintenance mode:
+///
+/// ```ignore
+/// App::new()
+///     .middleware(authenticate().jwt(jwt))
+///     .maintenance(Maintenance::new().allow(has_role("admin")));
+/// ```
+pub fn has_role(role: impl Into<String>) -> impl Fn(&chyabrung_core::Request) -> bool + Send + Sync + 'static {
+    let role = role.into();
+    move |req| req.extensions().get::<Identity>().is_some_and(|id| id.has_role(&role))
+}
+
+/// A request rule: the logged-in user has `permission` (wildcards allowed).
+pub fn has_permission(permission: impl Into<String>) -> impl Fn(&chyabrung_core::Request) -> bool + Send + Sync + 'static {
+    let permission = permission.into();
+    move |req| req.extensions().get::<Identity>().is_some_and(|id| id.can(&permission))
+}
+
 impl FromRequestParts for Auth {
     async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
         parts

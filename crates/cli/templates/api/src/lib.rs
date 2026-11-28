@@ -6,6 +6,7 @@
 //! |--------------------|----------------------------------------------------|-------------------------------------|
 //! | `src/routes.rs`    | every URL of the app (start here)                  | edit by hand                        |
 //! | `src/controllers/` | handlers: read the request, return a response      | `chy make:controller PostController`|
+//! | (all of the above) | a whole feature: model to test, routes mounted     | `chy make:resource Comment`         |
 //! | `src/models/`      | one struct per database table                      | `chy make:model Post -m`            |
 //! | `src/requests/`    | incoming data and its validation rules             | add a file by hand                  |
 //! | `src/middleware/`  | code that runs before or after handlers            | `chy make:middleware EnsureAdmin`   |
@@ -23,6 +24,8 @@ pub mod requests;
 pub mod routes;
 
 use chyabrung::prelude::*;
+use chyabrung::auth::has_role;
+use chyabrung::maintenance::Maintenance;
 use chyabrung::storage::Storage;
 use std::time::Duration;
 
@@ -52,10 +55,16 @@ pub fn app(db: Db, jwt: Jwt, cache: Cache, storage: Storage) -> App {
         .middleware(compression())
         .middleware(timeout(Duration::from_secs(30)))
         .middleware(authenticate().jwt(jwt)) // `Authorization: Bearer <token>` → logged-in user
+        // `chy down` shows a "back soon" page to everyone except admins and
+        // the bypass URL it prints; `chy up` ends it.
+        .maintenance(Maintenance::new().allow(has_role("admin")).except("/assets"))
         // Files: `public/` at /assets, uploads at /storage.
         .static_files("/assets", "public")
         .static_files("/storage", "storage/public")
-        .body_limit(10 * 1024 * 1024); // allow uploads up to 10 MB
+        .body_limit(10 * 1024 * 1024) // allow uploads up to 10 MB
+        // API docs generated from the routes and the requests/ and models/ types:
+        // Swagger UI at /docs, the OpenAPI spec at /openapi.json.
+        .openapi(OpenApi::new("{{app_name}}", env!("CARGO_PKG_VERSION")));
 
     routes::register(app)
 }

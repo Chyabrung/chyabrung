@@ -20,6 +20,7 @@ pub mod error;
 pub mod extract;
 pub mod handler;
 pub mod logging;
+pub mod maintenance;
 pub mod middleware;
 pub mod openapi;
 pub mod request;
@@ -44,7 +45,7 @@ pub use middleware::{Middleware, Next};
 pub use openapi::{OpenApi, RouteDoc, ToSchema};
 pub use request::{ConnectInfo, MatchedPath, PathParams, Request, RequestExt};
 pub use response::{Html, IntoResponse, IntoResponseParts, Json, Redirect, Response, ResponseExt};
-pub use router::{RouteDef, Router, UrlFor};
+pub use router::{RouteDef, RouteInfo, Router, UrlFor};
 pub use validation::{Valid, Validate, ValidationErrors};
 pub use welcome::welcome;
 

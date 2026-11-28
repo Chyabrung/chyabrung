@@ -292,3 +292,174 @@ async fn subdomain_tenancy_and_scoping() {
     c.get("/notes").host("acme.example.com").send().await.assert_json(json!(["acme note"]));
     c.get("/notes").host("globex.example.com").send().await.assert_json(json!(["globex note"]));
 }
+
+// ---- OpenAPI ----------------------------------------------------------------------
+
+#[allow(dead_code)]
+mod docs_api {
+    use chyabrung::openapi::{OpenApi, ToSchema};
+    use chyabrung::prelude::*;
+
+    /// A new article.
+    #[derive(Debug, Deserialize, Validate)]
+    #[serde(rename_all = "camelCase")]
+    pub struct ArticleRequest {
+        /// The headline.
+        #[validate(required, min = 3, max = 200)]
+        pub title: String,
+        #[validate(email)]
+        pub author_email: Option<String>,
+        #[serde(default)]
+        pub draft: bool,
+    }
+
+    #[derive(Debug, Deserialize, Validate)]
+    pub struct ListQuery {
+        #[validate(min = 1)]
+        pub page: Option<u64>,
+    }
+
+    #[derive(Debug, Clone, Serialize, Deserialize, Model)]
+    pub struct Article {
+        pub id: i64,
+        pub title: String,
+        #[serde(skip_serializing)]
+        pub secret: String,
+    }
+
+    #[derive(Serialize, ToSchema)]
+    #[serde(rename_all = "lowercase")]
+    pub enum Status {
+        Draft,
+        Published,
+    }
+
+    pub struct ArticleController;
+
+    #[controller("/articles")]
+    impl ArticleController {
+        /// List articles.
+        ///
+        /// Newest first.
+        #[get("/")]
+        async fn index(Valid(Query(_q)): Valid<Query<ListQuery>>) -> Result<Json<Vec<Article>>> {
+            Ok(Json(vec![]))
+        }
+
+        #[get("/:id")]
+        async fn show(Path(id): Path<i64>) -> Json<Article> {
+            Json(Article { id, title: "t".into(), secret: "s".into() })
+        }
+
+        /// Create an article.
+        #[post("/")]
+        async fn store(Valid(Json(a)): Valid<Json<ArticleRequest>>) -> (StatusCode, Json<Article>) {
+            (StatusCode::CREATED, Json(Article { id: 1, title: a.title, secret: String::new() }))
+        }
+
+        #[delete("/:id")]
+        async fn destroy(Path(_id): Path<i64>) -> StatusCode {
+            StatusCode::NO_CONTENT
+        }
+
+        #[get("/status")]
+        async fn status() -> Json<Status> {
+            Json(Status::Draft)
+        }
+    }
+
+    pub fn app() -> App {
+        App::bare()
+            .mount(ArticleController)
+            .get("/plain/:slug", |Path(s): Path<String>| async move { s })
+            .doc(|d| d.summary("Plain route").tag("Misc"))
+            .get("/hidden", || async { "x" })
+            .doc(|d| d.hidden())
+            .openapi(OpenApi::new("Test API", "1.2.3"))
+    }
+
+    pub fn status_schema() -> serde_json::Value {
+        let mut c = chyabrung::openapi::Components::default();
+        Status::schema(&mut c);
+        c.schemas()["Status"].clone()
+    }
+}
+
+#[tokio::test]
+async fn openapi_spec_and_docs_page() {
+    let c = TestClient::new(docs_api::app());
+    let spec: serde_json::Value = c.get("/openapi.json").send().await.assert_ok().json();
+    assert_eq!(spec["openapi"], "3.1.0");
+    assert_eq!(spec["info"]["version"], "1.2.3");
+
+    let index = &spec["paths"]["/articles"]["get"];
+    assert_eq!(index["summary"], "List articles.");
+    assert_eq!(index["description"], "Newest first.");
+    assert_eq!(index["tags"][0], "Article");
+    assert_eq!(index["operationId"], "article_index");
+    assert_eq!(index["parameters"][0]["name"], "page");
+    assert_eq!(index["parameters"][0]["in"], "query");
+    assert_eq!(index["parameters"][0]["required"], false);
+    assert!(index["responses"]["422"].is_object());
+    assert_eq!(index["responses"]["200"]["content"]["application/json"]["schema"]["items"]["$ref"], "#/components/schemas/Article");
+
+    let store = &spec["paths"]["/articles"]["post"];
+    assert_eq!(store["requestBody"]["content"]["application/json"]["schema"]["$ref"], "#/components/schemas/ArticleRequest");
+    assert!(store["responses"]["201"].is_object());
+
+    let show = &spec["paths"]["/articles/{id}"]["get"];
+    assert_eq!(show["parameters"][0]["schema"]["type"], "integer");
+    assert!(show["responses"]["404"].is_object());
+    assert!(spec["paths"]["/articles/{id}"]["delete"]["responses"]["204"].is_object());
+
+    let req = &spec["components"]["schemas"]["ArticleRequest"];
+    assert_eq!(req["description"], "A new article.");
+    assert_eq!(req["properties"]["title"]["minLength"], 3);
+    assert_eq!(req["properties"]["title"]["maxLength"], 200);
+    assert_eq!(req["properties"]["title"]["description"], "The headline.");
+    assert_eq!(req["properties"]["authorEmail"]["format"], "email");
+    assert_eq!(req["required"], json!(["title"]));
+
+    let article = &spec["components"]["schemas"]["Article"];
+    assert!(article["properties"].get("secret").is_none(), "skip_serializing fields stay out of responses");
+    assert_eq!(docs_api::status_schema()["enum"], json!(["draft", "published"]));
+
+    assert_eq!(spec["paths"]["/plain/{slug}"]["get"]["summary"], "Plain route");
+    assert!(spec["paths"].get("/hidden").is_none());
+    assert!(spec["paths"].get("/openapi.json").is_none());
+
+    c.get("/docs").html().send().await.assert_ok().assert_see("swagger-ui").assert_see("/openapi.json");
+}
+
+/// Deriving `Validate` with `Model` or `ToSchema` emits one `ToSchema` impl.
+#[allow(dead_code)]
+mod combined_derives {
+    use chyabrung::openapi::ToSchema;
+    use chyabrung::prelude::*;
+
+    #[derive(Debug, Clone, Serialize, Deserialize, Validate, Model)]
+    pub struct Tag {
+        pub id: i64,
+        #[validate(min = 2)]
+        pub name: String,
+    }
+
+    #[derive(Debug, Deserialize, Validate, ToSchema)]
+    pub struct Both {
+        #[validate(min = 1)]
+        pub x: i64,
+    }
+
+    #[derive(Debug, Clone, Serialize, Deserialize, Validate, Model)]
+    #[model(no_schema)]
+    pub struct NoRules {
+        pub id: i64,
+    }
+
+    #[test]
+    fn one_schema_each() {
+        let mut c = chyabrung::openapi::Components::default();
+        Tag::schema(&mut c);
+        assert_eq!(c.schemas()["Tag"]["properties"]["name"]["minLength"], 2);
+    }
+}

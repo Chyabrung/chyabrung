@@ -168,7 +168,7 @@ crate-type = ["cdylib", "rlib"]
 hydrate = ["chyabrung/hydrate"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-chyabrung = { version = "0.1", features = ["sqlite", "auth", "ui"] }
+chyabrung = { version = "0.2", features = ["sqlite", "auth", "ui"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"

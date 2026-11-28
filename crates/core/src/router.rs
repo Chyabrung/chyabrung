@@ -2,7 +2,7 @@
 
 use crate::error::{Error, Result};
 use crate::handler::{into_endpoint, Endpoint, Handler};
-use crate::middleware::{wrap, BoxMiddleware, Middleware};
+use crate::middleware::{chain_names, wrap, BoxMiddleware, Middleware};
 use crate::openapi::RouteDoc;
 use crate::request::{MatchedPath, PathParams, Request};
 use crate::response::{IntoResponse, Redirect, Response};
@@ -24,6 +24,24 @@ pub(crate) struct RouteEntry {
     /// OpenAPI details; `None` for raw endpoints (static files, internals),
     /// which are left out of the spec.
     pub(crate) doc: Option<RouteDoc>,
+    /// Route name set with `.name(...)`.
+    pub(crate) name: Option<String>,
+    /// Names of group/router middleware already wrapped around `endpoint`,
+    /// outermost first (for `chy routes`).
+    pub(crate) middleware: Vec<String>,
+}
+
+/// One row of [`App::route_table`](crate::App::route_table), as printed by `chy routes`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RouteInfo {
+    /// `GET`, `POST`, ... or `ANY`.
+    pub method: String,
+    /// The path pattern, e.g. `/users/:id`.
+    pub path: String,
+    /// The route name, if one was given with `.name(...)`.
+    pub name: Option<String>,
+    /// Middleware that runs for this route, outermost first.
+    pub middleware: Vec<String>,
 }
 
 /// A collection of routes, used for the app itself and for route groups.
@@ -156,7 +174,7 @@ impl Router {
     /// Register a raw [`Endpoint`].
     pub fn endpoint(mut self, method: Option<Method>, path: &str, endpoint: Endpoint) -> Self {
         let path = join_path(&self.prefix, path);
-        self.routes.push(RouteEntry { method, path, endpoint, doc: None });
+        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, middleware: Vec::new() });
         self
     }
 
@@ -164,9 +182,10 @@ impl Router {
     /// [`UrlFor`].
     pub fn name(mut self, name: impl Into<String>) -> Self {
         let name = name.into();
-        match self.routes.last() {
+        match self.routes.last_mut() {
             Some(r) => {
                 let path = r.path.clone();
+                r.name = Some(name.clone());
                 self.names.push((name, path));
             }
             None => self.errors.push(format!("`.name(\"{name}\")` called before any route was added")),
@@ -213,9 +232,12 @@ impl Router {
 
     fn absorb(mut self, child: Router, keep_fallback: bool) -> Self {
         let chain = child.middleware;
+        let chain_label = chain_names(&chain);
         for r in child.routes {
             let endpoint = wrap(chain.clone(), r.endpoint);
-            self.routes.push(RouteEntry { method: r.method, path: r.path, endpoint, doc: r.doc });
+            let mut middleware = chain_label.clone();
+            middleware.extend(r.middleware);
+            self.routes.push(RouteEntry { method: r.method, path: r.path, endpoint, doc: r.doc, name: r.name, middleware });
         }
         self.names.extend(child.names);
         self.errors.extend(child.errors);
@@ -241,6 +263,21 @@ impl Router {
         self.routes
             .iter()
             .map(|r| (r.method.as_ref().map(|m| m.to_string()).unwrap_or_else(|| "ANY".into()), r.path.clone()))
+            .collect()
+    }
+
+    /// Every route with its name and middleware; `outer` is middleware that
+    /// wraps this router from the outside (the app's global middleware).
+    pub fn route_table(&self, outer: &[String]) -> Vec<RouteInfo> {
+        let own = chain_names(&self.middleware);
+        self.routes
+            .iter()
+            .map(|r| RouteInfo {
+                method: r.method.as_ref().map(|m| m.to_string()).unwrap_or_else(|| "ANY".into()),
+                path: r.path.clone(),
+                name: r.name.clone(),
+                middleware: outer.iter().chain(&own).chain(&r.middleware).cloned().collect(),
+            })
             .collect()
     }
 

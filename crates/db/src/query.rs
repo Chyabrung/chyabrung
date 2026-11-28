@@ -43,6 +43,8 @@ impl Clause {
 enum Order {
     Column(String, bool),
     Raw(String),
+    /// Raw expression with `?` bindings (e.g. a search rank).
+    RawBind(String, Vec<Value>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +164,21 @@ pub struct Page<T> {
     pub last_page: u64,
 }
 
+impl<T: chyabrung_core::ToSchema> chyabrung_core::ToSchema for Page<T> {
+    fn schema(c: &mut chyabrung_core::openapi::Components) -> serde_json::Value {
+        let int = serde_json::json!({ "type": "integer", "format": "int64" });
+        serde_json::json!({
+            "type": "object",
+            "description": "One page of results.",
+            "properties": {
+                "data": { "type": "array", "items": T::schema(c) },
+                "total": int, "per_page": int, "current_page": int, "last_page": int,
+            },
+            "required": ["data", "total", "per_page", "current_page", "last_page"],
+        })
+    }
+}
+
 impl<T> Page<T> {
     /// Whether there is a next page.
     pub fn has_more(&self) -> bool {
@@ -266,6 +283,10 @@ impl QueryBuilder {
     }
 
     /// Mark the query invalid; it fails with `msg` when executed.
+    pub(crate) fn dialect(&self) -> Dialect {
+        self.db.dialect
+    }
+
     pub(crate) fn with_error(mut self, msg: String) -> Self {
         self.fail(msg);
         self
@@ -574,6 +595,31 @@ impl QueryBuilder {
         self.order_by("created_at")
     }
 
+    /// Raw `ORDER BY` expression with `?` bindings.
+    pub fn order_by_raw_bind(mut self, expr: &str, binds: impl IntoIterator<Item = Value>) -> Self {
+        self.orders.push(Order::RawBind(expr.into(), binds.into_iter().collect()));
+        self
+    }
+
+    /// Full-text search over `columns` using the database's own engine,
+    /// ordered by relevance. See [`crate::search`] for the index each
+    /// database needs. An empty `term` leaves the query unchanged.
+    ///
+    /// ```
+    /// # async fn run(db: chyabrung_db::Db) -> chyabrung_core::Result<()> {
+    /// let rows: Vec<serde_json::Value> = db.table("posts").search(&["title", "body"], "drum").limit(10).get().await?;
+    /// # Ok(()) }
+    /// ```
+    pub fn search(self, columns: &[&str], term: &str) -> Self {
+        crate::search::apply(self, "id", columns, term)
+    }
+
+    /// Like [`search`](Self::search) for a table whose integer key is not `id`
+    /// (SQLite maps FTS rows to that column).
+    pub fn search_by_key(self, key: &str, columns: &[&str], term: &str) -> Self {
+        crate::search::apply(self, key, columns, term)
+    }
+
     /// Remove all orderings.
     pub fn reorder(mut self) -> Self {
         self.orders.clear();
@@ -821,16 +867,15 @@ impl QueryBuilder {
 
     fn render_tail(&self, sql: &mut Sql) {
         let d = self.d();
-        if !self.orders.is_empty() {
-            let o: Vec<String> = self
-                .orders
-                .iter()
-                .map(|o| match o {
-                    Order::Column(c, desc) => format!("{} {}", d.quote_ident(c), if *desc { "DESC" } else { "ASC" }),
-                    Order::Raw(r) => r.clone(),
-                })
-                .collect();
-            sql.push(&format!(" ORDER BY {}", o.join(", ")));
+        for (i, o) in self.orders.iter().enumerate() {
+            sql.push(if i == 0 { " ORDER BY " } else { ", " });
+            match o {
+                Order::Column(c, desc) => {
+                    sql.push(&format!("{} {}", d.quote_ident(c), if *desc { "DESC" } else { "ASC" }))
+                }
+                Order::Raw(r) => sql.push(r),
+                Order::RawBind(r, binds) => sql.push_raw_with_binds(r, binds),
+            }
         }
         match (self.limit, self.offset) {
             (Some(l), Some(o)) => sql.push(&format!(" LIMIT {l} OFFSET {o}")),

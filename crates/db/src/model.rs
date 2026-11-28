@@ -154,6 +154,8 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     const GUARDED: &'static [&'static str] = &[];
     /// The value stored in `*_type` columns of polymorphic relations.
     const MORPH_NAME: &'static str = Self::TABLE;
+    /// Columns used by [`search`](Model::search) (`#[model(searchable = "title, body")]`).
+    const SEARCHABLE: &'static [&'static str] = &[];
 
     /// Persisted column names.
     fn columns() -> &'static [&'static str];
@@ -174,6 +176,14 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
             withs: Vec::new(),
             _m: PhantomData,
         }
+    }
+
+    /// Full-text search over [`SEARCHABLE`](Model::SEARCHABLE) columns,
+    /// best matches first. Returns a query, so it chains:
+    /// `Post::search(&db, "drum").where_("published", true).paginate(1, 20)`.
+    /// The table needs a search index; see [`crate::search`].
+    fn search(db: &Db, term: &str) -> ModelQuery<Self> {
+        Self::query(db).search(term)
     }
 
     /// Find by primary key (404 if missing).
@@ -458,6 +468,20 @@ impl<M: Model> ModelQuery<M> {
         fn lock_for_update();
         /// See [`QueryBuilder::shared_lock`].
         fn shared_lock();
+    }
+
+    /// Full-text search over the model's [`SEARCHABLE`](Model::SEARCHABLE)
+    /// columns, ordered by relevance. See [`Model::search`].
+    pub fn search(mut self, term: &str) -> Self {
+        self.qb = if M::SEARCHABLE.is_empty() {
+            self.qb.with_error(format!(
+                "{} has no searchable columns; add #[model(searchable = \"col1, col2\")]",
+                M::TABLE
+            ))
+        } else {
+            self.qb.search_by_key(M::PRIMARY_KEY, M::SEARCHABLE, term)
+        };
+        self
     }
 
     /// See [`QueryBuilder::where_`].

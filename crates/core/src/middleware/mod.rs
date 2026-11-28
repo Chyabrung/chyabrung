@@ -47,6 +47,46 @@ pub type Next = Box<dyn FnOnce(Request) -> BoxFuture<'static, Response> + Send>;
 pub trait Middleware: Send + Sync + 'static {
     /// Handle the request, optionally calling `next`.
     fn handle(&self, req: Request, next: Next) -> BoxFuture<'static, Response>;
+
+    /// A short name shown by `chy routes`. Defaults to the type or function
+    /// name in snake case (`Cors` → `cors`, `async fn auth` → `auth`).
+    fn name(&self) -> String {
+        short_type_name(std::any::type_name::<Self>())
+    }
+}
+
+/// `chyabrung_auth::guard::guest_only::{{closure}}` → `guest_only`,
+/// `chyabrung_core::middleware::cors::Cors` → `cors`,
+/// `my_app::RequestIdMiddleware<T>` → `request_id`.
+pub fn short_type_name(full: &str) -> String {
+    // Drop generic arguments.
+    let base = match full.find('<') {
+        Some(i) => &full[..i],
+        None => full,
+    };
+    let last = base
+        .split("::")
+        .filter(|s| !s.is_empty() && !s.starts_with('{'))
+        .last()
+        .unwrap_or(base);
+    let last = if last.len() > "Middleware".len() { last.strip_suffix("Middleware").unwrap_or(last) } else { last };
+    let mut out = String::new();
+    for (i, c) in last.chars().enumerate() {
+        if c.is_uppercase() {
+            if i > 0 && !out.ends_with('_') {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Names of a middleware chain, outermost first.
+pub(crate) fn chain_names(chain: &[BoxMiddleware]) -> Vec<String> {
+    chain.iter().map(|m| m.name()).collect()
 }
 
 impl<F, Fut, R> Middleware for F
@@ -97,4 +137,18 @@ where
     R: IntoResponse,
 {
     f
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::short_type_name;
+
+    #[test]
+    fn short_names() {
+        assert_eq!(short_type_name("chyabrung_core::middleware::cors::Cors"), "cors");
+        assert_eq!(short_type_name("chyabrung_core::middleware::request_id::RequestIdMiddleware"), "request_id");
+        assert_eq!(short_type_name("chyabrung_auth::guard::guest_only::{{closure}}"), "guest_only");
+        assert_eq!(short_type_name("my_app::auth"), "auth");
+        assert_eq!(short_type_name("my_app::Wrap<my_app::Inner>"), "wrap");
+    }
 }

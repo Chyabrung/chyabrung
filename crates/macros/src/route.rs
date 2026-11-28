@@ -55,6 +55,11 @@ pub fn expand(method: Option<&str>, attr: TokenStream, item: TokenStream) -> syn
     let method_ts = method_tokens(&method_str);
     let path = &args.path;
     let name = args.name.as_ref().map(|n| quote!(.name(#n)));
+    let doc_calls = crate::openapi::route_doc(
+        &func.sig,
+        &func.attrs,
+        crate::openapi::DocCtx { method: &method_str, path: &path.value(), tag: None, operation_id: ident.to_string() },
+    );
     let doc = format!("Route `{method_str} {}` (register with `App::mount({ident})`).", path.value());
     Ok(quote! {
         #[doc = #doc]
@@ -65,7 +70,7 @@ pub fn expand(method: Option<&str>, attr: TokenStream, item: TokenStream) -> syn
         impl ::chyabrung::RouteDef for #ident {
             fn register(self, router: ::chyabrung::Router) -> ::chyabrung::Router {
                 #func
-                router.route(#method_ts, #path, #ident) #name
+                router.route(#method_ts, #path, #ident) #name #doc_calls
             }
         }
     })
@@ -83,4 +88,11 @@ pub(crate) fn method_tokens(method: &str) -> TokenStream {
             quote!(::chyabrung::http::Method::from_bytes(#lit.as_bytes()).unwrap_or(::chyabrung::http::Method::GET))
         }
     }
+}
+
+/// Join a controller prefix and a route path (`/posts` + `/:id`).
+pub(crate) fn join(prefix: &str, path: &str) -> String {
+    let p = format!("{}/{}", prefix.trim_end_matches('/'), path.trim_start_matches('/'));
+    let p = p.trim_end_matches('/');
+    if p.is_empty() { "/".into() } else { p.to_string() }
 }

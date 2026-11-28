@@ -5,7 +5,7 @@ use crate::requests::{LoginRequest, RegisterRequest};
 use chyabrung::prelude::*;
 
 /// What register and login return: a token for `Authorization: Bearer <token>`.
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub struct TokenResponse {
     pub token: String,
     pub user: User,

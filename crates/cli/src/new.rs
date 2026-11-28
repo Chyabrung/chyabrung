@@ -34,8 +34,8 @@ fn dependencies(explicit: Option<&str>, features: &str, testing_features: &str) 
             format!("chyabrung-testing = {{ path = \"{}\", features = [{testing_features}] }}", norm(&root.join("crates/testing"))),
         ),
         None => (
-            format!("chyabrung = {{ version = \"0.1\", features = [{features}] }}"),
-            format!("chyabrung-testing = {{ version = \"0.1\", features = [{testing_features}] }}"),
+            format!("chyabrung = {{ version = \"0.2\", features = [{features}] }}"),
+            format!("chyabrung-testing = {{ version = \"0.2\", features = [{testing_features}] }}"),
         ),
     }
 }

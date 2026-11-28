@@ -11,7 +11,7 @@ pages = ["getting-started", "configuration", "cli", "deployment"]
 
 [[section]]
 title = "The Basics"
-pages = ["routing", "middleware", "extractors", "validation", "realtime"]
+pages = ["routing", "middleware", "extractors", "validation", "openapi", "realtime"]
 
 [[section]]
 title = "Frontend"

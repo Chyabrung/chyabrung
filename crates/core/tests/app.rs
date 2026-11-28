@@ -362,3 +362,25 @@ async fn slow_clients_are_disconnected() {
     let _ = tx.send(());
     let _ = server.await;
 }
+
+async fn audit(req: Request, next: Next) -> Response {
+    next(req).await
+}
+
+#[test]
+fn route_table_lists_names_and_middleware() {
+    let app = App::bare()
+        .middleware(cors())
+        .get("/", || async { "home" })
+        .name("home")
+        .group("/admin", |r| r.middleware(audit).get("/stats", || async { "s" }).name("admin.stats"));
+    let rows = app.route_table();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].method, "GET");
+    assert_eq!(rows[0].path, "/");
+    assert_eq!(rows[0].name.as_deref(), Some("home"));
+    assert_eq!(rows[0].middleware, vec!["cors".to_string()]);
+    assert_eq!(rows[1].path, "/admin/stats");
+    assert_eq!(rows[1].name.as_deref(), Some("admin.stats"));
+    assert_eq!(rows[1].middleware, vec!["cors".to_string(), "audit".to_string()]);
+}

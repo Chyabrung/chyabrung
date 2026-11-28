@@ -45,6 +45,7 @@ pub struct App {
     shutdown_timeout: Duration,
     header_read_timeout: Duration,
     openapi: Option<crate::openapi::OpenApi>,
+    maintenance: Option<crate::maintenance::Maintenance>,
 }
 
 impl Default for App {
@@ -72,11 +73,12 @@ macro_rules! app_methods {
 }
 
 impl App {
-    /// Create an app. Loads `.env` and installs the default log subscriber.
+    /// Create an app. Loads `.env`, installs the default log subscriber and
+    /// honours maintenance mode (`chy down` / `chy up`, see [`App::maintenance`]).
     pub fn new() -> Self {
         config::load_dotenv();
         crate::logging::init();
-        Self::bare()
+        Self { maintenance: Some(crate::maintenance::Maintenance::new()), ..Self::bare() }
     }
 
     /// Create an app without touching `.env` or logging (useful in tests).
@@ -89,6 +91,7 @@ impl App {
             shutdown_timeout: Duration::from_secs(30),
             header_read_timeout: Duration::from_secs(30),
             openapi: None,
+            maintenance: None,
         }
     }
 
@@ -127,6 +130,26 @@ impl App {
     /// Describe the most recently added route in the OpenAPI spec. See [`Router::doc`].
     pub fn doc(mut self, f: impl FnOnce(crate::openapi::RouteDoc) -> crate::openapi::RouteDoc) -> Self {
         self.router = self.router.doc(f);
+        self
+    }
+
+    /// Configure maintenance mode (on by default with [`App::new`]): who gets
+    /// through while the app is down, which paths stay up, the page shown.
+    /// See [`crate::maintenance`].
+    ///
+    /// ```no_run
+    /// # use chyabrung_core::prelude::*;
+    /// # use chyabrung_core::maintenance::Maintenance;
+    /// App::new().maintenance(Maintenance::new().except("/health").allow(|req| req.client_ip().is_some_and(|ip| ip.is_loopback())));
+    /// ```
+    pub fn maintenance(mut self, config: crate::maintenance::Maintenance) -> Self {
+        self.maintenance = Some(config);
+        self
+    }
+
+    /// Ignore maintenance mode.
+    pub fn without_maintenance(mut self) -> Self {
+        self.maintenance = None;
         self
     }
 
@@ -217,6 +240,24 @@ impl App {
         self.router.routes()
     }
 
+    /// Every route with its method, path, name and middleware (outermost
+    /// first), including the OpenAPI endpoints. This is what `chy routes` prints.
+    pub fn route_table(&self) -> Vec<crate::router::RouteInfo> {
+        let global = crate::middleware::chain_names(&self.global);
+        let mut rows = self.router.route_table(&global);
+        if let Some(cfg) = &self.openapi {
+            for (path, name) in [(cfg.spec_url(), "openapi.spec"), (cfg.docs_url(), "openapi.docs")] {
+                rows.push(crate::router::RouteInfo {
+                    method: "GET".into(),
+                    path: path.to_string(),
+                    name: Some(name.into()),
+                    middleware: global.clone(),
+                });
+            }
+        }
+        rows
+    }
+
     /// Access to the state map (e.g. to read registered state before serving).
     pub fn state_map(&self) -> &StateMap {
         &self.state
@@ -249,9 +290,15 @@ impl App {
                 Box::pin(async move { c.dispatch(req).await })
             })
         };
+        // Innermost, so global middleware (logging, `authenticate()`) has run.
+        let maintenance = self.maintenance.is_some();
+        let dispatch = match self.maintenance {
+            Some(m) => m.wrap(dispatch),
+            None => dispatch,
+        };
         let mut chain = self.global;
         chain.append(&mut extra);
-        let direct = chain.is_empty().then(|| compiled.clone());
+        let direct = (chain.is_empty() && !maintenance).then(|| compiled.clone());
         Ok(AppService {
             inner: Arc::new(Inner {
                 direct,
@@ -278,6 +325,9 @@ impl App {
 
     /// Bind and serve, returning startup errors.
     pub async fn try_listen(self, addr: &str) -> Result<()> {
+        if std::env::var_os("CHY_ROUTES").is_some() {
+            self.print_routes_and_exit();
+        }
         let service = self.into_service()?;
         let listener = TcpListener::bind(addr)
             .await
@@ -294,6 +344,18 @@ impl App {
         self.listen(&format!("{host}:{port}")).await
     }
 }
+
+impl App {
+    /// Used by `chy routes`: print the route table as one JSON line and exit.
+    fn print_routes_and_exit(&self) -> ! {
+        let json = serde_json::to_string(&self.route_table()).unwrap_or_else(|_| "[]".into());
+        println!("{ROUTES_MARKER}{json}");
+        std::process::exit(0);
+    }
+}
+
+/// Prefix of the line `chy routes` looks for in the app's output.
+pub const ROUTES_MARKER: &str = "CHY_ROUTES_JSON:";
 
 struct Inner {
     /// Set when there is no global middleware: dispatch without boxing.

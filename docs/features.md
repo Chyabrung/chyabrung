@@ -7,7 +7,8 @@ Everything Chyabrung includes, how to switch subsystems on with Cargo features, 
 <table>
 <tr><th>Area</th><th>What you get</th></tr>
 <tr><td><b>HTTP core</b></td><td>App builder · HTTP/1.1 + HTTP/2 (h2c) · graceful shutdown · <code>IntoResponse</code> for strings, <code>Json</code>, <code>Html</code>, status codes, tuples, <code>Redirect</code> and cookies · structured JSON errors · developer error pages</td></tr>
-<tr><td><b>Routing</b></td><td>All HTTP methods · <code>:params</code> and <code>*wildcards</code> · groups and prefixes · named routes with <code>UrlFor</code> · <code>#[get("/path")]</code> attributes · automatic 404 / 405 / HEAD / OPTIONS</td></tr>
+<tr><td><b>Routing</b></td><td>All HTTP methods · <code>:params</code> and <code>*wildcards</code> · groups and prefixes · named routes with <code>UrlFor</code> · <code>#[get("/path")]</code> attributes · NestJS-style <code>#[controller("/posts")]</code> · automatic 404 / 405 / HEAD / OPTIONS</td></tr>
+<tr><td><b>API docs</b></td><td>OpenAPI 3.1 generated from routes, handler signatures and <code>requests/</code> / <code>models/</code> types · validation rules as schema constraints · Swagger UI at <code>/docs</code></td></tr>
 <tr><td><b>Extractors</b></td><td><code>Path</code> · <code>Query</code> · <code>Json</code> · <code>Form</code> · <code>State</code> · <code>Headers</code> · <code>Cookies</code> · <code>Multipart</code> uploads · <code>Extension</code> · <code>Valid&lt;T&gt;</code></td></tr>
 <tr><td><b>Middleware</b></td><td>Plain <code>next(req)</code> functions · logger · CORS · gzip/deflate · rate limiting · request IDs · timeouts · secure headers</td></tr>
 <tr><td><b>Database</b></td><td>Fluent query builder (joins, aggregates, pagination) · <code>#[derive(Model)]</code> with relationships, eager loading, timestamps and soft deletes · transactions · migrations · seeders · factories · PostgreSQL, MySQL and SQLite</td></tr>
@@ -21,7 +22,7 @@ Everything Chyabrung includes, how to switch subsystems on with Cargo features, 
 <tr><td><b>Storage</b></td><td>Local disk · Amazon S3 · Cloudflare R2 · presigned URLs (SigV4)</td></tr>
 <tr><td><b>Multi-tenancy</b></td><td>Subdomain resolution · per-tenant column scoping or database-per-tenant</td></tr>
 <tr><td><b>Configuration</b></td><td><code>.env</code> + <code>chyabrung.toml</code> · environments · <code>${VAR:-default}</code> interpolation · structured <code>tracing</code> logs (JSON in production)</td></tr>
-<tr><td><b>CLI</b></td><td><code>chy new</code> · <code>dev</code> (hot reload) · <code>build</code> (CSS, WASM, static export) · <code>make:*</code> generators · <code>migrate</code> · <code>db:seed</code> · <code>key:generate</code> · <code>deploy</code> (systemd + Nginx + Let's Encrypt)</td></tr>
+<tr><td><b>CLI</b></td><td><code>chy new</code> · <code>dev</code> (hot reload) · <code>build</code> (CSS, WASM, static export) · <code>make:*</code> generators · <code>make:resource</code> (model to test in one command) · <code>migrate</code> · <code>db:seed</code> · <code>key:generate</code> · <code>down</code> / <code>up</code> (maintenance mode) · <code>routes</code> · <code>doctor</code> · <code>docker</code> · <code>deploy</code> (systemd + Nginx + Let's Encrypt)</td></tr>
 <tr><td><b>Testing</b></td><td>In-process <code>TestClient</code> with a cookie jar · fluent assertions · in-memory test databases</td></tr>
 </table>
 
@@ -31,7 +32,7 @@ Enable only what you need — or everything with `full`.
 
 | Feature | Enables |
 |---|---|
-| `macros` *(default)* | `#[get]` and friends, `#[derive(Validate)]`, `#[derive(Model)]` |
+| `macros` *(default)* | `#[get]` and friends, `#[controller]`, `#[derive(Validate)]`, `#[derive(Model)]`, `#[derive(ToSchema)]` |
 | `sqlite` · `postgres` · `mysql` | the database layer with that driver |
 | `redis` | Redis cache, and the Redis job queue with `jobs` |
 | `auth` | sessions, JWT, Argon2, guards, CSRF, OAuth |

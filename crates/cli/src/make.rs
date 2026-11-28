@@ -66,54 +66,64 @@ pub fn model(name: &str, with_migration: bool) -> CliResult {
 pub fn controller(name: &str) -> CliResult {
     let base = snake(name).trim_end_matches("_controller").to_string();
     let file = format!("{base}_controller");
+    let ty = format!("{}Controller", pascal(&base));
     let table = plural(&base);
     let src = format!(
         r#"use chyabrung::prelude::*;
 
-/// Handlers for `/{table}`. Connect them in `src/routes.rs`, one line per URL
-/// (`.get("/{table}", {file}::index)`), or mount them all at once with
-/// `.nest("/{table}", {file}::routes())`.
-pub fn routes() -> Router {{
-    Router::new()
-        .get("/", index)
-        .post("/", store)
-        .get("/:id", show)
-        .put("/:id", update)
-        .delete("/:id", destroy)
-}}
+/// Handlers for `/{table}`. Mount it in `src/routes.rs` with `.mount({ty})`
+/// (inside the `/api` group to serve it at `/api/{table}`).
+///
+/// Every method with a `#[get]`, `#[post]`, ... attribute is a route under
+/// the prefix in `#[controller]`. Tip: `chy make:resource` also writes the
+/// model, migration, request type and a test.
+pub struct {ty};
 
-pub async fn index(State(db): State<Db>, Query(q): Query<serde_json::Value>) -> Result<Json<Page<serde_json::Value>>> {{
-    let page = q["page"].as_str().and_then(|p| p.parse().ok()).unwrap_or(1);
-    Ok(Json(db.table("{table}").order_by_desc("id").paginate(page, 20).await?))
-}}
-
-pub async fn store(State(db): State<Db>, Json(input): Json<serde_json::Value>) -> Result<(StatusCode, Json<serde_json::Value>)> {{
-    let id = db.table("{table}").insert_get_id(&input).await?;
-    Ok((StatusCode::CREATED, Json(db.table("{table}").find(id).await?)))
-}}
-
-pub async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<serde_json::Value>> {{
-    Ok(Json(db.table("{table}").find(id).await?))
-}}
-
-pub async fn update(State(db): State<Db>, Path(id): Path<i64>, Json(input): Json<serde_json::Value>) -> Result<Json<serde_json::Value>> {{
-    db.table("{table}").where_("id", id).update(&input).await?;
-    Ok(Json(db.table("{table}").find(id).await?))
-}}
-
-pub async fn destroy(State(db): State<Db>, Path(id): Path<i64>) -> Result<StatusCode> {{
-    let n = db.table("{table}").where_("id", id).delete().await?;
-    if n == 0 {{
-        return Err(Error::not_found("Not found"));
+#[controller("/{table}")]
+impl {ty} {{
+    /// List {table}.
+    #[get("/")]
+    async fn index(State(db): State<Db>, Query(q): Query<serde_json::Value>) -> Result<Json<Page<serde_json::Value>>> {{
+        let page = q["page"].as_str().and_then(|p| p.parse().ok()).unwrap_or(1);
+        Ok(Json(db.table("{table}").order_by_desc("id").paginate(page, 20).await?))
     }}
-    Ok(StatusCode::NO_CONTENT)
+
+    /// Create one.
+    #[post("/")]
+    async fn store(State(db): State<Db>, Json(input): Json<serde_json::Value>) -> Result<(StatusCode, Json<serde_json::Value>)> {{
+        let id = db.table("{table}").insert_get_id(&input).await?;
+        Ok((StatusCode::CREATED, Json(db.table("{table}").find(id).await?)))
+    }}
+
+    /// Show one.
+    #[get("/:id")]
+    async fn show(State(db): State<Db>, Path(id): Path<i64>) -> Result<Json<serde_json::Value>> {{
+        Ok(Json(db.table("{table}").find(id).await?))
+    }}
+
+    /// Update one.
+    #[put("/:id")]
+    async fn update(State(db): State<Db>, Path(id): Path<i64>, Json(input): Json<serde_json::Value>) -> Result<Json<serde_json::Value>> {{
+        db.table("{table}").where_("id", id).update(&input).await?;
+        Ok(Json(db.table("{table}").find(id).await?))
+    }}
+
+    /// Delete one.
+    #[delete("/:id")]
+    async fn destroy(State(db): State<Db>, Path(id): Path<i64>) -> Result<StatusCode> {{
+        let n = db.table("{table}").where_("id", id).delete().await?;
+        if n == 0 {{
+            return Err(Error::not_found("Not found"));
+        }}
+        Ok(StatusCode::NO_CONTENT)
+    }}
 }}
 "#
     );
     write_new(&PathBuf::from(format!("src/controllers/{file}.rs")), &src)?;
     add_mod(Path::new("src/controllers"), &file)?;
     hint_mod_declared("controllers");
-    println!("  next: connect its handlers in src/routes.rs");
+    println!("  next: mount it in src/routes.rs with `.mount(crate::controllers::{file}::{ty})`");
     Ok(())
 }
 
@@ -231,5 +241,46 @@ mod tests {
         assert_eq!(down, "DROP TABLE posts;\n");
         let (up, _) = migration_sql("add_bio_to_users");
         assert!(up.starts_with("--"));
+    }
+}
+
+/// Up/down SQL for a full-text search index on `table` in `dialect`.
+pub fn search_sql(dialect: chyabrung_db::Dialect, table: &str, columns: &[&str]) -> CliResult<(String, String)> {
+    use chyabrung_db::search;
+    let up = search::index_statements(dialect, table, "id", columns)?;
+    let down = search::drop_index_statements(dialect, table);
+    let join = |v: Vec<String>| v.into_iter().map(|s| format!("{s};\n")).collect::<String>();
+    Ok((join(up), join(down)))
+}
+
+/// `chy make:search posts --columns title,body`: a migration that creates the
+/// full-text search index for the database in `DATABASE_URL`.
+pub fn search(table: &str, columns: &str) -> CliResult {
+    let table = snake(table);
+    let cols: Vec<&str> = columns.split(',').map(str::trim).filter(|c| !c.is_empty()).collect();
+    let dialect = match crate::db::database_url() {
+        Ok(url) => chyabrung_db::Dialect::from_url(&url).ok_or_else(|| format!("unknown database in DATABASE_URL: {url}"))?,
+        Err(_) => {
+            println!("  DATABASE_URL is not set; writing SQLite SQL");
+            chyabrung_db::Dialect::Sqlite
+        }
+    };
+    let (up, down) = search_sql(dialect, &table, &cols)?;
+    let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
+    let base = format!("{ts}_add_search_to_{table}");
+    write_new(&PathBuf::from(format!("migrations/{base}.up.sql")), &up)?;
+    write_new(&PathBuf::from(format!("migrations/{base}.down.sql")), &down)?;
+    println!("  next: add `searchable = \"{}\"` to the model's #[model(...)] and run `chy migrate`", cols.join(", "));
+    Ok(())
+}
+
+#[cfg(test)]
+mod search_tests {
+    #[test]
+    fn search_migration_sql() {
+        let (up, down) = super::search_sql(chyabrung_db::Dialect::Postgres, "posts", &["title", "body"]).unwrap();
+        assert!(up.starts_with("CREATE INDEX \"posts_search_idx\" ON \"posts\" USING GIN"));
+        assert_eq!(down, "DROP INDEX IF EXISTS \"posts_search_idx\";\n");
+        assert!(super::search_sql(chyabrung_db::Dialect::Sqlite, "posts", &[]).is_err());
     }
 }

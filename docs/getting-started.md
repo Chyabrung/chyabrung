@@ -16,7 +16,7 @@ features you need:
 
 ```toml
 [dependencies]
-chyabrung = { version = "0.1", features = ["sqlite", "auth"] }
+chyabrung = { version = "0.2", features = ["sqlite", "auth"] }
 tokio = { version = "1", features = ["full"] }
 ```
 

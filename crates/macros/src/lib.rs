@@ -2,6 +2,7 @@
 //!
 //! - `#[get("/path")]`, `#[post]`, `#[put]`, `#[patch]`, `#[delete]` — route attributes
 //! - `#[controller("/prefix")]` — NestJS-style controllers: route attributes on the methods of an `impl` block
+//! - `#[derive(ToSchema)]` — OpenAPI schemas (also emitted by `Validate` and `Model`)
 //! - `#[derive(Validate)]` with `#[validate(required, email, min = 1, max = 10, regex = "..", custom = "fn", url, nested, message = "..")]`
 //! - `#[derive(Model)]` with `#[model(table = "users", primary_key = "id")]`
 //! - `#[server]` — server functions callable from components
@@ -11,6 +12,7 @@ use proc_macro::TokenStream;
 mod controller;
 mod file_routes;
 mod model;
+mod openapi;
 mod route;
 mod server;
 mod validate;
@@ -71,6 +73,25 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
         .into()
 }
 
+/// Derive `chyabrung::openapi::ToSchema`: the type's JSON Schema in the
+/// generated OpenAPI spec (see `App::openapi`).
+///
+/// `#[derive(Validate)]` and `#[derive(Model)]` already implement it, so do
+/// not add it next to them; use it for other types that appear in requests
+/// or responses. Doc comments become descriptions, and
+/// `#[serde(rename, rename_all, skip, default)]` are respected. Enums must
+/// have unit variants only (a string enum).
+#[proc_macro_derive(ToSchema)]
+pub fn derive_to_schema(input: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(input as syn::DeriveInput);
+    if openapi::has_validate_rules(&input) {
+        return TokenStream::new(); // `#[derive(Validate)]` emits it, with the rules as constraints
+    }
+    openapi::derive_schema(&input, openapi::Side::Output, |_| proc_macro2::TokenStream::new())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
 /// Derive `chyabrung::validation::Validate`.
 ///
 /// Field rules: `required`, `email`, `url`, `min = N`, `max = N`,
@@ -84,7 +105,8 @@ pub fn derive_validate(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Derive `chyabrung::db::Model` for a struct.
+/// Derive `chyabrung::db::Model` for a struct (and `ToSchema`, for the
+/// OpenAPI spec; `#[model(no_schema)]` turns that off).
 ///
 /// ```ignore
 /// #[derive(Model, Serialize, Deserialize)]

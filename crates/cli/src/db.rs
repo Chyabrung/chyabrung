@@ -4,7 +4,7 @@ use crate::util::{ok, step, CliResult};
 use chyabrung_db::{Db, Migrator};
 use std::path::Path;
 
-fn database_url() -> CliResult<String> {
+pub(crate) fn database_url() -> CliResult<String> {
     let _ = dotenvy::dotenv();
     if let Ok(u) = std::env::var("DATABASE_URL") {
         return Ok(u);
@@ -18,16 +18,16 @@ fn database_url() -> CliResult<String> {
         .ok_or_else(|| "DATABASE_URL is not set (add it to .env or [database] url in chyabrung.toml)".into())
 }
 
-fn runtime() -> CliResult<tokio::runtime::Runtime> {
+pub(crate) fn runtime() -> CliResult<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())
 }
 
-async fn connect() -> CliResult<Db> {
+pub(crate) async fn connect() -> CliResult<Db> {
     let url = database_url()?;
     Db::connect(&url).await.map_err(|e| e.message().to_string())
 }
 
-fn migrator() -> CliResult<Migrator> {
+pub(crate) fn migrator() -> CliResult<Migrator> {
     Migrator::new().dir("migrations").map_err(|e| e.message().to_string())
 }
 

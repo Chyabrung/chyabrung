@@ -24,7 +24,7 @@
 //!
 //! | feature    | enables                                                  |
 //! |------------|----------------------------------------------------------|
-//! | `macros`   | `#[get]`…, `#[derive(Validate)]`, `#[derive(Model)]` (default) |
+//! | `macros`   | `#[get]`…, `#[controller]`, `#[derive(Validate / Model / ToSchema)]` (default) |
 //! | `sqlite` / `postgres` / `mysql` | the [`db`] module with that driver   |
 //! | `redis`    | Redis cache (and Redis job queue with `jobs`)            |
 //! | `auth`     | [`auth`]: sessions, JWT, Argon2, guards, CSRF, OAuth     |
@@ -56,6 +56,18 @@ pub mod validation {
     pub use chyabrung_core::validation::*;
     #[cfg(feature = "macros")]
     pub use chyabrung_macros::Validate;
+}
+
+/// Maintenance mode: `chy down` / `chy up`.
+#[cfg(not(target_arch = "wasm32"))]
+pub use chyabrung_core::maintenance;
+
+/// OpenAPI: the generated spec, Swagger UI and the `ToSchema` trait (and derive).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod openapi {
+    pub use chyabrung_core::openapi::*;
+    #[cfg(feature = "macros")]
+    pub use chyabrung_macros::ToSchema;
 }
 
 /// Database: query builder, models, migrations, seeders and cache.
@@ -107,7 +119,7 @@ pub mod prelude {
     pub use chyabrung_core::{Error, Result};
 
     #[cfg(feature = "macros")]
-    pub use chyabrung_macros::{controller, delete, get, patch, post, put, Validate};
+    pub use chyabrung_macros::{controller, delete, get, patch, post, put, ToSchema, Validate};
 
     #[cfg(feature = "db")]
     pub use chyabrung_db::{

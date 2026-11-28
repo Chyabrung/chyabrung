@@ -26,7 +26,7 @@ pub mod session;
 pub use crypto::{random_token, Key};
 pub use csrf::{csrf, Csrf, CsrfToken};
 pub use guard::{authenticate, guard, guest_only, require_any_role, require_auth, require_permission, require_role, Authenticate, Guard};
-pub use identity::{Auth, Identity, Roles};
+pub use identity::{has_permission, has_role, Auth, Identity, Roles};
 pub use jwt::Jwt;
 pub use oauth::{OAuth, OAuthCallback, OAuthToken, OAuthUser};
 pub use session::{sessions, CookieStore, MemoryStore, Session, SessionMiddleware, SessionStore};

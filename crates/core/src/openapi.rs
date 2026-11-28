@@ -594,8 +594,8 @@ mod tests {
         let doc = RouteDoc::default()
             .summary("Show a user")
             .tag("Users")
-            .path_param(|c| i64::schema(c))
-            .json_response(200, |c| Vec::<String>::schema(c))
+            .path_param(i64::schema)
+            .json_response(200, Vec::<String>::schema)
             .auth();
         let hidden = RouteDoc::default().hidden();
         let spec = OpenApi::new("T", "1").build([(Some("GET"), "/users/:id", &doc), (Some("GET"), "/secret", &hidden)]);
