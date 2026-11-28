@@ -44,6 +44,10 @@ fn spawn_app(exe: &Path, reload_url: &str) -> CliResult<Child> {
     Command::new(exe)
         .env("APP_ENV", std::env::var("APP_ENV").unwrap_or_else(|_| "development".into()))
         .env("CHY_LIVE_RELOAD", reload_url)
+        // The app exits when this pipe closes, i.e. when `chy dev` ends in
+        // any way (see `exit_with_dev_parent` in chyabrung-core).
+        .env("CHY_DEV_PARENT_PIPE", "1")
+        .stdin(Stdio::piped())
         .spawn()
         .map_err(|e| format!("failed to start {}: {e}", exe.display()))
 }
@@ -56,6 +60,13 @@ fn relevant(path: &Path) -> bool {
 /// Run the dev loop.
 pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
     crate::util::package_name()?;
+    crate::upgrade::check_app_version();
+    // Fail early, with the process to stop, instead of a bind error after the build.
+    crate::upgrade::check_port(crate::upgrade::app_port())?;
+    if let Err(e) = crate::upgrade::check_port(reload_port) {
+        let first = e.lines().next().unwrap_or("").to_string();
+        println!("[33m![0m live reload is off: {first}");
+    }
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let (tx, _) = broadcast::channel::<()>(16);
 

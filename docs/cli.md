@@ -25,6 +25,8 @@ chy --help
 | `chy key:generate [--show]` | write a random `APP_KEY` to `.env` |
 | `chy down [-m "msg"] [--retry 60] [--secret s] [--allow IP]` | maintenance mode: a 503 "back soon" page ([below](#maintenance-mode)) |
 | `chy up` | end maintenance mode |
+| `chy upgrade` | move this app to the chyabrung version matching `chy` (edits `Cargo.toml`, updates `Cargo.lock`) |
+| `chy self-update` | install the latest `chy`, even while another `chy dev` is running |
 | `chy routes [--json] [--features ..]` | table of every route: method, path, name and middleware |
 | `chy doctor` | check the setup: `APP_KEY`, database reachable, pending migrations, port free, tools installed |
 | `chy docker [--force]` | `Dockerfile`, `.dockerignore` and `docker-compose.yml` (app + PostgreSQL + Redis) |
@@ -35,6 +37,23 @@ in `chyabrung.toml`. They support SQLite, PostgreSQL and MySQL.
 
 Generators register new modules in the folder's `mod.rs` (for example
 `src/models/mod.rs`). Add `mod models;` to your crate root once.
+
+## Staying up to date
+
+```sh
+chy self-update   # the newest chy
+chy upgrade       # in each app: use the matching chyabrung version
+```
+
+Each app pins its own chyabrung version in `Cargo.toml` (`"0.2"` means any
+0.2.x), so installing a new `chy` never changes your apps by itself. `chy dev`
+tells you when an app is behind the CLI. `chy upgrade` changes only the
+version and the lockfile; new template features, such as `.openapi(...)`,
+stay opt-in.
+
+`chy dev` stops the app it started whenever it ends: Ctrl-C, closing the
+terminal or the IDE, or a crash. If the port is still taken, it says which
+process holds it and how to stop it, before building anything.
 
 ## Maintenance mode
 

@@ -13,6 +13,7 @@ mod maintenance;
 mod make;
 mod new;
 mod resource;
+mod upgrade;
 mod routes;
 mod util;
 
@@ -128,6 +129,11 @@ enum Cmd {
     },
     /// End maintenance mode
     Up,
+    /// Move this app to the chyabrung version matching this `chy` (edits Cargo.toml, updates Cargo.lock)
+    Upgrade,
+    /// Install the latest `chy` (works even while another `chy dev` is running)
+    #[command(name = "self-update")]
+    SelfUpdate,
     /// Run pending migrations
     Migrate,
     /// Roll back the last batch of migrations
@@ -178,6 +184,7 @@ enum Cmd {
 }
 
 fn main() {
+    upgrade::cleanup_old_exe();
     let cli = Cli::parse();
     let result = match cli.cmd {
         Cmd::New { name, template, chyabrung_path } => new::run(&name, &template, chyabrung_path.as_deref()),
@@ -197,6 +204,8 @@ fn main() {
             maintenance::down(maintenance::DownOptions { message, retry, secret, no_secret, allow })
         }
         Cmd::Up => maintenance::up(),
+        Cmd::Upgrade => upgrade::upgrade(),
+        Cmd::SelfUpdate => upgrade::self_update(),
         Cmd::Migrate => db::migrate(),
         Cmd::MigrateRollback { step } => db::rollback(step),
         Cmd::MigrateStatus => db::status(),

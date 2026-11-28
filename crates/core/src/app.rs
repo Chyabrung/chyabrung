@@ -329,9 +329,17 @@ impl App {
             self.print_routes_and_exit();
         }
         let service = self.into_service()?;
+        exit_with_dev_parent();
         let listener = TcpListener::bind(addr)
             .await
-            .map_err(|e| Error::internal(format!("Failed to bind {addr}: {e}")).with_source(e))?;
+            .map_err(|e| {
+                let hint = if e.kind() == std::io::ErrorKind::AddrInUse {
+                    " (another app, perhaps an older `chy dev`, is using this port: stop it, or set APP_PORT to another port)"
+                } else {
+                    ""
+                };
+                Error::internal(format!("Failed to bind {addr}: {e}{hint}")).with_source(e)
+            })?;
         serve(listener, service, shutdown_signal()).await
     }
 
@@ -356,6 +364,24 @@ impl App {
 
 /// Prefix of the line `chy routes` looks for in the app's output.
 pub const ROUTES_MARKER: &str = "CHY_ROUTES_JSON:";
+
+/// Under `chy dev`, stop when `chy` stops, however it ends (Ctrl-C, the
+/// terminal or IDE closing, a crash): `chy dev` keeps a pipe open on our
+/// stdin, and the operating system closes it when `chy` exits.
+fn exit_with_dev_parent() {
+    if std::env::var_os("CHY_DEV_PARENT_PIPE").is_none() {
+        return;
+    }
+    std::thread::spawn(|| {
+        use std::io::Read;
+        let mut buf = [0u8; 64];
+        let mut stdin = std::io::stdin();
+        // Returns 0 (end of input) or an error once `chy dev` is gone.
+        while matches!(stdin.read(&mut buf), Ok(n) if n > 0) {}
+        tracing::info!("chy dev stopped; shutting down");
+        std::process::exit(0);
+    });
+}
 
 struct Inner {
     /// Set when there is no global middleware: dispatch without boxing.
