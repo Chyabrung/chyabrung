@@ -9,8 +9,8 @@ pub struct Post {
     pub published: bool,
     #[belongs_to]
     pub author: Option<super::User>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
 }
 
 impl Post {

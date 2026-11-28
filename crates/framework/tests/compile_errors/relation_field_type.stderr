@@ -1,0 +1,5 @@
+error: a relation field is `Vec<Model>` (many) or `Option<Model>` (one)
+ --> tests/compile_errors/relation_field_type.rs:7:16
+  |
+7 |     pub posts: [i64; 2],
+  |                ^^^^^^^^

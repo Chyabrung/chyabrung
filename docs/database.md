@@ -173,9 +173,9 @@ pub struct User {
     #[serde(skip_serializing, default)]
     pub password_hash: String,
     pub settings: Option<serde_json::Value>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-    pub deleted_at: Option<String>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
 }
 ```
 
@@ -186,6 +186,18 @@ That is all a model needs. `#[model]` works the rest out from the struct:
 - `created_at` and `updated_at` fields are filled in on create and save;
 - a `deleted_at` field turns on soft deletes;
 - `Debug`, `Clone`, `Serialize` and `Deserialize` are derived for you.
+
+`Timestamp` is a point in time in UTC. It is sent as `2024-05-01T10:00:00Z`,
+compares with `<` and `>`, and formats for people:
+
+```rust
+if let Some(t) = post.created_at {
+    t.format("%d %b %Y");              // "01 May 2024"
+    t.ago();                           // "3 days ago"
+    t < Timestamp::now();              // true
+    t.datetime();                      // chrono's DateTime<Utc>, for date arithmetic
+}
+```
 
 ```rust
 let u = User::create(&json!({"name": "Ann", "email": "ann@x.io"})).await?;  // sets timestamps
@@ -265,8 +277,11 @@ Options go in `#[model(...)]`, all optional:
 A field that is not a column of the table gets `#[not_column]`.
 
 - **Mass assignment:** `create` and `fill` keep only `fillable` columns
-  (when set) and always drop `guarded` ones. `force_create` bypasses both,
-  for trusted data.
+  (when set) and always drop `guarded` ones. They never take `created_at`,
+  `updated_at` or `deleted_at` from the data. `force_create` bypasses all of
+  this, for trusted data. Guard columns a visitor must not choose:
+  `#[model(guarded = ["role"])]`. `chy doctor` warns about models where a
+  column like `role` or `is_admin` is open.
 - **Soft deletes:** `delete()` sets `deleted_at`. Queries and eager loads
   hide deleted rows unless you call `with_trashed()` or `only_trashed()`.
 
@@ -329,7 +344,25 @@ let users = User::with(&["posts.comments", "roles"]).get().await?;    // nested:
 let user = User::with(&["profile"]).find(1).await?;
 ```
 
-Fields that were not loaded stay empty (`Vec::new()` or `None`).
+Fields that were not loaded stay empty (`Vec::new()` or `None`). To load
+them on a model you already have, use `load`:
+
+```rust
+let mut post = Post::find(1).await?;
+post.load(&["author", "comments.author"]).await?;
+```
+
+A relation name with a typo fails with a hint: ``"`posts` has no relation
+`auther`; did you mean `author`?"``.
+
+Many-to-many relations link and unlink rows in the pivot table:
+
+```rust
+user.roles().attach(editor.id).await?;        // add a role_user row (once)
+user.roles().detach(editor.id).await?;        // remove it; the role stays
+user.roles().sync([1, 2]).await?;             // exactly roles 1 and 2
+user.roles().detach_all().await?;
+```
 
 The column names follow from the names in the struct:
 
@@ -364,10 +397,20 @@ let lurkers = User::query().doesnt_have("posts").get().await?;
 let with_roles = User::query().has("roles").count().await?;
 ```
 
-From a polymorphic child back to its parent:
+From a polymorphic child back to its parent, put `#[morph_to]` on the
+`<name>_type` field:
 
 ```rust
-let parent: Option<Post> = comment.morph_to::<Post>(&comment.commentable_type, comment.commentable_id).await?;
+#[model]
+pub struct Comment {
+    pub id: i64,
+    #[morph_to]
+    pub commentable_type: String,
+    pub commentable_id: i64,
+    pub body: String,
+}
+
+let post: Option<Post> = comment.commentable::<Post>().await?;   // None when it belongs to something else
 ```
 
 Polymorphic `*_type` columns store the model's `MORPH_NAME`, which is its

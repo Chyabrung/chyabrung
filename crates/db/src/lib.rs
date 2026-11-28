@@ -27,6 +27,7 @@ pub mod relation;
 pub mod schema;
 pub mod search;
 pub mod seed;
+pub mod timestamp;
 pub mod value;
 pub mod web;
 
@@ -39,6 +40,7 @@ pub use relation::{RelationDef, RelationKind};
 pub use query::{Page, QueryBuilder, Sql};
 pub use schema::{Blueprint, ColumnDef, Schema};
 pub use seed::{run_seeders, Factory, FactoryBuilder, Faker, Seeder};
+pub use timestamp::Timestamp;
 pub use value::Value;
 
 #[cfg(feature = "redis")]

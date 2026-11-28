@@ -15,7 +15,7 @@ pub async fn page(cx: PageContext) -> Result<impl IntoView> {
                     .map(|p| view! {
                         <li>
                             <a href=format!("/posts/{}", p.slug) class="text-2xl font-semibold hover:underline">{p.title}</a>
-                            <p class="text-sm text-stone-500">{p.created_at.unwrap_or_default()}</p>
+                            <p class="text-sm text-stone-500">{p.created_at.map(|t| t.format("%d %b %Y")).unwrap_or_default()}</p>
                         </li>
                     })
                     .collect::<Vec<_>>()}

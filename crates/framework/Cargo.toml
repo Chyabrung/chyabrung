@@ -56,6 +56,11 @@ chyabrung-testing = { workspace = true, features = ["db", "auth"] }
 leptos.workspace = true
 serde_json.workspace = true
 serde.workspace = true
+trybuild = "1"
+
+[[test]]
+name = "compile_errors"
+required-features = ["full"]
 
 [[test]]
 name = "macros"

@@ -132,7 +132,7 @@ pub mod prelude {
     #[cfg(feature = "db")]
     pub use chyabrung_db::{
         Cache, Db, Factory, Faker, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
-        Value,
+        Timestamp, Value,
     };
     #[cfg(all(feature = "db", feature = "macros"))]
     pub use chyabrung_macros::model;

@@ -1,0 +1,5 @@
+error: Post has no `author_id` or `user_id` field for the `author` relation; add it, or name the column: #[belongs_to(foreign_key = "...")]
+  --> tests/compile_errors/belongs_to_without_key.rs:11:7
+   |
+11 |     #[belongs_to]
+   |       ^^^^^^^^^^

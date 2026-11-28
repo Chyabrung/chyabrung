@@ -99,8 +99,11 @@ fn prepare_insert<M: Model>(value: &mut serde_json::Value) {
     if let Some(obj) = value.as_object_mut() {
         if M::TIMESTAMPS {
             let n = now();
-            obj.entry("created_at").or_insert_with(|| n.clone().into());
-            obj.entry("updated_at").or_insert_with(|| n.into());
+            for col in ["created_at", "updated_at"] {
+                if obj.get(col).map_or(true, serde_json::Value::is_null) {
+                    obj.insert(col.into(), n.clone().into());
+                }
+            }
         }
         obj.retain(|k, _| M::columns().is_empty() || M::columns().contains(&k.as_str()));
         if matches!(obj.get(M::PRIMARY_KEY), Some(serde_json::Value::Number(n)) if n.as_i64() == Some(0)) {
@@ -109,9 +112,18 @@ fn prepare_insert<M: Model>(value: &mut serde_json::Value) {
     }
 }
 
-/// Apply `FILLABLE` / `GUARDED` to user-supplied data.
+/// Apply `FILLABLE` / `GUARDED` to user-supplied data. The columns the
+/// framework fills (`created_at`, `updated_at`, `deleted_at`) are never taken
+/// from user data.
 fn mass_assign<M: Model>(value: &mut serde_json::Value) {
     if let Some(obj) = value.as_object_mut() {
+        if M::TIMESTAMPS {
+            obj.remove("created_at");
+            obj.remove("updated_at");
+        }
+        if M::SOFT_DELETES {
+            obj.remove("deleted_at");
+        }
         obj.retain(|k, _| !M::GUARDED.contains(&k.as_str()));
         if !M::FILLABLE.is_empty() {
             obj.retain(|k, _| M::FILLABLE.contains(&k.as_str()));
@@ -119,9 +131,9 @@ fn mass_assign<M: Model>(value: &mut serde_json::Value) {
     }
 }
 
-fn attach_keys(value: &mut serde_json::Value, attach: Vec<(String, serde_json::Value)>) {
+fn fill_relation_keys(value: &mut serde_json::Value, keys: Vec<(String, serde_json::Value)>) {
     if let Some(obj) = value.as_object_mut() {
-        for (k, v) in attach {
+        for (k, v) in keys {
             obj.insert(k, v);
         }
     }
@@ -186,7 +198,8 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
             with_trashed: false,
             no_global_scope: false,
             withs: Vec::new(),
-            attach: Vec::new(),
+            relation_keys: Vec::new(),
+            pivot: None,
             _m: PhantomData,
         }
     }
@@ -325,6 +338,31 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
         async move { q.update(&serde_json::json!({ "deleted_at": null })).await.map(|_| ()) }
     }
 
+    /// Load relations on a model you already have:
+    /// `post.load(&["author", "comments"]).await?` fills `post.author` and
+    /// `post.comments`. Nested: `"comments.author"`.
+    fn load(&mut self, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        async move { self.load_on(&db, relations).await }
+    }
+
+    /// [`load`](Model::load) on a specific database (or transaction).
+    fn load_on(&mut self, db: &Db, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
+        let db = db.clone();
+        let paths: Vec<String> = relations.iter().map(|r| r.to_string()).collect();
+        let row = serde_json::to_value(&*self).map(|v| match v {
+            serde_json::Value::Object(o) => o.into_iter().map(|(k, v)| (k, Value::from_json(v))).collect(),
+            _ => Vec::new(),
+        });
+        async move {
+            let mut rows = vec![row?];
+            relation::load(&db, Self::TABLE, Self::MORPH_NAME, Self::relations(), &mut rows, &paths).await?;
+            let row = rows.pop().unwrap_or_default();
+            *self = from_row(row).map_err(crate::db::row_err::<Self>)?;
+            Ok(())
+        }
+    }
+
     /// Re-fetch this model from the database.
     fn refresh(&self) -> impl Future<Output = Result<Self>> + Send {
         let db = current_db();
@@ -337,21 +375,15 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
         let id = self.primary_key_value();
         async move { q.find(id).await }
     }
+}
 
-    /// Polymorphic parent: `P` if `morph_type` names it, otherwise `None`.
-    ///
-    /// `comment.morph_to::<Post>(&comment.commentable_type, comment.commentable_id)`
-    fn morph_to<P: Model>(&self, morph_type: &str, id: impl Into<Value>) -> impl Future<Output = Result<Option<P>>> + Send {
-        let matches = morph_type == P::MORPH_NAME;
-        let q = P::query().where_(&format!("{}.{}", P::TABLE, P::PRIMARY_KEY), id);
-        async move {
-            if matches {
-                q.first().await
-            } else {
-                Ok(None)
-            }
-        }
-    }
+/// The pivot table of a many-to-many relation query.
+#[derive(Debug, Clone)]
+struct Pivot {
+    table: String,
+    parent_column: String,
+    related_column: String,
+    parent: Value,
 }
 
 /// The [current database](Db::current), or a handle whose queries explain
@@ -369,7 +401,9 @@ pub struct ModelQuery<M> {
     withs: Vec<String>,
     /// Columns a relation query sets on `create` (`post.comments().create(..)`
     /// fills `post_id`).
-    attach: Vec<(String, serde_json::Value)>,
+    relation_keys: Vec<(String, serde_json::Value)>,
+    /// The pivot table of a many-to-many relation query (`user.roles()`).
+    pivot: Option<Pivot>,
     _m: PhantomData<fn() -> M>,
 }
 
@@ -381,7 +415,8 @@ impl<M> Clone for ModelQuery<M> {
             with_trashed: self.with_trashed,
             no_global_scope: self.no_global_scope,
             withs: self.withs.clone(),
-            attach: self.attach.clone(),
+            relation_keys: self.relation_keys.clone(),
+            pivot: self.pivot.clone(),
             _m: PhantomData,
         }
     }
@@ -552,12 +587,7 @@ impl<M: Model> ModelQuery<M> {
     }
 
     fn unknown_relation(&mut self, name: &str) {
-        let known: Vec<&str> = M::relations().iter().map(|r| r.name).collect();
-        self.qb = self.qb.clone().with_error(format!(
-            "no relation `{name}` on `{}` (known: {}); declare it on a field, e.g. #[has_many]",
-            M::TABLE,
-            if known.is_empty() { "none".to_string() } else { known.join(", ") }
-        ));
+        self.qb = self.qb.clone().with_error(relation::unknown(M::TABLE, M::relations(), name));
     }
 
     /// Add `{relation}_count` columns (declare a `posts_count: Option<i64>` field next to the `posts` relation).
@@ -642,11 +672,11 @@ impl<M: Model> ModelQuery<M> {
     pub fn create<D: Serialize>(&self, data: &D) -> impl Future<Output = Result<M>> + Send {
         let db = self.db.clone();
         let value = serde_json::to_value(data);
-        let attach = self.attach.clone();
+        let keys = self.relation_keys.clone();
         async move {
             let mut value = value?;
             mass_assign::<M>(&mut value);
-            attach_keys(&mut value, attach);
+            fill_relation_keys(&mut value, keys);
             insert_model::<M>(db, value).await
         }
     }
@@ -654,18 +684,84 @@ impl<M: Model> ModelQuery<M> {
     pub fn force_create<D: Serialize>(&self, data: &D) -> impl Future<Output = Result<M>> + Send {
         let db = self.db.clone();
         let value = serde_json::to_value(data);
-        let attach = self.attach.clone();
+        let keys = self.relation_keys.clone();
         async move {
             let mut value = value?;
-            attach_keys(&mut value, attach);
+            fill_relation_keys(&mut value, keys);
             insert_model::<M>(db, value).await
         }
     }
     /// A column every row created through this query gets (used by relation queries).
     #[doc(hidden)]
-    pub fn attach(mut self, column: &str, value: Value) -> Self {
-        self.attach.push((column.to_string(), value.to_json()));
+    pub fn relation_key(mut self, column: &str, value: Value) -> Self {
+        self.relation_keys.push((column.to_string(), value.to_json()));
         self
+    }
+
+    /// Mark this query as a many-to-many relation through `table` (used by relation queries).
+    #[doc(hidden)]
+    pub fn through_pivot(mut self, table: &str, parent_column: &str, related_column: &str, parent: Value) -> Self {
+        self.pivot = Some(Pivot {
+            table: table.to_string(),
+            parent_column: parent_column.to_string(),
+            related_column: related_column.to_string(),
+            parent,
+        });
+        self
+    }
+
+    fn pivot(&self, what: &str) -> Result<&Pivot> {
+        self.pivot.as_ref().ok_or_else(|| {
+            Error::internal(format!(
+                "`{what}` works on many-to-many relations, like `user.roles().{what}(..)`; this is a query on `{}`",
+                M::TABLE
+            ))
+        })
+    }
+
+    fn pivot_rows(&self, p: &Pivot) -> QueryBuilder {
+        self.db.table(&p.table).where_(&p.parent_column, p.parent.clone())
+    }
+
+    /// Link a row to this many-to-many relation: `user.roles().attach(role.id).await?`
+    /// adds a `role_user` row. Linking a row that is already linked does nothing.
+    pub async fn attach(&self, id: impl Into<Value>) -> Result<()> {
+        let p = self.pivot("attach")?;
+        let id = id.into();
+        if self.pivot_rows(p).where_(&p.related_column, id.clone()).exists().await? {
+            return Ok(());
+        }
+        let mut row = serde_json::Map::new();
+        row.insert(p.parent_column.clone(), p.parent.to_json());
+        row.insert(p.related_column.clone(), id.to_json());
+        self.db.table(&p.table).insert(&serde_json::Value::Object(row)).await.map(|_| ())
+    }
+
+    /// Unlink a row from this many-to-many relation: `user.roles().detach(role.id).await?`.
+    /// The related row itself stays.
+    pub async fn detach(&self, id: impl Into<Value>) -> Result<()> {
+        let p = self.pivot("detach")?;
+        self.pivot_rows(p).where_(&p.related_column, id).delete().await.map(|_| ())
+    }
+
+    /// Unlink every row from this many-to-many relation.
+    pub async fn detach_all(&self) -> Result<()> {
+        let p = self.pivot("detach_all")?;
+        self.pivot_rows(p).delete().await.map(|_| ())
+    }
+
+    /// Make exactly these rows linked: `user.roles().sync([1, 2]).await?` links
+    /// roles 1 and 2 and unlinks every other role of this user.
+    pub async fn sync<V: Into<Value>>(&self, ids: impl IntoIterator<Item = V>) -> Result<()> {
+        let p = self.pivot("sync")?;
+        let ids: Vec<Value> = ids.into_iter().map(Into::into).collect();
+        let stale = self.pivot_rows(p);
+        let stale = if ids.is_empty() { stale } else { stale.where_not_in(&p.related_column, ids.clone()) };
+        stale.delete().await?;
+        for id in ids {
+            self.attach(id).await?;
+        }
+        Ok(())
     }
     /// Fetch the first.
     pub async fn first(&self) -> Result<Option<M>> {

@@ -1,0 +1,5 @@
+error: name the morph columns: #[morph_many(name = "commentable")]
+  --> tests/compile_errors/morph_many_without_name.rs:11:7
+   |
+11 |     #[morph_many]
+   |       ^^^^^^^^^^

@@ -23,15 +23,15 @@ chy build        # optimized release build
 │   │   └── api.rs                 the JSON API (/api/...) and the WebSocket
 │   ├── controllers/         handlers that answer requests, one file per feature
 │   │   ├── auth_controller.rs     register, login, me
-│   │   ├── post_controller.rs     #[controller("/posts")]: index, store, show, update, destroy
+│   │   ├── post_controller.rs     index, store, show, update, destroy
 │   │   ├── stats_controller.rs
 │   │   ├── upload_controller.rs
 │   │   └── realtime_controller.rs Server-Sent Events and WebSocket
 │   ├── models/              one struct per database table (User, Post)
 │   ├── requests/            incoming data and its validation rules
 │   ├── responses/           how models look in the JSON output (PostResource, UserResource)
-│   └── middleware/          code that runs before/after handlers (empty at first)
-├── migrations/              SQL that creates and changes tables
+│   └── middleware/          code that runs before/after handlers
+├── migrations/              Rust files that create and change tables (up / down)
 ├── database/seeds/          sample data for development
 ├── public/                  static files, served at /assets/...
 ├── storage/public/          user uploads (created automatically, not in git)
@@ -41,7 +41,36 @@ chy build        # optimized release build
 └── chyabrung.toml           app settings: name, port, database, deploy
 ```
 
-Every folder explains itself: open its `mod.rs` or `README.md`.
+Each `mod.rs` lists its folder's files; add a file with a `chy make:*`
+command and it is listed for you.
+
+## Models
+
+A model is a struct with `#[model]` on top. Each field is a column, and
+relations are fields too:
+
+```rust
+#[model]
+pub struct Post {
+    pub id: i64,
+    pub user_id: i64,
+    pub title: String,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+
+    #[belongs_to]
+    pub author: Option<User>,
+}
+
+let post = Post::find(1).await?;
+let author = post.author().first().await?;
+let posts = Post::with(&["author"]).latest().get().await?;
+```
+
+The table name (`posts`), the key (`id`) and the relation columns
+(`user_id`) follow from the names. `created_at` and `updated_at` are filled
+in for you. `#[model(guarded = ["role"])]` on `User` keeps `role` out of
+`create(&input)`. See the database guide for every option.
 
 ## How a request flows
 
@@ -79,10 +108,10 @@ It creates:
 | File | What it is |
 |---|---|
 | `src/models/comment.rs` | the `Comment` model |
-| `migrations/..._create_comments_table.*.sql` | the table |
+| `migrations/..._create_comments_table.rs` | the table |
 | `src/requests/comment.rs` | `CommentRequest` with validation rules |
 | `src/responses/comment_resource.rs` | `CommentResource`: the fields clients see |
-| `src/controllers/comment_controller.rs` | `#[controller("/comments")]` with index, store, show, update, destroy |
+| `src/controllers/comment_controller.rs` | `CommentController` with index, store, show, update, destroy |
 | `src/routes/api.rs` | `route.resource("/comments", CommentController)` |
 | `tests/comment.rs` | a create/read/update/delete test |
 
@@ -91,7 +120,7 @@ column (`bio:text?`). Without `--fields` you get one `name` column. Then edit
 the files as you like: for example add a `user: Auth` argument to a
 handler to require a logged-in user.
 
-Smaller generators exist for single pieces: `chy make:model Comment -m`,
+Smaller generators exist for single pieces: `chy make:model Comment --fields "body:text" -m`,
 `chy make:controller CommentController`, `chy make:migration add_bio_to_users`.
 
 ## API docs

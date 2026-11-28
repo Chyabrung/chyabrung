@@ -68,7 +68,13 @@ enum Cmd {
     /// Generate a model (use --migration to add a migration)
     #[command(name = "make:model")]
     MakeModel {
+        /// e.g. `Comment`
         name: String,
+        /// Columns, e.g. "body:text,post_id:int,approved:bool,note:string?"
+        /// (types: string, text, int, float, bool; `?` = optional)
+        #[arg(short, long)]
+        fields: Option<String>,
+        /// Also create the migration for its table
         #[arg(short, long)]
         migration: bool,
     },
@@ -207,7 +213,7 @@ fn main() {
         Cmd::Add { features, list } => if list { add::list() } else { add::run_add(&features) },
         Cmd::Dev { features, reload_port } => dev::run(features.as_deref(), reload_port),
         Cmd::Build { static_site, no_wasm } => build::run(static_site, !no_wasm),
-        Cmd::MakeModel { name, migration } => make::model(&name, migration),
+        Cmd::MakeModel { name, fields, migration } => make::model(&name, fields.as_deref(), migration),
         Cmd::MakeController { name } => make::controller(&name),
         Cmd::MakeResource { name, fields } => resource::run(&name, fields.as_deref()),
         Cmd::MakeRequest { name, fields } => resource::request(&name, fields.as_deref()),

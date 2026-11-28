@@ -108,8 +108,8 @@ pub fn model_source(n: &Names, fields: &[FieldSpec]) -> String {
 #[model]
 pub struct {ty} {{
     pub id: i64,
-{cols}    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
+{cols}    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
 }}
 "#,
         ty = n.ty,
@@ -445,7 +445,7 @@ fn rust_ty(f: &FieldSpec) -> String {
 }
 
 /// Add `pub mod x;` and (optionally) `pub use x::Item;` to a folder's `mod.rs`.
-fn register_module(dir: &Path, module: &str, reexport: Option<&str>) -> CliResult {
+pub fn register_module(dir: &Path, module: &str, reexport: Option<&str>) -> CliResult {
     let mod_rs = dir.join("mod.rs");
     let mut content = std::fs::read_to_string(&mod_rs).unwrap_or_default();
     let mod_line = format!("pub mod {module};");

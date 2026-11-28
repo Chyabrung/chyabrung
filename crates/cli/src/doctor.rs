@@ -65,6 +65,7 @@ pub fn run() -> CliResult {
 
     r.section("Database");
     database(&mut r, cargo_toml.as_deref());
+    models(&mut r);
 
     r.section("Tools");
     tools(&mut r);
@@ -206,6 +207,59 @@ fn database(r: &mut Report, cargo_toml: Option<&str>) {
 }
 
 /// Hide the password in `scheme://user:pass@host/db`.
+/// Columns that request data should never set unless a model says so.
+const SENSITIVE: &[&str] = &[
+    "role", "roles", "is_admin", "admin", "permissions", "is_staff", "balance", "credits", "email_verified_at", "verified", "tenant_id",
+];
+
+/// Models in `src/models/` with a sensitive column that `create`/`fill`
+/// would take from request data: `(model, column)`.
+fn unguarded_columns(source: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut attr = String::new();
+    let mut current: Option<String> = None;
+    for line in source.lines() {
+        let t = line.trim();
+        if t.starts_with("#[model") {
+            attr = t.to_string();
+        } else if let Some(rest) = t.strip_prefix("pub struct ") {
+            if !attr.is_empty() && !attr.contains("fillable") && !attr.contains("guarded") {
+                current = rest.split([' ', '{', '<']).next().map(str::to_owned);
+            }
+            attr.clear();
+        } else if t == "}" {
+            current = None;
+        } else if let Some(model) = &current {
+            let field = t.trim_start_matches("pub ").split(':').next().unwrap_or_default().trim();
+            if SENSITIVE.contains(&field) {
+                out.push((model.clone(), field.to_string()));
+            }
+        }
+    }
+    out
+}
+
+fn models(r: &mut Report) {
+    let Ok(dir) = std::fs::read_dir("src/models") else { return };
+    let mut found = Vec::new();
+    for entry in dir.flatten() {
+        if let Ok(src) = std::fs::read_to_string(entry.path()) {
+            found.extend(unguarded_columns(&src));
+        }
+    }
+    found.sort();
+    if found.is_empty() {
+        r.line(Level::Ok, "models", "no sensitive column is open to request data");
+    }
+    for (model, col) in found {
+        r.line(
+            Level::Warn,
+            &format!("model {model}"),
+            format!("`create`/`fill` take `{col}` from request data; add #[model(guarded = [\"{col}\"])] (or list the allowed columns in `fillable`)"),
+        );
+    }
+}
+
 fn redact(url: &str) -> String {
     if let Some((scheme, rest)) = url.split_once("://") {
         if let Some((creds, host)) = rest.rsplit_once('@') {
@@ -284,6 +338,28 @@ mod tests {
         assert_eq!(check_app_key(Some("short"), false).0, Level::Fail);
         assert_eq!(check_app_key(Some("0123456789abcdef"), false).0, Level::Fail);
         assert_eq!(check_app_key(Some(&crate::util::new_key()), true).0, Level::Ok);
+    }
+
+    #[test]
+    fn finds_unguarded_sensitive_columns() {
+        let src = "#[model]
+pub struct User {
+    pub id: i64,
+    pub role: String,
+}
+
+#[model(guarded = [\"role\"])]
+pub struct Admin {
+    pub role: String,
+}
+
+#[model(fillable = [\"name\"])]
+pub struct Member {
+    pub name: String,
+    pub is_admin: bool,
+}
+";
+        assert_eq!(unguarded_columns(src), vec![("User".to_string(), "role".to_string())]);
     }
 
     #[test]

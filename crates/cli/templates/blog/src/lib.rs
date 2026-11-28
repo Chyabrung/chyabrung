@@ -9,7 +9,8 @@ pub struct Post {
     pub slug: String,
     pub title: String,
     pub body: String,
-    pub created_at: Option<String>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
 }
 
 pub fn slugify(title: &str) -> String {
@@ -35,7 +36,7 @@ async fn create_post(session: Session, Form(form): Form<HashMap<String, String>>
         return Ok(Redirect::to("/posts/new"));
     }
     let slug = slugify(&input.title);
-    Post::create(&json!({ "slug": slug, "title": input.title, "body": input.body, "created_at": chyabrung::db::model::now() }))
+    Post::create(&json!({ "slug": slug, "title": input.title, "body": input.body }))
         .await?;
     Ok(Redirect::to(format!("/posts/{slug}")))
 }

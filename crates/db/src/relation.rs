@@ -133,13 +133,45 @@ pub(crate) fn related_subquery(base: &QueryBuilder, parent_table: &str, parent_m
 }
 
 fn find_def<'a>(rels: &'a [RelationDef], table: &str, name: &str) -> Result<&'a RelationDef> {
-    rels.iter().find(|r| r.name == name).ok_or_else(|| {
-        let known: Vec<&str> = rels.iter().map(|r| r.name).collect();
-        Error::internal(format!(
-            "`{table}` has no relation `{name}` (known: {}). Declare it on a field, e.g. #[has_many]",
-            if known.is_empty() { "none".to_string() } else { known.join(", ") }
-        ))
-    })
+    rels.iter().find(|r| r.name == name).ok_or_else(|| Error::internal(unknown(table, rels, name)))
+}
+
+/// The error for a relation name that `table` doesn't have, with the closest
+/// known name when there is one: "did you mean `author`?".
+pub(crate) fn unknown(table: &str, rels: &[RelationDef], name: &str) -> String {
+    let known: Vec<&str> = rels.iter().map(|r| r.name).collect();
+    if known.is_empty() {
+        return format!("`{table}` has no relations, so `{name}` can't be loaded; declare one on a field, e.g. #[has_many]");
+    }
+    let closest = known
+        .iter()
+        .map(|k| (distance(k, name), *k))
+        .filter(|(d, k)| *d <= (k.len().max(name.len()) / 3).max(1))
+        .min();
+    match closest {
+        Some((_, k)) => format!("`{table}` has no relation `{name}`; did you mean `{k}`? (relations: {})", known.join(", ")),
+        None => format!("`{table}` has no relation `{name}` (relations: {})", known.join(", ")),
+    }
+}
+
+/// Edit distance between two names (a swap of two neighbouring letters counts as one edit).
+fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    d[0] = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[a.len()][b.len()]
 }
 
 fn column<'a>(row: &'a Row, name: &str) -> Option<&'a Value> {
@@ -253,7 +285,7 @@ use crate::model::{Model, ModelQuery};
 /// Rows of `R` whose `foreign_key` equals `key` (has-many / has-one).
 #[doc(hidden)]
 pub fn has<R: Model>(foreign_key: &str, key: Value) -> ModelQuery<R> {
-    R::query().where_(&q(R::TABLE, foreign_key), key.clone()).attach(foreign_key, key)
+    R::query().where_(&q(R::TABLE, foreign_key), key.clone()).relation_key(foreign_key, key)
 }
 
 /// The `R` whose `owner_key` equals this model's foreign key value (belongs-to).
@@ -268,7 +300,8 @@ pub fn belongs_to_many<R: Model>(pivot: &str, foreign_pivot_key: &str, related_p
     R::query()
         .select(&[&format!("{}.*", R::TABLE)])
         .join(pivot, &q(pivot, related_pivot_key), "=", &q(R::TABLE, R::PRIMARY_KEY))
-        .where_(&q(pivot, foreign_pivot_key), key)
+        .where_(&q(pivot, foreign_pivot_key), key.clone())
+        .through_pivot(pivot, foreign_pivot_key, related_pivot_key, key)
 }
 
 /// Polymorphic children of `R`: `{name}_type = morph` and `{name}_id = key`.
@@ -278,6 +311,26 @@ pub fn morph<R: Model>(name: &str, morph: &'static str, key: Value) -> ModelQuer
     R::query()
         .where_(&q(R::TABLE, &type_col), morph)
         .where_(&q(R::TABLE, &id_col), key.clone())
-        .attach(&type_col, Value::from(morph))
-        .attach(&id_col, key)
+        .relation_key(&type_col, Value::from(morph))
+        .relation_key(&id_col, key)
+}
+
+/// The polymorphic parent: `P` when `morph_type` is `P`'s morph name, else `None`.
+#[doc(hidden)]
+pub async fn morph_to<P: Model>(morph_type: &str, id: Value) -> Result<Option<P>> {
+    if morph_type != P::MORPH_NAME {
+        return Ok(None);
+    }
+    P::query().where_(&q(P::TABLE, P::PRIMARY_KEY), id).first().await
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn suggests_close_names() {
+        assert_eq!(super::distance("author", "auther"), 1);
+        assert_eq!(super::distance("posts", "post"), 1);
+        assert_eq!(super::distance("", "abc"), 3);
+        assert_eq!(super::distance("auhtor", "author"), 1);
+    }
 }

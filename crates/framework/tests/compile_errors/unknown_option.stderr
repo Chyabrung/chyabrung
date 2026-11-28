@@ -1,0 +1,5 @@
+error: unknown option `tabel`; did you mean `table`? (options: table, primary_key, hooks, fillable, guarded, searchable, morph_name, no_schema)
+ --> tests/compile_errors/unknown_option.rs:3:9
+  |
+3 | #[model(tabel = "posts")]
+  |         ^^^^^

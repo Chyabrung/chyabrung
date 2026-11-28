@@ -6,7 +6,7 @@ pub fn up(schema: &mut Schema) {
         table.string("slug").unique();
         table.string("title");
         table.text("body");
-        table.timestamp("created_at").nullable();
+        table.timestamps();
     });
 }
 

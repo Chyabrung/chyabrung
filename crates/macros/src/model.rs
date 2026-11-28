@@ -168,15 +168,43 @@ fn parse_model_opts(attr: TokenStream) -> syn::Result<ModelOpts> {
             "timestamps" => return Err(m.error("not needed: `created_at` and `updated_at` fields turn timestamps on")),
             "soft_deletes" => return Err(m.error("not needed: a `deleted_at` field turns soft deletes on")),
             _ => {
-                return Err(m.error(
-                    "expected `table`, `primary_key`, `hooks`, `fillable`, `guarded`, `searchable`, `morph_name` or `no_schema`",
-                ))
+                const OPTIONS: &[&str] = &["table", "primary_key", "hooks", "fillable", "guarded", "searchable", "morph_name", "no_schema"];
+                let hint = closest(&key, OPTIONS).map(|c| format!("did you mean `{c}`? ")).unwrap_or_default();
+                return Err(m.error(format!("unknown option `{key}`; {hint}(options: {})", OPTIONS.join(", "))));
             }
         }
         Ok(())
     });
     syn::parse::Parser::parse2(parser, attr)?;
     Ok(o)
+}
+
+/// The closest of `options` to `word`, when it is close enough to be a typo.
+fn closest<'a>(word: &str, options: &[&'a str]) -> Option<&'a str> {
+    let distance = |a: &str, b: &str| -> usize {
+        let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+        let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+        for (i, row) in d.iter_mut().enumerate() {
+            row[0] = i;
+        }
+        d[0] = (0..=b.len()).collect();
+        for i in 1..=a.len() {
+            for j in 1..=b.len() {
+                let cost = usize::from(a[i - 1] != b[j - 1]);
+                d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
+                if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                    d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+                }
+            }
+        }
+        d[a.len()][b.len()]
+    };
+    options
+        .iter()
+        .map(|o| (distance(word, o), *o))
+        .filter(|(d, o)| *d <= (o.len().max(word.len()) / 3).max(1))
+        .min()
+        .map(|(_, o)| o)
 }
 
 fn has_serde_default(attrs: &[Attribute]) -> bool {
@@ -216,6 +244,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     // Field attributes: relations, `#[primary_key]` and `#[not_column]`.
     let mut relations: Vec<Relation> = Vec::new();
     let mut not_columns: Vec<Ident> = Vec::new();
+    let mut morph_tos: Vec<(String, Ident, Visibility, Span)> = Vec::new();
     for f in fields.iter_mut() {
         let Some(ident) = f.ident.clone() else { continue };
         let mut keep = Vec::new();
@@ -235,6 +264,16 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                 pk = Some(ident.to_string().trim_start_matches("r#").to_string());
             } else if key == "not_column" {
                 not_columns.push(ident.clone());
+            } else if key == "morph_to" {
+                let col = ident.to_string();
+                let Some(morph) = col.strip_suffix("_type") else {
+                    return Err(syn::Error::new_spanned(
+                        &attr,
+                        "#[morph_to] goes on the `<name>_type` field, e.g. `commentable_type`",
+                    ));
+                };
+                let span = attr.path().get_ident().map(Ident::span).unwrap_or_else(Span::call_site);
+                morph_tos.push((morph.to_string(), ident.clone(), f.vis.clone(), span));
             } else {
                 keep.push(attr);
             }
@@ -314,12 +353,23 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             }
             "belongs_to" => {
                 // `author: Option<User>` uses `author_id`, else `user_id`.
+                let candidates = [format!("{field}_id"), format!("{related_snake}_id")];
                 let fk_name = match &r.opts.foreign_key {
                     Some(fk) => fk.clone(),
-                    None => [format!("{field}_id"), format!("{related_snake}_id")]
-                        .into_iter()
-                        .find(|c| field_of(c).is_some())
-                        .unwrap_or_else(|| format!("{field}_id")),
+                    None => match candidates.iter().find(|c| field_of(c).is_some()) {
+                        Some(c) => c.clone(),
+                        None => {
+                            let tried = if candidates[0] == candidates[1] {
+                                format!("`{}`", candidates[0])
+                            } else {
+                                format!("`{}` or `{}`", candidates[0], candidates[1])
+                            };
+                            return Err(syn::Error::new(
+                                r.span,
+                                format!("{name} has no {tried} field for the `{field}` relation; add it, or name the column: #[belongs_to(foreign_key = \"...\")]"),
+                            ));
+                        }
+                    },
                 };
                 let fk_ident = column(&fk_name, "foreign_key")?;
                 let fk = lit(&fk_name);
@@ -390,6 +440,20 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             #[doc = #doc]
             #vis fn #method(&self) -> #db::ModelQuery<#rt> {
                 #query
+            }
+        });
+    }
+    for (morph, type_field, vis, span) in &morph_tos {
+        let id_col = format!("{morph}_id");
+        let Some((id_field, _)) = field_of(&id_col) else {
+            return Err(syn::Error::new(*span, format!("#[morph_to] on `{type_field}` needs an `{id_col}` field next to it")));
+        };
+        let method = Ident::new(morph, type_field.span());
+        let doc = format!(" The `{morph}` parent, when it is a `P`: `.{morph}::<Post>().await?` (`None` for another type).");
+        methods.push(quote! {
+            #[doc = #doc]
+            #vis async fn #method<P: #db::Model>(&self) -> ::chyabrung::Result<::core::option::Option<P>> {
+                #db::relation::morph_to::<P>(&self.#type_field, #db::Value::from(::std::clone::Clone::clone(&self.#id_field))).await
             }
         });
     }

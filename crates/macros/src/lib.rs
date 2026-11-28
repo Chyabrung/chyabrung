@@ -137,7 +137,8 @@ pub fn derive_validate(input: TokenStream) -> TokenStream {
 ///   field turns on soft deletes.
 /// - Relations: `#[has_many]`, `#[has_one]`, `#[belongs_to]`,
 ///   `#[belongs_to_many]`, `#[morph_many(name = "..")]`, `#[morph_one(name = "..")]`.
-///   Each becomes a method returning a query. Keys follow the names
+///   Each becomes a method returning a query. `#[morph_to]` on a
+///   `commentable_type` field adds `comment.commentable::<Post>()`. Keys follow the names
 ///   (`posts.user_id`, pivot `role_user`); set them with `foreign_key`,
 ///   `local_key`, `owner_key`, `pivot`, `foreign_pivot_key` or `related_pivot_key`.
 /// - `#[primary_key]` marks another key field; `#[not_column]` a field that is

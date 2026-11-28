@@ -1,0 +1,5 @@
+error: `body` is not a column of Post
+ --> tests/compile_errors/fillable_not_a_column.rs:4:12
+  |
+4 | pub struct Post {
+  |            ^^^^

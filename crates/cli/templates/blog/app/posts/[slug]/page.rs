@@ -9,7 +9,7 @@ pub async fn page(cx: PageContext) -> Result<impl IntoView> {
     Ok(view! {
         <article>
             <h1 class="text-4xl font-extrabold">{post.title}</h1>
-            <p class="mt-2 text-sm text-stone-500">{post.created_at.unwrap_or_default()}</p>
+            <p class="mt-2 text-sm text-stone-500">{post.created_at.map(|t| t.format("%d %b %Y")).unwrap_or_default()}</p>
             <div class="mt-8 whitespace-pre-line leading-relaxed">{post.body}</div>
         </article>
     })

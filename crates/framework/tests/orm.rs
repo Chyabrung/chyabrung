@@ -16,8 +16,8 @@ struct User {
     role: String,
     active: bool,
     settings: Option<serde_json::Value>,
-    created_at: Option<String>,
-    updated_at: Option<String>,
+    created_at: Option<Timestamp>,
+    updated_at: Option<Timestamp>,
     deleted_at: Option<String>,
     #[has_many]
     posts: Vec<Post>,
@@ -86,6 +86,7 @@ impl ModelHooks for PublishedPost {
 #[model]
 struct Comment {
     id: i64,
+    #[morph_to]
     commentable_type: String,
     commentable_id: i64,
     body: String,
@@ -196,7 +197,11 @@ async fn scenario(db: Db) {
     assert_eq!(ann.role, "user", "guarded column ignored");
     assert!(ann.active);
     assert_eq!(ann.settings, Some(json!({"theme": "dark", "n": 3})), "{d:?} json column");
-    assert!(ann.created_at.as_deref().unwrap_or_default().starts_with("20"));
+    let created = ann.created_at.expect("created_at is set");
+    assert!(created <= Timestamp::now() && created.ago() == "just now", "{d:?} timestamp: {created}");
+    let backdated = User::on(&db).create(&json!({"name": "Old", "email": "old@x.io", "created_at": "2001-01-01T00:00:00Z"})).await.unwrap();
+    assert!(backdated.created_at.unwrap().format("%Y") != "2001", "created_at is not taken from input");
+    backdated.force_delete_on(&db).await.unwrap();
     let admin = User::on(&db).force_create(&json!({"name": "Root", "email": "root@x.io", "role": "admin"})).await.unwrap();
     assert_eq!(admin.role, "admin");
     let bob = User::on(&db).create(&json!({"name": "Bob", "email": "bob@x.io"})).await.unwrap();
@@ -252,6 +257,16 @@ async fn scenario(db: Db) {
     let v: Video = Video::on(&db).with(&["comments"]).find(video.id).await.unwrap();
     assert_eq!(v.comments.len(), 1);
     assert!(User::on(&db).with(&["nope"]).get().await.unwrap_err().message().contains("no relation `nope`"));
+    let typo = User::on(&db).with(&["post"]).get().await.unwrap_err();
+    assert!(typo.message().contains("did you mean `posts`?"), "{}", typo.message());
+
+    // Loading relations on a model already fetched.
+    let mut hello = Post::on(&db).find(p1.id).await.unwrap();
+    assert!(hello.author.is_none() && hello.comments.is_empty());
+    hello.load_on(&db, &["author", "comments"]).await.unwrap();
+    assert_eq!(hello.author.as_ref().map(|u| u.name.as_str()), Some("Ann"));
+    assert_eq!(hello.comments.len(), 2);
+    assert_eq!(hello.slug, "hello-world", "the model's own fields are kept");
 
     // Counts and existence.
     let counted = User::on(&db).with_count(&["posts"]).order_by("id").get().await.unwrap();
@@ -266,8 +281,8 @@ async fn scenario(db: Db) {
     // Polymorphic access from both sides.
     let c: Comment = Comment::on(&db).where_("body", "Great video").first_or_fail().await.unwrap();
     db.scope(async {
-        assert_eq!(c.morph_to::<Video>(&c.commentable_type, c.commentable_id).await.unwrap().map(|v| v.title), Some("Drum solo".into()));
-        assert!(c.morph_to::<Post>(&c.commentable_type, c.commentable_id).await.unwrap().is_none());
+        assert_eq!(c.commentable::<Video>().await.unwrap().map(|v| v.title), Some("Drum solo".into()));
+        assert!(c.commentable::<Post>().await.unwrap().is_none());
     })
     .await;
 
@@ -290,6 +305,23 @@ async fn scenario(db: Db) {
         assert_eq!((c.commentable_type.as_str(), c.commentable_id), ("posts", p4.id));
         p4.comments().delete().await.unwrap();
         p4.force_delete().await.unwrap();
+
+        // Many-to-many: attach, detach, sync.
+        let admin_role = Role::create(&json!({"name": "admin"})).await.unwrap();
+        bob.roles().attach(admin_role.id).await.unwrap();
+        bob.roles().attach(admin_role.id).await.unwrap();
+        assert_eq!(bob.roles().count().await.unwrap(), 2, "attaching twice links once");
+        bob.roles().detach(admin_role.id).await.unwrap();
+        assert_eq!(bob.roles().count().await.unwrap(), 1);
+        bob.roles().sync([editor.id, admin_role.id]).await.unwrap();
+        let mut names: Vec<String> = bob.roles().get().await.unwrap().into_iter().map(|r| r.name).collect();
+        names.sort();
+        assert_eq!(names, ["admin", "editor"]);
+        bob.roles().sync([writer.id]).await.unwrap();
+        assert_eq!(bob.roles().get().await.unwrap().into_iter().map(|r| r.name).collect::<Vec<_>>(), ["writer"]);
+        let err = bob.posts().attach(1).await.unwrap_err();
+        assert!(err.message().contains("many-to-many"), "{}", err.message());
+        admin_role.force_delete().await.unwrap();
 
         // `Model::with` starts an eager-loading query.
         let loaded = Post::with(&["author", "comments"]).find(p1.id).await.unwrap();

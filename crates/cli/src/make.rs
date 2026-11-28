@@ -45,33 +45,27 @@ fn hint_mod_declared(folder: &str) {
     }
 }
 
-/// The model file content.
-pub fn model_source(name: &str) -> String {
-    let ty = pascal(name);
-    let table = plural(&snake(name));
-    format!(
-        r#"use chyabrung::prelude::*;
-
-#[model(table = "{table}")]
-pub struct {ty} {{
-    pub id: i64,
-    pub name: String,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}}
-"#
-    )
-}
-
-/// `chy make:model Post [--migration]`
-pub fn model(name: &str, with_migration: bool) -> CliResult {
-    let file = snake(name);
-    write_new(&PathBuf::from(format!("src/models/{file}.rs")), &model_source(name))?;
-    add_mod(Path::new("src/models"), &file)?;
-    add_line(Path::new("src/models"), &format!("pub use {file}::{};", pascal(name)))?;
+/// `chy make:model Comment [--fields "body:text,post_id:int"] [--migration]`:
+/// the model, and with `--migration` the migration that creates its table.
+pub fn model(name: &str, fields: Option<&str>, with_migration: bool) -> CliResult {
+    let n = crate::resource::Names::new(name);
+    if n.ty.is_empty() {
+        return Err("give the model a name, e.g. `chy make:model Comment`".into());
+    }
+    let fields = match fields {
+        Some(spec) => crate::resource::parse_fields(Some(spec))?,
+        None => Vec::new(),
+    };
+    write_new(&PathBuf::from(format!("src/models/{}.rs", n.file)), &crate::resource::model_source(&n, &fields))?;
+    crate::resource::register_module(Path::new("src/models"), &n.file, Some(&n.ty))?;
     hint_mod_declared("models");
     if with_migration {
-        migration(&format!("create_{}_table", plural(&file)))?;
+        let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
+        let base = format!("{ts}_create_{}_table", n.table);
+        write_new(&PathBuf::from(format!("migrations/{base}.rs")), &crate::resource::migration_rs(&n, &fields))?;
+        crate::resource::rebuild_migrations();
+    } else if !fields.is_empty() {
+        println!("  add `--migration` to also create the `{}` table", n.table);
     }
     Ok(())
 }
@@ -265,9 +259,6 @@ mod tests {
 
     #[test]
     fn model_and_migration_templates() {
-        let m = model_source("BlogPost");
-        assert!(m.contains("pub struct BlogPost"));
-        assert!(m.contains("table = \"blog_posts\""));
         let rs = migration_rs("create_blog_posts_table");
         assert!(rs.contains("schema.create(\"blog_posts\", |table| {"));
         assert!(rs.contains("schema.drop_if_exists(\"blog_posts\")"));

@@ -1,0 +1,5 @@
+error: not needed: `created_at` and `updated_at` fields turn timestamps on
+ --> tests/compile_errors/timestamps_option.rs:3:9
+  |
+3 | #[model(timestamps)]
+  |         ^^^^^^^^^^

@@ -11,7 +11,7 @@ chy --help
 | `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add ui auth sqlite`), adding `leptos` for `ui` and `chyabrung-testing` for `testing` |
 | `chy dev [--features ..] [--reload-port 35729]` | build, run, watch `src/ app/ templates/ migrations/`, rebuild, restart and live-reload the browser; runs Tailwind in watch mode |
 | `chy build [--static] [--no-wasm]` | minified CSS, WASM islands (`dist/pkg`), release binary; `--static` pre-renders to `dist/site` |
-| `chy make:model Post [-m]` | `src/models/post.rs` (+ migration with `-m`) |
+| `chy make:model Post [--fields "title,body:text"] [-m]` | `src/models/post.rs` with those columns (+ the migration that creates its table with `-m`) |
 | `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
 | `chy make:controller PostController` | a `#[controller]` with `index`, `store`, `show`, `update` and `destroy` |
 | `chy make:migration create_posts_table` | `migrations/<timestamp>_create_posts_table.rs` with `up` / `down` (pre-filled for `create_*_table` and `add_*_to_*_table`) |

@@ -16,7 +16,7 @@ impl AuthController {
     async fn register(jwt: Jwt, input: RegisterRequest) -> Result<Created<TokenResponse>> {
         let hash = password::hash_async(input.password).await?;
         let user = User::create(
-            &json!({ "name": input.name, "email": input.email.to_lowercase(), "password_hash": hash, "role": "user" }),
+            &json!({ "name": input.name, "email": input.email.to_lowercase(), "password_hash": hash }),
         )
         .await?;
         let token = jwt.issue(&user.identity())?;

@@ -1,0 +1,5 @@
+error: Setting has no `id` field; add one, or mark the key field with #[primary_key]
+ --> tests/compile_errors/no_primary_key.rs:4:12
+  |
+4 | pub struct Setting {
+  |            ^^^^^^^
