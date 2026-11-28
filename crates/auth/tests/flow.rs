@@ -177,3 +177,131 @@ fn passwords() {
     assert!(!password::verify("nope", &h));
     assert!(!password::verify("s3cret", "garbage"));
 }
+
+#[test]
+fn password_check_handles_missing_users() {
+    let h = password::hash("s3cret").unwrap();
+    assert!(password::check("s3cret", Some(&h)));
+    assert!(!password::check("nope", Some(&h)));
+    assert!(!password::check("s3cret", None));
+}
+
+fn post_form(uri: &str, body: String, cookie: &str) -> Request {
+    http::Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::COOKIE, cookie)
+        .body(Body::from(body))
+        .unwrap()
+}
+
+fn session_csrf_app() -> AppService {
+    let key = Key::new(b"session-key-session-key-session-key!".to_vec()).unwrap();
+    App::bare()
+        .middleware(sessions(key))
+        .middleware(csrf())
+        .get("/form", |t: CsrfToken| async move { t.0 })
+        .post("/login", |s: Session| async move {
+            s.login(&Identity::new("1")).unwrap();
+            "in"
+        })
+        .post("/submit", || async { "ok" })
+        .post("/whoami", |id: Option<Auth>| async move { id.map(|a| a.0.id).unwrap_or_else(|| "nobody".into()) })
+        .into_service()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn csrf_with_sessions_ignores_planted_cookies() {
+    let svc = session_csrf_app();
+    let res = svc.call(get("/form", None)).await;
+    let session = cookie_of(&res, "chy_session").unwrap();
+    let token = res.into_body().to_text().await.unwrap();
+
+    // The real token works.
+    let res = svc.call(post_form("/submit", format!("_token={token}"), &session)).await;
+    assert_eq!(res.status(), StatusCode::OK);
+
+    // A well-formed token planted in `chy_csrf` (e.g. by a sibling subdomain)
+    // and echoed in the form does not match the session.
+    let planted = "a".repeat(43);
+    let cookies = format!("{session}; chy_csrf={planted}");
+    let res = svc.call(post_form("/submit", format!("_token={planted}"), &cookies)).await;
+    assert_eq!(res.status().as_u16(), 419);
+}
+
+#[tokio::test]
+async fn csrf_token_changes_on_login() {
+    let svc = session_csrf_app();
+    let res = svc.call(get("/form", None)).await;
+    let session = cookie_of(&res, "chy_session").unwrap();
+    let before = res.into_body().to_text().await.unwrap();
+
+    let res = svc.call(post_form("/login", format!("_token={before}"), &session)).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let session = cookie_of(&res, "chy_session").unwrap();
+    let after = cookie_of(&res, "chy_csrf").unwrap().trim_start_matches("chy_csrf=").to_string();
+    assert_ne!(before, after);
+
+    assert_eq!(svc.call(post_form("/submit", format!("_token={before}"), &session)).await.status().as_u16(), 419);
+    assert_eq!(svc.call(post_form("/submit", format!("_token={after}"), &session)).await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn bearer_header_does_not_carry_a_session_login_past_csrf() {
+    let svc = session_csrf_app();
+    let res = svc.call(get("/form", None)).await;
+    let session = cookie_of(&res, "chy_session").unwrap();
+    let token = res.into_body().to_text().await.unwrap();
+    let res = svc.call(post_form("/login", format!("_token={token}"), &session)).await;
+    let session = cookie_of(&res, "chy_session").unwrap();
+
+    // A bogus Bearer header skips the CSRF check, but then the session login is not used.
+    let mut r = post_form("/whoami", String::new(), &session);
+    r.headers_mut().insert(header::AUTHORIZATION, "Bearer junk".parse().unwrap());
+    assert_eq!(svc.call(r).await.into_body().to_text().await.unwrap(), "nobody");
+}
+
+#[tokio::test]
+async fn expired_jwt_cookie_does_not_lock_visitors_out() {
+    let svc = App::bare()
+        .middleware(authenticate().jwt(jwt()).jwt_cookie("token"))
+        .get("/", || async { "home" })
+        .get("/me", |Auth(u): Auth| async move { u.id })
+        .into_service()
+        .unwrap();
+    let expired = jwt().issue(&serde_json::json!({"id": "1", "exp": 1000})).unwrap();
+    let res = svc.call(get("/", Some(&format!("token={expired}")))).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let res = svc.call(get("/me", Some(&format!("token={expired}")))).await;
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+    let good = jwt().issue(&Identity::new("9")).unwrap();
+    let res = svc.call(get("/me", Some(&format!("token={good}")))).await;
+    assert_eq!(res.into_body().to_text().await.unwrap(), "9");
+
+    // A bad Bearer header is still reported.
+    let mut r = get("/", None);
+    r.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {expired}").parse().unwrap());
+    assert_eq!(svc.call(r).await.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn session_logins_get_role_permissions_without_authenticate() {
+    let key = Key::new(b"session-key-session-key-session-key!".to_vec()).unwrap();
+    let svc = App::bare()
+        .state(Roles::new().role("editor", &["posts.*"]))
+        .middleware(sessions(key))
+        .get("/login", |s: Session| async move {
+            s.login(&Identity::new("7").with_role("editor")).unwrap();
+            "ok"
+        })
+        .group("/posts", |r| r.middleware(require_permission("posts.edit")).get("/edit", || async { "editing" }))
+        .into_service()
+        .unwrap();
+    let res = svc.call(get("/login", None)).await;
+    let c = cookie_of(&res, "chy_session").unwrap();
+    let res = svc.call(get("/posts/edit", Some(&c))).await;
+    assert_eq!(res.status(), StatusCode::OK);
+}

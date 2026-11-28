@@ -5,7 +5,7 @@
 //! ```no_run
 //! use chyabrung_mail::{Mailer, Mail, Templates};
 //! # async fn run() -> chyabrung_core::Result<()> {
-//! let mailer = Mailer::from_env()?; // MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM
+//! let mailer = Mailer::from_env()?; // MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_FROM_ADDRESS, ...
 //! let templates = Templates::new().add("welcome", "Welcome, {{ name }}!", "<h1>Hi {{ name }} 🥁</h1>");
 //! let mail = Mail::new()
 //!     .to("ann@example.com")
@@ -339,19 +339,18 @@ impl Mailer {
         Ok(Self { transport: Transport::Smtp(builder.build()), from: from.into() })
     }
 
-    /// Configure from env: `MAIL_MAILER` (`smtp`|`log`|`memory`), `MAIL_HOST`,
-    /// `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SCHEME`
-    /// (`smtps` for implicit TLS, `smtp` for STARTTLS) or `MAIL_ENCRYPTION`
-    /// (`tls`|`starttls`|`none`), and the sender as `MAIL_FROM_ADDRESS` +
-    /// `MAIL_FROM_NAME` (or `MAIL_FROM="Name <addr>"`). Empty values and
-    /// `null` count as unset.
+    /// Configure from env: `MAIL_MAILER` (`smtp`|`log`|`memory`), `MAIL_SCHEME`
+    /// (`smtps` for implicit TLS on 465; otherwise STARTTLS, or plain SMTP for
+    /// a local catcher on `127.0.0.1` / `localhost`), `MAIL_HOST`, `MAIL_PORT`,
+    /// `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` and
+    /// `MAIL_FROM_NAME`. Empty values and `null` count as unset.
     pub fn from_env() -> Result<Self> {
         chyabrung_core::config::load_dotenv();
         let var = chyabrung_core::config::env_value;
-        let from = match (var("MAIL_FROM_ADDRESS"), var("MAIL_FROM_NAME")) {
-            (Some(addr), Some(name)) => format!("{} <{addr}>", name.replace(['<', '>', '"'], "")),
-            (Some(addr), None) => addr,
-            _ => var("MAIL_FROM").unwrap_or_else(|| "Chyabrung <no-reply@localhost>".into()),
+        let addr = var("MAIL_FROM_ADDRESS").unwrap_or_else(|| "no-reply@localhost".into());
+        let from = match var("MAIL_FROM_NAME") {
+            Some(name) => format!("{} <{addr}>", name.replace(['<', '>', '"'], "")),
+            None => addr,
         };
         match var("MAIL_MAILER").as_deref().unwrap_or("smtp") {
             "log" => return Ok(Self::log(&from)),
@@ -362,11 +361,11 @@ impl Mailer {
             tracing::warn!("MAIL_HOST not set; mail will be logged instead of sent");
             return Ok(Self::log(&from));
         };
-        let enc = match (var("MAIL_ENCRYPTION").as_deref(), var("MAIL_SCHEME").as_deref()) {
-            (Some("tls") | Some("ssl"), _) | (None, Some("smtps")) => Encryption::Tls,
-            (Some("none"), _) => Encryption::None,
-            // A local catcher (Mailpit, MailHog) on a non-standard port speaks plain SMTP.
-            (None, None) if matches!(var("MAIL_HOST").as_deref(), Some("127.0.0.1" | "localhost")) => Encryption::None,
+        let local = matches!(var("MAIL_HOST").as_deref(), Some("127.0.0.1" | "localhost"));
+        let enc = match var("MAIL_SCHEME").as_deref() {
+            Some("smtps") => Encryption::Tls,
+            // A local catcher (Mailpit, MailHog) speaks plain SMTP.
+            None if local => Encryption::None,
             _ => Encryption::StartTls,
         };
         let default_port = match enc {

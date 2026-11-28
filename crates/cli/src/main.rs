@@ -85,7 +85,7 @@ enum Cmd {
         #[arg(short, long)]
         fields: Option<String>,
     },
-    /// Generate a migration (`create_posts_table` pre-fills CREATE TABLE)
+    /// Generate a migration with `up` / `down` (`create_posts_table` and `add_bio_to_users_table` are pre-filled)
     #[command(name = "make:migration")]
     MakeMigration { name: String },
     /// Generate a migration that adds a full-text search index (for `Model::search`)

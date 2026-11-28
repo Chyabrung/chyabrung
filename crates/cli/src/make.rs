@@ -71,7 +71,7 @@ pub fn controller(name: &str) -> CliResult {
     let src = format!(
         r#"use chyabrung::prelude::*;
 
-/// Handlers for `/{table}`. Mount it in `src/routes.rs` with `.mount({ty})`
+/// Handlers for `/{table}`. Mount it in `src/routes/api.rs` (or `web.rs` for pages) with `.mount({ty})`
 /// (inside the `/api` group to serve it at `/api/{table}`).
 ///
 /// Every method with a `#[get]`, `#[post]`, ... attribute is a route under
@@ -123,30 +123,78 @@ impl {ty} {{
     write_new(&PathBuf::from(format!("src/controllers/{file}.rs")), &src)?;
     add_mod(Path::new("src/controllers"), &file)?;
     hint_mod_declared("controllers");
-    println!("  next: mount it in src/routes.rs with `.mount(crate::controllers::{file}::{ty})`");
+    println!("  next: mount it in src/routes/api.rs (or web.rs for pages) with `.mount(crate::controllers::{file}::{ty})`");
     Ok(())
-}
-
-/// SQL for a migration name.
-pub fn migration_sql(name: &str) -> (String, String) {
-    let n = snake(name);
-    if let Some(table) = n.strip_prefix("create_").and_then(|s| s.strip_suffix("_table")) {
-        let up = format!(
-            "CREATE TABLE {table} (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name VARCHAR(255) NOT NULL,\n    created_at VARCHAR(40) NULL,\n    updated_at VARCHAR(40) NULL\n);\n"
-        );
-        return (up, format!("DROP TABLE {table};\n"));
-    }
-    ("-- Write your migration here\n".into(), "-- Reverse the migration here\n".into())
 }
 
 /// `chy make:migration create_posts_table` → returns the base name.
 pub fn migration(name: &str) -> CliResult<String> {
     let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
     let base = format!("{ts}_{}", snake(name));
-    let (up, down) = migration_sql(name);
-    write_new(&PathBuf::from(format!("migrations/{base}.up.sql")), &up)?;
-    write_new(&PathBuf::from(format!("migrations/{base}.down.sql")), &down)?;
+    write_new(&PathBuf::from(format!("migrations/{base}.rs")), &migration_rs(name))?;
+    crate::resource::rebuild_migrations();
     Ok(base)
+}
+
+/// A schema-builder migration (`up` / `down`) for a migration name:
+/// `create_posts_table`, `add_bio_to_users_table`, or anything else.
+pub fn migration_rs(name: &str) -> String {
+    let n = snake(name);
+    let header = "use chyabrung::db::Schema;\n";
+    if let Some(table) = n.strip_prefix("create_").and_then(|s| s.strip_suffix("_table")) {
+        return format!(
+            r#"{header}
+/// Run the migration: create the `{table}` table.
+pub fn up(schema: &mut Schema) {{
+    schema.create("{table}", |table| {{
+        table.id();
+        table.string("name");
+        table.timestamps();
+    }});
+}}
+
+/// Reverse the migration.
+pub fn down(schema: &mut Schema) {{
+    schema.drop_if_exists("{table}");
+}}
+"#
+        );
+    }
+    if let Some((cols, table)) = n.strip_prefix("add_").and_then(|s| s.strip_suffix("_table")).and_then(|s| s.rsplit_once("_to_")) {
+        let col = cols.split("_and_").next().unwrap_or(cols);
+        return format!(
+            r#"{header}
+/// Run the migration: add columns to `{table}`.
+pub fn up(schema: &mut Schema) {{
+    schema.alter("{table}", |table| {{
+        table.string("{col}").nullable();
+    }});
+}}
+
+/// Reverse the migration.
+pub fn down(schema: &mut Schema) {{
+    schema.alter("{table}", |table| {{
+        table.drop_column("{col}");
+    }});
+}}
+"#
+        );
+    }
+    format!(
+        r#"{header}
+/// Run the migration.
+pub fn up(schema: &mut Schema) {{
+    // schema.create("table", |table| {{ table.id(); ... }});
+    // schema.alter("table", |table| {{ table.string("column").nullable(); }});
+    let _ = schema;
+}}
+
+/// Reverse the migration.
+pub fn down(schema: &mut Schema) {{
+    let _ = schema;
+}}
+"#
+    )
 }
 
 /// `chy make:middleware EnsureAdmin`
@@ -236,40 +284,51 @@ mod tests {
         let m = model_source("BlogPost");
         assert!(m.contains("pub struct BlogPost"));
         assert!(m.contains("table = \"blog_posts\""));
-        let (up, down) = migration_sql("create_posts_table");
-        assert!(up.starts_with("CREATE TABLE posts"));
-        assert_eq!(down, "DROP TABLE posts;\n");
-        let (up, _) = migration_sql("add_bio_to_users");
-        assert!(up.starts_with("--"));
+        let rs = migration_rs("create_blog_posts_table");
+        assert!(rs.contains("schema.create(\"blog_posts\", |table| {"));
+        assert!(rs.contains("schema.drop_if_exists(\"blog_posts\")"));
+        let rs = migration_rs("add_bio_to_users_table");
+        assert!(rs.contains("schema.alter(\"users\"") && rs.contains("table.string(\"bio\").nullable()") && rs.contains("table.drop_column(\"bio\")"));
+        assert!(migration_rs("tweak_things").contains("pub fn up(schema: &mut Schema)"));
     }
 }
 
-/// Up/down SQL for a full-text search index on `table` in `dialect`.
-pub fn search_sql(dialect: chyabrung_db::Dialect, table: &str, columns: &[&str]) -> CliResult<(String, String)> {
-    use chyabrung_db::search;
-    let up = search::index_statements(dialect, table, "id", columns)?;
-    let down = search::drop_index_statements(dialect, table);
-    let join = |v: Vec<String>| v.into_iter().map(|s| format!("{s};\n")).collect::<String>();
-    Ok((join(up), join(down)))
+/// The migration for a full-text search index (the schema builder writes the
+/// right index for whichever database runs it).
+pub fn search_migration_rs(table: &str, columns: &[&str]) -> CliResult<String> {
+    if columns.is_empty() {
+        return Err("give the columns to search: `chy make:search posts --columns title,body`".into());
+    }
+    if let Some(bad) = columns.iter().find(|c| !c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')) {
+        return Err(format!("`{bad}` is not a column name"));
+    }
+    let cols = columns.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", ");
+    Ok(format!(
+        r#"use chyabrung::db::Schema;
+
+/// Run the migration: full-text search over `{table}` ({cols_plain}).
+pub fn up(schema: &mut Schema) {{
+    schema.search_index("{table}", &[{cols}]);
+}}
+
+/// Reverse the migration.
+pub fn down(schema: &mut Schema) {{
+    schema.drop_search_index("{table}");
+}}
+"#,
+        cols_plain = columns.join(", ")
+    ))
 }
 
 /// `chy make:search posts --columns title,body`: a migration that creates the
-/// full-text search index for the app's database (DB_CONNECTION / DATABASE_URL in .env).
+/// full-text search index.
 pub fn search(table: &str, columns: &str) -> CliResult {
     let table = snake(table);
     let cols: Vec<&str> = columns.split(',').map(str::trim).filter(|c| !c.is_empty()).collect();
-    let dialect = match crate::db::database_url() {
-        Ok(url) => chyabrung_db::Dialect::from_url(&url).ok_or_else(|| format!("unknown database URL: {url}"))?,
-        Err(_) => {
-            println!("  no database configured; writing SQLite SQL");
-            chyabrung_db::Dialect::Sqlite
-        }
-    };
-    let (up, down) = search_sql(dialect, &table, &cols)?;
+    let src = search_migration_rs(&table, &cols)?;
     let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
-    let base = format!("{ts}_add_search_to_{table}");
-    write_new(&PathBuf::from(format!("migrations/{base}.up.sql")), &up)?;
-    write_new(&PathBuf::from(format!("migrations/{base}.down.sql")), &down)?;
+    write_new(&PathBuf::from(format!("migrations/{ts}_add_search_to_{table}.rs")), &src)?;
+    crate::resource::rebuild_migrations();
     println!("  next: add `searchable = \"{}\"` to the model's #[model(...)] and run `chy migrate`", cols.join(", "));
     Ok(())
 }
@@ -277,10 +336,11 @@ pub fn search(table: &str, columns: &str) -> CliResult {
 #[cfg(test)]
 mod search_tests {
     #[test]
-    fn search_migration_sql() {
-        let (up, down) = super::search_sql(chyabrung_db::Dialect::Postgres, "posts", &["title", "body"]).unwrap();
-        assert!(up.starts_with("CREATE INDEX \"posts_search_idx\" ON \"posts\" USING GIN"));
-        assert_eq!(down, "DROP INDEX IF EXISTS \"posts_search_idx\";\n");
-        assert!(super::search_sql(chyabrung_db::Dialect::Sqlite, "posts", &[]).is_err());
+    fn search_migration() {
+        let rs = super::search_migration_rs("posts", &["title", "body"]).unwrap();
+        assert!(rs.contains("schema.search_index(\"posts\", &[\"title\", \"body\"]);"));
+        assert!(rs.contains("schema.drop_search_index(\"posts\");"));
+        assert!(super::search_migration_rs("posts", &[]).is_err());
+        assert!(super::search_migration_rs("posts", &["title; DROP"]).is_err());
     }
 }

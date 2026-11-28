@@ -328,6 +328,14 @@ impl App {
         if std::env::var_os("CHY_ROUTES").is_some() {
             self.print_routes_and_exit();
         }
+        if std::env::var_os("CHY_MIGRATE").is_some() {
+            // `chy migrate` starts the app so `migrator().run(&db)` can run Rust
+            // migrations; reaching the server means main never called it.
+            eprintln!(
+                "chyabrung: `chy migrate` needs src/main.rs to call `migrator().run(&db).await` before starting the server"
+            );
+            std::process::exit(1);
+        }
         let service = self.into_service()?;
         exit_with_dev_parent();
         let listener = TcpListener::bind(addr)

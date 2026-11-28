@@ -18,7 +18,15 @@ async fn main() {
         }
     };
     let mailer = Mailer::from_env().unwrap_or_else(|_| Mailer::log("hello@example.com"));
-    let key = Key::from_env().unwrap_or_else(|_| Key::generate());
+    // APP_KEY signs session cookies. Missing in development: a random key with a
+    // warning. Missing in production: stop, rather than log everyone out on restart.
+    let key = match Key::from_env() {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
 
     // Background worker and scheduler run alongside the web server.
     tokio::spawn({{crate_name}}::worker(queue.clone(), mailer).run_until(chyabrung::shutdown_signal()));

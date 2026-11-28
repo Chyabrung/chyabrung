@@ -1,5 +1,28 @@
 # Routing
 
+## Where routes live
+
+Every project made with `chy new` keeps its URLs in `src/routes/`:
+
+| File | What goes there |
+|---|---|
+| `src/routes/web.rs` | pages people open in a browser (`/`, `/about`, form handlers) |
+| `src/routes/api.rs` | the JSON API under `/api`, WebSockets and server-sent events |
+| `src/routes/mod.rs` | adds both to the app: the API first, then the web pages |
+
+```rust
+// src/routes/api.rs
+pub fn register(app: App) -> App {
+    app.group("/api", |r| {
+        r.mount(PostController)
+            // chy:resources (`chy make:resource` mounts new controllers above this line)
+    })
+}
+```
+
+`chy make:resource Comment` mounts its controller in `src/routes/api.rs`.
+`chy routes` lists every route of the app.
+
 ## The app
 
 ```rust

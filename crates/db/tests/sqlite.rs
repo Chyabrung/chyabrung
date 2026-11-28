@@ -57,31 +57,38 @@ impl Model for Post {
     }
 }
 
-struct CreateUsers;
-impl Migration for CreateUsers {
-    fn name(&self) -> &str {
-        "20240101000000_create_users"
-    }
-    fn up(&self, s: &mut Schema) {
-        s.create("users", |t| {
-            t.id();
-            t.string("name");
-            t.string("email").unique();
-            t.boolean("active").default(true);
-            t.timestamps();
-        });
-    }
-    fn down(&self, s: &mut Schema) {
-        s.drop("users");
-    }
+fn create_users(s: &mut Schema) {
+    s.create("users", |t| {
+        t.id();
+        t.string("name");
+        t.string("email").unique();
+        t.boolean("active").default(true);
+        t.timestamps();
+    });
+}
+
+fn drop_users(s: &mut Schema) {
+    s.drop("users");
+}
+
+fn create_posts(s: &mut Schema) {
+    s.create("posts", |t| {
+        t.id();
+        t.foreign_id("user_id").constrained().index();
+        t.string("title");
+        t.json("tags").default("[]");
+        t.soft_deletes();
+    });
+}
+
+fn drop_posts(s: &mut Schema) {
+    s.drop("posts");
 }
 
 fn migrator() -> Migrator {
-    Migrator::new().add(CreateUsers).add_sql(
-        "20240102000000_create_posts",
-        "CREATE TABLE posts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL REFERENCES users(id), title VARCHAR(255) NOT NULL, tags TEXT NOT NULL DEFAULT '[]', deleted_at VARCHAR(40) NULL);\nCREATE INDEX posts_user ON posts(user_id);",
-        "DROP TABLE posts;",
-    )
+    Migrator::new()
+        .add("20240101000000_create_users", create_users, drop_users)
+        .add("20240102000000_create_posts", create_posts, drop_posts)
 }
 
 async fn setup() -> Db {
@@ -233,19 +240,25 @@ async fn migrations_status_and_rollback() {
 }
 
 #[tokio::test]
-async fn sql_migration_dir_and_file_db() {
+async fn migrations_on_a_file_db() {
     let dir = tempfile::tempdir().unwrap();
-    let mdir = dir.path().join("migrations");
-    std::fs::create_dir(&mdir).unwrap();
-    std::fs::write(mdir.join("001_t.up.sql"), "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT);").unwrap();
-    std::fs::write(mdir.join("001_t.down.sql"), "DROP TABLE t;").unwrap();
-    let url = format!("sqlite://{}", dir.path().join("app.db").display()).replace('\\', "/");
-    let db = Db::connect(&url).await.unwrap();
-    let m = Migrator::new().dir(&mdir).unwrap();
+    let url = format!("sqlite://{}", dir.path().join("data/app.db").display()).replace('\\', "/");
+    let db = Db::connect(&url).await.unwrap(); // creates data/
+    fn up(s: &mut Schema) {
+        s.create("t", |t| {
+            t.id();
+            t.text("v");
+        });
+    }
+    fn down(s: &mut Schema) {
+        s.drop("t");
+    }
+    let m = Migrator::new().add("001_t", up, down);
     assert_eq!(m.run(&db).await.unwrap(), vec!["001_t"]);
     db.execute("INSERT INTO t (v) VALUES (?)", ["hello"]).await.unwrap();
     let v: Option<String> = db.select_one("SELECT v FROM t", Vec::<Value>::new()).await.unwrap();
     assert_eq!(v.as_deref(), Some("hello"));
+    assert_eq!(m.rollback(&db).await.unwrap(), vec!["001_t"]);
     db.close().await;
 }
 

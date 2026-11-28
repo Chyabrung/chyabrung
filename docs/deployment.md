@@ -67,8 +67,8 @@ CMD ["/app/shop"]
 
 ## Production checklist
 
-- `APP_ENV=production`, plus a strong `APP_KEY` (`chy key:generate`) and `JWT_SECRET`.
+- `APP_ENV=production`, plus a strong `APP_KEY` (`chy key:generate`). JWTs use a key derived from it; set `JWT_SECRET` only for a separate secret.
 - `secure_headers().hsts(31_536_000)` once HTTPS works.
-- `rate_limit(...).trust_proxy(true)` behind Nginx.
+- `rate_limit(...).trust_proxy(true)` behind Nginx, with `proxy_set_header X-Real-IP $remote_addr;` so clients can't fake their IP.
 - Use PostgreSQL or MySQL for multi-instance deployments; SQLite is fine on a single server.
 - Logs are JSON in production. Ship stdout with journald, Vector or Fluent Bit.

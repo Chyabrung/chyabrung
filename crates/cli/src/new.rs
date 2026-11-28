@@ -123,6 +123,34 @@ mod tests {
         }
     }
 
+    /// Every template ships its migrations as `migrations/*.rs` with `up` and `down`.
+    #[test]
+    fn template_migrations_have_up_and_down() {
+        let mut checked = 0;
+        let mut stack = vec![&TEMPLATES];
+        while let Some(dir) = stack.pop() {
+            for entry in dir.entries() {
+                match entry {
+                    include_dir::DirEntry::Dir(d) => stack.push(d),
+                    include_dir::DirEntry::File(f) => {
+                        let path = f.path().to_string_lossy().replace('\\', "/");
+                        if !path.contains("/migrations/") || path.ends_with(".md") {
+                            continue;
+                        }
+                        assert!(path.ends_with(".rs"), "{path}: migrations are .rs files");
+                        let src = f.contents_utf8().unwrap_or_default();
+                        assert!(
+                            src.contains("pub fn up(schema: &mut Schema)") && src.contains("pub fn down(schema: &mut Schema)"),
+                            "{path}: needs `up` and `down`"
+                        );
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked >= 4, "found only {checked} template migrations");
+    }
+
     #[test]
     fn renders_placeholders() {
         let s = render("name={{app_name}} crate={{crate_name}} {{chyabrung_dep}}", "my-app", "dep", "t", "k");

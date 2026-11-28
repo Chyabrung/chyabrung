@@ -1,6 +1,6 @@
 use chyabrung::prelude::*;
 
-/// A row of the `users` table (created in `migrations/..._create_users_table.up.sql`).
+/// A row of the `users` table (created by `migrations/..._create_users_table.rs`).
 #[derive(Debug, Clone, Serialize, Deserialize, Model)]
 #[model(timestamps)]
 pub struct User {

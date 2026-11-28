@@ -39,3 +39,34 @@ pub async fn hash_async(password: String) -> Result<String> {
 pub async fn verify_async(password: String, hash: String) -> bool {
     tokio::task::spawn_blocking(move || verify(&password, &hash)).await.unwrap_or(false)
 }
+
+/// A hash of a random password, checked when there is no user, so a missing
+/// account takes as long to reject as a wrong password.
+fn dummy_hash() -> &'static str {
+    static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    DUMMY.get_or_init(|| hash(&crate::crypto::random_token(16)).unwrap_or_default())
+}
+
+/// Check a login attempt: `hash` is the stored hash, or `None` when no user
+/// has that email. Always takes the same time, so attackers cannot tell
+/// from the response time which emails have accounts. Use this in login handlers.
+///
+/// ```
+/// let stored = chyabrung_auth::password::hash("hunter2").unwrap();
+/// assert!(chyabrung_auth::password::check("hunter2", Some(&stored)));
+/// assert!(!chyabrung_auth::password::check("hunter2", None)); // no such user
+/// ```
+pub fn check(password: &str, hash: Option<&str>) -> bool {
+    match hash {
+        Some(h) => verify(password, h),
+        None => {
+            let _ = verify(password, dummy_hash());
+            false
+        }
+    }
+}
+
+/// [`check`] on a blocking thread.
+pub async fn check_async(password: String, hash: Option<String>) -> bool {
+    tokio::task::spawn_blocking(move || check(&password, hash.as_deref())).await.unwrap_or(false)
+}

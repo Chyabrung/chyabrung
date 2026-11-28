@@ -1,7 +1,7 @@
 //! Configuration from `.env` files, environment variables and `chyabrung.toml`.
 //!
-//! Lookup order for `config.get("database.url")`:
-//! 1. the environment variable `DATABASE_URL` (dots become underscores, upper-cased),
+//! Lookup order for `config.get("app.port")`:
+//! 1. the environment variable `APP_PORT` (dots become underscores, upper-cased),
 //! 2. `[environments.<env>]` overrides in `chyabrung.toml`,
 //! 3. the base value in `chyabrung.toml`.
 //!
@@ -376,8 +376,7 @@ pub const DEFAULT_SQLITE_PATH: &str = "database/database.sqlite";
 /// 1. `DATABASE_URL`, e.g. `postgres://user:pass@host/db` (Docker, hosting providers);
 /// 2. `DB_CONNECTION` (`sqlite`, `pgsql`/`postgres`, `mysql`/`mariadb`) with
 ///    `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`;
-/// 3. `[database] url` in `chyabrung.toml`;
-/// 4. SQLite at `database/database.sqlite`.
+/// 3. SQLite at `database/database.sqlite`.
 ///
 /// Loads `.env` first.
 pub fn database_url() -> std::result::Result<String, String> {
@@ -387,9 +386,6 @@ pub fn database_url() -> std::result::Result<String, String> {
     }
     if let Some(conn) = env_value("DB_CONNECTION") {
         return database_url_from_parts(&conn, &env_value);
-    }
-    if let Some(url) = Config::load().ok().and_then(|c| c.get::<String>("database.url")).filter(|u| !u.trim().is_empty()) {
-        return Ok(url);
     }
     Ok(format!("sqlite://{DEFAULT_SQLITE_PATH}"))
 }

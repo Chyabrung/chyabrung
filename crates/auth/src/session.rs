@@ -22,9 +22,10 @@
 //! ```
 
 use crate::crypto::{random_token, Key};
-use crate::identity::Identity;
+use crate::identity::{Identity, Roles};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use chyabrung_core::extract::app_context;
 use chyabrung_core::middleware::{Middleware, Next};
 use chyabrung_core::{Cookie, Cookies, Error, FromRequestParts, IntoResponseParts, Request, Response, Result, SameSite};
 use futures_util::future::BoxFuture;
@@ -268,9 +269,11 @@ impl Session {
         g.modified = true;
     }
 
-    /// Log an identity in: regenerates the id and stores the identity.
+    /// Log an identity in: regenerates the id, issues a new CSRF token and
+    /// stores the identity.
     pub fn login(&self, identity: &Identity) -> Result<()> {
         self.regenerate();
+        self.remove::<serde_json::Value>(crate::csrf::SESSION_KEY);
         self.insert("_auth", identity)
     }
 
@@ -299,6 +302,10 @@ impl FromRequestParts for Session {
         })
     }
 }
+
+/// Marks an [`Identity`] that came from the session cookie (not a Bearer token).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FromSession;
 
 /// Session middleware configuration.
 #[derive(Clone)]
@@ -374,9 +381,14 @@ impl Middleware for SessionMiddleware {
             }
             let session = Session { inner: Arc::new(Mutex::new(inner)) };
             req.extensions_mut().insert(session.clone());
-            if let Some(identity) = session.identity() {
+            if let Some(mut identity) = session.identity() {
                 if req.extensions().get::<Identity>().is_none() {
+                    // Give role permissions from a `Roles` registry, as `authenticate()` does.
+                    if let Some(roles) = app_context(req.extensions()).and_then(|c| c.state().get::<Roles>()) {
+                        roles.expand(&mut identity);
+                    }
                     req.extensions_mut().insert(identity);
+                    req.extensions_mut().insert(FromSession);
                 }
             }
             let mut res = next(req).await;

@@ -4,7 +4,7 @@
 //!
 //! | Path               | What goes there                                    | Create with                         |
 //! |--------------------|----------------------------------------------------|-------------------------------------|
-//! | `src/routes.rs`    | every URL of the app (start here)                  | edit by hand                        |
+//! | `src/routes/`      | every URL: `web.rs` pages, `api.rs` the JSON API   | edit by hand                        |
 //! | `src/controllers/` | handlers: read the request, return a response      | `chy make:controller PostController`|
 //! | (all of the above) | a whole feature: model to test, routes mounted     | `chy make:resource Comment`         |
 //! | `src/models/`      | one struct per database table                      | `chy make:model Post -m`            |
@@ -29,10 +29,11 @@ use chyabrung::maintenance::Maintenance;
 use chyabrung::storage::Storage;
 use std::time::Duration;
 
-/// The SQL migrations in `migrations/`. They run when the app starts, and
-/// `chy migrate`, `chy migrate:status` and `chy migrate:rollback` use the same files.
+/// The migrations in `migrations/` (each file has `up` and `down`), built into
+/// the app. They run when the app starts; `chy migrate`, `chy migrate:status`
+/// and `chy migrate:rollback` run them too.
 pub fn migrator() -> Result<Migrator> {
-    Migrator::new().dir("migrations")
+    Ok(chyabrung::db::migrations!())
 }
 
 /// Build the application.

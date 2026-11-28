@@ -1,25 +1,25 @@
-//! # Routes: every URL of the app, in one place
+//! # API routes: the JSON API under `/api`
 //!
-//! Start here. Each line connects an HTTP method and a path to a handler in
-//! `src/controllers/`. Groups share a URL prefix and middleware.
+//! Everything a mobile app, a single-page app or another service calls:
+//! JSON endpoints, plus the WebSocket at `/ws`. Browser pages belong in `web.rs`.
 //!
-//! - `.get("/me", auth_controller::me)` connects one URL to one function.
-//! - `.mount(PostController)` adds every route of a `#[controller]` at once.
-//! - `:id` in a path is a parameter, read in the handler with `Path(id)`.
-//! - Run `cargo run` or `chy dev` and open http://127.0.0.1:2007/docs for the API docs.
+//! `chy make:resource Comment` mounts its controller here, at the
+//! `chy:resources` line.
 
 use crate::controllers::post_controller::PostController;
 use crate::controllers::{auth_controller, realtime_controller, stats_controller, upload_controller};
 use chyabrung::prelude::*;
 use std::time::Duration;
 
-/// Add all routes to the app.
+/// Add the API routes to the app.
 pub fn register(app: App) -> App {
-    app.get("/", welcome) // the welcome page: replace it with your own handler
-        .get("/ws", realtime_controller::socket)
+    app.get("/ws", realtime_controller::socket)
         .group("/api", |r| {
             r.group("/auth", |r| {
-                r.middleware(rate_limit(20, Duration::from_secs(60))) // slow down password guessing
+                // Slow down password guessing: 20 tries a minute per IP. Behind a
+                // reverse proxy (Nginx, a load balancer) add `.trust_proxy(true)`,
+                // or every visitor shares the proxy's IP and one limit.
+                r.middleware(rate_limit(20, Duration::from_secs(60)))
                     .post("/register", auth_controller::register)
                     .post("/login", auth_controller::login)
             })

@@ -19,6 +19,9 @@ async fn write_and_read_a_post() {
         .assert_redirect("/posts/hello-world");
     c.get("/posts/hello-world").html().send().await.assert_ok().assert_see("First post");
     c.get("/").html().send().await.assert_see("Hello World");
+    c.get("/api/posts").send().await.assert_ok().assert_see("Hello World");
+    c.get("/api/posts/hello-world").send().await.assert_ok().assert_see("First post");
+    c.get("/api/posts/missing").send().await.assert_not_found();
     c.get("/posts/missing").html().send().await.assert_not_found();
 }
 

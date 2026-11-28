@@ -6,7 +6,6 @@
 //! - `GET /api/stats` (cached), `POST /api/upload` (multipart)
 //! - `GET /api/events` (Server-Sent Events), `GET /ws` (WebSocket echo)
 
-use chyabrung::db::Migration;
 use chyabrung::prelude::*;
 use chyabrung::storage::Storage;
 use chyabrung::ws::Message;
@@ -43,49 +42,9 @@ pub struct Post {
 
 // ---- migrations ----------------------------------------------------------------
 
-struct CreateUsers;
-impl Migration for CreateUsers {
-    fn name(&self) -> &str {
-        "20240101000000_create_users"
-    }
-    fn up(&self, s: &mut Schema) {
-        s.create("users", |t| {
-            t.id();
-            t.string("name");
-            t.string("email").unique();
-            t.string("password_hash");
-            t.string_len("role", 20).default("user");
-            t.timestamps();
-        });
-    }
-    fn down(&self, s: &mut Schema) {
-        s.drop("users");
-    }
-}
-
-struct CreatePosts;
-impl Migration for CreatePosts {
-    fn name(&self) -> &str {
-        "20240101000001_create_posts"
-    }
-    fn up(&self, s: &mut Schema) {
-        s.create("posts", |t| {
-            t.id();
-            t.foreign_id("user_id").references("users", "id").on_delete("cascade").index();
-            t.string("title");
-            t.text("body");
-            t.boolean("published").default(false);
-            t.timestamps();
-        });
-    }
-    fn down(&self, s: &mut Schema) {
-        s.drop("posts");
-    }
-}
-
-/// All migrations of this app.
+/// All migrations of this app: the files in `migrations/`.
 pub fn migrator() -> Migrator {
-    Migrator::new().add(CreateUsers).add(CreatePosts)
+    chyabrung::db::migrations!()
 }
 
 // ---- input types -----------------------------------------------------------------

@@ -72,8 +72,7 @@ The app, `chy migrate` and the other commands find the database the same way
    | `mysql` (or `mariadb`) | the same | `127.0.0.1`, `3306` |
 
    Passwords with special characters need no escaping;
-3. `[database] url` in `chyabrung.toml`;
-4. SQLite at `database/database.sqlite`.
+3. otherwise SQLite at `database/database.sqlite`.
 
 To use MySQL, enable the driver with `chy add mysql`, then set:
 

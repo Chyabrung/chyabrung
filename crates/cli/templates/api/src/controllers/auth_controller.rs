@@ -31,10 +31,14 @@ pub async fn login(
     Valid(Json(input)): Valid<Json<LoginRequest>>,
 ) -> Result<Json<TokenResponse>> {
     let invalid = || Error::unauthorized("These credentials do not match our records.");
-    let user: User = User::query().where_("email", input.email.to_lowercase()).first().await?.ok_or_else(invalid)?;
-    if !password::verify_async(input.password, user.password_hash.clone()).await {
+    let user: Option<User> = User::query().where_("email", input.email.to_lowercase()).first().await?;
+    // `check_async` takes as long for an unknown email as for a wrong password,
+    // so response times don't reveal who has an account.
+    let hash = user.as_ref().map(|u| u.password_hash.clone());
+    if !password::check_async(input.password, hash).await {
         return Err(invalid());
     }
+    let user = user.ok_or_else(invalid)?;
     Ok(Json(TokenResponse { token: jwt.issue(&user.identity())?, user }))
 }
 

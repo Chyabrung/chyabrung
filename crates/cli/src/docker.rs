@@ -48,14 +48,7 @@ pub fn run(force: bool) -> CliResult {
         std::fs::write(path, content).map_err(|e| format!("cannot write {path}: {e}"))?;
         ok(&format!("wrote {path}"));
     }
-    let mut warnings = feature_warnings(&cargo);
-    let sqlite_only = sqlite_only_migrations(Path::new("migrations"));
-    if !sqlite_only.is_empty() {
-        warnings.push(format!(
-            "these migrations use SQLite-only SQL (AUTOINCREMENT) and will fail on PostgreSQL: {}. Use `id SERIAL PRIMARY KEY` / `BIGSERIAL`, or Rust migrations with the Schema builder, which adapt to each database",
-            sqlite_only.join(", ")
-        ));
-    }
+    let warnings = feature_warnings(&cargo);
     for warning in warnings {
         println!("  \x1b[33mnote:\x1b[0m {warning}");
     }
@@ -130,20 +123,6 @@ fn feature_warnings(cargo: &str) -> Vec<String> {
     if cargo.contains("path = ") {
         out.push("Cargo.toml has `path = ...` dependencies; they are outside the Docker build context, so switch them to crates.io versions before building".into());
     }
-    out
-}
-
-/// `*.up.sql` files in `dir` that only work on SQLite.
-fn sqlite_only_migrations(dir: &Path) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".up.sql"))
-        .filter(|e| std::fs::read_to_string(e.path()).map(|s| s.to_ascii_uppercase().contains("AUTOINCREMENT")).unwrap_or(false))
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    out.sort();
     out
 }
 
@@ -363,16 +342,6 @@ mod tests {
         let lock = "version = 4\n[[package]]\nname = \"wasm-bindgen\"\nversion = \"0.2.100\"\n";
         assert_eq!(locked_version(lock, "wasm-bindgen").as_deref(), Some("0.2.100"));
         assert_eq!(locked_version(lock, "serde"), None);
-    }
-
-    #[test]
-    fn finds_sqlite_only_migrations() {
-        let d = tempfile::tempdir().unwrap();
-        std::fs::write(d.path().join("1_a.up.sql"), "CREATE TABLE a (id INTEGER PRIMARY KEY AUTOINCREMENT);").unwrap();
-        std::fs::write(d.path().join("2_b.up.sql"), "CREATE TABLE b (id SERIAL PRIMARY KEY);").unwrap();
-        std::fs::write(d.path().join("1_a.down.sql"), "-- autoincrement").unwrap();
-        assert_eq!(sqlite_only_migrations(d.path()), ["1_a.up.sql"]);
-        assert!(sqlite_only_migrations(&d.path().join("missing")).is_empty());
     }
 
     #[test]

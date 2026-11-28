@@ -1,6 +1,5 @@
 //! Server-side setup: routes, migrations and middleware.
 
-use chyabrung::db::Migration;
 use chyabrung::prelude::*;
 use std::collections::HashMap;
 
@@ -8,27 +7,9 @@ mod routes {
     chyabrung::ui::file_routes!();
 }
 
-struct CreateTodos;
-impl Migration for CreateTodos {
-    fn name(&self) -> &str {
-        "20240101000000_create_todos"
-    }
-    fn up(&self, s: &mut Schema) {
-        s.create("todos", |t| {
-            t.id();
-            t.string("title");
-            t.boolean("done").default(false);
-            t.timestamps();
-        });
-    }
-    fn down(&self, s: &mut Schema) {
-        s.drop("todos");
-    }
-}
-
-/// Migrations.
+/// Migrations: the files in `migrations/`.
 pub fn migrator() -> Migrator {
-    Migrator::new().add(CreateTodos)
+    chyabrung::db::migrations!()
 }
 
 /// Classic HTML form handler (works without JavaScript).

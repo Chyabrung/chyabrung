@@ -32,7 +32,7 @@ pub mod value;
 pub use cache::{Cache, CacheStore, MemoryStore};
 pub use db::{db_err, Db, DbOptions, Tx};
 pub use dialect::Dialect;
-pub use migrate::{Migration, MigrationStatus, Migrator};
+pub use migrate::{MigrationStatus, Migrator};
 pub use model::{Model, ModelHooks, ModelQuery};
 pub use relation::{RelationDef, RelationKind};
 pub use query::{Page, QueryBuilder, Sql};

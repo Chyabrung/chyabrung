@@ -35,6 +35,7 @@ pub struct OAuth {
     auth_url: String,
     token_url: String,
     userinfo_url: String,
+    emails_url: Option<String>,
     scopes: Vec<String>,
     pkce: bool,
     http: reqwest::Client,
@@ -74,7 +75,10 @@ pub struct OAuthUser {
     pub provider: String,
     /// Provider user id.
     pub id: String,
-    /// Email, if shared.
+    /// The user's email, only when the provider says it is **verified**
+    /// (Google `email_verified`, GitHub's primary verified address), so it is
+    /// safe to match against existing accounts. Unverified addresses are left
+    /// out; they are still in `raw` if you need them.
     pub email: Option<String>,
     /// Display name.
     pub name: Option<String>,
@@ -105,10 +109,12 @@ impl OAuth {
             auth_url: auth_url.into(),
             token_url: token_url.into(),
             userinfo_url: userinfo_url.into(),
+            emails_url: None,
             scopes: scopes.iter().map(|s| s.to_string()).collect(),
             pkce: true,
             http: reqwest::Client::builder()
                 .user_agent("chyabrung-oauth")
+                .timeout(std::time::Duration::from_secs(15))
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new()),
         }
@@ -130,7 +136,7 @@ impl OAuth {
 
     /// GitHub.
     pub fn github(client_id: &str, client_secret: &str, redirect_url: &str) -> Self {
-        Self::custom(
+        let mut gh = Self::custom(
             "github",
             client_id,
             client_secret,
@@ -139,7 +145,10 @@ impl OAuth {
             "https://github.com/login/oauth/access_token",
             "https://api.github.com/user",
             &["read:user", "user:email"],
-        )
+        );
+        // `/user` shows a public email that may be unverified; ask for the verified ones.
+        gh.emails_url = Some("https://api.github.com/user/emails".into());
+        gh
     }
 
     /// Build from env vars `<PROVIDER>_CLIENT_ID`, `<PROVIDER>_CLIENT_SECRET`, `<PROVIDER>_REDIRECT_URL`.
@@ -201,7 +210,10 @@ impl OAuth {
     /// Finish login: verify state, exchange the code and fetch the user.
     pub async fn callback(&self, session: &Session, cb: &OAuthCallback) -> Result<OAuthUser> {
         if let Some(e) = &cb.error {
-            return Err(Error::unauthorized(format!("OAuth login was not completed: {e}")));
+            // The value comes from the URL: only echo plain error codes like `access_denied`.
+            let plain = !e.is_empty() && e.len() <= 64 && e.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+            let code = if plain { e.as_str() } else { "unknown_error" };
+            return Err(Error::unauthorized(format!("OAuth login was not completed: {code}")));
         }
         let expected: Option<String> = session.remove(&self.key("state"));
         let verifier: Option<String> = session.remove(&self.key("verifier"));
@@ -239,17 +251,36 @@ impl OAuth {
             Error::new(http::StatusCode::BAD_GATEWAY, format!("OAuth token response was not JSON: {e}"))
         })?;
         if !status.is_success() || body.get("error").is_some() {
-            return Err(Error::unauthorized(format!("OAuth code exchange failed: {body}")));
+            // The provider's reply can hold details meant for the server only: log it.
+            tracing::warn!(provider = %self.provider, %status, response = %body, "OAuth code exchange failed");
+            return Err(Error::unauthorized("OAuth login failed; please try again").with_code("oauth_exchange_failed"));
         }
         serde_json::from_value(body)
             .map_err(|e| Error::new(http::StatusCode::BAD_GATEWAY, format!("Unexpected OAuth token response: {e}")))
     }
 
-    /// Fetch and normalize the user profile.
+    /// Fetch and normalize the user profile. Fails if the profile has no user id.
     pub async fn user(&self, access_token: &str) -> Result<OAuthUser> {
-        let raw: serde_json::Value = self
-            .http
-            .get(&self.userinfo_url)
+        let raw = self.get_json(&self.userinfo_url, access_token).await?;
+        let mut user = self.normalize(raw);
+        if user.id.is_empty() {
+            return Err(Error::new(http::StatusCode::BAD_GATEWAY, "OAuth profile has no user id"));
+        }
+        if let Some(url) = &self.emails_url {
+            user.email = match self.get_json(url, access_token).await {
+                Ok(list) => primary_verified_email(&list),
+                Err(e) => {
+                    tracing::warn!(provider = %self.provider, "could not read verified emails: {e}");
+                    None
+                }
+            };
+        }
+        Ok(user)
+    }
+
+    async fn get_json(&self, url: &str, access_token: &str) -> Result<serde_json::Value> {
+        self.http
+            .get(url)
             .bearer_auth(access_token)
             .header("accept", "application/json")
             .send()
@@ -258,24 +289,45 @@ impl OAuth {
             .map_err(|e| Error::new(http::StatusCode::BAD_GATEWAY, format!("OAuth profile request failed: {e}")))?
             .json()
             .await
-            .map_err(|e| Error::new(http::StatusCode::BAD_GATEWAY, format!("OAuth profile was not JSON: {e}")))?;
-        Ok(self.normalize(raw))
+            .map_err(|e| Error::new(http::StatusCode::BAD_GATEWAY, format!("OAuth profile was not JSON: {e}")))
     }
 
     /// Map provider-specific profile JSON to [`OAuthUser`].
     pub fn normalize(&self, raw: serde_json::Value) -> OAuthUser {
         let s = |k: &str| raw.get(k).and_then(|v| v.as_str()).map(str::to_owned);
-        let id = raw
-            .get("sub")
-            .or_else(|| raw.get("id"))
-            .map(|v| v.as_str().map(str::to_owned).unwrap_or_else(|| v.to_string()))
+        // Only non-empty strings and numbers are ids (`null` or `""` give an empty id).
+        let id = [raw.get("sub"), raw.get("id")]
+            .into_iter()
+            .flatten()
+            .find_map(|v| match v {
+                serde_json::Value::String(s) if !s.is_empty() => Some(s.clone()),
+                serde_json::Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            })
             .unwrap_or_default();
         let (name, avatar) = match self.provider.as_str() {
             "github" => (s("name").or_else(|| s("login")), s("avatar_url")),
             _ => (s("name"), s("picture")),
         };
-        OAuthUser { provider: self.provider.clone(), id, email: s("email"), name, avatar, raw }
+        // GitHub's verified address comes from `/user/emails` (see `user`). Other
+        // providers must mark the address verified (OpenID Connect `email_verified`).
+        let verified = match raw.get("email_verified") {
+            Some(serde_json::Value::Bool(b)) => *b,
+            Some(serde_json::Value::String(v)) => v == "true",
+            _ => false,
+        };
+        let email = if self.emails_url.is_none() && verified { s("email") } else { None };
+        OAuthUser { provider: self.provider.clone(), id, email, name, avatar, raw }
     }
+}
+
+/// The primary, verified address from GitHub's `/user/emails` list.
+fn primary_verified_email(list: &serde_json::Value) -> Option<String> {
+    let flag = |e: &serde_json::Value, k: &str| e.get(k).and_then(|v| v.as_bool()) == Some(true);
+    list.as_array()?
+        .iter()
+        .find(|e| flag(e, "primary") && flag(e, "verified"))
+        .and_then(|e| e.get("email")?.as_str().map(str::to_owned))
 }
 
 #[cfg(test)]
@@ -299,8 +351,42 @@ mod tests {
         let u = gh.normalize(serde_json::json!({"id": 42, "login": "octo", "avatar_url": "x"}));
         assert_eq!((u.id.as_str(), u.name.as_deref()), ("42", Some("octo")));
         let g = OAuth::google("a", "b", "c");
-        let u = g.normalize(serde_json::json!({"sub": "1", "email": "a@b.c", "picture": "p"}));
+        let u = g.normalize(serde_json::json!({"sub": "1", "email": "a@b.c", "email_verified": true, "picture": "p"}));
         assert_eq!(u.email.as_deref(), Some("a@b.c"));
+    }
+
+    #[test]
+    fn unverified_emails_are_dropped() {
+        let g = OAuth::google("a", "b", "c");
+        assert_eq!(g.normalize(serde_json::json!({"sub": "1", "email": "a@b.c"})).email, None);
+        assert_eq!(g.normalize(serde_json::json!({"sub": "1", "email": "a@b.c", "email_verified": false})).email, None);
+        // GitHub's `/user` email is never used directly.
+        let gh = OAuth::github("a", "b", "c");
+        assert_eq!(gh.normalize(serde_json::json!({"id": 1, "email": "a@b.c"})).email, None);
+        let list = serde_json::json!([
+            {"email": "old@b.c", "primary": false, "verified": true},
+            {"email": "fake@b.c", "primary": true, "verified": false},
+        ]);
+        assert_eq!(primary_verified_email(&list), None);
+        let list = serde_json::json!([{"email": "me@b.c", "primary": true, "verified": true}]);
+        assert_eq!(primary_verified_email(&list).as_deref(), Some("me@b.c"));
+    }
+
+    #[test]
+    fn missing_ids_are_empty() {
+        let gh = OAuth::github("a", "b", "c");
+        assert_eq!(gh.normalize(serde_json::json!({"login": "x"})).id, "");
+        assert_eq!(gh.normalize(serde_json::json!({"id": null})).id, "");
+        assert_eq!(gh.normalize(serde_json::json!({"id": ""})).id, "");
+    }
+
+    #[tokio::test]
+    async fn callback_error_is_not_echoed() {
+        let g = OAuth::github("a", "b", "c");
+        let s = Session::new();
+        let cb = OAuthCallback { error: Some("<script>x</script>".into()), ..Default::default() };
+        let err = g.callback(&s, &cb).await.unwrap_err();
+        assert!(!format!("{err}").contains('<'));
     }
 
     #[tokio::test]

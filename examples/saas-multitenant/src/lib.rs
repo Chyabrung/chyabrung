@@ -6,7 +6,6 @@
 //! - `DELETE /projects/:id` needs the `projects.delete` permission (owner/admin).
 //! - `GET /members` is owner-only.
 
-use chyabrung::db::Migration;
 use chyabrung::jobs::{Job, JobContext, Queue, Scheduler, Worker};
 use chyabrung::mail::{Mail, Mailer, Templates};
 use chyabrung::prelude::*;
@@ -18,45 +17,9 @@ pub const BASE_DOMAIN: &str = "example.test";
 
 // ---- schema ---------------------------------------------------------------
 
-struct Init;
-impl Migration for Init {
-    fn name(&self) -> &str {
-        "20240101000000_init"
-    }
-    fn up(&self, s: &mut Schema) {
-        s.create("tenants", |t| {
-            t.id();
-            t.string_len("slug", 63).unique();
-            t.string("name");
-            t.timestamps();
-        });
-        s.create("users", |t| {
-            t.id();
-            t.string("tenant_id").index();
-            t.string("name");
-            t.string("email");
-            t.string("password_hash");
-            t.string_len("role", 20).default("member");
-            t.timestamps();
-            t.unique_on(&["tenant_id", "email"]);
-        });
-        s.create("projects", |t| {
-            t.id();
-            t.string("tenant_id").index();
-            t.string("name");
-            t.timestamps();
-        });
-    }
-    fn down(&self, s: &mut Schema) {
-        s.drop("projects");
-        s.drop("users");
-        s.drop("tenants");
-    }
-}
-
-/// Migrations.
+/// The migrations in `migrations/` (each file has `up` and `down`), built into the app.
 pub fn migrator() -> Migrator {
-    Migrator::new().add(Init)
+    chyabrung::db::migrations!()
 }
 
 // ---- jobs ------------------------------------------------------------------

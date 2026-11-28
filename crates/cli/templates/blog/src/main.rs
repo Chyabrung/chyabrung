@@ -12,7 +12,15 @@ async fn main() {
         eprintln!("migrations failed: {e}");
         std::process::exit(1);
     }
-    let key = Key::from_env().unwrap_or_else(|_| Key::generate());
+    // APP_KEY signs session cookies. Missing in development: a random key with a
+    // warning. Missing in production: stop, rather than log everyone out on restart.
+    let key = match Key::from_env() {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
     let app = {{crate_name}}::app(db, key);
 
     // `chy build --static` runs the binary with `--export <dir>`.

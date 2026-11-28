@@ -5,8 +5,11 @@
 //! - `GET|POST http://acme.example.test/projects` — data isolated per tenant.
 //! - `DELETE /projects/:id` needs the `projects.delete` permission (owner/admin).
 //! - `GET /members` is owner-only.
+//!
+//! Every URL is in `src/routes/`: `web.rs` for pages, `api.rs` for the JSON API.
 
-use chyabrung::db::Migration;
+pub mod routes;
+
 use chyabrung::jobs::{Job, JobContext, Queue, Scheduler, Worker};
 use chyabrung::mail::{Mail, Mailer, Templates};
 use chyabrung::prelude::*;
@@ -18,45 +21,9 @@ pub const BASE_DOMAIN: &str = "example.test";
 
 // ---- schema ---------------------------------------------------------------
 
-struct Init;
-impl Migration for Init {
-    fn name(&self) -> &str {
-        "20240101000000_init"
-    }
-    fn up(&self, s: &mut Schema) {
-        s.create("tenants", |t| {
-            t.id();
-            t.string_len("slug", 63).unique();
-            t.string("name");
-            t.timestamps();
-        });
-        s.create("users", |t| {
-            t.id();
-            t.string("tenant_id").index();
-            t.string("name");
-            t.string("email");
-            t.string("password_hash");
-            t.string_len("role", 20).default("member");
-            t.timestamps();
-            t.unique_on(&["tenant_id", "email"]);
-        });
-        s.create("projects", |t| {
-            t.id();
-            t.string("tenant_id").index();
-            t.string("name");
-            t.timestamps();
-        });
-    }
-    fn down(&self, s: &mut Schema) {
-        s.drop("projects");
-        s.drop("users");
-        s.drop("tenants");
-    }
-}
-
-/// Migrations.
+/// The migrations in `migrations/` (each file has `up` and `down`), built into the app.
 pub fn migrator() -> Migrator {
-    Migrator::new().add(Init)
+    chyabrung::db::migrations!()
 }
 
 // ---- jobs ------------------------------------------------------------------
@@ -122,7 +89,7 @@ struct Signup {
     name: String,
     #[validate(required, email)]
     email: String,
-    #[validate(required, min = 8)]
+    #[validate(required, min = 8, max = 128)]
     password: String,
 }
 
@@ -130,7 +97,7 @@ struct Signup {
 struct Login {
     #[validate(required, email)]
     email: String,
-    #[validate(required)]
+    #[validate(required, max = 128)]
     password: String,
 }
 
@@ -146,7 +113,7 @@ struct Invite {
     name: String,
     #[validate(required, email)]
     email: String,
-    #[validate(required, min = 8)]
+    #[validate(required, min = 8, max = 128)]
     password: String,
     role: Option<String>,
 }
@@ -199,16 +166,60 @@ async fn login(tenant: Tenant, State(db): State<Db>, session: Session, Valid(Jso
     }
     let row: Option<Row> = db.table("users").where_("tenant_id", tenant.id.clone()).where_("email", l.email.to_lowercase()).first().await?;
     let invalid = || Error::unauthorized("Invalid email or password.");
-    let row = row.ok_or_else(invalid)?;
-    if !password::verify_async(l.password, row.password_hash).await {
+    // Same response time whether or not the email exists.
+    if !password::check_async(l.password, row.as_ref().map(|r| r.password_hash.clone())).await {
         return Err(invalid());
     }
-    let mut id = Identity::new(row.id.to_string()).with_name(row.name).with_role(row.role.clone()).with_tenant(tenant.slug.clone());
-    for p in permissions_for(&row.role) {
-        id = id.with_permission(*p);
-    }
-    session.login(&id)?;
+    let row = row.ok_or_else(invalid)?;
+    session.login(&member_identity(row.id, row.name, &row.role, &tenant))?;
     Ok(Json(json!({ "ok": true, "role": row.role })))
+}
+
+/// The identity of a workspace member with their role's permissions.
+fn member_identity(id: i64, name: String, role: &str, tenant: &Tenant) -> Identity {
+    let mut identity = Identity::new(id.to_string()).with_name(name).with_role(role).with_tenant(tenant.slug.clone());
+    for p in permissions_for(role) {
+        identity = identity.with_permission(*p);
+    }
+    identity
+}
+
+/// Reload the signed-in member from the database on every request, so a
+/// removed member is logged out and a role change applies immediately (the
+/// session cookie alone would keep the old role until it expires).
+fn current_member(db: Db) -> impl Middleware {
+    move |mut req: Request, next: Next| {
+        let db = db.clone();
+        async move {
+            #[derive(Deserialize)]
+            struct Row {
+                id: i64,
+                name: String,
+                role: String,
+            }
+            let (Some(id), Some(tenant)) = (req.extensions().get::<Identity>().cloned(), req.extensions().get::<Tenant>().cloned())
+            else {
+                return next(req).await;
+            };
+            let user_id = id.id.parse::<i64>().unwrap_or_default();
+            let row: Option<Row> = match db.table("users").where_("id", user_id).where_("tenant_id", tenant.id.clone()).first().await {
+                Ok(r) => r,
+                Err(e) => return e.into_response(),
+            };
+            match row {
+                Some(r) => {
+                    req.extensions_mut().insert(member_identity(r.id, r.name, &r.role, &tenant));
+                }
+                None => {
+                    req.extensions_mut().remove::<Identity>();
+                    if let Some(session) = req.extensions().get::<Session>() {
+                        session.logout();
+                    }
+                }
+            }
+            next(req).await
+        }
+    }
 }
 
 async fn logout(session: Session) -> StatusCode {
@@ -269,33 +280,13 @@ async fn tenant_guard(req: Request, next: Next) -> Response {
 
 /// Build the app.
 pub fn app(db: Db, queue: Queue, key: Key) -> App {
-    App::new()
+    let app = App::new()
         .state(db.clone())
         .state(queue)
         .middleware(request_id())
         .middleware(logger())
         .middleware(secure_headers())
-        .middleware(tenancy(BASE_DOMAIN, DbResolver::new(db)).optional().header("x-tenant"))
-        .middleware(sessions(key))
-        .get("/", |t: Option<Tenant>| async move {
-            match t {
-                Some(t) => Json(json!({ "workspace": t.name })),
-                None => Json(json!({ "product": "Chyabrung SaaS", "signup": "POST /signup" })),
-            }
-        })
-        .post("/signup", signup)
-        .group("/", |r| {
-            r.middleware(tenant_guard)
-                .post("/login", login)
-                .post("/logout", logout)
-                .group("/", |r| {
-                    r.middleware(require_auth())
-                        .get("/me", me)
-                        .get("/projects", list_projects)
-                        .post("/projects", create_project)
-                        .delete("/projects/:id", delete_project)
-                        .post("/members", invite)
-                        .group("/members", |r| r.middleware(require_role("owner")).get("/", members))
-                })
-        })
+        .middleware(tenancy(BASE_DOMAIN, DbResolver::new(db.clone())).optional().header("x-tenant"))
+        .middleware(sessions(key));
+    routes::register(app, db)
 }

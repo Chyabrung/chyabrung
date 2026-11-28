@@ -92,6 +92,37 @@ impl ColumnDef {
         self.references = Some((table.to_string(), column.to_string()));
         self
     }
+    /// A foreign key to the table named after this column: `user_id` →
+    /// `users (id)`, `blog_post_id` → `blog_posts (id)`.
+    ///
+    /// ```ignore
+    /// table.foreign_id("user_id").constrained().cascade_on_delete();
+    /// ```
+    pub fn constrained(&mut self) -> &mut Self {
+        let base = self.name.strip_suffix("_id").unwrap_or(&self.name).to_string();
+        self.references(&plural(&base), "id")
+    }
+
+    /// A foreign key to `table (id)`: `table.foreign_id("author_id").constrained_to("users")`.
+    pub fn constrained_to(&mut self, table: &str) -> &mut Self {
+        self.references(table, "id")
+    }
+
+    /// Delete this row when the referenced row is deleted.
+    pub fn cascade_on_delete(&mut self) -> &mut Self {
+        self.on_delete("cascade")
+    }
+
+    /// Set this column to `NULL` when the referenced row is deleted (make it `nullable()`).
+    pub fn null_on_delete(&mut self) -> &mut Self {
+        self.on_delete("set null")
+    }
+
+    /// Refuse to delete a referenced row while this row points at it.
+    pub fn restrict_on_delete(&mut self) -> &mut Self {
+        self.on_delete("restrict")
+    }
+
     /// `ON DELETE` action: `cascade`, `set null`, `restrict`.
     pub fn on_delete(&mut self, action: &str) -> &mut Self {
         let a = action.to_ascii_uppercase();
@@ -141,6 +172,17 @@ impl ColumnDef {
             s.push_str(" UNIQUE");
         }
         s
+    }
+}
+
+/// English plural for table names (`category` → `categories`).
+fn plural(s: &str) -> String {
+    if s.ends_with('y') && !s.ends_with("ay") && !s.ends_with("ey") && !s.ends_with("oy") && !s.ends_with("uy") {
+        format!("{}ies", &s[..s.len() - 1])
+    } else if s.ends_with('s') || s.ends_with('x') || s.ends_with("ch") || s.ends_with("sh") {
+        format!("{s}es")
+    } else {
+        format!("{s}s")
     }
 }
 

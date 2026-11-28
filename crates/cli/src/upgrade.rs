@@ -2,7 +2,6 @@
 //! the version check `chy dev` runs, and "who holds this port?".
 
 use crate::util::{ok, run, step, CliResult};
-use std::path::Path;
 use std::process::Command;
 
 /// This CLI's version, e.g. `0.2.0`.
@@ -92,10 +91,6 @@ pub fn upgrade() -> CliResult {
     let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy upgrade` in your app's folder".to_string())?;
     let req = requirement(CLI_VERSION);
     let before = std::fs::read_to_string("Cargo.lock").ok().and_then(|l| locked_version(&l));
-    // 0.2.2: model calls no longer take `&db`; rewrite older code first.
-    if before.as_deref().and_then(triple).is_some_and(|v| v < (0, 2, 2)) && triple(CLI_VERSION).is_some_and(|v| v >= (0, 2, 2)) {
-        migrate_models_to_0_2_2()?;
-    }
     let (new, changed) = bump_manifest(&manifest, &req);
     if changed {
         std::fs::write("Cargo.toml", new).map_err(|e| format!("cannot write Cargo.toml: {e}"))?;
@@ -119,70 +114,6 @@ pub fn upgrade() -> CliResult {
     println!("  release notes: https://github.com/Chyabrung/chyabrung/releases");
     println!("  new template features (e.g. `.openapi(...)`) are opt-in; run `cargo build` to check the app");
     Ok(())
-}
-
-/// Rewrite 0.2-style model calls (`Post::find(&db, id)`, `post.save(&db)`)
-/// into the 0.2.2 form (`Post::on(&db).find(id)`, `post.save_on(&db)`).
-/// Only calls whose database argument is named like one (`db`, `tx`,
-/// `state.db`...) are touched, so other types are left alone.
-pub fn rewrite_models_0_2_2(src: &str) -> String {
-    use regex::Regex;
-    use std::sync::OnceLock;
-    static RULES: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();
-    let rules = RULES.get_or_init(|| {
-        let db = r"(&?(?:[A-Za-z_][\w.]*\.)?(?:[a-z_]*db|tx|[a-z_]*_db|db_[a-z_]+))";
-        let r = |p: String| Regex::new(&p).expect("valid rewrite rule");
-        vec![
-            (r(format!(r"\b([A-Z]\w*)::(find|search|find_many|create|force_create)\(\s*{db},\s*")), "${1}::on(${3}).${2}("),
-            (r(format!(r"\b([A-Z]\w*)::query\({db}\)")), "${1}::on(${2})"),
-            (r(format!(r"\b([A-Z]\w*)::all\({db}\)")), "${1}::on(${2}).get()"),
-            (r(format!(r"\.(save|delete|force_delete|restore|refresh)\({db}\)")), ".${1}_on(${2})"),
-            (r(format!(r"\.(has_many|has_one|belongs_to|belongs_to_many|morph_many|morph_to)(::<[^>]+>)?\({db},\s*")), ".${1}${2}("),
-            (r(format!(r"::load_many(::<[^>]+>)?\({db},\s*")), "::load_many${1}("),
-        ]
-    });
-    let mut out = src.to_string();
-    for (re, rep) in rules {
-        out = re.replace_all(&out, *rep).into_owned();
-    }
-    out
-}
-
-fn migrate_models_to_0_2_2() -> CliResult {
-    let mut changed = Vec::new();
-    for dir in ["src", "tests", "app", "benches", "examples"] {
-        visit_rs(Path::new(dir), &mut |p| {
-            if let Ok(s) = std::fs::read_to_string(p) {
-                let new = rewrite_models_0_2_2(&s);
-                if new != s && std::fs::write(p, new).is_ok() {
-                    changed.push(p.display().to_string().replace('\\', "/"));
-                }
-            }
-        });
-    }
-    if changed.is_empty() {
-        return Ok(());
-    }
-    ok(&format!("rewrote model calls for 0.2.2 in {} file(s):", changed.len()));
-    for c in &changed {
-        println!("    {c}");
-    }
-    println!("  `Post::find(&db, id)` is now `Post::on(&db).find(id)`, or simply `Post::find(id)` in a request");
-    Ok(())
-}
-
-fn visit_rs(dir: &Path, f: &mut dyn FnMut(&Path)) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for e in entries.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            if p.file_name().is_some_and(|n| n != "target") {
-                visit_rs(&p, f);
-            }
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            f(&p);
-        }
-    }
 }
 
 /// Warn when the app and the CLI are on different release series.
@@ -307,32 +238,6 @@ mod tests {
         assert_eq!(series("^0.1"), Some((0, 1)));
         let lock = "[[package]]\nname = \"chyabrung\"\nversion = \"0.1.0\"\nsource = \"x\"\n";
         assert_eq!(locked_version(lock).as_deref(), Some("0.1.0"));
-    }
-
-    #[test]
-    fn rewrites_models_for_0_2_2() {
-        let old = r#"let p = Post::find(&db, id).await?;
-let u = User::create(&state.db, &json!({"a": 1})).await?;
-let m = Post::create(
-    &db,
-    &json!({"t": 1}),
-).await?;
-let q = Post::query(&db).where_("x", 1);
-let all = Tag::all(&tx).await?;
-post.save(&db).await?; post.delete(&db).await?; let f = post.refresh(&self.db).await?;
-let c = user.has_many::<Post>(&db, "user_id");
-storage.delete(&key).await?; File::create(&path)?;
-"#;
-        let new = rewrite_models_0_2_2(old);
-        assert!(new.contains("Post::on(&db).find(id)"));
-        assert!(new.contains("User::on(&state.db).create(&json!"));
-        assert!(new.contains("Post::on(&db).where_"));
-        assert!(new.contains("Post::on(&db).create(&json!({\"t\": 1})"), "multi-line calls");
-        assert!(new.contains("Tag::on(&tx).get()"));
-        assert!(new.contains("post.save_on(&db)") && new.contains("post.delete_on(&db)") && new.contains("post.refresh_on(&self.db)"));
-        assert!(new.contains("user.has_many::<Post>(\"user_id\")"));
-        assert!(new.contains("storage.delete(&key)") && new.contains("File::create(&path)"), "non-db calls untouched");
-        assert_eq!(rewrite_models_0_2_2(&new), new, "idempotent");
     }
 
     #[test]

@@ -21,9 +21,7 @@ MAIL_FROM_NAME="${APP_NAME}"
 New projects start with `MAIL_MAILER=log` (messages go to the log). For a
 local mail catcher such as Mailpit, use `MAIL_MAILER=smtp` with
 `MAIL_HOST=127.0.0.1` and its SMTP port (`1025`); plain SMTP is used for
-`127.0.0.1` and `localhost`. `MAIL_ENCRYPTION=starttls|tls|none` and
-`MAIL_FROM="Shop <hello@shop.test>"` are also accepted. Empty values and
-`null` count as unset. If `MAIL_HOST` is unset, mail is logged instead of sent.
+`127.0.0.1` and `localhost`. Empty values and `null` count as unset. If `MAIL_HOST` is unset, mail is logged instead of sent.
 
 ## Sending
 

@@ -8,6 +8,7 @@ Enable the `auth` feature.
 let hash = password::hash("correct horse battery staple")?;      // PHC string
 password::verify("correct horse battery staple", &hash);         // bool
 let hash = password::hash_async(pw).await?;                      // off the async runtime
+password::check_async(pw, user.map(|u| u.password_hash)).await;  // login check, see below
 ```
 
 ## Sessions
@@ -44,10 +45,13 @@ Options: `.cookie_name()`, `.ttl()`, `.secure()`, `.same_site()`, `.domain(".exa
 
 ```rust
 async fn login(State(db): State<Db>, session: Session, Form(f): Form<Login>) -> Result<Redirect> {
-    let user: User = User::query().where_("email", f.email).first_or_fail().await?;
-    if !password::verify(&f.password, &user.password_hash) {
+    let user: Option<User> = User::query().where_("email", f.email).first().await?;
+    // `check_async` takes as long when the email is unknown as when the password
+    // is wrong, so attackers can't time responses to find who has an account.
+    if !password::check_async(f.password, user.as_ref().map(|u| u.password_hash.clone())).await {
         return Err(Error::unauthorized("Invalid credentials"));
     }
+    let user = user.ok_or_else(|| Error::unauthorized("Invalid credentials"))?;
     session.login(&Identity::new(user.id.to_string()).with_name(user.name).with_role(user.role))?;  // regenerates the id
     Ok(Redirect::to("/dashboard"))
 }
@@ -58,6 +62,10 @@ async fn dashboard(Auth(user): Auth) -> String { format!("Hi {}", user.name.unwr
 ```
 
 `Auth` responds `401` when nobody is logged in. Use `Option<Auth>` for optional auth.
+
+The roles and permissions in a session are the ones saved at login. To make
+a role change or a deleted account count right away, reload the user in a
+middleware on each request (the `saas` template's `current_member` does this).
 
 ## JWT
 
@@ -74,7 +82,13 @@ Tokens are HS256. `alg` is pinned, signatures are compared in constant
 time, and `exp`/`nbf`/`iss` are checked with 30 s leeway. Every token must
 have an `exp` claim (`issue` always adds one). Expired tokens return `401`
 with code `token_expired`. Without `JWT_SECRET`, a key derived from
-`APP_KEY` is used, so tokens and session cookies never share a key.
+`APP_KEY` is used, so tokens and session cookies never share a key. Leave
+`JWT_SECRET` unset unless you need a separate secret.
+
+`.jwt_cookie("token")` also reads the token from a cookie. A missing,
+expired or invalid cookie just leaves the visitor logged out, so public
+pages and the login page keep working; an invalid `Bearer` header still
+gets `401`.
 
 ## Guards, roles and permissions
 
@@ -84,7 +98,7 @@ let roles = Roles::new()
     .role("editor", &["posts.*", "comments.moderate"]);
 
 App::new()
-    .state(roles)                                   // authenticate() expands role permissions
+    .state(roles)                                   // sessions() and authenticate() expand role permissions
     .middleware(authenticate().jwt(jwt))
     .group("/account", |r| r.middleware(require_auth().redirect_to("/login")).get("/", account))
     .group("/admin", |r| r.middleware(require_role("admin")).get("/", admin))
@@ -109,8 +123,11 @@ App::new().middleware(sessions(key)).middleware(csrf().exempt("/webhooks"))
 
 Unsafe requests (POST/PUT/PATCH/DELETE) must send the token from the
 `chy_csrf` cookie, as a `_token` form field or an `X-CSRF-Token` header;
-otherwise they get `419`. Multipart (file upload) forms can carry `_token`
-as a field too. Requests with a `Bearer` token (APIs) are exempt, and
+otherwise they get `419`. Add `sessions()` **before** `csrf()`: the token is
+then kept in the session, so a `chy_csrf` cookie planted by another
+subdomain is never trusted, and `session.login()` issues a fresh token. Multipart (file upload) forms can carry `_token`
+as a field too. Requests with a `Bearer` token (APIs) are exempt (they don't
+use the session login, only the token), and
 `.exempt("/webhooks")` skips `/webhooks` and everything below it.
 Read the token in handlers with the `CsrfToken` extractor (`token.field()`
 renders the hidden input), or in pages with `cx.extension::<CsrfToken>()`.
@@ -135,4 +152,8 @@ App::new()
 ```
 
 `OAuthUser` has `id`, `email`, `name`, `avatar` and the `raw` profile.
+`email` is only set when the provider says the address is **verified**
+(Google's `email_verified`, GitHub's primary verified address), so you can
+safely match it to an existing account. Unverified addresses stay in `raw`.
+Custom providers must send `email_verified: true` for `email` to be set.
 `OAuth::custom(...)` supports any OAuth 2.0 provider.

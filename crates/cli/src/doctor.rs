@@ -199,28 +199,11 @@ fn database(r: &mut Report, cargo_toml: Option<&str>) {
             Ok(Err(e)) => return r.line(Level::Fail, "database", format!("{}: {e}", redact(&url))),
             Err(_) => return r.line(Level::Fail, "database", format!("{}: no answer within 5s", redact(&url))),
         };
+        let _ = db;
         if !Path::new("migrations").is_dir() {
             return r.line(Level::Skip, "migrations", "no migrations/ directory");
         }
-        let status = match crate::db::migrator() {
-            Ok(m) => m.status(&db).await.map_err(|e| e.message().to_string()),
-            Err(e) => Err(e),
-        };
-        match status {
-            Ok(st) => {
-                let pending: Vec<_> = st.iter().filter(|s| s.batch.is_none()).map(|s| s.name.as_str()).collect();
-                if pending.is_empty() {
-                    r.line(Level::Ok, "migrations", format!("{} applied, none pending", st.len()));
-                } else {
-                    r.line(
-                        Level::Warn,
-                        &format!("{} pending migration{}", pending.len(), plural(pending.len())),
-                        format!("{} (run `chy migrate`)", pending.join(", ")),
-                    );
-                }
-            }
-            Err(e) => r.line(Level::Fail, "migrations", e),
-        }
+        r.line(Level::Skip, "migrations", "`chy migrate:status` lists applied and pending migrations (it builds the app)");
     });
 }
 

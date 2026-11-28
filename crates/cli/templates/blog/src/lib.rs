@@ -3,9 +3,7 @@
 use chyabrung::prelude::*;
 use std::collections::HashMap;
 
-mod routes {
-    chyabrung::ui::file_routes!();
-}
+pub mod routes;
 
 /// A blog post.
 #[derive(Debug, Clone, Serialize, Deserialize, Model)]
@@ -48,25 +46,24 @@ async fn create_post(session: Session, Form(form): Form<HashMap<String, String>>
 
 /// Migrations from `migrations/`.
 pub fn migrator() -> Result<Migrator> {
-    Migrator::new().dir(concat!(env!("CARGO_MANIFEST_DIR"), "/migrations"))
+    Ok(chyabrung::db::migrations!())
 }
 
 /// Build the app.
 pub fn app(db: Db, key: Key) -> App {
-    let pages = routes::pages().document(Document::new().title("{{app_name}}").title_template("%s · {{app_name}}"));
-    App::new()
+    let app = App::new()
         .state(db)
         .middleware(logger())
         .middleware(compression())
         .middleware(secure_headers())
         .middleware(sessions(key))
         .middleware(csrf())
-        .post("/posts", create_post)
-        .static_files("/assets", "public")
-        .pages(pages)
+        .static_files("/assets", "public");
+    // Every URL: `src/routes/web.rs` (pages) and `src/routes/api.rs` (JSON API).
+    routes::register(app)
 }
 
 /// Paths to pre-render with `chy build --static`.
 pub fn static_paths() -> Vec<String> {
-    routes::pages().static_paths()
+    routes::static_paths()
 }

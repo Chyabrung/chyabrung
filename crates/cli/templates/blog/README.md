@@ -11,4 +11,5 @@ chy build --static      # pre-render pages to dist/site
 ```
 
 - Pages: `app/page.rs` (`/`), `app/posts/[slug]/page.rs`, `app/posts/new/page.rs`, `app/about/page.rs`
+- Routes: `src/routes/web.rs` (the `app/` pages and the post form) and `src/routes/api.rs` (`GET /api/posts`, `GET /api/posts/:slug`)
 - Styles: `style/app.css` → `public/app.css` (put the Tailwind standalone CLI in `./bin/tailwindcss`)

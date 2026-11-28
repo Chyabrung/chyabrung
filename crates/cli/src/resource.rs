@@ -30,15 +30,6 @@ impl Kind {
             Kind::Bool => "bool",
         }
     }
-    fn sql(self) -> &'static str {
-        match self {
-            Kind::String => "VARCHAR(255)",
-            Kind::Text => "TEXT",
-            Kind::Int => "INTEGER",
-            Kind::Float => "DOUBLE PRECISION",
-            Kind::Bool => "BOOLEAN",
-        }
-    }
     /// A sample JSON value for the generated test (`n` varies it).
     fn sample(self, field: &str, n: u32) -> String {
         match self {
@@ -114,7 +105,7 @@ pub fn model_source(n: &Names, fields: &[FieldSpec]) -> String {
     format!(
         r#"use chyabrung::prelude::*;
 
-/// A row of the `{table}` table (created in `migrations/..._create_{table}_table.up.sql`).
+/// A row of the `{table}` table (created by the `..._create_{table}_table` migration).
 #[derive(Debug, Clone, Serialize, Deserialize, Model)]
 #[model(timestamps)]
 pub struct {ty} {{
@@ -128,24 +119,58 @@ pub struct {ty} {{
     )
 }
 
-pub fn migration_up(n: &Names, fields: &[FieldSpec]) -> String {
+/// The migration that creates the resource's table.
+pub fn migration_rs(n: &Names, fields: &[FieldSpec]) -> String {
     let cols: String = fields
         .iter()
         .map(|f| {
-            let null = if f.optional {
-                " NULL".to_string()
-            } else if f.kind == Kind::Bool {
-                " NOT NULL DEFAULT FALSE".to_string()
-            } else {
-                " NOT NULL".to_string()
+            let mut c = match f.kind {
+                Kind::String => format!("table.string(\"{}\")", f.name),
+                Kind::Text => format!("table.text(\"{}\")", f.name),
+                Kind::Int => format!("table.big_integer(\"{}\")", f.name),
+                Kind::Float => format!("table.float(\"{}\")", f.name),
+                Kind::Bool => format!("table.boolean(\"{}\")", f.name),
             };
-            format!("    {} {}{null},\n", f.name, f.kind.sql())
+            if f.optional {
+                c.push_str(".nullable()");
+            } else if f.kind == Kind::Bool {
+                c.push_str(".default(false)");
+            }
+            if f.kind == Kind::Int && f.name.ends_with("_id") {
+                c.push_str(".index()");
+            }
+            format!("        {c};\n")
         })
         .collect();
     format!(
-        "CREATE TABLE {table} (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n{cols}    created_at VARCHAR(40) NULL,\n    updated_at VARCHAR(40) NULL\n);\n",
+        r#"use chyabrung::db::Schema;
+
+/// Run the migration: create the `{table}` table.
+pub fn up(schema: &mut Schema) {{
+    schema.create("{table}", |table| {{
+        table.id();
+{cols}        table.timestamps();
+    }});
+}}
+
+/// Reverse the migration.
+pub fn down(schema: &mut Schema) {{
+    schema.drop_if_exists("{table}");
+}}
+"#,
         table = n.table
     )
+}
+
+/// `migrations!()` reads the folder when the crate compiles: mark the crate
+/// root as changed so a newly added migration is included in the next build.
+pub fn rebuild_migrations() {
+    for f in ["src/lib.rs", "src/main.rs"] {
+        if let Ok(s) = std::fs::read(f) {
+            let _ = std::fs::write(f, s);
+            return;
+        }
+    }
 }
 
 pub fn request_source(n: &Names, fields: &[FieldSpec]) -> String {
@@ -191,7 +216,7 @@ pub fn controller_source(n: &Names, fields: &[FieldSpec], page_query: bool) -> S
         r#"//! Create, read, update and delete {table}.
 //!
 //! Every method with a `#[get]`, `#[post]`, ... attribute is a route under
-//! the controller's prefix. The controller is mounted in `src/routes.rs`.
+//! the controller's prefix. The controller is mounted in `src/routes/api.rs`.
 //! To require a logged-in user, add an `Auth(user): Auth` argument.
 
 use crate::models::{ty};
@@ -350,10 +375,10 @@ fn insert_after_last(content: &str, prefix: &str, line: &str) -> String {
     out
 }
 
-/// The marker line in `src/routes.rs` where new controllers are mounted.
+/// The marker line in `src/routes/api.rs` where new controllers are mounted.
 pub const ROUTES_MARKER: &str = "// chy:resources";
 
-/// Mount the controller in `src/routes.rs`, at the `// chy:resources` marker.
+/// Mount the controller in `src/routes/api.rs`, at the `// chy:resources` marker.
 /// Returns false (and changes nothing) when there is no marker.
 pub fn add_route(routes: &str, n: &Names) -> Option<String> {
     let mount = format!(".mount({}Controller)", n.ty);
@@ -403,8 +428,8 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     register_module(Path::new("src/models"), &n.file, Some(&n.ty))?;
     let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
     let base = format!("{ts}_create_{}_table", n.table);
-    write_new(&PathBuf::from(format!("migrations/{base}.up.sql")), &migration_up(&n, &fields))?;
-    write_new(&PathBuf::from(format!("migrations/{base}.down.sql")), &format!("DROP TABLE {};\n", n.table))?;
+    write_new(&PathBuf::from(format!("migrations/{base}.rs")), &migration_rs(&n, &fields))?;
+    rebuild_migrations();
 
     // request + controller
     write_new(&PathBuf::from(format!("src/requests/{}.rs", n.file)), &request_source(&n, &fields))?;
@@ -413,13 +438,13 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     register_module(Path::new("src/controllers"), &format!("{}_controller", n.file), None)?;
 
     // route
-    let routes_path = Path::new("src/routes.rs");
+    let routes_path = Path::new("src/routes/api.rs");
     let routes = std::fs::read_to_string(routes_path).unwrap_or_default();
     let mounted = match add_route(&routes, &n) {
         Some(updated) => {
             if updated != routes {
                 std::fs::write(routes_path, updated).map_err(|e| e.to_string())?;
-                ok(&format!("mounted {}Controller in src/routes.rs (/api/{})", n.ty, n.table));
+                ok(&format!("mounted {}Controller in src/routes/api.rs (/api/{})", n.ty, n.table));
             }
             true
         }
@@ -432,7 +457,7 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     println!();
     if !mounted {
         println!(
-            "  add the routes in src/routes.rs, inside the `/api` group:\n      .mount(crate::controllers::{}_controller::{}Controller)\n  (or add a `{ROUTES_MARKER}` line there and `make:resource` will do it for you)",
+            "  add the routes in src/routes/api.rs, inside the `/api` group:\n      .mount(crate::controllers::{}_controller::{}Controller)\n  (or add a `{ROUTES_MARKER}` line there and `make:resource` will do it for you)",
             n.file, n.ty
         );
     }
@@ -463,10 +488,13 @@ mod tests {
         assert_eq!((n.ty.as_str(), n.file.as_str(), n.table.as_str()), ("BlogPost", "blog_post", "blog_posts"));
         let f = parse_fields(Some("title,body:text?,draft:bool")).unwrap();
         assert!(model_source(&n, &f).contains("pub body: Option<String>,"));
-        let up = migration_up(&n, &f);
-        assert!(up.contains("title VARCHAR(255) NOT NULL"));
-        assert!(up.contains("body TEXT NULL"));
-        assert!(up.contains("draft BOOLEAN NOT NULL DEFAULT FALSE"));
+        let rs = migration_rs(&n, &parse_fields(Some("title,body:text?,draft:bool,user_id:int")).unwrap());
+        assert!(rs.contains("schema.create(\"blog_posts\", |table| {"));
+        assert!(rs.contains("table.string(\"title\");"));
+        assert!(rs.contains("table.text(\"body\").nullable();"));
+        assert!(rs.contains("table.boolean(\"draft\").default(false);"));
+        assert!(rs.contains("table.big_integer(\"user_id\").index();"));
+        assert!(rs.contains("schema.drop_if_exists(\"blog_posts\")"));
         assert!(request_source(&n, &f).contains("#[validate(required, max = 255)]\n    pub title: String,"));
         let c = controller_source(&n, &f, true);
         assert!(c.contains("#[controller(\"/blog_posts\")]"));

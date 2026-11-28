@@ -18,7 +18,9 @@ chy build        # optimized release build
 ├── src/
 │   ├── main.rs              starts the app (rarely edited)
 │   ├── lib.rs               wires everything together: state, middleware, routes
-│   ├── routes.rs            ★ every URL of the app: start here
+│   ├── routes/              ★ every URL of the app: start here
+│   │   ├── web.rs                 pages for browsers (/)
+│   │   └── api.rs                 the JSON API (/api/...) and the WebSocket
 │   ├── controllers/         handlers that answer requests, one file per feature
 │   │   ├── auth_controller.rs     register, login, me
 │   │   ├── post_controller.rs     #[controller("/posts")]: index, store, show, update, destroy
@@ -45,7 +47,7 @@ Every folder explains itself: open its `mod.rs` or `README.md`.
 browser / client
    │  GET /api/posts/1
    ▼
-routes.rs           finds the handler for this URL
+routes/api.rs       finds the handler for this URL
    ▼
 middleware          logging, CORS, auth... (src/lib.rs)
    ▼
@@ -76,7 +78,7 @@ It creates:
 | `migrations/..._create_comments_table.*.sql` | the table |
 | `src/requests/comment.rs` | `CommentRequest` with validation rules |
 | `src/controllers/comment_controller.rs` | `#[controller("/comments")]` with index, store, show, update, destroy |
-| `src/routes.rs` | `.mount(CommentController)` added inside `/api` |
+| `src/routes/api.rs` | `.mount(CommentController)` added inside `/api` |
 | `tests/comment.rs` | a create/read/update/delete test |
 
 Field types: `string`, `text`, `int`, `float`, `bool`; add `?` for an optional

@@ -1,12 +1,21 @@
-//! CSRF protection (double-submit cookie).
+//! CSRF protection.
 //!
-//! A random token is stored in the `chy_csrf` cookie and exposed to handlers
-//! as [`CsrfToken`]. Unsafe requests (`POST`, `PUT`, `PATCH`, `DELETE`) must
-//! echo it in the `X-CSRF-Token` header or a `_token` form field, otherwise
-//! they are rejected with `419`. Requests carrying a `Bearer` token (APIs)
-//! and exempt path prefixes are skipped.
+//! Each visitor gets a random token, exposed to handlers as [`CsrfToken`] and
+//! copied into the `chy_csrf` cookie so JavaScript can read it. Unsafe
+//! requests (`POST`, `PUT`, `PATCH`, `DELETE`) must echo it in the
+//! `X-CSRF-Token` header or a `_token` form field, otherwise they are
+//! rejected with `419`. Requests carrying a `Bearer` token (APIs) and exempt
+//! path prefixes are skipped.
+//!
+//! With [`sessions`](crate::sessions) added before `csrf()`, the token is kept
+//! in the session and compared with that, so a `chy_csrf` cookie planted by
+//! another subdomain is never trusted, and logging in issues a new token.
+//! Without sessions the cookie itself is the reference (double-submit), which
+//! a sibling subdomain able to set cookies could defeat.
 
 use crate::crypto::{constant_time_eq, random_token};
+use crate::identity::Identity;
+use crate::session::{FromSession, Session};
 use chyabrung_core::middleware::{Middleware, Next};
 use chyabrung_core::{
     Body, Cookie, Cookies, Error, FromRequest, FromRequestParts, Multipart, IntoResponse, IntoResponseParts, Request, RequestExt, Response,
@@ -63,6 +72,9 @@ impl Csrf {
     }
 }
 
+/// Where the token lives in the session.
+pub(crate) const SESSION_KEY: &str = "_csrf";
+
 /// Random bytes per token; base64url-encoded this is 43 characters.
 const TOKEN_BYTES: usize = 32;
 
@@ -106,20 +118,36 @@ impl Middleware for Csrf {
     fn handle(&self, mut req: Request, next: Next) -> BoxFuture<'static, Response> {
         let cfg = self.clone();
         Box::pin(async move {
-            // Only accept tokens we could have issued: a cookie planted by another
-            // (sub)domain must never reach the page unchecked.
-            let existing = Cookies::from_headers(req.headers())
+            // Only accept values shaped like tokens we issue.
+            let cookie_token = Cookies::from_headers(req.headers())
                 .get(&cfg.cookie)
                 .filter(|t| is_valid_token(t))
                 .map(str::to_owned);
-            let token = existing.clone().unwrap_or_else(|| random_token(TOKEN_BYTES));
+            let session = req.extensions().get::<Session>().cloned();
+            // The reference token: from the session when there is one, else the cookie.
+            let expected = match &session {
+                Some(s) => s.get::<String>(SESSION_KEY).filter(|t| is_valid_token(t)),
+                None => cookie_token.clone(),
+            };
+            let token = expected.clone().unwrap_or_else(|| random_token(TOKEN_BYTES));
+            if let (Some(s), None) = (&session, &expected) {
+                let _ = s.insert(SESSION_KEY, &token);
+            }
+
             let unsafe_method = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS | Method::TRACE);
             let path = req.uri().path().to_owned();
-            let exempt = cfg.exempt.iter().any(|p| path_has_prefix(&path, p))
-                || req.header("authorization").map(|a| a.to_ascii_lowercase().starts_with("bearer ")).unwrap_or(false);
+            let bearer = req.header("authorization").is_some_and(|a| a.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("bearer ")));
+            let exempt = bearer || cfg.exempt.iter().any(|p| path_has_prefix(&path, p));
+
+            if unsafe_method && bearer && req.extensions().get::<FromSession>().is_some() {
+                // Skipping the check is only safe when the Bearer token is what
+                // logs the user in, so drop the identity the session cookie gave.
+                req.extensions_mut().remove::<Identity>();
+                req.extensions_mut().remove::<FromSession>();
+            }
 
             if unsafe_method && !exempt {
-                let Some(expected) = existing.as_deref() else { return token_mismatch() };
+                let Some(expected) = expected.as_deref() else { return token_mismatch() };
                 let header = req.header("x-csrf-token").or_else(|| req.header("x-xsrf-token")).map(str::to_owned);
                 let supplied = match header {
                     Some(h) => Some(h),
@@ -156,9 +184,21 @@ impl Middleware for Csrf {
 
             req.extensions_mut().insert(CsrfToken(token.clone()));
             let mut res = next(req).await;
-            if existing.as_deref() != Some(token.as_str()) {
+            // Logging in clears the session token: issue a fresh one.
+            let current = match &session {
+                Some(s) => match s.get::<String>(SESSION_KEY) {
+                    Some(t) => t,
+                    None => {
+                        let t = random_token(TOKEN_BYTES);
+                        let _ = s.insert(SESSION_KEY, &t);
+                        t
+                    }
+                },
+                None => token,
+            };
+            if cookie_token.as_deref() != Some(current.as_str()) {
                 // Readable by JS (not HttpOnly) so SPAs can send it as a header.
-                Cookie::new(cfg.cookie.clone(), token).same_site(SameSite::Lax).secure(cfg.secure).apply(&mut res);
+                Cookie::new(cfg.cookie.clone(), current).same_site(SameSite::Lax).secure(cfg.secure).apply(&mut res);
             }
             res
         })

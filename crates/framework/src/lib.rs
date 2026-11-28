@@ -75,7 +75,7 @@ pub mod openapi {
 pub mod db {
     pub use chyabrung_db::*;
     #[cfg(feature = "macros")]
-    pub use chyabrung_macros::Model;
+    pub use chyabrung_macros::{migrations, Model};
 }
 
 /// Authentication and security.
@@ -123,7 +123,7 @@ pub mod prelude {
 
     #[cfg(feature = "db")]
     pub use chyabrung_db::{
-        Cache, Db, Factory, Faker, Migration, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
+        Cache, Db, Factory, Faker, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
         Value,
     };
     #[cfg(all(feature = "db", feature = "macros"))]

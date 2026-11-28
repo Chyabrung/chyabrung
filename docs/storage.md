@@ -15,7 +15,7 @@ let disk = Storage::s3(S3Config {
     path_style: false,
     public_url: Some("https://cdn.example.com".into()),
 });
-let disk = Storage::from_env()?;        // FILESYSTEM_DISK=local|s3|r2 (see below)
+let disk = Storage::from_env()?;        // FILESYSTEM_DISK=local|s3 (see below)
 
 App::new().state(disk)
 ```
@@ -48,13 +48,12 @@ Environment variables for `Storage::from_env()`. `FILESYSTEM_DISK` picks the dis
 
 | `FILESYSTEM_DISK` | variables |
 |--------|-----------|
-| `local` (default) | `STORAGE_ROOT` (default `storage/app/public`), `STORAGE_URL` (default `/storage`) |
+| `local` (default) | files under `storage/app/public`, served at `/storage` |
 | `s3` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, `AWS_URL` (public base URL), `AWS_USE_PATH_STYLE_ENDPOINT` |
-| `r2` | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_PUBLIC_URL` |
 
 `s3` works with any S3-compatible service: set `AWS_ENDPOINT` for MinIO,
 DigitalOcean Spaces or Cloudflare R2 (`https://<account>.r2.cloudflarestorage.com`,
-region `auto`). The older `STORAGE_DRIVER` and `S3_*` names still work.
+region `auto`).
 
 ```dotenv
 FILESYSTEM_DISK=s3

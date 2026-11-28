@@ -12,6 +12,7 @@
 
 use crate::identity::{Identity, Roles};
 use crate::jwt::Jwt;
+use crate::session::FromSession;
 use chyabrung_core::extract::app_context;
 use chyabrung_core::middleware::{Middleware, Next};
 use chyabrung_core::{Error, IntoResponse, Redirect, Request, RequestExt, Response};
@@ -37,7 +38,8 @@ impl Authenticate {
         self.jwt = Some(jwt);
         self
     }
-    /// Also accept a JWT from a cookie with this name.
+    /// Also accept a JWT from a cookie with this name. A missing, expired or
+    /// invalid cookie leaves the visitor logged out (no `401`).
     pub fn jwt_cookie(mut self, name: impl Into<String>) -> Self {
         self.cookie = Some(name.into());
         self
@@ -49,22 +51,27 @@ impl Middleware for Authenticate {
         if let Some(jwt) = &self.jwt {
             let bearer = req
                 .header("authorization")
-                .and_then(|h| h.strip_prefix("Bearer ").or_else(|| h.strip_prefix("bearer ")))
-                .map(str::to_owned)
-                .or_else(|| {
-                    self.cookie.as_ref().and_then(|c| {
-                        chyabrung_core::Cookies::from_headers(req.headers()).get(c).map(str::to_owned)
-                    })
-                });
+                .and_then(|h| h.get(..7).filter(|p| p.eq_ignore_ascii_case("bearer ")).map(|_| &h[7..]))
+                .map(str::to_owned);
             if let Some(token) = bearer {
+                // A bad Bearer token is the client's mistake: tell it with a 401.
                 match jwt.verify::<Identity>(token.trim()) {
                     Ok(id) => {
                         req.extensions_mut().insert(id);
+                        req.extensions_mut().remove::<FromSession>();
                     }
                     Err(e) => {
                         let res = e.into_response();
                         return Box::pin(async move { res });
                     }
+                }
+            } else if let Some(name) = &self.cookie {
+                // An expired or bad cookie just means "not logged in", so the
+                // visitor can still open public pages and the login page.
+                let token = chyabrung_core::Cookies::from_headers(req.headers()).get(name).map(str::to_owned);
+                if let Some(id) = token.and_then(|t| jwt.verify::<Identity>(t.trim()).ok()) {
+                    req.extensions_mut().insert(id);
+                    req.extensions_mut().remove::<FromSession>();
                 }
             }
         }

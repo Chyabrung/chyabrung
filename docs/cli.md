@@ -12,9 +12,9 @@ chy --help
 | `chy dev [--features ..] [--reload-port 35729]` | build, run, watch `src/ app/ templates/ migrations/`, rebuild, restart and live-reload the browser; runs Tailwind in watch mode |
 | `chy build [--static] [--no-wasm]` | minified CSS, WASM islands (`dist/pkg`), release binary; `--static` pre-renders to `dist/site` |
 | `chy make:model Post [-m]` | `src/models/post.rs` (+ migration with `-m`) |
-| `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes.rs` and a test |
+| `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
 | `chy make:controller PostController` | a `#[controller("/posts")]` with CRUD handlers |
-| `chy make:migration create_posts_table` | timestamped `.up.sql` / `.down.sql` (pre-filled for `create_*_table`) |
+| `chy make:migration create_posts_table` | `migrations/<timestamp>_create_posts_table.rs` with `up` / `down` (pre-filled for `create_*_table` and `add_*_to_*_table`) |
 | `chy make:search posts -c title,body` | migration that adds the full-text search index for your database ([Database](database.md#full-text-search)) |
 | `chy make:middleware EnsureAdmin` | middleware skeleton |
 | `chy make:job SendWelcomeEmail` | job skeleton |

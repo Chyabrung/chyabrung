@@ -344,60 +344,48 @@ impl Storage {
             access_key: access_key.into(),
             secret_key: secret_key.into(),
             path_style: true,
-            public_url: std::env::var("R2_PUBLIC_URL").ok(),
+            public_url: None,
         })
     }
 
-    /// Configure from env. The disk is `FILESYSTEM_DISK` (or `STORAGE_DRIVER`):
+    /// Configure from env. `FILESYSTEM_DISK` picks the disk:
     ///
-    /// - `local` / `public` (default): `STORAGE_ROOT`, `STORAGE_URL`;
-    /// - `s3` (also MinIO, Cloudflare R2, DigitalOcean Spaces...): `AWS_BUCKET`,
+    /// - `local` (default): files under `storage/app/public`, served at `/storage`;
+    /// - `s3` (also Cloudflare R2, MinIO, DigitalOcean Spaces...): `AWS_BUCKET`,
     ///   `AWS_DEFAULT_REGION`, `AWS_ENDPOINT`, `AWS_ACCESS_KEY_ID`,
-    ///   `AWS_SECRET_ACCESS_KEY`, `AWS_URL` (public base URL),
-    ///   `AWS_USE_PATH_STYLE_ENDPOINT` (the older `S3_*` names work too);
-    /// - `r2`: `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_PUBLIC_URL`.
+    ///   `AWS_SECRET_ACCESS_KEY`, `AWS_URL` (public base URL) and
+    ///   `AWS_USE_PATH_STYLE_ENDPOINT`.
     ///
     /// Empty values and `null` count as unset.
     pub fn from_env() -> Result<Self> {
         Self::from_env_or_local("storage/app/public", "/storage")
     }
 
-    /// Like [`Storage::from_env`], with the folder and URL prefix used for
-    /// the local disk when `STORAGE_ROOT` / `STORAGE_URL` are not set.
+    /// Like [`Storage::from_env`], with the folder and URL prefix of the local disk.
     pub fn from_env_or_local(root: impl Into<std::path::PathBuf>, url: &str) -> Result<Self> {
         chyabrung_core::config::load_dotenv();
         let var = chyabrung_core::config::env_value;
-        let either = |a: &str, b: &str| var(a).or_else(|| var(b));
-        let req = |a: &str, b: &str| either(a, b).ok_or_else(|| Error::internal(format!("Missing storage setting {a} in .env")));
-        let disk = either("FILESYSTEM_DISK", "STORAGE_DRIVER").unwrap_or_else(|| "local".into()).to_ascii_lowercase();
+        let req = |k: &str| var(k).ok_or_else(|| Error::internal(format!("Missing storage setting {k} in .env")));
+        let disk = var("FILESYSTEM_DISK").unwrap_or_else(|| "local".into()).to_ascii_lowercase();
         match disk.as_str() {
-            "local" | "public" => Ok(Self::local(
-                var("STORAGE_ROOT").map(Into::into).unwrap_or_else(|| root.into()),
-                &var("STORAGE_URL").unwrap_or_else(|| url.into()),
-            )),
+            "local" | "public" => Ok(Self::local(root.into(), url)),
             "s3" => {
-                let endpoint = either("AWS_ENDPOINT", "S3_ENDPOINT");
+                let endpoint = var("AWS_ENDPOINT");
                 let path_style = match var("AWS_USE_PATH_STYLE_ENDPOINT").map(|v| v.to_ascii_lowercase()) {
                     Some(v) => matches!(v.as_str(), "true" | "1" | "yes" | "on"),
                     None => endpoint.is_some(),
                 };
                 Ok(Self::s3(S3Config {
-                    bucket: req("AWS_BUCKET", "S3_BUCKET")?,
-                    region: either("AWS_DEFAULT_REGION", "S3_REGION").unwrap_or_else(|| "us-east-1".into()),
+                    bucket: req("AWS_BUCKET")?,
+                    region: var("AWS_DEFAULT_REGION").unwrap_or_else(|| "us-east-1".into()),
                     path_style,
                     endpoint,
-                    access_key: req("AWS_ACCESS_KEY_ID", "S3_ACCESS_KEY")?,
-                    secret_key: req("AWS_SECRET_ACCESS_KEY", "S3_SECRET_KEY")?,
-                    public_url: either("AWS_URL", "S3_PUBLIC_URL"),
+                    access_key: req("AWS_ACCESS_KEY_ID")?,
+                    secret_key: req("AWS_SECRET_ACCESS_KEY")?,
+                    public_url: var("AWS_URL"),
                 }))
             }
-            "r2" => Ok(Self::r2(
-                &req("R2_ACCOUNT_ID", "R2_ACCOUNT_ID")?,
-                &req("R2_BUCKET", "AWS_BUCKET")?,
-                &req("R2_ACCESS_KEY", "AWS_ACCESS_KEY_ID")?,
-                &req("R2_SECRET_KEY", "AWS_SECRET_ACCESS_KEY")?,
-            )),
-            other => Err(Error::internal(format!("Unknown FILESYSTEM_DISK `{other}` (expected local, s3 or r2)"))),
+            other => Err(Error::internal(format!("Unknown FILESYSTEM_DISK `{other}` (expected local or s3)"))),
         }
     }
 

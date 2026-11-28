@@ -11,6 +11,7 @@ use proc_macro::TokenStream;
 
 mod controller;
 mod file_routes;
+mod migrations;
 mod model;
 mod openapi;
 mod route;
@@ -138,6 +139,40 @@ pub fn derive_model(input: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn file_routes(input: TokenStream) -> TokenStream {
     file_routes::expand(input.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// The app's migrations, collected from `migrations/` at compile time.
+///
+/// ```ignore
+/// pub fn migrator() -> Migrator {
+///     chyabrung::db::migrations!()          // or migrations!("database/migrations")
+/// }
+/// ```
+///
+/// Each `migrations/<timestamp>_<name>.rs` file has two functions:
+///
+/// ```ignore
+/// use chyabrung::db::Schema;
+///
+/// pub fn up(schema: &mut Schema) {
+///     schema.create("posts", |table| {
+///         table.id();
+///         table.string("title");
+///         table.timestamps();
+///     });
+/// }
+///
+/// pub fn down(schema: &mut Schema) {
+///     schema.drop_if_exists("posts");
+/// }
+/// ```
+///
+/// They run in file-name order. Files added later are picked up on the next
+/// build (`chy make:migration` takes care of that, and new projects include a
+/// `build.rs` for files added by hand).
+#[proc_macro]
+pub fn migrations(input: TokenStream) -> TokenStream {
+    migrations::expand(input.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }
 
 /// Turn an async function into a server function.

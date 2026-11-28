@@ -1,11 +1,11 @@
 //! `chy migrate`, `migrate:rollback`, `migrate:status`, `migrate:fresh`, `db:seed`.
 
 use crate::util::{ok, step, CliResult};
-use chyabrung_db::{Db, Migrator};
+use chyabrung_db::Db;
 use std::path::Path;
 
 /// The app's database URL, resolved exactly as the app does it
-/// (`DATABASE_URL`, then `DB_CONNECTION` + `DB_*`, then `chyabrung.toml`).
+/// (`DATABASE_URL`, then `DB_CONNECTION` + `DB_*` in `.env`).
 pub(crate) fn database_url() -> CliResult<String> {
     chyabrung_core::config::database_url()
 }
@@ -19,64 +19,39 @@ pub(crate) async fn connect() -> CliResult<Db> {
     Db::connect(&url).await.map_err(|e| e.message().to_string())
 }
 
-pub(crate) fn migrator() -> CliResult<Migrator> {
-    Migrator::new().dir("migrations").map_err(|e| e.message().to_string())
+/// Migrations are compiled into the app (`migrations!()`), so the commands
+/// build and start it with `CHY_MIGRATE=<cmd>`: its `migrator().run(&db)`
+/// performs the command, prints the result and exits.
+fn run_in_app(cmd: &str) -> CliResult {
+    let pkg = crate::util::package_name()?;
+    step("building the app to run its migrations…");
+    let mut c = std::process::Command::new("cargo");
+    c.args(["run", "--quiet"]);
+    if Path::new("src/main.rs").is_file() {
+        c.args(["--bin", &pkg]);
+    }
+    c.env("CHY_MIGRATE", cmd);
+    crate::util::run(&mut c).map_err(|_| "the migration command failed (see the messages above)".to_string())
 }
 
 /// Apply pending migrations.
 pub fn migrate() -> CliResult {
-    runtime()?.block_on(async {
-        let db = connect().await?;
-        let done = migrator()?.run(&db).await.map_err(|e| e.message().to_string())?;
-        if done.is_empty() {
-            ok("nothing to migrate");
-        }
-        for m in done {
-            ok(&format!("migrated {m}"));
-        }
-        Ok(())
-    })
+    run_in_app("run")
 }
 
 /// Roll back batches.
 pub fn rollback(steps: u32) -> CliResult {
-    runtime()?.block_on(async {
-        let db = connect().await?;
-        let done = migrator()?.rollback_steps(&db, steps).await.map_err(|e| e.message().to_string())?;
-        if done.is_empty() {
-            ok("nothing to roll back");
-        }
-        for m in done {
-            ok(&format!("rolled back {m}"));
-        }
-        Ok(())
-    })
+    run_in_app(&format!("rollback:{steps}"))
 }
 
 /// Print status.
 pub fn status() -> CliResult {
-    runtime()?.block_on(async {
-        let db = connect().await?;
-        let st = migrator()?.status(&db).await.map_err(|e| e.message().to_string())?;
-        println!("{:<8} migration", "batch");
-        for s in st {
-            let b = s.batch.map(|b| b.to_string()).unwrap_or_else(|| "pending".into());
-            println!("{b:<8} {}", s.name);
-        }
-        Ok(())
-    })
+    run_in_app("status")
 }
 
 /// Reset and migrate.
 pub fn fresh() -> CliResult {
-    runtime()?.block_on(async {
-        let db = connect().await?;
-        let m = migrator()?;
-        m.reset(&db).await.map_err(|e| e.message().to_string())?;
-        let done = m.run(&db).await.map_err(|e| e.message().to_string())?;
-        ok(&format!("fresh database, {} migrations applied", done.len()));
-        Ok(())
-    })
+    run_in_app("fresh")
 }
 
 /// Run SQL seeds and the optional seed binary.

@@ -1,59 +1,126 @@
 # Migrations, seeders and factories
 
-## SQL migrations
+## Migrations
+
+A migration is one file in `migrations/` with two functions: `up` makes a
+change to the database and `down` undoes it.
 
 ```sh
 chy make:migration create_posts_table
-# migrations/20250101120000_create_posts_table.up.sql
-# migrations/20250101120000_create_posts_table.down.sql
+# migrations/20261128103000_create_posts_table.rs
+```
+
+```rust
+use chyabrung::db::Schema;
+
+/// Run the migration: create the `posts` table.
+pub fn up(schema: &mut Schema) {
+    schema.create("posts", |table| {
+        table.id();                                                       // auto-increment primary key
+        table.foreign_id("user_id").constrained().cascade_on_delete();    // users.id
+        table.string("title");
+        table.string_len("slug", 120).unique();
+        table.text("body");
+        table.boolean("published").default(false);
+        table.integer("views").default(0);
+        table.json("meta").nullable();
+        table.timestamps();                                               // created_at, updated_at
+        table.soft_deletes();                                             // deleted_at
+        table.unique_on(&["user_id", "slug"]);
+    });
+}
+
+/// Reverse the migration.
+pub fn down(schema: &mut Schema) {
+    schema.drop_if_exists("posts");
+}
+```
+
+```sh
 chy migrate               # apply pending migrations (one batch)
-chy migrate:status
-chy migrate:rollback      # undo the last batch   (--step 2 for more)
+chy migrate:status        # applied and pending, with batch numbers
+chy migrate:rollback      # undo the last batch: runs `down` (--step 2 for more)
 chy migrate:fresh         # roll back everything, migrate again
 ```
 
-Applied migrations are recorded in `chy_migrations` with a batch number.
-Each migration runs in a transaction on PostgreSQL and SQLite. MySQL DDL
-auto-commits, so there it runs without one.
+The app also applies pending migrations when it starts, so `chy dev` keeps
+the database up to date.
 
-## Rust migrations with the schema builder
+The schema builder writes the right SQL for the database in `.env`
+(`DB_CONNECTION`), so the same migrations run on SQLite, PostgreSQL and MySQL.
+
+### Generating migrations
+
+| Command | Writes |
+|---|---|
+| `chy make:migration create_posts_table` | `schema.create("posts", ...)` with `id`, `name` and timestamps |
+| `chy make:migration add_bio_to_users_table` | `schema.alter("users", ...)` adding `bio`, and `drop_column` in `down` |
+| `chy make:migration anything_else` | empty `up` / `down` |
+| `chy make:model Post -m` | the model and its `create_posts_table` migration |
+| `chy make:resource Post --fields "title:string,body:text"` | the migration with those columns (and model, controller...) |
+
+### Changing a table
 
 ```rust
-use chyabrung::db::{Migration, Migrator, Schema};
-
-struct CreatePosts;
-
-impl Migration for CreatePosts {
-    fn name(&self) -> &str { "20250101120000_create_posts" }
-    fn up(&self, s: &mut Schema) {
-        s.create("posts", |t| {
-            t.id();                                           // auto-increment primary key
-            t.foreign_id("user_id").references("users", "id").on_delete("cascade").index();
-            t.string("title");
-            t.string_len("slug", 120).unique();
-            t.text("body");
-            t.boolean("published").default(false);
-            t.integer("views").default(0);
-            t.json("meta").nullable();
-            t.timestamps();                                   // created_at, updated_at
-            t.soft_deletes();                                 // deleted_at
-            t.unique_on(&["user_id", "slug"]);
-        });
-    }
-    fn down(&self, s: &mut Schema) { s.drop("posts"); }
+pub fn up(schema: &mut Schema) {
+    schema.alter("users", |table| {
+        table.string("bio").nullable();
+        table.drop_column("nickname");
+    });
 }
 
-let migrator = Migrator::new()
-    .add(CreatePosts)
-    .dir("migrations")?;            // mix in SQL files
-migrator.run(&db).await?;           // e.g. at startup
+pub fn down(schema: &mut Schema) {
+    schema.alter("users", |table| {
+        table.drop_column("bio");
+        table.string("nickname").nullable();
+    });
+}
 ```
 
-Column types: `id`, `string`, `string_len`, `text`, `integer`, `big_integer`, `decimal`,
-`float`, `boolean`, `json`, `timestamp`, `date`, `uuid`, `binary`,
-`foreign_id`. Modifiers: `nullable`, `unique`, `index`, `default`,
-`references`, `on_delete`. Other operations: `alter` (add or drop columns),
-`rename`, `drop_if_exists`, `raw`.
+Other operations: `schema.rename("old", "new")`, `schema.drop("table")`,
+`schema.raw("CREATE VIEW ...")` for SQL the builder doesn't cover.
+
+### Columns and modifiers
+
+| Columns | |
+|---|---|
+| `id()` | auto-increment primary key |
+| `string(name)`, `string_len(name, n)` | `VARCHAR(255)` / `VARCHAR(n)` |
+| `text(name)` | long text |
+| `integer`, `big_integer`, `float`, `decimal(name, p, s)` | numbers |
+| `boolean(name)` | true / false |
+| `json`, `timestamp`, `date`, `uuid`, `binary` | |
+| `foreign_id(name)` | a `BIGINT` that points at another table's `id` |
+| `timestamps()` | `created_at`, `updated_at` |
+| `soft_deletes()` | `deleted_at` |
+| `index_on(&[..])`, `unique_on(&[..])` | indexes over several columns |
+
+| Modifiers | |
+|---|---|
+| `.nullable()` | allow `NULL` |
+| `.default(value)` | default value |
+| `.unique()`, `.index()` | unique constraint / index |
+| `.constrained()` | foreign key to the table named after the column: `user_id` → `users (id)`, `category_id` → `categories (id)` |
+| `.constrained_to("users")` | foreign key to a table with another name |
+| `.cascade_on_delete()`, `.null_on_delete()`, `.restrict_on_delete()` | what happens when the referenced row is deleted |
+
+### How it works
+
+`migrator()` in `src/lib.rs` is `Ok(chyabrung::db::migrations!())`. The macro
+collects every file in `migrations/` when the app compiles, so migrations
+are part of the app and nothing is read from disk at runtime. Files run in
+name order (the timestamp prefix keeps that chronological), and the ones
+already applied are recorded in the `chy_migrations` table with a batch number.
+
+Because migrations are compiled into the app, `chy migrate` builds the app
+and runs it in a migration mode: `migrator().run(&db)` in `src/main.rs`
+performs the command and exits before the server starts. New projects
+include a `build.rs` so that a migration file you add by hand is picked up
+on the next build. `chy make:migration` takes care of that itself.
+
+Each migration runs in a transaction on PostgreSQL and SQLite: if a step
+fails, none of it is applied. MySQL commits table changes immediately, so
+there it runs without one.
 
 ## Seeders
 

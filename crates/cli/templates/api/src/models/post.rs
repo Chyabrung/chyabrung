@@ -1,6 +1,6 @@
 use chyabrung::prelude::*;
 
-/// A row of the `posts` table (created in `migrations/..._create_posts_table.up.sql`).
+/// A row of the `posts` table (created by `migrations/..._create_posts_table.rs`).
 #[derive(Debug, Clone, Serialize, Deserialize, Model)]
 #[model(timestamps)]
 pub struct Post {

@@ -79,6 +79,11 @@ impl RateLimit {
     /// Uses `X-Real-IP` when present (Nginx sets it to the connecting address),
     /// otherwise the **last** `X-Forwarded-For` entry, the one appended by your
     /// proxy. Earlier entries are supplied by the client and never trusted.
+    ///
+    /// Your proxy must **set** `X-Real-IP` (Nginx: `proxy_set_header X-Real-IP
+    /// $remote_addr;`) or strip it from incoming requests. A proxy that only
+    /// appends `X-Forwarded-For` would let clients choose their own key by
+    /// sending a fake `X-Real-IP`.
     pub fn trust_proxy(mut self, on: bool) -> Self {
         self.trust_proxy = on;
         self
