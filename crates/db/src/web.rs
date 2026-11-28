@@ -37,7 +37,7 @@ impl<T: Serialize> IntoResponse for Page<T> {
 
 /// The URL value that identifies a model in route model binding: the
 /// `{post}` parameter for a `Post` (its name in snake case), else `{id}`.
-/// Used by the code `#[derive(Model)]` generates.
+/// Used by the code `#[model]` generates.
 #[doc(hidden)]
 pub fn route_key<'a>(parts: &'a Parts, name: &str) -> Result<&'a str> {
     let params = parts.extensions.get::<PathParams>().map(|p| p.0.as_slice()).unwrap_or(&[]);

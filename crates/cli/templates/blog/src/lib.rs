@@ -1,12 +1,9 @@
-//! {{app_name}} — a blog built with Chyabrung.
-
 use chyabrung::prelude::*;
 use std::collections::HashMap;
 
 pub mod routes;
 
-/// A blog post.
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 pub struct Post {
     pub id: i64,
     pub slug: String,
@@ -15,7 +12,6 @@ pub struct Post {
     pub created_at: Option<String>,
 }
 
-/// Turn a title into a URL slug.
 pub fn slugify(title: &str) -> String {
     let s: String = title.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
     s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-")
@@ -44,12 +40,10 @@ async fn create_post(session: Session, Form(form): Form<HashMap<String, String>>
     Ok(Redirect::to(format!("/posts/{slug}")))
 }
 
-/// Migrations from `migrations/`.
 pub fn migrator() -> Result<Migrator> {
     Ok(chyabrung::db::migrations!())
 }
 
-/// Build the app.
 pub fn app(db: Db, key: Key) -> App {
     App::new()
         .state(db)
@@ -60,13 +54,10 @@ pub fn app(db: Db, key: Key) -> App {
         .middleware(sessions(key))
         .middleware(csrf())
         .static_files("/assets", "public")
-        // Every URL: `src/routes/web.rs` (pages) and `src/routes/api.rs` (JSON API).
         .routes(routes::routes)
-        // The `app/` pages last, so their "not found" page answers every other URL.
         .pages(routes::pages())
 }
 
-/// Paths to pre-render with `chy build --static`.
 pub fn static_paths() -> Vec<String> {
     routes::static_paths()
 }

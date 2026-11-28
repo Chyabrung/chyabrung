@@ -1,6 +1,6 @@
 [package]
 name = "chyabrung-macros"
-description = "Procedural macros for the Chyabrung web framework (#[get], #[derive(Validate)], #[derive(Model)], #[server])"
+description = "Procedural macros for the Chyabrung web framework (#[get], #[derive(Validate)], #[model], #[server])"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

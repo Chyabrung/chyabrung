@@ -1,7 +1,32 @@
-use proc_macro2::TokenStream;
+//! `#[model]`: a struct that is a database table.
+//!
+//! ```ignore
+//! #[model]
+//! pub struct Post {
+//!     pub id: i64,
+//!     pub user_id: i64,
+//!     pub title: String,
+//!     pub created_at: Option<String>,
+//!     pub updated_at: Option<String>,
+//!
+//!     #[belongs_to]
+//!     pub author: Option<User>,
+//!     #[has_many]
+//!     pub comments: Vec<Comment>,
+//! }
+//! ```
+//!
+//! The struct gets `Debug`, `Clone`, `Serialize` and `Deserialize`, relation
+//! fields get `#[serde(default)]`, and each relation becomes a method returning
+//! a query (`post.comments()`, `post.author()`).
+
+use proc_macro2::{Span, TokenStream};
 use quote::{quote, ToTokens};
 use syn::meta::ParseNestedMeta;
-use syn::{Data, DeriveInput, Fields, GenericArgument, LitStr, PathArguments, Type};
+use syn::{
+    parse_quote, Attribute, Data, DeriveInput, Expr, ExprArray, ExprLit, Fields, GenericArgument, Ident, Lit, LitStr,
+    Meta, PathArguments, Type, Visibility,
+};
 
 /// `UserProfile` -> `user_profile`.
 pub fn snake(ident: &str) -> String {
@@ -34,10 +59,6 @@ fn pluralize(s: &str) -> String {
     }
 }
 
-fn list(s: &str) -> Vec<String> {
-    s.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
-}
-
 /// `Vec<T>` / `Option<T>` / `Box<T>` / `T` -> (`T`, its last path segment).
 fn related_type(ty: &Type) -> Option<(Type, String)> {
     if let Type::Path(p) = ty {
@@ -55,6 +76,8 @@ fn related_type(ty: &Type) -> Option<(Type, String)> {
     None
 }
 
+const RELATION_KINDS: &[&str] = &["has_many", "has_one", "belongs_to", "belongs_to_many", "morph_many", "morph_one"];
+
 #[derive(Default)]
 struct RelOpts {
     foreign_key: Option<String>,
@@ -66,171 +89,240 @@ struct RelOpts {
     name: Option<String>,
 }
 
-fn parse_rel_opts(m: &ParseNestedMeta) -> syn::Result<RelOpts> {
+/// `#[has_many]` or `#[has_many(foreign_key = "author_id")]`.
+fn parse_rel_opts(attr: &Attribute) -> syn::Result<RelOpts> {
     let mut o = RelOpts::default();
-    if m.input.peek(syn::token::Paren) {
-        m.parse_nested_meta(|inner| {
-            let v: LitStr = inner.value()?.parse()?;
-            let v = Some(v.value());
-            let key = inner.path.get_ident().map(|i| i.to_string()).unwrap_or_default();
-            match key.as_str() {
-                "foreign_key" => o.foreign_key = v,
-                "local_key" => o.local_key = v,
-                "owner_key" => o.owner_key = v,
-                "pivot" => o.pivot = v,
-                "foreign_pivot_key" => o.foreign_pivot_key = v,
-                "related_pivot_key" => o.related_pivot_key = v,
-                "name" => o.name = v,
-                _ => {
-                    return Err(inner.error(
-                        "expected foreign_key, local_key, owner_key, pivot, foreign_pivot_key, related_pivot_key or name",
-                    ))
-                }
-            }
-            Ok(())
-        })?;
+    if matches!(attr.meta, Meta::Path(_)) {
+        return Ok(o);
     }
+    attr.parse_nested_meta(|inner| {
+        let v = Some(inner.value()?.parse::<LitStr>()?.value());
+        let key = inner.path.get_ident().map(|i| i.to_string()).unwrap_or_default();
+        match key.as_str() {
+            "foreign_key" => o.foreign_key = v,
+            "local_key" => o.local_key = v,
+            "owner_key" => o.owner_key = v,
+            "pivot" => o.pivot = v,
+            "foreign_pivot_key" => o.foreign_pivot_key = v,
+            "related_pivot_key" => o.related_pivot_key = v,
+            "name" => o.name = v,
+            _ => {
+                return Err(inner.error(
+                    "expected foreign_key, local_key, owner_key, pivot, foreign_pivot_key, related_pivot_key or name",
+                ))
+            }
+        }
+        Ok(())
+    })?;
     Ok(o)
 }
 
 struct Relation {
-    field: String,
+    field: Ident,
+    vis: Visibility,
     kind: String,
     related: Type,
     related_name: String,
     opts: RelOpts,
-    span: proc_macro2::Span,
+    span: Span,
 }
 
-pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
-    let name = &input.ident;
-    let self_snake = snake(&name.to_string());
-    let mut table = table_name(&name.to_string());
-    let mut pk: Option<String> = None;
-    let mut timestamps = false;
-    let mut soft_deletes = false;
-    let mut hooks = false;
-    let mut fillable: Vec<String> = Vec::new();
-    let mut guarded: Vec<String> = Vec::new();
-    let mut searchable: Vec<String> = Vec::new();
-    let mut morph_name: Option<String> = None;
-    let mut no_schema = false;
-    for attr in input.attrs.iter().filter(|a| a.path().is_ident("model")) {
-        attr.parse_nested_meta(|m| {
-            let key = m.path.get_ident().map(|i| i.to_string()).unwrap_or_default();
-            match key.as_str() {
-                "table" => table = m.value()?.parse::<LitStr>()?.value(),
-                "primary_key" => pk = Some(m.value()?.parse::<LitStr>()?.value()),
-                "timestamps" => timestamps = true,
-                "soft_deletes" => soft_deletes = true,
-                "hooks" => hooks = true,
-                "fillable" => fillable = list(&m.value()?.parse::<LitStr>()?.value()),
-                "guarded" => guarded = list(&m.value()?.parse::<LitStr>()?.value()),
-                "searchable" => searchable = list(&m.value()?.parse::<LitStr>()?.value()),
-                "morph_name" => morph_name = Some(m.value()?.parse::<LitStr>()?.value()),
-                "no_schema" => no_schema = true,
-                _ => {
-                    return Err(m.error(
-                        "expected `table`, `primary_key`, `timestamps`, `soft_deletes`, `hooks`, `fillable`, `guarded`, `searchable`, `morph_name` or `no_schema`",
-                    ))
-                }
+/// Options on the struct: `#[model(table = "people", fillable = ["name"])]`.
+#[derive(Default)]
+struct ModelOpts {
+    table: Option<String>,
+    primary_key: Option<String>,
+    hooks: bool,
+    fillable: Vec<String>,
+    guarded: Vec<String>,
+    searchable: Vec<String>,
+    morph_name: Option<String>,
+    no_schema: bool,
+}
+
+/// `["title", "body"]`.
+fn string_list(m: &ParseNestedMeta) -> syn::Result<Vec<String>> {
+    let arr: ExprArray = m.value()?.parse()?;
+    arr.elems
+        .iter()
+        .map(|e| match e {
+            Expr::Lit(ExprLit { lit: Lit::Str(s), .. }) => Ok(s.value()),
+            other => Err(syn::Error::new_spanned(other, "expected a column name in quotes, e.g. [\"title\", \"body\"]")),
+        })
+        .collect()
+}
+
+fn parse_model_opts(attr: TokenStream) -> syn::Result<ModelOpts> {
+    let mut o = ModelOpts::default();
+    let parser = syn::meta::parser(|m| {
+        let key = m.path.get_ident().map(|i| i.to_string()).unwrap_or_default();
+        match key.as_str() {
+            "table" => o.table = Some(m.value()?.parse::<LitStr>()?.value()),
+            "primary_key" => o.primary_key = Some(m.value()?.parse::<LitStr>()?.value()),
+            "hooks" => o.hooks = true,
+            "fillable" => o.fillable = string_list(&m)?,
+            "guarded" => o.guarded = string_list(&m)?,
+            "searchable" => o.searchable = string_list(&m)?,
+            "morph_name" => o.morph_name = Some(m.value()?.parse::<LitStr>()?.value()),
+            "no_schema" => o.no_schema = true,
+            "timestamps" => return Err(m.error("not needed: `created_at` and `updated_at` fields turn timestamps on")),
+            "soft_deletes" => return Err(m.error("not needed: a `deleted_at` field turns soft deletes on")),
+            _ => {
+                return Err(m.error(
+                    "expected `table`, `primary_key`, `hooks`, `fillable`, `guarded`, `searchable`, `morph_name` or `no_schema`",
+                ))
+            }
+        }
+        Ok(())
+    });
+    syn::parse::Parser::parse2(parser, attr)?;
+    Ok(o)
+}
+
+fn has_serde_default(attrs: &[Attribute]) -> bool {
+    attrs.iter().filter(|a| a.path().is_ident("serde")).any(|a| a.meta.to_token_stream().to_string().contains("default"))
+}
+
+/// The traits already named in `#[derive(...)]` (by last path segment).
+fn derived(attrs: &[Attribute]) -> Vec<String> {
+    let mut out = Vec::new();
+    for a in attrs.iter().filter(|a| a.path().is_ident("derive")) {
+        let _ = a.parse_nested_meta(|m| {
+            if let Some(seg) = m.path.segments.last() {
+                out.push(seg.ident.to_string());
             }
             Ok(())
-        })?;
+        });
     }
-    let fields = match &input.data {
-        Data::Struct(s) => match &s.fields {
-            Fields::Named(n) => &n.named,
-            _ => return Err(syn::Error::new_spanned(name, "#[derive(Model)] requires named fields")),
+    out
+}
+
+pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
+    let opts = parse_model_opts(attr)?;
+    let mut input: DeriveInput = syn::parse2(item)?;
+    let name = input.ident.clone();
+    let self_snake = snake(&name.to_string());
+    let table = opts.table.clone().unwrap_or_else(|| table_name(&name.to_string()));
+    let mut pk = opts.primary_key.clone();
+
+    let fields = match &mut input.data {
+        Data::Struct(s) => match &mut s.fields {
+            Fields::Named(n) => &mut n.named,
+            _ => return Err(syn::Error::new_spanned(&name, "#[model] needs a struct with named fields")),
         },
-        _ => return Err(syn::Error::new_spanned(name, "#[derive(Model)] only supports structs")),
+        _ => return Err(syn::Error::new_spanned(&name, "#[model] goes on a struct")),
     };
-    let mut columns = Vec::new();
-    let mut pk_field = None;
-    let mut pk_ty = None;
+
+    // Field attributes: relations, `#[primary_key]` and `#[not_column]`.
     let mut relations: Vec<Relation> = Vec::new();
-    for f in fields {
-        let Some(ident) = &f.ident else { continue };
-        let col = ident.to_string().trim_start_matches("r#").to_string();
-        let mut skip = false;
-        for attr in f.attrs.iter().filter(|a| a.path().is_ident("model")) {
-            attr.parse_nested_meta(|m| {
-                let key = m.path.get_ident().map(|i| i.to_string()).unwrap_or_default();
-                match key.as_str() {
-                    "primary_key" => pk = Some(col.clone()),
-                    "skip" => skip = true,
-                    "has_many" | "has_one" | "belongs_to" | "belongs_to_many" | "morph_many" | "morph_one" => {
-                        let opts = parse_rel_opts(&m)?;
-                        let (related, related_name) = related_type(&f.ty).ok_or_else(|| {
-                            syn::Error::new_spanned(&f.ty, "relation fields must be `Vec<Model>`, `Option<Model>` or `Model`")
-                        })?;
-                        relations.push(Relation { field: col.clone(), kind: key, related, related_name, opts, span: m.path.get_ident().map(|i| i.span()).unwrap_or_else(proc_macro2::Span::call_site) });
-                        skip = true;
-                    }
-                    _ => {
-                        return Err(m.error(
-                            "expected `primary_key`, `skip`, `has_many`, `has_one`, `belongs_to`, `belongs_to_many`, `morph_many` or `morph_one`",
-                        ))
-                    }
+    let mut not_columns: Vec<Ident> = Vec::new();
+    for f in fields.iter_mut() {
+        let Some(ident) = f.ident.clone() else { continue };
+        let mut keep = Vec::new();
+        for attr in std::mem::take(&mut f.attrs) {
+            let key = attr.path().get_ident().map(|i| i.to_string()).unwrap_or_default();
+            if RELATION_KINDS.contains(&key.as_str()) {
+                if relations.iter().any(|r| r.field == ident) {
+                    return Err(syn::Error::new_spanned(&attr, "a field can be only one relation"));
                 }
-                Ok(())
-            })?;
-        }
-        if relations.last().map(|r| r.field == col).unwrap_or(false) {
-            let has_default = f
-                .attrs
-                .iter()
-                .filter(|a| a.path().is_ident("serde"))
-                .any(|a| a.meta.to_token_stream().to_string().contains("default"));
-            if !has_default {
-                return Err(syn::Error::new_spanned(
-                    ident,
-                    format!("relation field `{col}` needs #[serde(default)] so the model loads when the relation isn't eager-loaded"),
-                ));
+                let (related, related_name) = related_type(&f.ty).ok_or_else(|| {
+                    syn::Error::new_spanned(&f.ty, "a relation field is `Vec<Model>` (many) or `Option<Model>` (one)")
+                })?;
+                let span = attr.path().get_ident().map(Ident::span).unwrap_or_else(Span::call_site);
+                let opts = parse_rel_opts(&attr)?;
+                relations.push(Relation { field: ident.clone(), vis: f.vis.clone(), kind: key, related, related_name, opts, span });
+            } else if key == "primary_key" {
+                pk = Some(ident.to_string().trim_start_matches("r#").to_string());
+            } else if key == "not_column" {
+                not_columns.push(ident.clone());
+            } else {
+                keep.push(attr);
             }
         }
-        if !skip {
+        f.attrs = keep;
+    }
+
+    // Columns are the other fields. `posts_count` next to a `posts` relation is
+    // filled by `with_count`, so it is not a column either.
+    let mut columns: Vec<String> = Vec::new();
+    let mut column_fields: Vec<(String, Ident, Type)> = Vec::new();
+    for f in fields.iter_mut() {
+        let Some(ident) = f.ident.clone() else { continue };
+        let col = ident.to_string().trim_start_matches("r#").to_string();
+        let is_count = col.strip_suffix("_count").is_some_and(|rel| relations.iter().any(|r| r.field == rel));
+        if relations.iter().any(|r| r.field == ident) || not_columns.contains(&ident) || is_count {
+            if !has_serde_default(&f.attrs) {
+                f.attrs.push(parse_quote!(#[serde(default)]));
+            }
+        } else {
             columns.push(col.clone());
-        }
-        if pk.as_deref() == Some(col.as_str()) || (pk.is_none() && col == "id") {
-            pk_field = Some(ident.clone());
-            pk_ty = Some(f.ty.clone());
+            column_fields.push((col, ident, f.ty.clone()));
         }
     }
-    if let Some(bad) = searchable.iter().find(|s| !columns.contains(s)) {
-        return Err(syn::Error::new_spanned(name, format!("searchable column `{bad}` is not a field of {name}")));
-    }
+    let field_of = |col: &str| column_fields.iter().find(|(c, _, _)| c == col).map(|(_, i, t)| (i.clone(), t.clone()));
+
+    let timestamps = field_of("created_at").is_some() && field_of("updated_at").is_some();
+    let soft_deletes = field_of("deleted_at").is_some();
     let pk_name = pk.unwrap_or_else(|| "id".to_string());
-    let pk_value = match &pk_field {
-        Some(f) => quote!(::chyabrung::db::Value::from(::std::clone::Clone::clone(&self.#f))),
-        None => {
-            return Err(syn::Error::new_spanned(
-                name,
-                format!("no primary key field `{pk_name}`; add `#[model(primary_key)]` to a field"),
-            ))
-        }
+    let Some((pk_field, pk_ty)) = field_of(&pk_name) else {
+        return Err(syn::Error::new_spanned(
+            &name,
+            format!("{name} has no `{pk_name}` field; add one, or mark the key field with #[primary_key]"),
+        ));
     };
+    for col in opts.fillable.iter().chain(&opts.guarded).chain(&opts.searchable) {
+        if field_of(col).is_none() {
+            return Err(syn::Error::new_spanned(&name, format!("`{col}` is not a column of {name}")));
+        }
+    }
     if !relations.is_empty() && !input.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(&input.generics, "relations are not supported on generic models"));
     }
 
     let db = quote!(::chyabrung::db);
     let mut defs = Vec::new();
+    let mut methods = Vec::new();
     for r in &relations {
         let rt = &r.related;
-        let field = &r.field;
+        let field = r.field.to_string();
         let related_snake = snake(&r.related_name);
         let lit = |s: &str| LitStr::new(s, r.span);
         let model = quote!(<#rt as #db::Model>);
-        let (kind, foreign_key, local_key, related_key) = match r.kind.as_str() {
+        let column = |col: &str, option: &str| -> syn::Result<Ident> {
+            field_of(col).map(|(i, _)| i).ok_or_else(|| {
+                syn::Error::new(
+                    r.span,
+                    format!("{name} has no `{col}` field for the `{field}` relation; add it, or name the column: #[{}({option} = \"...\")]", r.kind),
+                )
+            })
+        };
+        // This model's key for has-* / morph / many-to-many relations.
+        let local_key = r.opts.local_key.clone().unwrap_or_else(|| pk_name.clone());
+        let local_value = if local_key == pk_name {
+            quote!(<Self as #db::Model>::primary_key_value(self))
+        } else {
+            let lk = column(&local_key, "local_key")?;
+            quote!(#db::Value::from(::std::clone::Clone::clone(&self.#lk)))
+        };
+        let lk = lit(&local_key);
+        let (kind, foreign_key, local_key, related_key, query) = match r.kind.as_str() {
             "has_many" | "has_one" => {
                 let k = if r.kind == "has_many" { quote!(#db::RelationKind::HasMany) } else { quote!(#db::RelationKind::HasOne) };
                 let fk = lit(&r.opts.foreign_key.clone().unwrap_or_else(|| format!("{self_snake}_id")));
-                let lk = lit(&r.opts.local_key.clone().unwrap_or_else(|| pk_name.clone()));
-                (k, quote!(#fk), quote!(#lk), quote!(#model::PRIMARY_KEY))
+                let query = quote!(#db::relation::has::<#rt>(#fk, #local_value));
+                (k, quote!(#fk), quote!(#lk), quote!(#model::PRIMARY_KEY), query)
             }
             "belongs_to" => {
-                let fk = lit(&r.opts.foreign_key.clone().unwrap_or_else(|| format!("{field}_id")));
+                // `author: Option<User>` uses `author_id`, else `user_id`.
+                let fk_name = match &r.opts.foreign_key {
+                    Some(fk) => fk.clone(),
+                    None => [format!("{field}_id"), format!("{related_snake}_id")]
+                        .into_iter()
+                        .find(|c| field_of(c).is_some())
+                        .unwrap_or_else(|| format!("{field}_id")),
+                };
+                let fk_ident = column(&fk_name, "foreign_key")?;
+                let fk = lit(&fk_name);
                 let owner = match &r.opts.owner_key {
                     Some(o) => {
                         let o = lit(o);
@@ -238,8 +330,9 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     }
                     None => quote!(#model::PRIMARY_KEY),
                 };
-                let lk = lit(&pk_name);
-                (quote!(#db::RelationKind::BelongsTo), quote!(#fk), quote!(#lk), owner)
+                let pk_lit = lit(&pk_name);
+                let query = quote!(#db::relation::belongs_to::<#rt>(#owner, #db::Value::from(::std::clone::Clone::clone(&self.#fk_ident))));
+                (quote!(#db::RelationKind::BelongsTo), quote!(#fk), quote!(#pk_lit), owner, query)
             }
             "belongs_to_many" => {
                 let mut pair = [self_snake.clone(), related_snake.clone()];
@@ -247,17 +340,18 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 let pivot = lit(&r.opts.pivot.clone().unwrap_or_else(|| pair.join("_")));
                 let fpk = lit(&r.opts.foreign_pivot_key.clone().unwrap_or_else(|| format!("{self_snake}_id")));
                 let rpk = lit(&r.opts.related_pivot_key.clone().unwrap_or_else(|| format!("{related_snake}_id")));
-                let lk = lit(&r.opts.local_key.clone().unwrap_or_else(|| pk_name.clone()));
+                let query = quote!(#db::relation::belongs_to_many::<#rt>(#pivot, #fpk, #rpk, #local_value));
                 (
                     quote!(#db::RelationKind::BelongsToMany { pivot: #pivot, foreign_pivot_key: #fpk, related_pivot_key: #rpk }),
                     quote!(#fpk),
                     quote!(#lk),
                     quote!(#model::PRIMARY_KEY),
+                    query,
                 )
             }
             _ => {
                 let Some(n) = &r.opts.name else {
-                    return Err(syn::Error::new(r.span, "morph relations need a name: #[model(morph_many(name = \"commentable\"))]"));
+                    return Err(syn::Error::new(r.span, format!("name the morph columns: #[{}(name = \"commentable\")]", r.kind)));
                 };
                 let nl = lit(n);
                 let k = if r.kind == "morph_many" {
@@ -266,8 +360,8 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     quote!(#db::RelationKind::MorphOne { name: #nl })
                 };
                 let fk = lit(&format!("{n}_id"));
-                let lk = lit(&r.opts.local_key.clone().unwrap_or_else(|| pk_name.clone()));
-                (k, quote!(#fk), quote!(#lk), quote!(#model::PRIMARY_KEY))
+                let query = quote!(#db::relation::morph::<#rt>(#nl, <Self as #db::Model>::MORPH_NAME, #local_value));
+                (k, quote!(#fk), quote!(#lk), quote!(#model::PRIMARY_KEY), query)
             }
         };
         defs.push(quote! {
@@ -284,6 +378,20 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 normalize: #db::relation::normalize::<#rt>,
             }
         });
+        let method = &r.field;
+        let vis = &r.vis;
+        let many = matches!(r.kind.as_str(), "has_many" | "belongs_to_many" | "morph_many");
+        let doc = if many {
+            format!(" The `{field}` relation as a query: `.{field}().get().await?`. `.{field}` holds it after `with(&[\"{field}\"])`.")
+        } else {
+            format!(" The `{field}` relation as a query: `.{field}().first().await?`. `.{field}` holds it after `with(&[\"{field}\"])`.")
+        };
+        methods.push(quote! {
+            #[doc = #doc]
+            #vis fn #method(&self) -> #db::ModelQuery<#rt> {
+                #query
+            }
+        });
     }
     let n = defs.len();
     let relations_fn = if defs.is_empty() {
@@ -296,64 +404,104 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
     };
-    let morph = morph_name.map(|m| quote!(const MORPH_NAME: &'static str = #m;));
     let (impl_g, ty_g, where_c) = input.generics.split_for_impl();
-    let hooks_impl = if hooks {
+    let methods_impl = if methods.is_empty() {
+        quote!()
+    } else {
+        quote! {
+            impl #impl_g #name #ty_g #where_c {
+                #(#methods)*
+            }
+        }
+    };
+
+    // The derives a model needs, unless already written.
+    let have = derived(&input.attrs);
+    let mut derives: Vec<TokenStream> = Vec::new();
+    let mut adds_serde = false;
+    for (t, path) in [
+        ("Debug", quote!(::core::fmt::Debug)),
+        ("Clone", quote!(::core::clone::Clone)),
+        ("Serialize", quote!(::chyabrung::serde::Serialize)),
+        ("Deserialize", quote!(::chyabrung::serde::Deserialize)),
+    ] {
+        if !have.iter().any(|h| h == t) {
+            adds_serde |= t == "Serialize" || t == "Deserialize";
+            derives.push(path);
+        }
+    }
+    if !derives.is_empty() {
+        input.attrs.insert(0, parse_quote!(#[derive(#(#derives),*)]));
+    }
+    let serde_crate_set = input
+        .attrs
+        .iter()
+        .any(|a| a.path().is_ident("serde") && a.meta.to_token_stream().to_string().contains("crate"));
+    if adds_serde && !serde_crate_set {
+        input.attrs.push(parse_quote!(#[serde(crate = "::chyabrung::serde")]));
+    }
+
+    let fillable = &opts.fillable;
+    let guarded = &opts.guarded;
+    let searchable = &opts.searchable;
+    let morph = opts.morph_name.as_ref().map(|m| quote!(const MORPH_NAME: &'static str = #m;));
+    let hooks_impl = if opts.hooks {
         quote!()
     } else {
         quote!(impl #impl_g #db::ModelHooks for #name #ty_g #where_c {})
     };
     // OpenAPI schema, unless turned off or `#[derive(Validate)]` (seen through
     // its `#[validate]` field rules) already emits one.
-    let schema_impl = if no_schema || crate::openapi::has_validate_rules(&input) {
+    let schema_impl = if opts.no_schema || crate::openapi::has_validate_rules(&input) {
         quote!()
     } else {
         crate::openapi::derive_schema(&input, crate::openapi::Side::Output, |_| quote!())?
     };
     // In handlers: `post: Post` loads the post named by the URL (`{post}` or
     // `{id}`, 404 if missing), and a model returned from a handler answers as JSON.
-    // A model that is also an input type (`#[validate]` rules) is read from the
-    // request body instead, so it gets no URL binding.
-    let web_impl = match (&pk_ty, input.generics.params.is_empty()) {
-        (Some(key_ty), true) => {
-            let binding = if crate::openapi::has_validate_rules(&input) {
-                quote!()
-            } else {
-                let key_probe = crate::openapi::probe(key_ty);
-                quote! {
-                    impl ::chyabrung::FromRequestParts for #name {
-                        async fn from_request_parts(
-                            parts: &mut ::chyabrung::http::request::Parts,
-                        ) -> ::chyabrung::Result<Self> {
-                            let raw = #db::web::route_key(parts, #self_snake)?;
-                            let key: #key_ty = ::std::str::FromStr::from_str(raw)
-                                .map_err(|_| #db::web::not_found(<Self as #db::Model>::TABLE, raw))?;
-                            <Self as #db::Model>::find(key).await
-                        }
-                    }
-
-                    impl ::chyabrung::openapi::DescribeArg for #name {
-                        fn describe_arg(d: ::chyabrung::openapi::RouteDoc, _method: &str) -> ::chyabrung::openapi::RouteDoc {
-                            d.path_param(#key_probe)
-                        }
+    // A model that is also an input type (`#[derive(Validate)]`) is read from
+    // the request body instead, so it gets no URL binding.
+    let web_impl = if input.generics.params.is_empty() {
+        let binding = if crate::openapi::has_validate_rules(&input) || have.iter().any(|h| h == "Validate") {
+            quote!()
+        } else {
+            let key_probe = crate::openapi::probe(&pk_ty);
+            quote! {
+                impl ::chyabrung::FromRequestParts for #name {
+                    async fn from_request_parts(
+                        parts: &mut ::chyabrung::http::request::Parts,
+                    ) -> ::chyabrung::Result<Self> {
+                        let raw = #db::web::route_key(parts, #self_snake)?;
+                        let key: #pk_ty = ::std::str::FromStr::from_str(raw)
+                            .map_err(|_| #db::web::not_found(<Self as #db::Model>::TABLE, raw))?;
+                        <Self as #db::Model>::find(key).await
                     }
                 }
-            };
-            quote! {
-                #binding
 
-                impl ::chyabrung::JsonResponse for #name {}
-
-                impl ::chyabrung::IntoResponse for #name {
-                    fn into_response(self) -> ::chyabrung::Response {
-                        ::chyabrung::IntoResponse::into_response(::chyabrung::Json(self))
+                impl ::chyabrung::openapi::DescribeArg for #name {
+                    fn describe_arg(d: ::chyabrung::openapi::RouteDoc, _method: &str) -> ::chyabrung::openapi::RouteDoc {
+                        d.path_param(#key_probe)
                     }
                 }
             }
+        };
+        quote! {
+            #binding
+
+            impl ::chyabrung::JsonResponse for #name {}
+
+            impl ::chyabrung::IntoResponse for #name {
+                fn into_response(self) -> ::chyabrung::Response {
+                    ::chyabrung::IntoResponse::into_response(::chyabrung::Json(self))
+                }
+            }
         }
-        _ => quote!(),
+    } else {
+        quote!()
     };
     Ok(quote! {
+        #input
+
         #web_impl
 
         impl #impl_g #db::Model for #name #ty_g #where_c {
@@ -369,10 +517,11 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 &[#(#columns),*]
             }
             fn primary_key_value(&self) -> #db::Value {
-                #pk_value
+                #db::Value::from(::std::clone::Clone::clone(&self.#pk_field))
             }
             #relations_fn
         }
+        #methods_impl
         #hooks_impl
         #schema_impl
     })

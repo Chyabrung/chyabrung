@@ -18,7 +18,7 @@ Handler arguments are extractors. All but the last implement
 | `UrlFor` | URL generation for named routes | — |
 | `String`, `Bytes`, `Body`, `Request` | raw body / request | 413 |
 | a `#[derive(Validate)]` type, e.g. `input: PostRequest` | the request input (query for `GET`, JSON or form body otherwise), validated | 422 |
-| a `#[derive(Model)]` type, e.g. `post: Post` | the row named by `{post}` or `{id}` in the URL | 404 |
+| a `#[model]` type, e.g. `post: Post` | the row named by `{post}` or `{id}` in the URL | 404 |
 | `Db`, `Cache`, `Jwt`, `Storage`, `Mailer`, `Queue`, `OAuth` | the one registered with `.state(...)` | 500 |
 | `Option<T>` | `None` instead of an error | — |
 | `Result<T>` | the error, to handle yourself | — |

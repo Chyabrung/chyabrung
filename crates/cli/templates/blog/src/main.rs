@@ -12,8 +12,6 @@ async fn main() {
         eprintln!("migrations failed: {e}");
         std::process::exit(1);
     }
-    // APP_KEY signs session cookies. Missing in development: a random key with a
-    // warning. Missing in production: stop, rather than log everyone out on restart.
     let key = match Key::from_env() {
         Ok(k) => k,
         Err(e) => {
@@ -23,7 +21,6 @@ async fn main() {
     };
     let app = {{crate_name}}::app(db, key);
 
-    // `chy build --static` runs the binary with `--export <dir>`.
     if let Some(dir) = chyabrung::ui::ssg::export_requested() {
         let svc = match app.into_service() {
             Ok(s) => s,

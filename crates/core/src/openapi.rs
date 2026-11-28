@@ -18,7 +18,7 @@
 //! adds a `422` response) and the response body (`Json<T>`).
 //!
 //! Types describe themselves through [`ToSchema`]. `#[derive(Validate)]` and
-//! `#[derive(Model)]` implement it for you (validation rules become schema
+//! `#[model]` implement it for you (validation rules become schema
 //! constraints); other types use `#[derive(ToSchema)]`. A type without a
 //! schema is documented as "any JSON".
 //!
@@ -66,7 +66,7 @@ impl Components {
 ///
 /// Implemented for primitives, `String`, `Option`, `Vec`, maps and
 /// `serde_json::Value`; derived by `#[derive(ToSchema)]`, `#[derive(Validate)]`
-/// and `#[derive(Model)]`.
+/// and `#[model]`.
 pub trait ToSchema {
     /// The schema, or a `$ref` registered in `components`.
     fn schema(components: &mut Components) -> Value;
@@ -580,7 +580,7 @@ fn status_text(status: u16) -> &'static str {
 
 /// How a handler argument shows up in the API docs, for types taken directly
 /// as arguments: `#[derive(Validate)]` input types (query or body),
-/// `#[derive(Model)]` types (a path parameter) and `Auth` (login required).
+/// `#[model]` types (a path parameter) and `Auth` (login required).
 pub trait DescribeArg {
     /// Add this argument to a route's docs; `method` is `GET`, `POST`, ...
     fn describe_arg(doc: RouteDoc, method: &str) -> RouteDoc;

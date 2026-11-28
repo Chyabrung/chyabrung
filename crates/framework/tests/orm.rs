@@ -8,8 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 // ---- models -------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps, soft_deletes, guarded = "role")]
+#[model(guarded = ["role"])]
 struct User {
     id: i64,
     name: String,
@@ -20,21 +19,16 @@ struct User {
     created_at: Option<String>,
     updated_at: Option<String>,
     deleted_at: Option<String>,
-    #[model(has_many)]
-    #[serde(default)]
+    #[has_many]
     posts: Vec<Post>,
-    #[model(has_one)]
-    #[serde(default)]
+    #[has_one]
     profile: Option<Profile>,
-    #[model(belongs_to_many)]
-    #[serde(default)]
+    #[belongs_to_many]
     roles: Vec<Role>,
-    #[model(skip)]
-    #[serde(default)]
     posts_count: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 struct Profile {
     id: i64,
     user_id: i64,
@@ -43,8 +37,7 @@ struct Profile {
 
 static POSTS_CREATED: AtomicUsize = AtomicUsize::new(0);
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps, hooks)]
+#[model(hooks)]
 struct Post {
     id: i64,
     user_id: i64,
@@ -55,11 +48,9 @@ struct Post {
     price: Option<String>,
     created_at: Option<String>,
     updated_at: Option<String>,
-    #[model(belongs_to(foreign_key = "user_id"))]
-    #[serde(default)]
+    #[belongs_to]
     author: Option<User>,
-    #[model(morph_many(name = "commentable"))]
-    #[serde(default)]
+    #[morph_many(name = "commentable")]
     comments: Vec<Comment>,
 }
 
@@ -79,7 +70,6 @@ impl ModelHooks for Post {
 }
 
 /// The same `posts` table seen through a global scope.
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
 #[model(table = "posts", hooks)]
 struct PublishedPost {
     id: i64,
@@ -93,7 +83,7 @@ impl ModelHooks for PublishedPost {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 struct Comment {
     id: i64,
     commentable_type: String,
@@ -101,23 +91,21 @@ struct Comment {
     body: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 struct Video {
     id: i64,
     title: String,
-    #[model(morph_many(name = "commentable"))]
-    #[serde(default)]
+    #[morph_many(name = "commentable")]
     comments: Vec<Comment>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 struct Role {
     id: i64,
     name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(fillable = "name")]
+#[model(fillable = ["name"])]
 struct Tag {
     id: i64,
     name: String,
@@ -280,7 +268,33 @@ async fn scenario(db: Db) {
     db.scope(async {
         assert_eq!(c.morph_to::<Video>(&c.commentable_type, c.commentable_id).await.unwrap().map(|v| v.title), Some("Drum solo".into()));
         assert!(c.morph_to::<Post>(&c.commentable_type, c.commentable_id).await.unwrap().is_none());
-        assert_eq!(p1.morph_many::<Comment>("commentable").count().await.unwrap(), 2);
+    })
+    .await;
+
+    // Relation methods: each relation is also a query.
+    db.scope(async {
+        let titles: Vec<String> = ann.posts().order_by("title").get().await.unwrap().into_iter().map(|p| p.title).collect();
+        assert_eq!(titles, ["Draft", "Hello World"]);
+        assert_eq!(ann.posts().where_("published", true).count().await.unwrap(), 1);
+        assert_eq!(p3.author().first().await.unwrap().map(|u| u.name), Some("Bobby".into()), "belongs_to infers user_id");
+        assert_eq!(ann.profile().first().await.unwrap().map(|p| p.bio), Some("Drummer".into()));
+        assert_eq!(ann.roles().count().await.unwrap(), 2);
+        assert_eq!(bob.roles().get().await.unwrap().into_iter().map(|r| r.name).collect::<Vec<_>>(), ["writer"]);
+        assert_eq!(p1.comments().count().await.unwrap(), 2);
+        assert_eq!(video.comments().count().await.unwrap(), 1);
+
+        // Creating through a relation fills its keys.
+        let p4 = bob.posts().create(&json!({"title": "Via Relation", "user_id": ann.id})).await.unwrap();
+        assert_eq!(p4.user_id, bob.id, "relation key wins over input");
+        let c = p4.comments().create(&json!({"body": "First"})).await.unwrap();
+        assert_eq!((c.commentable_type.as_str(), c.commentable_id), ("posts", p4.id));
+        p4.comments().delete().await.unwrap();
+        p4.force_delete().await.unwrap();
+
+        // `Model::with` starts an eager-loading query.
+        let loaded = Post::with(&["author", "comments"]).find(p1.id).await.unwrap();
+        assert_eq!(loaded.author.map(|u| u.name), Some("Ann".into()));
+        assert_eq!(loaded.comments.len(), 2);
     })
     .await;
 

@@ -54,7 +54,7 @@ async fn posts_crud_and_ownership() {
     c.get("/api/posts").send().await.assert_ok()
         .assert_json_path("meta.total", 1)
         .assert_json_path("data.0.title", "Hello world")
-        .assert_json_path("data.0.author.name", "Ann") // eager-loaded through PostResource
+        .assert_json_path("data.0.author.name", "Ann")
         .assert_json_path("links.next", serde_json::Value::Null);
     c.get(&format!("/api/posts/{id}")).send().await.assert_ok().assert_json_path("data.published", true);
     c.get("/api/posts/999").send().await.assert_not_found();
@@ -78,7 +78,6 @@ async fn upload_and_misc() {
     let v: serde_json::Value = res.json();
     let url = v["url"].as_str().unwrap();
     assert!(url.starts_with("/storage/uploads/") && url.ends_with(".txt"));
-    // Pages and scripts are refused: they would run on this domain.
     let html = "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x.html\"\r\nContent-Type: text/html\r\n\r\n<script>alert(1)</script>\r\n--B--\r\n";
     c.post("/api/upload").bearer(&token).header("content-type", "multipart/form-data; boundary=B").body(html)
         .send().await.assert_status(422);

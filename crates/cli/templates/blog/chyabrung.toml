@@ -3,13 +3,9 @@ name = "{{app_name}}"
 host = "${APP_HOST:-127.0.0.1}"
 port = 2007
 
-# The database connection comes from DB_CONNECTION, DB_DATABASE, ... in .env
-# (or DATABASE_URL, which wins when set).
-
 [environments.production.app]
 port = 8000
 
-# `chy deploy` settings
 [deploy]
 host = "203.0.113.10"
 domain = "blog.example.com"

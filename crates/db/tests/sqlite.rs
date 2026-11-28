@@ -176,20 +176,21 @@ async fn models_and_relationships() {
     for t in ["One", "Two"] {
         Post::on(&db).create(&json!({"user_id": ann.id, "title": t, "tags": ["rust", "web"]})).await.unwrap();
     }
-    // Relation helpers use the current database: `db.scope` sets it here.
+    // Relation queries use the current database: `db.scope` sets it here.
     let posts = db.scope(async {
-        let posts = ann.has_many::<Post>("user_id").order_by("title").get().await.unwrap();
+        let posts = relation::has::<Post>("user_id", ann.primary_key_value()).order_by("title").get().await.unwrap();
         assert_eq!(posts.len(), 2);
         assert_eq!(posts[0].tags, vec!["rust", "web"]);
-        let author: Option<User> = posts[0].belongs_to::<User>(posts[0].user_id).await.unwrap();
+        let author: Option<User> = relation::belongs_to::<User>("id", posts[0].user_id.into()).first().await.unwrap();
         assert_eq!(author.map(|a| a.name), Some("Ann".to_string()));
-        let first: Option<Post> = ann.has_one::<Post>("user_id").await.unwrap();
-        assert!(first.is_some());
 
-        // eager loading
-        let users = User::all().await.unwrap();
-        let grouped = User::load_many::<Post>(&users, "user_id").await.unwrap();
-        assert_eq!(grouped.get(&ann.id.to_string()).map(Vec::len), Some(2));
+        // creating through a relation fills its key
+        let third = relation::has::<Post>("user_id", ann.primary_key_value())
+            .create(&json!({"title": "Three", "tags": []}))
+            .await
+            .unwrap();
+        assert_eq!(third.user_id, ann.id);
+        third.force_delete().await.unwrap();
         posts
     })
     .await;

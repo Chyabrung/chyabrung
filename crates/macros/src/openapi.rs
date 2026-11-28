@@ -1,5 +1,5 @@
 //! OpenAPI support for the macros: route docs read from handler signatures,
-//! and `ToSchema` impls for `#[derive(ToSchema / Validate / Model)]`.
+//! and `ToSchema` impls for `#[derive(ToSchema / Validate)]` and `#[model]`.
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -230,7 +230,7 @@ fn response_doc(output: &ReturnType, has_body: bool) -> TokenStream {
 pub enum Side {
     /// Incoming data (`#[derive(Validate)]`): `skip_deserializing` fields are hidden.
     Input,
-    /// Outgoing data (`#[derive(Model)]`, `#[derive(ToSchema)]`): `skip_serializing` fields are hidden.
+    /// Outgoing data (`#[model]`, `#[derive(ToSchema)]`): `skip_serializing` fields are hidden.
     Output,
 }
 

@@ -1,8 +1,6 @@
 use crate::models::User;
 use chyabrung::prelude::*;
 
-/// How a user looks in the API. The password hash is simply not listed, so it
-/// can never be sent.
 #[resource(User)]
 pub struct UserResource;
 

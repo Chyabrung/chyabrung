@@ -105,16 +105,13 @@ pub fn model_source(n: &Names, fields: &[FieldSpec]) -> String {
     format!(
         r#"use chyabrung::prelude::*;
 
-/// A row of the `{table}` table (created by the `..._create_{table}_table` migration).
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps)]
+#[model]
 pub struct {ty} {{
     pub id: i64,
 {cols}    pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }}
 "#,
-        table = n.table,
         ty = n.ty,
     )
 }
@@ -145,7 +142,6 @@ pub fn migration_rs(n: &Names, fields: &[FieldSpec]) -> String {
     format!(
         r#"use chyabrung::db::Schema;
 
-/// Run the migration: create the `{table}` table.
 pub fn up(schema: &mut Schema) {{
     schema.create("{table}", |table| {{
         table.id();
@@ -153,7 +149,6 @@ pub fn up(schema: &mut Schema) {{
     }});
 }}
 
-/// Reverse the migration.
 pub fn down(schema: &mut Schema) {{
     schema.drop_if_exists("{table}");
 }}
@@ -191,22 +186,11 @@ pub fn request_source(n: &Names, fields: &[FieldSpec]) -> String {
     format!(
         r#"use chyabrung::prelude::*;
 
-/// The input for creating or changing a {label}.
-///
-/// Take it as the **last** argument of a handler: `async fn store(input: {ty}Request)`.
-/// It is read from the JSON or form body (the query string for `GET`) and
-/// checked against the rules below. When a rule fails, the client gets a
-/// `422` response with a message for each field, and the handler doesn't run.
-///
-/// Rules: `required`, `email`, `url`, `min = 3`, `max = 255` (characters for
-/// text, the value for numbers), `regex = "^[a-z0-9-]+$"`, `custom = "my_check"`
-/// and `message = "Your own message."`. Combine them: `#[validate(required, email)]`.
 #[derive(Debug, Deserialize, Serialize, Validate)]
 pub struct {ty}Request {{
 {body}}}
 "#,
         ty = n.ty,
-        label = n.file.replace('_', " "),
     )
 }
 
@@ -245,16 +229,9 @@ pub fn response_source(n: &Names, columns: &[String]) -> String {
         .map(|k| format!("            \"{k}\": {pad}self.{k},\n", pad = " ".repeat(width - k.len())))
         .collect();
     format!(
-        r#"//! How a {label} looks in the API.
-
-use crate::models::{ty};
+        r#"use crate::models::{ty};
 use chyabrung::prelude::*;
 
-/// A {label} as JSON. Add, rename or leave out fields here without changing
-/// the `{table}` table. `self` reads the {ty}'s fields.
-///
-/// Return it from a controller: `{ty}Resource::make({var})` for one
-/// (`{{"data": {{...}}}}`), `{ty}Resource::collection(page)` for a list.
 #[resource({ty})]
 pub struct {ty}Resource;
 
@@ -266,14 +243,11 @@ impl JsonResource for {ty}Resource {{
 }}
 "#,
         ty = n.ty,
-        table = n.table,
-        var = n.file,
-        label = n.file.replace('_', " "),
     )
 }
 
 /// The `pub` fields of the model in `src/models/<file>.rs`, leaving out
-/// relations (`#[model(...)]` fields) and fields serde never sends.
+/// relations, `#[not_column]` fields and fields serde never sends.
 pub fn model_columns(source: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip = false;
@@ -291,7 +265,10 @@ pub fn model_columns(source: &str) -> Vec<String> {
             break;
         }
         if t.starts_with("#[") {
-            if t.starts_with("#[model(") || (t.starts_with("#[serde(") && t.contains("skip")) {
+            let relation = ["has_many", "has_one", "belongs_to", "belongs_to_many", "morph_many", "morph_one", "not_column"]
+                .iter()
+                .any(|k| t.strip_prefix("#[").is_some_and(|r| r.starts_with(k) && r[k.len()..].starts_with([']', '('])));
+            if relation || (t.starts_with("#[serde(") && t.contains("skip")) {
                 skip = true;
             }
             continue;
@@ -361,18 +338,7 @@ pub fn controller_source(n: &Names, fields: &[FieldSpec], page_query: bool) -> S
     };
     let requests = if page_query { format!("{{PageQuery, {}Request}}", n.ty) } else { format!("{}Request", n.ty) };
     format!(
-        r#"//! Create, read, update and delete {table}.
-//!
-//! The methods have the standard names (`index`, `store`, `show`, `update`,
-//! `destroy`), so `route.resource("/{table}", {ty}Controller)` in
-//! `src/routes/api.rs` adds them all.
-//!
-//! - `{var}: {ty}` loads the {label} named in the URL (`/{table}/{{id}}`), or answers `404`.
-//! - `input: {ty}Request` is the request body, already checked against its rules.
-//! - `{ty}Resource` (in `src/responses/`) decides how a {label} looks as JSON.
-//! - To require a logged-in user, add a `user: Auth` argument.
-
-use crate::models::{ty};
+        r#"use crate::models::{ty};
 use crate::requests::{requests};
 use crate::responses::{ty}Resource;
 use chyabrung::prelude::*;
@@ -381,37 +347,30 @@ pub struct {ty}Controller;
 
 #[controller]
 impl {ty}Controller {{
-    /// List {table}, newest first.
     async fn index({index_args}) -> Result<ResourceCollection<{ty}Resource>> {{
         Ok({ty}Resource::collection({ty}::query().latest(){page}.await?))
     }}
 
-    /// Create a {label}.
     async fn store(input: {ty}Request) -> Result<Resource<{ty}Resource>> {{
         Ok({ty}Resource::make({ty}::create(&input).await?).created())
     }}
 
-    /// Show one {label}.
     async fn show({var}: {ty}) -> Resource<{ty}Resource> {{
         {ty}Resource::make({var})
     }}
 
-    /// Update a {label}.
     async fn update(mut {var}: {ty}, input: {ty}Request) -> Result<Resource<{ty}Resource>> {{
 {assign}        {var}.save().await?;
         Ok({ty}Resource::make({var}.refresh().await?))
     }}
 
-    /// Delete a {label}.
     async fn destroy({var}: {ty}) -> Result<NoContent> {{
         {var}.delete().await?;
         Ok(NoContent)
     }}
 }}
 "#,
-        table = n.table,
         ty = n.ty,
-        label = n.file.replace('_', " "),
     )
 }
 
@@ -446,9 +405,7 @@ pub fn test_source(n: &Names, fields: &[FieldSpec], krate: &str) -> String {
         })
         .unwrap_or_default();
     format!(
-        r#"//! Tests for `/api/{table}` (generated by `chy make:resource {ty}`).
-
-use chyabrung::prelude::*;
+        r#"use chyabrung::prelude::*;
 use chyabrung::storage::Storage;
 use chyabrung_testing::{{test_db_with, TestClient}};
 
@@ -475,7 +432,6 @@ async fn {file}_crud() {{
 }}
 "#,
         table = n.table,
-        ty = n.ty,
         file = n.file,
     )
 }
@@ -522,22 +478,23 @@ fn insert_after_last(content: &str, prefix: &str, line: &str) -> String {
     out
 }
 
-/// The marker line in `src/routes/api.rs` where new resources are added.
-pub const ROUTES_MARKER: &str = "// chy:resources";
-
-/// Add `route.resource("/comments", CommentController);` to `src/routes/api.rs`,
-/// at the `// chy:resources` marker. Returns `None` (and changes nothing)
-/// when there is no marker.
+/// Add `route.resource("/comments", CommentController);` to `pub fn routes` in
+/// `src/routes/api.rs`: after its last `route.resource(...)` line, or at the
+/// end of the function. Returns `None` (and changes nothing) when there is no
+/// `pub fn routes`.
 pub fn add_route(routes: &str, n: &Names) -> Option<String> {
     let line = format!("route.resource(\"/{}\", {}Controller);", n.table, n.ty);
     if routes.contains(&line) {
         return Some(routes.to_string());
     }
-    let idx = routes.lines().position(|l| l.trim_start().starts_with(ROUTES_MARKER))?;
     let mut lines: Vec<String> = routes.lines().map(str::to_owned).collect();
-    let indent: String = lines[idx].chars().take_while(|c| c.is_whitespace()).collect();
-    lines.insert(idx, format!("{indent}{line}"));
-    // `use crate::controllers::*;` already brings every controller in.
+    let start = lines.iter().position(|l| l.trim_start().starts_with("pub fn routes("))?;
+    let end = start + lines[start..].iter().position(|l| l.trim_end() == "}")?;
+    let at = match lines[start..end].iter().rposition(|l| l.trim_start().starts_with("route.resource(")) {
+        Some(i) => start + i + 1,
+        None => end,
+    };
+    lines.insert(at, format!("    {line}"));
     if !lines.iter().any(|l| l.trim() == "use crate::controllers::*;") {
         let import = format!("use crate::controllers::{}Controller;", n.ty);
         if !lines.iter().any(|l| l.trim() == import) {
@@ -609,7 +566,7 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     println!();
     if !mounted {
         println!(
-            "  add this line to `routes` in src/routes/api.rs:\n      route.resource(\"/{}\", {}Controller);\n  (or add a `{ROUTES_MARKER}` line there and `make:resource` will do it for you)",
+            "  add this line to `pub fn routes` in src/routes/api.rs:\n      route.resource(\"/{}\", {}Controller);",
             n.table, n.ty
         );
     }
@@ -659,7 +616,7 @@ mod tests {
 
     #[test]
     fn writes_responses_from_model_fields() {
-        let model = "use chyabrung::prelude::*;\n\n#[derive(Model)]\npub struct Post {\n    pub id: i64,\n    pub title: String,\n    #[serde(skip_serializing, default)]\n    pub secret: String,\n    #[model(belongs_to)]\n    #[serde(default)]\n    pub author: Option<User>,\n    pub created_at: Option<String>,\n}\n";
+        let model = "use chyabrung::prelude::*;\n\n#[model]\npub struct Post {\n    pub id: i64,\n    pub title: String,\n    #[serde(skip_serializing, default)]\n    pub secret: String,\n    #[belongs_to]\n    pub author: Option<User>,\n    #[has_many(foreign_key = \"post_id\")]\n    pub comments: Vec<Comment>,\n    #[not_column]\n    pub score: Option<i64>,\n    pub created_at: Option<String>,\n}\n";
         assert_eq!(model_columns(model), vec!["id", "title", "created_at"]);
         let src = response_source(&Names::new("BlogPost"), &["title".into(), "draft".into()]);
         assert!(src.contains("#[resource(BlogPost)]\npub struct BlogPostResource;"));
@@ -671,17 +628,35 @@ mod tests {
     }
 
     #[test]
-    fn adds_resource_at_marker() {
+    fn adds_resource_to_routes() {
         let n = Names::new("Comment");
-        let routes = "use crate::controllers::*;\nuse chyabrung::prelude::*;\n\npub fn routes(route: &mut Route) {\n    route.resource(\"/posts\", PostController);\n\n    // chy:resources (keep this line)\n}\n";
+        let routes = "use crate::controllers::*;
+use chyabrung::prelude::*;
+
+pub fn routes(route: &mut Route) {
+    route.get(\"/me\", me);
+
+    route.resource(\"/posts\", PostController);
+
+    route.get(\"/stats\", stats);
+}
+";
         let out = add_route(routes, &n).unwrap();
-        assert!(out.contains("    route.resource(\"/comments\", CommentController);\n    // chy:resources"), "{out}");
+        assert!(out.contains("    route.resource(\"/posts\", PostController);
+    route.resource(\"/comments\", CommentController);
+"), "{out}");
         assert!(!out.contains("use crate::controllers::CommentController;"), "the glob import covers it");
         assert_eq!(add_route(&out, &n).unwrap(), out, "running twice changes nothing");
         assert!(add_route("fn r() {}", &n).is_none());
-        // Without the glob import, the controller is imported.
-        let out = add_route("use chyabrung::prelude::*;\n// chy:resources\n", &n).unwrap();
-        assert!(out.contains("use crate::controllers::CommentController;\n"));
+        let out = add_route("use chyabrung::prelude::*;
+
+pub fn routes(route: &mut Route) {
+}
+", &n).unwrap();
+        assert!(out.contains("use crate::controllers::CommentController;
+"));
+        assert!(out.contains("    route.resource(\"/comments\", CommentController);
+}"), "{out}");
     }
 
 }

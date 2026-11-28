@@ -1,27 +1,26 @@
 //! The [`Model`] trait: models with relationships, scopes, hooks and mass-assignment rules.
 //!
 //! ```ignore
-//! #[derive(Model, Serialize, Deserialize, Clone)]
-//! #[model(timestamps, soft_deletes, fillable = "name, email")]
-//! struct User {
-//!     id: i64,
-//!     name: String,
-//!     email: String,
-//!     created_at: Option<String>,
-//!     updated_at: Option<String>,
-//!     deleted_at: Option<String>,
-//!     #[model(has_many)] #[serde(default)]
-//!     posts: Vec<Post>,
-//!     #[model(skip)] #[serde(default)]
-//!     posts_count: Option<i64>,
+//! #[model(fillable = ["name", "email"])]
+//! pub struct User {
+//!     pub id: i64,
+//!     pub name: String,
+//!     pub email: String,
+//!     pub created_at: Option<String>,   // created_at + updated_at: filled for you
+//!     pub updated_at: Option<String>,
+//!     pub deleted_at: Option<String>,   // deleted_at: soft deletes
+//!
+//!     #[has_many]
+//!     pub posts: Vec<Post>,
+//!     pub posts_count: Option<i64>,     // filled by `.with_count(&["posts"])`
 //! }
 //!
-//! let users = User::query(&db)
-//!     .with(&["posts.comments"])
+//! let users = User::with(&["posts.comments"])
 //!     .with_count(&["posts"])
 //!     .where_has("posts", |q| q.where_("published", true))
 //!     .get()
 //!     .await?;
+//! let drafts = user.posts().where_("published", false).get().await?;
 //! ```
 
 use crate::db::Db;
@@ -32,7 +31,6 @@ use crate::value::Value;
 use chyabrung_core::{Error, Result};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use std::collections::HashMap;
 use std::future::Future;
 use std::marker::PhantomData;
 
@@ -43,13 +41,12 @@ pub fn now() -> String {
 
 /// Lifecycle hooks and the global scope of a model.
 ///
-/// `#[derive(Model)]` implements this with no-op defaults. To customize,
-/// add `#[model(hooks)]` and implement it yourself:
+/// `#[model]` implements this with no-op defaults. To customize,
+/// write `#[model(hooks)]` and implement it yourself:
 ///
 /// ```ignore
-/// #[derive(Model, Serialize, Deserialize)]
 /// #[model(hooks)]
-/// struct Post { id: i64, slug: String, title: String, published: bool }
+/// pub struct Post { pub id: i64, pub slug: String, pub title: String, pub published: bool }
 ///
 /// impl ModelHooks for Post {
 ///     fn global_scope(q: QueryBuilder) -> QueryBuilder { q.where_("published", true) }
@@ -122,6 +119,14 @@ fn mass_assign<M: Model>(value: &mut serde_json::Value) {
     }
 }
 
+fn attach_keys(value: &mut serde_json::Value, attach: Vec<(String, serde_json::Value)>) {
+    if let Some(obj) = value.as_object_mut() {
+        for (k, v) in attach {
+            obj.insert(k, v);
+        }
+    }
+}
+
 async fn insert_model<M: Model>(db: Db, mut value: serde_json::Value) -> Result<M> {
     prepare_insert::<M>(&mut value);
     M::creating(&mut value, &db).await?;
@@ -138,7 +143,7 @@ async fn insert_model<M: Model>(db: Db, mut value: serde_json::Value) -> Result<
     Ok(model)
 }
 
-/// A database-backed model. Usually derived with `#[derive(Model)]`.
+/// A database-backed model. Write `#[model]` on a struct to make one.
 pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized + 'static {
     /// Table name.
     const TABLE: &'static str;
@@ -154,14 +159,14 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     const GUARDED: &'static [&'static str] = &[];
     /// The value stored in `*_type` columns of polymorphic relations.
     const MORPH_NAME: &'static str = Self::TABLE;
-    /// Columns used by [`search`](Model::search) (`#[model(searchable = "title, body")]`).
+    /// Columns used by [`search`](Model::search) (`#[model(searchable = ["title", "body"])]`).
     const SEARCHABLE: &'static [&'static str] = &[];
 
     /// Persisted column names.
     fn columns() -> &'static [&'static str];
     /// This instance's primary key value.
     fn primary_key_value(&self) -> Value;
-    /// Declared relations (generated from `#[model(has_many)]`-style field attributes).
+    /// Declared relations (generated from `#[has_many]`-style field attributes).
     fn relations() -> &'static [RelationDef] {
         &[]
     }
@@ -181,8 +186,15 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
             with_trashed: false,
             no_global_scope: false,
             withs: Vec::new(),
+            attach: Vec::new(),
             _m: PhantomData,
         }
+    }
+
+    /// Start a query that also loads relations: `Post::with(&["author", "comments"]).get().await?`
+    /// fills `post.author` and `post.comments`. Nested: `"comments.author"`.
+    fn with(relations: &[&str]) -> ModelQuery<Self> {
+        Self::query().with(relations)
     }
 
     /// Full-text search over [`SEARCHABLE`](Model::SEARCHABLE) columns,
@@ -326,44 +338,6 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
         async move { q.find(id).await }
     }
 
-    /// One-to-many: rows of `R` whose `foreign_key` equals this model's key.
-    fn has_many<R: Model>(&self, foreign_key: &str) -> ModelQuery<R> {
-        R::query().where_(foreign_key, self.primary_key_value())
-    }
-
-    /// One-to-one: the first `R` whose `foreign_key` equals this model's key.
-    fn has_one<R: Model>(&self, foreign_key: &str) -> impl Future<Output = Result<Option<R>>> + Send {
-        let q = R::query().where_(foreign_key, self.primary_key_value());
-        async move { q.first().await }
-    }
-
-    /// Inverse relation: the `R` referenced by a foreign key value of this model.
-    fn belongs_to<R: Model>(&self, foreign_key_value: impl Into<Value>) -> impl Future<Output = Result<Option<R>>> + Send {
-        let q = R::query().where_(R::PRIMARY_KEY, foreign_key_value);
-        async move { q.first().await }
-    }
-
-    /// Many-to-many through a pivot table.
-    ///
-    /// `user.belongs_to_many::<Role>("role_user", "user_id", "role_id")`
-    fn belongs_to_many<R: Model>(&self, pivot: &str, foreign_key: &str, related_key: &str) -> ModelQuery<R> {
-        let related = format!("{}.{}", R::TABLE, R::PRIMARY_KEY);
-        let mut q = R::query();
-        q.qb = q
-            .qb
-            .select(&[&format!("{}.*", R::TABLE)])
-            .join(pivot, &format!("{pivot}.{related_key}"), "=", &related)
-            .where_(&format!("{pivot}.{foreign_key}"), self.primary_key_value());
-        q
-    }
-
-    /// Polymorphic children: rows of `C` with `{name}_type = MORPH_NAME` and `{name}_id = key`.
-    fn morph_many<C: Model>(&self, name: &str) -> ModelQuery<C> {
-        C::query()
-            .where_(&format!("{name}_type"), Self::MORPH_NAME)
-            .where_(&format!("{name}_id"), self.primary_key_value())
-    }
-
     /// Polymorphic parent: `P` if `morph_type` names it, otherwise `None`.
     ///
     /// `comment.morph_to::<Post>(&comment.commentable_type, comment.commentable_id)`
@@ -376,24 +350,6 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
             } else {
                 Ok(None)
             }
-        }
-    }
-
-    /// Eager-load a has-many relation for many parents in one query.
-    /// Returns children grouped by the parent's primary key (as a string).
-    fn load_many<R: Model>(parents: &[Self], foreign_key: &str) -> impl Future<Output = Result<HashMap<String, Vec<R>>>> + Send {
-        let keys: Vec<Value> = parents.iter().map(Model::primary_key_value).collect();
-        let q = R::query().where_in(foreign_key, keys);
-        let fk = foreign_key.to_string();
-        async move {
-            let rows = q.builder().get_rows().await?;
-            let mut out: HashMap<String, Vec<R>> = HashMap::new();
-            for row in rows {
-                let key = row.iter().find(|(k, _)| *k == fk).map(|(_, v)| v.key()).unwrap_or_default();
-                let item: R = from_row(row).map_err(|e| Error::internal(format!("Failed to map `{}` row: {e}", R::TABLE)))?;
-                out.entry(key).or_default().push(item);
-            }
-            Ok(out)
         }
     }
 }
@@ -411,6 +367,9 @@ pub struct ModelQuery<M> {
     with_trashed: bool,
     no_global_scope: bool,
     withs: Vec<String>,
+    /// Columns a relation query sets on `create` (`post.comments().create(..)`
+    /// fills `post_id`).
+    attach: Vec<(String, serde_json::Value)>,
     _m: PhantomData<fn() -> M>,
 }
 
@@ -422,6 +381,7 @@ impl<M> Clone for ModelQuery<M> {
             with_trashed: self.with_trashed,
             no_global_scope: self.no_global_scope,
             withs: self.withs.clone(),
+            attach: self.attach.clone(),
             _m: PhantomData,
         }
     }
@@ -508,7 +468,7 @@ impl<M: Model> ModelQuery<M> {
     pub fn search(mut self, term: &str) -> Self {
         self.qb = if M::SEARCHABLE.is_empty() {
             self.qb.with_error(format!(
-                "{} has no searchable columns; add #[model(searchable = \"col1, col2\")]",
+                "{} has no searchable columns; add #[model(searchable = [\"col1\", \"col2\"])]",
                 M::TABLE
             ))
         } else {
@@ -594,13 +554,13 @@ impl<M: Model> ModelQuery<M> {
     fn unknown_relation(&mut self, name: &str) {
         let known: Vec<&str> = M::relations().iter().map(|r| r.name).collect();
         self.qb = self.qb.clone().with_error(format!(
-            "no relation `{name}` on `{}` (known: {}); declare it on a field, e.g. #[model(has_many)]",
+            "no relation `{name}` on `{}` (known: {}); declare it on a field, e.g. #[has_many]",
             M::TABLE,
             if known.is_empty() { "none".to_string() } else { known.join(", ") }
         ));
     }
 
-    /// Add `{relation}_count` columns (declare `#[model(skip)] #[serde(default)] posts_count: Option<i64>`).
+    /// Add `{relation}_count` columns (declare a `posts_count: Option<i64>` field next to the `posts` relation).
     pub fn with_count(mut self, relations: &[&str]) -> Self {
         for name in relations {
             match self.relation(name) {
@@ -677,13 +637,16 @@ impl<M: Model> ModelQuery<M> {
         self.load(self.builder()).await
     }
     /// Insert a row from user data (respecting `FILLABLE`/`GUARDED`) on this
-    /// query's database: `Post::on(&db).create(&input)`.
+    /// query's database: `Post::on(&db).create(&input)`. On a relation query the
+    /// relation's keys are filled in: `post.comments().create(&input)` sets `post_id`.
     pub fn create<D: Serialize>(&self, data: &D) -> impl Future<Output = Result<M>> + Send {
         let db = self.db.clone();
         let value = serde_json::to_value(data);
+        let attach = self.attach.clone();
         async move {
             let mut value = value?;
             mass_assign::<M>(&mut value);
+            attach_keys(&mut value, attach);
             insert_model::<M>(db, value).await
         }
     }
@@ -691,7 +654,18 @@ impl<M: Model> ModelQuery<M> {
     pub fn force_create<D: Serialize>(&self, data: &D) -> impl Future<Output = Result<M>> + Send {
         let db = self.db.clone();
         let value = serde_json::to_value(data);
-        async move { insert_model::<M>(db, value?).await }
+        let attach = self.attach.clone();
+        async move {
+            let mut value = value?;
+            attach_keys(&mut value, attach);
+            insert_model::<M>(db, value).await
+        }
+    }
+    /// A column every row created through this query gets (used by relation queries).
+    #[doc(hidden)]
+    pub fn attach(mut self, column: &str, value: Value) -> Self {
+        self.attach.push((column.to_string(), value.to_json()));
+        self
     }
     /// Fetch the first.
     pub async fn first(&self) -> Result<Option<M>> {

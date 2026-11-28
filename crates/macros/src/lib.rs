@@ -1,9 +1,9 @@
 //! Procedural macros for Chyabrung. Use them through the `chyabrung` crate:
 //!
 //! - `#[controller]` — controllers: the `async fn`s of an `impl` block become routable handlers
-//! - `#[derive(ToSchema)]` — OpenAPI schemas (also emitted by `Validate` and `Model`)
+//! - `#[derive(ToSchema)]` — OpenAPI schemas (also emitted by `Validate` and `#[model]`)
 //! - `#[derive(Validate)]` with `#[validate(required, email, min = 1, max = 10, regex = "..", custom = "fn", url, nested, message = "..")]`
-//! - `#[derive(Model)]` with `#[model(table = "users", primary_key = "id")]`
+//! - `#[model]` — models: one struct per table, with `#[has_many]`-style relations
 //! - `#[server]` — server functions callable from components
 
 use proc_macro::TokenStream;
@@ -80,7 +80,7 @@ pub fn resource(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// Derive `chyabrung::openapi::ToSchema`: the type's JSON Schema in the
 /// generated OpenAPI spec (see `App::openapi`).
 ///
-/// `#[derive(Validate)]` and `#[derive(Model)]` already implement it, so do
+/// `#[derive(Validate)]` and `#[model]` already implement it, so do
 /// not add it next to them; use it for other types that appear in requests
 /// or responses. Doc comments become descriptions, and
 /// `#[serde(rename, rename_all, skip, default)]` are respected. Enums must
@@ -109,21 +109,47 @@ pub fn derive_validate(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Derive `chyabrung::db::Model` for a struct (and `ToSchema`, for the
-/// OpenAPI spec; `#[model(no_schema)]` turns that off).
+/// A model: a struct that is a database table.
 ///
 /// ```ignore
-/// #[derive(Model, Serialize, Deserialize)]
-/// #[model(table = "users")]           // default: snake_case plural of the struct name
-/// struct User {
-///     #[model(primary_key)]          // default: `id`
-///     id: i64,
-///     name: String,
+/// #[model]
+/// pub struct Post {
+///     pub id: i64,
+///     pub user_id: i64,
+///     pub title: String,
+///     pub created_at: Option<String>,
+///     pub updated_at: Option<String>,
+///
+///     #[belongs_to]
+///     pub author: Option<User>,
+///     #[has_many]
+///     pub comments: Vec<Comment>,
 /// }
+///
+/// let post = Post::find(1).await?;
+/// let comments = post.comments().latest().get().await?;
+/// let posts = Post::with(&["author"]).get().await?;              // fills `post.author`
+/// post.comments().create(&json!({ "body": "Nice!" })).await?;   // sets `post_id`
 /// ```
-#[proc_macro_derive(Model, attributes(model))]
-pub fn derive_model(input: TokenStream) -> TokenStream {
-    model::expand(syn::parse_macro_input!(input as syn::DeriveInput))
+///
+/// - The table is the plural of the struct name (`posts`); the key is `id`.
+/// - `created_at` + `updated_at` fields are filled for you; a `deleted_at`
+///   field turns on soft deletes.
+/// - Relations: `#[has_many]`, `#[has_one]`, `#[belongs_to]`,
+///   `#[belongs_to_many]`, `#[morph_many(name = "..")]`, `#[morph_one(name = "..")]`.
+///   Each becomes a method returning a query. Keys follow the names
+///   (`posts.user_id`, pivot `role_user`); set them with `foreign_key`,
+///   `local_key`, `owner_key`, `pivot`, `foreign_pivot_key` or `related_pivot_key`.
+/// - `#[primary_key]` marks another key field; `#[not_column]` a field that is
+///   not in the table. A `posts_count` field next to `posts` is filled by `with_count`.
+/// - Options: `#[model(table = "..", primary_key = "..", fillable = [..], guarded = [..],
+///   searchable = [..], morph_name = "..", hooks, no_schema)]`.
+///
+/// `Debug`, `Clone`, `Serialize` and `Deserialize` are derived for you, and
+/// the OpenAPI schema too (`no_schema` turns it off).
+#[proc_macro_attribute]
+pub fn model(attr: TokenStream, item: TokenStream) -> TokenStream {
+    model::expand(attr.into(), item.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

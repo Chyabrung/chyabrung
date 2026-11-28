@@ -1,14 +1,3 @@
-//! # Models: one Rust struct per database table
-//!
-//! A model describes the columns of a table and lets you query it:
-//! `User::find(1)`, `Post::query().where_("published", true).get()`,
-//! `post.save()`, `post.delete()`.
-//!
-//! - Create a new one with `chy make:model Comment -m` (`-m` also creates its
-//!   migration in `migrations/`). The model is added to this file for you.
-//! - The table itself is created by a migration, not by the model.
-//! - Keep request handling out of here: that belongs in `controllers/`.
-
 pub mod post;
 pub mod user;
 

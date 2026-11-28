@@ -20,7 +20,6 @@ pub fn routes(route: &mut Route) {
     route.post("/auth/login", AuthController::login);
     route.get("/me", AuthController::me);
     route.resource("/posts", PostController);
-    // chy:resources (`chy make:resource` adds new resources above this line)
 }
 ```
 

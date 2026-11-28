@@ -52,9 +52,7 @@ pub fn model_source(name: &str) -> String {
     format!(
         r#"use chyabrung::prelude::*;
 
-/// The `{table}` table.
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(table = "{table}", timestamps)]
+#[model(table = "{table}")]
 pub struct {ty} {{
     pub id: i64,
     pub name: String,
@@ -87,40 +85,28 @@ pub fn controller(name: &str) -> CliResult {
     let src = format!(
         r#"use chyabrung::prelude::*;
 
-/// Handlers for `{table}`. Add them all in `src/routes/api.rs` with
-/// `route.resource("/{table}", {ty});` (served at `/api/{table}`), or one at a
-/// time: `route.get("/{table}", {ty}::index);`.
-///
-/// These handlers work on the `{table}` table directly. With a model and a
-/// request type they get simpler (`async fn show(post: Post) -> Post`):
-/// `chy make:resource` writes all of that, plus a test.
 pub struct {ty};
 
 #[controller]
 impl {ty} {{
-    /// List {table}.
     async fn index(db: Db) -> Result<Json<Vec<serde_json::Value>>> {{
         Ok(Json(db.table("{table}").order_by_desc("id").get().await?))
     }}
 
-    /// Create one.
     async fn store(db: Db, Json(input): Json<serde_json::Value>) -> Result<Created<serde_json::Value>> {{
         let id = db.table("{table}").insert_get_id(&input).await?;
         Ok(Created(db.table("{table}").find(id).await?))
     }}
 
-    /// Show one.
     async fn show(db: Db, Path(id): Path<i64>) -> Result<Json<serde_json::Value>> {{
         Ok(Json(db.table("{table}").find(id).await?))
     }}
 
-    /// Update one.
     async fn update(db: Db, Path(id): Path<i64>, Json(input): Json<serde_json::Value>) -> Result<Json<serde_json::Value>> {{
         db.table("{table}").where_("id", id).update(&input).await?;
         Ok(Json(db.table("{table}").find(id).await?))
     }}
 
-    /// Delete one.
     async fn destroy(db: Db, Path(id): Path<i64>) -> Result<NoContent> {{
         if db.table("{table}").where_("id", id).delete().await? == 0 {{
             return Err(Error::not_found("Not found"));
@@ -155,7 +141,6 @@ pub fn migration_rs(name: &str) -> String {
     if let Some(table) = n.strip_prefix("create_").and_then(|s| s.strip_suffix("_table")) {
         return format!(
             r#"{header}
-/// Run the migration: create the `{table}` table.
 pub fn up(schema: &mut Schema) {{
     schema.create("{table}", |table| {{
         table.id();
@@ -164,7 +149,6 @@ pub fn up(schema: &mut Schema) {{
     }});
 }}
 
-/// Reverse the migration.
 pub fn down(schema: &mut Schema) {{
     schema.drop_if_exists("{table}");
 }}
@@ -175,14 +159,12 @@ pub fn down(schema: &mut Schema) {{
         let col = cols.split("_and_").next().unwrap_or(cols);
         return format!(
             r#"{header}
-/// Run the migration: add columns to `{table}`.
 pub fn up(schema: &mut Schema) {{
     schema.alter("{table}", |table| {{
         table.string("{col}").nullable();
     }});
 }}
 
-/// Reverse the migration.
 pub fn down(schema: &mut Schema) {{
     schema.alter("{table}", |table| {{
         table.drop_column("{col}");
@@ -193,14 +175,10 @@ pub fn down(schema: &mut Schema) {{
     }
     format!(
         r#"{header}
-/// Run the migration.
 pub fn up(schema: &mut Schema) {{
-    // schema.create("table", |table| {{ table.id(); ... }});
-    // schema.alter("table", |table| {{ table.string("column").nullable(); }});
     let _ = schema;
 }}
 
-/// Reverse the migration.
 pub fn down(schema: &mut Schema) {{
     let _ = schema;
 }}
@@ -214,11 +192,8 @@ pub fn middleware(name: &str) -> CliResult {
     let src = format!(
         r#"use chyabrung::prelude::*;
 
-/// Middleware `{file}`. Register with `.middleware({file}::{file})`.
 pub async fn {file}(req: Request, next: Next) -> Response {{
-    // before the handler
     let res = next(req).await;
-    // after the handler
     res
 }}
 "#
@@ -236,8 +211,6 @@ pub fn job(name: &str) -> CliResult {
     let src = format!(
         r#"use chyabrung::prelude::*;
 
-/// Background job `{file}`. Dispatch with `queue.dispatch({ty} {{ .. }}).await?` and
-/// register on the worker with `.register::<{ty}>()`.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct {ty} {{
     pub id: i64,
@@ -317,17 +290,14 @@ pub fn search_migration_rs(table: &str, columns: &[&str]) -> CliResult<String> {
     Ok(format!(
         r#"use chyabrung::db::Schema;
 
-/// Run the migration: full-text search over `{table}` ({cols_plain}).
 pub fn up(schema: &mut Schema) {{
     schema.search_index("{table}", &[{cols}]);
 }}
 
-/// Reverse the migration.
 pub fn down(schema: &mut Schema) {{
     schema.drop_search_index("{table}");
 }}
-"#,
-        cols_plain = columns.join(", ")
+"#
     ))
 }
 

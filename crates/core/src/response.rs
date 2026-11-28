@@ -202,7 +202,7 @@ impl<T: Serialize> IntoResponse for Json<T> {
 }
 
 /// Types that answer as JSON when returned from a handler, alone or in a
-/// `Vec`. `#[derive(Model)]` implements it, so a handler can return `Post`
+/// `Vec`. `#[model]` implements it, so a handler can return `Post`
 /// or `Vec<Post>` directly.
 pub trait JsonResponse: Serialize {}
 

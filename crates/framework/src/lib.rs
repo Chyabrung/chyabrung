@@ -28,7 +28,7 @@
 //!
 //! | feature    | enables                                                  |
 //! |------------|----------------------------------------------------------|
-//! | `macros`   | `#[controller]`, `#[derive(Validate / Model / ToSchema)]` (default) |
+//! | `macros`   | `#[controller]`, `#[model]`, `#[derive(Validate / ToSchema)]` (default) |
 //! | `sqlite` / `postgres` / `mysql` | the [`db`] module with that driver   |
 //! | `redis`    | Redis cache (and Redis job queue with `jobs`)            |
 //! | `auth`     | [`auth`]: sessions, JWT, Argon2, guards, CSRF, OAuth     |
@@ -79,7 +79,7 @@ pub mod openapi {
 pub mod db {
     pub use chyabrung_db::*;
     #[cfg(feature = "macros")]
-    pub use chyabrung_macros::{migrations, Model};
+    pub use chyabrung_macros::{migrations, model};
 }
 
 /// Authentication and security.
@@ -135,7 +135,7 @@ pub mod prelude {
         Value,
     };
     #[cfg(all(feature = "db", feature = "macros"))]
-    pub use chyabrung_macros::Model;
+    pub use chyabrung_macros::model;
 
     #[cfg(feature = "auth")]
     pub use chyabrung_auth::{

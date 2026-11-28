@@ -160,21 +160,32 @@ let tx = db.begin().await?;   // manual: tx.commit().await? / tx.rollback().awai
 
 ## Models
 
+A model is a struct with `#[model]` on top. Each field is a column:
+
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps, soft_deletes, fillable = "name, email")]   // table defaults to "users"
+use chyabrung::prelude::*;
+
+#[model]
 pub struct User {
-    pub id: i64,                              // primary key `id` (or #[model(primary_key)])
+    pub id: i64,
     pub name: String,
     pub email: String,
     #[serde(skip_serializing, default)]
     pub password_hash: String,
-    pub settings: Option<serde_json::Value>,  // JSON / JSONB column
+    pub settings: Option<serde_json::Value>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
     pub deleted_at: Option<String>,
 }
 ```
+
+That is all a model needs. `#[model]` works the rest out from the struct:
+
+- the table is the plural of the struct name: `User` → `users`, `Category` → `categories`;
+- the primary key is `id`;
+- `created_at` and `updated_at` fields are filled in on create and save;
+- a `deleted_at` field turns on soft deletes;
+- `Debug`, `Clone`, `Serialize` and `Deserialize` are derived for you.
 
 ```rust
 let u = User::create(&json!({"name": "Ann", "email": "ann@x.io"})).await?;  // sets timestamps
@@ -238,9 +249,20 @@ db.transaction(|_tx| async {
 }).await?;
 ```
 
-Model options: `#[model(table = "...", primary_key = "...", timestamps,
-soft_deletes, fillable = "a, b", guarded = "role, is_admin", searchable = "title, body",
-morph_name = "...", hooks)]`.
+Options go in `#[model(...)]`, all optional:
+
+| option | example | meaning |
+|--------|---------|---------|
+| `table` | `table = "people"` | another table name |
+| `primary_key` | `primary_key = "uuid"` | another key column (or `#[primary_key]` on the field) |
+| `fillable` | `fillable = ["name", "email"]` | the only columns `create`/`fill` take from input |
+| `guarded` | `guarded = ["role"]` | columns `create`/`fill` never take from input |
+| `searchable` | `searchable = ["title", "body"]` | columns for [full-text search](#full-text-search) |
+| `morph_name` | `morph_name = "post"` | the value stored in polymorphic `*_type` columns |
+| `hooks` | `hooks` | you implement `ModelHooks` (see [Hooks](#hooks)) |
+| `no_schema` | `no_schema` | leave the model out of the OpenAPI schemas |
+
+A field that is not a column of the table gets `#[not_column]`.
 
 - **Mass assignment:** `create` and `fill` keep only `fillable` columns
   (when set) and always drop `guarded` ones. `force_create` bypasses both,
@@ -250,60 +272,102 @@ morph_name = "...", hooks)]`.
 
 ### Relations
 
-Declare relations on fields. Every relation field needs `#[serde(default)]`,
-so models still load when the relation isn't requested.
+A relation is a field with the relation's name on top. Use `Vec<...>` for
+many and `Option<...>` for one:
 
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 pub struct User {
     pub id: i64,
     pub name: String,
-    #[model(has_many)] #[serde(default)]                  // posts.user_id = users.id
+
+    #[has_many]
     pub posts: Vec<Post>,
-    #[model(has_one)] #[serde(default)]                   // profiles.user_id
+    #[has_one]
     pub profile: Option<Profile>,
-    #[model(belongs_to_many)] #[serde(default)]           // pivot role_user(user_id, role_id)
+    #[belongs_to_many]
     pub roles: Vec<Role>,
-    #[model(skip)] #[serde(default)]
-    pub posts_count: Option<i64>,                         // filled by with_count
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 pub struct Post {
     pub id: i64,
     pub user_id: i64,
     pub title: String,
-    #[model(belongs_to(foreign_key = "user_id"))] #[serde(default)]
+
+    #[belongs_to]
     pub author: Option<User>,
-    #[model(morph_many(name = "commentable"))] #[serde(default)]   // comments.commentable_type / _id
+    #[morph_many(name = "commentable")]
     pub comments: Vec<Comment>,
 }
 ```
 
-| attribute | defaults | options |
-|-----------|----------|---------|
-| `has_many`, `has_one` | `foreign_key = "<model>_id"`, `local_key` = primary key | `foreign_key`, `local_key` |
-| `belongs_to` | `foreign_key = "<field>_id"`, `owner_key` = related primary key | `foreign_key`, `owner_key` |
-| `belongs_to_many` | `pivot` = both names, alphabetical (`role_user`), `<model>_id` keys | `pivot`, `foreign_pivot_key`, `related_pivot_key`, `local_key` |
-| `morph_many`, `morph_one` | — | `name` (required), `local_key` |
+Each relation can be used two ways.
+
+**As a method**, it is a query you can keep building on:
 
 ```rust
-// Eager loading, nested, one query per relation (no N+1):
-let users = User::query().with(&["posts.comments", "posts.author", "profile", "roles"]).get().await?;
+let posts = user.posts().get().await?;
+let drafts = user.posts().where_("published", false).latest().get().await?;
+let author = post.author().first().await?;              // Option<User>
+let roles = user.roles().count().await?;
 
-// Counts and existence:
-let users = User::query().with_count(&["posts"]).get().await?;                    // users[0].posts_count
+let comment = post.comments().create(&json!({ "body": "Nice!" })).await?;   // fills commentable_type / _id
+let post = user.posts().create(&input).await?;          // fills user_id
+```
+
+**As a field**, it is filled when you ask for it with `with`. Every relation
+is loaded with one query, however many rows there are:
+
+```rust
+let posts = Post::with(&["author", "comments"]).latest().get().await?;
+for post in &posts {
+    println!("{} by {:?}", post.title, post.author.as_ref().map(|u| &u.name));
+}
+
+let users = User::with(&["posts.comments", "roles"]).get().await?;    // nested: posts and their comments
+let user = User::with(&["profile"]).find(1).await?;
+```
+
+Fields that were not loaded stay empty (`Vec::new()` or `None`).
+
+The column names follow from the names in the struct:
+
+| relation | the columns it uses | change them with |
+|----------|---------------------|------------------|
+| `#[has_many]`, `#[has_one]` on `User` | `posts.user_id` → `users.id` | `foreign_key`, `local_key` |
+| `#[belongs_to] author: Option<User>` | `posts.author_id`, or else `posts.user_id` → `users.id` | `foreign_key`, `owner_key` |
+| `#[belongs_to_many] roles: Vec<Role>` on `User` | pivot table `role_user` with `user_id` and `role_id` | `pivot`, `foreign_pivot_key`, `related_pivot_key`, `local_key` |
+| `#[morph_many(name = "commentable")]` | `comments.commentable_id` and `comments.commentable_type` | `name`, `local_key` |
+
+```rust
+#[has_many(foreign_key = "writer_id")]
+pub posts: Vec<Post>,
+
+#[belongs_to_many(pivot = "memberships")]
+pub teams: Vec<Team>,
+```
+
+Counting and filtering by relations:
+
+```rust
+pub struct User {
+    // ...
+    #[has_many]
+    pub posts: Vec<Post>,
+    pub posts_count: Option<i64>,     // filled by with_count, not a column
+}
+
+let users = User::query().with_count(&["posts"]).get().await?;       // users[0].posts_count
 let authors = User::query().where_has("posts", |q| q.where_("published", true)).get().await?;
 let lurkers = User::query().doesnt_have("posts").get().await?;
 let with_roles = User::query().has("roles").count().await?;
+```
 
-// Polymorphic, from either side:
-let comments = post.morph_many::<Comment>("commentable").get().await?;
+From a polymorphic child back to its parent:
+
+```rust
 let parent: Option<Post> = comment.morph_to::<Post>(&comment.commentable_type, comment.commentable_id).await?;
-
-// Ad-hoc relation queries still work:
-let posts = user.has_many::<Post>("user_id").order_by("id").get().await?;
-let roles = user.belongs_to_many::<Role>("role_user", "user_id", "role_id").get().await?;
 ```
 
 Polymorphic `*_type` columns store the model's `MORPH_NAME`, which is its
@@ -326,8 +390,7 @@ A **global scope** applies to every query of a model. Skip it with
 Add `#[model(hooks)]` and implement `ModelHooks`:
 
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps, hooks)]
+#[model(hooks)]
 pub struct Post { pub id: i64, pub title: String, pub slug: String, pub published: bool }
 
 impl ModelHooks for Post {
@@ -353,8 +416,7 @@ Mark the columns to search, create the index once in a migration, then call
 `search`. It uses each database's own search engine, not `LIKE`:
 
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(searchable = "title, body")]
+#[model(searchable = ["title", "body"])]
 struct Post { id: i64, title: String, body: String, published: bool }
 
 // migration

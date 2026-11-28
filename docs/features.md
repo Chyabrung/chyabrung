@@ -11,7 +11,7 @@ Everything Chyabrung includes, how to switch subsystems on with Cargo features, 
 <tr><td><b>API docs</b></td><td>OpenAPI 3.1 generated from routes, handler signatures and <code>requests/</code> / <code>models/</code> types · validation rules as schema constraints · Swagger UI at <code>/docs</code></td></tr>
 <tr><td><b>Extractors</b></td><td><code>Path</code> · <code>Query</code> · <code>Json</code> · <code>Form</code> · <code>State</code> · <code>Headers</code> · <code>Cookies</code> · <code>Multipart</code> uploads · <code>Extension</code> · models straight from the URL (<code>post: Post</code>) · validated request types (<code>input: PostRequest</code>) · services (<code>db: Db</code>, <code>cache: Cache</code>)</td></tr>
 <tr><td><b>Middleware</b></td><td>Plain <code>next(req)</code> functions · logger · CORS · gzip/deflate · rate limiting · request IDs · timeouts · secure headers</td></tr>
-<tr><td><b>Database</b></td><td>Fluent query builder (joins, aggregates, pagination) · <code>#[derive(Model)]</code> with relationships, eager loading, timestamps and soft deletes · transactions · migrations · seeders · factories · PostgreSQL, MySQL and SQLite</td></tr>
+<tr><td><b>Database</b></td><td>Fluent query builder (joins, aggregates, pagination) · <code>#[model]</code> with relationships, eager loading, timestamps and soft deletes · transactions · migrations · seeders · factories · PostgreSQL, MySQL and SQLite</td></tr>
 <tr><td><b>Cache</b></td><td>In-memory or Redis · <code>get</code> / <code>set</code> / <code>remember</code> / <code>increment</code></td></tr>
 <tr><td><b>Auth & security</b></td><td>Argon2id hashing · cookie sessions with flash data · JWT · <code>Auth</code> extractor · guards · roles and wildcard permissions · CSRF · Google and GitHub OAuth (PKCE)</td></tr>
 <tr><td><b>Validation</b></td><td><code>#[derive(Validate)]</code> with <code>required</code>, <code>email</code>, <code>url</code>, <code>min</code>, <code>max</code>, <code>length</code>, <code>regex</code>, <code>custom</code>, <code>nested</code> → 422 with per-field messages</td></tr>
@@ -32,7 +32,7 @@ Enable only what you need — or everything with `full`.
 
 | Feature | Enables |
 |---|---|
-| `macros` *(default)* | `#[controller]`, `#[derive(Validate)]`, `#[derive(Model)]`, `#[derive(ToSchema)]` |
+| `macros` *(default)* | `#[controller]`, `#[derive(Validate)]`, `#[model]`, `#[derive(ToSchema)]` |
 | `sqlite` · `postgres` · `mysql` | the database layer with that driver |
 | `redis` | Redis cache, and the Redis job queue with `jobs` |
 | `auth` | sessions, JWT, Argon2, guards, CSRF, OAuth |
@@ -63,7 +63,7 @@ facade crate, which re-exports everything behind feature flags.
 |---|---|
 | [`chyabrung`](https://crates.io/crates/chyabrung) | Facade crate: prelude and feature flags |
 | [`chyabrung-core`](https://crates.io/crates/chyabrung-core) | Server, router, extractors, middleware, config |
-| [`chyabrung-macros`](https://crates.io/crates/chyabrung-macros) | `#[controller]`, `#[derive(Validate)]`, `#[derive(Model)]`, `#[server]`, `file_routes!` |
+| [`chyabrung-macros`](https://crates.io/crates/chyabrung-macros) | `#[controller]`, `#[derive(Validate)]`, `#[model]`, `#[server]`, `file_routes!` |
 | [`chyabrung-db`](https://crates.io/crates/chyabrung-db) | Query builder, models, migrations, seeders, cache |
 | [`chyabrung-auth`](https://crates.io/crates/chyabrung-auth) | Sessions, JWT, Argon2, guards, CSRF, OAuth |
 | [`chyabrung-ui`](https://crates.io/crates/chyabrung-ui) | Pages, SSR, streaming, islands, server functions, SSG |

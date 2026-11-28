@@ -14,8 +14,7 @@ use std::time::Duration;
 // ---- models -------------------------------------------------------------------
 
 /// A user. The password hash is never serialized to clients.
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps)]
+#[model]
 pub struct User {
     pub id: i64,
     pub name: String,
@@ -28,8 +27,7 @@ pub struct User {
 }
 
 /// A blog post.
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps)]
+#[model]
 pub struct Post {
     pub id: i64,
     pub user_id: i64,

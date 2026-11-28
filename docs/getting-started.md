@@ -66,7 +66,7 @@ anything that implements `IntoResponse`.
 ## 4. Talk to the database
 
 ```rust
-#[derive(Debug, Serialize, Deserialize, Model)]
+#[model]
 pub struct Post { pub id: i64, pub slug: String, pub title: String, pub body: String }
 
 // GET /posts/{id}: the post is loaded from the URL, or the client gets a 404.

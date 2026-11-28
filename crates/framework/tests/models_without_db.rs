@@ -4,8 +4,7 @@ use chyabrung::prelude::*;
 use chyabrung::tenancy::{tenancy, StaticResolver, Tenant, TenantDatabases};
 use chyabrung_testing::TestClient;
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps)]
+#[model]
 struct Note {
     id: i64,
     body: String,

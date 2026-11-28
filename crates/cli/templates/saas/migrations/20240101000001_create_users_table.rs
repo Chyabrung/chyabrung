@@ -1,6 +1,5 @@
 use chyabrung::db::Schema;
 
-/// Run the migration: create the `users` table.
 pub fn up(schema: &mut Schema) {
     schema.create("users", |table| {
         table.id();
@@ -14,7 +13,6 @@ pub fn up(schema: &mut Schema) {
     });
 }
 
-/// Reverse the migration.
 pub fn down(schema: &mut Schema) {
     schema.drop_if_exists("users");
 }

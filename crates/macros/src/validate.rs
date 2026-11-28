@@ -213,10 +213,7 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     };
     // Input types work as handler arguments (`async fn store(input: PostRequest)`):
     // read from the query or body, validated, and described in the API docs.
-    // A `#[model(...)]` struct is a model too: `#[derive(Model)]` binds it from the URL instead.
-    let is_model = input.attrs.iter().any(|a| a.path().is_ident("model"))
-        || matches!(&input.data, syn::Data::Struct(d) if d.fields.iter().any(|f| f.attrs.iter().any(|a| a.path().is_ident("model"))));
-    let input_impl = if input.generics.params.is_empty() && !is_model {
+    let input_impl = if input.generics.params.is_empty() {
         quote! {
             impl ::chyabrung::FromRequest<#v::ViaInput> for #name {
                 async fn from_request(req: ::chyabrung::Request) -> ::chyabrung::Result<Self> {

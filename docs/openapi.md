@@ -53,7 +53,7 @@ Types describe themselves with the `ToSchema` trait:
   constraints: `min`/`max` → `minLength`/`maxLength` (or `minimum`/`maximum`,
   `minItems`/`maxItems`), `email` → `format: email`, `url` → `format: uri`,
   `regex` → `pattern`.
-- `#[derive(Model)]` models implement it (`#[model(no_schema)]` turns that off).
+- `#[model]` models implement it (`#[model(no_schema)]` turns that off).
 - Other types: `#[derive(ToSchema)]`. Unit-only enums become string enums.
   Don't add it next to `Validate` or `Model`, which already provide it.
 - Doc comments become descriptions. `#[serde(rename, rename_all, skip, default)]`

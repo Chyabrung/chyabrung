@@ -16,8 +16,6 @@ async fn setup() -> Ctx {
     Ctx { db, queue, mailer: Mailer::memory("SaaS <hello@example.test>"), key: Key::generate() }
 }
 
-/// A client that, like the front end, has loaded a page first: that gives it
-/// the `chy_csrf` cookie, which `.csrf()` sends back on POST and DELETE requests.
 async fn client(c: &Ctx) -> TestClient {
     let t = TestClient::new({{crate_name}}::app(c.db.clone(), c.queue.clone(), c.key.clone()));
     t.get("/").host("example.test").send().await;
@@ -77,7 +75,6 @@ async fn tenants_are_isolated() {
     acme.get("/api/projects").host("acme.example.test").send().await.assert_json(json!([{"id": 1, "name": "Rocket"}]));
     globex.get("/api/projects").host("globex.example.test").send().await.assert_json(json!([{"id": 2, "name": "Anvil"}]));
 
-    // Acme's session cookie is useless on Globex, and Globex can't delete Acme's project.
     acme.get("/api/projects").host("globex.example.test").send().await.assert_forbidden();
     globex.delete("/api/projects/1").csrf().host("globex.example.test").send().await.assert_not_found();
     acme.get("/nope").host("unknown.example.test").send().await.assert_not_found();
@@ -106,7 +103,6 @@ async fn roles_and_permissions() {
         .json(&json!({"name": "X", "email": "x@acme.test", "password": "password123"}))
         .send().await.assert_forbidden();
     owner.delete("/api/projects/1").csrf().host("acme.example.test").send().await.assert_status(204);
-    // Without the token (e.g. a form on another workspace's subdomain) a POST is refused.
     member.post("/api/logout").header("x-tenant", "acme").send().await.assert_status(419);
     member.post("/api/logout").csrf().header("x-tenant", "acme").send().await.assert_status(204);
     member.get("/api/me").header("x-tenant", "acme").send().await.assert_unauthorized();

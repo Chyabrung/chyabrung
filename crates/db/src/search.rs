@@ -16,7 +16,7 @@
 //! assert!(s.statements()[0].contains("USING GIN"));
 //! ```
 //!
-//! Then search through a model with `#[model(searchable = "title, body")]`:
+//! Then search through a model with `#[model(searchable = ["title", "body"])]`:
 //!
 //! ```ignore
 //! let hits = Post::on(&db).search("drum").limit(10).get().await?;

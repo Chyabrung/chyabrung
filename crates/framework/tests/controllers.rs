@@ -4,7 +4,7 @@
 use chyabrung::prelude::*;
 use chyabrung_testing::TestClient;
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 pub struct Note {
     pub id: i64,
     pub body: String,

@@ -181,23 +181,22 @@ async fn input_types_are_validated() {
 
 // ---- models --------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(timestamps)]
+#[model]
 struct Category {
     id: i64,
     name: String,
     created_at: Option<String>,
     updated_at: Option<String>,
+    #[has_many]
+    products: Vec<Product>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
 #[model(table = "products")]
 struct Product {
-    #[model(primary_key)]
+    #[primary_key]
     sku: String,
     category_id: i64,
-    #[model(skip)]
-    #[serde(default)]
+    #[not_column]
     computed: Option<String>,
 }
 
@@ -226,7 +225,7 @@ async fn model_derive() {
     assert!(c.created_at.is_some());
     Product::on(&db).create(&Product { sku: "CHY-1".into(), category_id: c.id, computed: Some("x".into()) }).await.unwrap();
     // Build the query inside the scope: it picks its database when it is created.
-    let products = db.scope(async { c.has_many::<Product>("category_id").get().await }).await.unwrap();
+    let products = db.scope(async { c.products().get().await }).await.unwrap();
     assert_eq!(products[0].sku, "CHY-1");
     let found = Product::on(&db).find("CHY-1").await.unwrap();
     assert_eq!(found.category_id, c.id);
@@ -336,7 +335,7 @@ mod docs_api {
         pub page: Option<u64>,
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize, Model)]
+    #[model]
     pub struct Article {
         pub id: i64,
         pub title: String,
@@ -450,7 +449,8 @@ mod combined_derives {
     use chyabrung::openapi::ToSchema;
     use chyabrung::prelude::*;
 
-    #[derive(Debug, Clone, Serialize, Deserialize, Validate, Model)]
+    #[model]
+    #[derive(Validate)]
     pub struct Tag {
         pub id: i64,
         #[validate(min = 2)]
@@ -463,8 +463,8 @@ mod combined_derives {
         pub x: i64,
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize, Validate, Model)]
     #[model(no_schema)]
+    #[derive(Validate)]
     pub struct NoRules {
         pub id: i64,
     }

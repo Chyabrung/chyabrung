@@ -5,8 +5,7 @@
 use chyabrung::db::Dialect;
 use chyabrung::prelude::*;
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[model(soft_deletes, searchable = "title, body")]
+#[model(searchable = ["title", "body"])]
 struct Article {
     id: i64,
     title: String,
@@ -15,7 +14,7 @@ struct Article {
     deleted_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[model]
 struct Note {
     id: i64,
     text: String,
