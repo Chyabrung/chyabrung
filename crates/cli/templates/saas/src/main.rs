@@ -17,7 +17,13 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let mailer = Mailer::from_env().unwrap_or_else(|_| Mailer::log("hello@example.com"));
+    let mailer = match Mailer::from_env() {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
     let key = match Key::from_env() {
         Ok(k) => k,
         Err(e) => {

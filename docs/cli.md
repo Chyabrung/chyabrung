@@ -8,7 +8,7 @@ chy --help
 | command | description |
 |---------|-------------|
 | `chy new <app> [--template api\|blog\|saas] [--chyabrung-path DIR]` | scaffold an app (with `.env`, a fresh `APP_KEY`, tests) |
-| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add ui auth sqlite`), adding `leptos` for `ui` and `chyabrung-testing` for `testing` |
+| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add ui auth sqlite`), adding `leptos` for `ui` and `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings |
 | `chy dev [--features ..] [--reload-port 35729]` | build, run, watch `src/ app/ templates/ migrations/`, rebuild, restart and live-reload the browser; runs Tailwind in watch mode |
 | `chy build [--static] [--no-wasm]` | minified CSS, WASM islands (`dist/pkg`), release binary; `--static` pre-renders to `dist/site` |
 | `chy make:model Post [--fields "title,body:text"] [-m]` | `src/models/post.rs` with those columns (+ the migration that creates its table with `-m`) |
@@ -18,6 +18,7 @@ chy --help
 | `chy make:search posts -c title,body` | migration that adds the full-text search index for your database ([Database](database.md#full-text-search)) |
 | `chy make:middleware EnsureAdmin` | middleware skeleton |
 | `chy make:job SendWelcomeEmail` | job skeleton |
+| `chy make:mail OrderShipped` | `src/mail/order_shipped.rs` (the email) and `templates/mail/order_shipped.html` (its design) ([Mail](mail.md)) |
 | `chy make:page blog/[slug]` | `app/blog/[slug]/page.rs` |
 | `chy make:seeder users` | `database/seeds/users.sql` |
 | `chy migrate` / `migrate:rollback [--step N]` / `migrate:status` / `migrate:fresh` | SQL migrations in `migrations/` |

@@ -63,6 +63,10 @@ name = "compile_errors"
 required-features = ["full"]
 
 [[test]]
+name = "mail"
+required-features = ["full"]
+
+[[test]]
 name = "macros"
 required-features = ["full"]
 

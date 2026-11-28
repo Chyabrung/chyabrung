@@ -1,7 +1,7 @@
 pub mod routes;
 
 use chyabrung::jobs::{Job, JobContext, Queue, Scheduler, Worker};
-use chyabrung::mail::{Mail, Mailer, Templates};
+use chyabrung::mail::Mailer;
 use chyabrung::prelude::*;
 use chyabrung::tenancy::{tenancy, DbResolver, Tenant, TenantDb};
 use std::time::Duration;
@@ -24,26 +24,25 @@ impl Job for SendWelcomeEmail {
     const NAME: &'static str = "send_welcome_email";
     async fn handle(&self, ctx: &JobContext) -> Result<()> {
         let mailer: Mailer = ctx.state()?;
-        let templates: Templates = ctx.state()?;
-        let mail = Mail::new().to(self.email.clone()).template(
-            &templates,
-            "welcome",
-            json!({ "name": self.name, "url": format!("https://{}.{BASE_DOMAIN}", self.tenant) }),
-        )?;
-        mailer.send(mail).await
+        let url = format!("https://{}.{BASE_DOMAIN}", self.tenant);
+        mailer.to(&self.email).send(WelcomeMail { name: self.name.clone(), url }).await
     }
 }
 
-pub fn templates() -> Templates {
-    Templates::new().add(
-        "welcome",
-        "Welcome to Chyabrung SaaS, {{ name }}!",
-        "<h1>Hi {{ name }} 🥁</h1><p>Your workspace is ready at <a href=\"{{ url }}\">{{ url }}</a>.</p>",
-    )
+#[derive(Serialize)]
+pub struct WelcomeMail {
+    pub name: String,
+    pub url: String,
+}
+
+impl Mailable for WelcomeMail {
+    fn subject(&self) -> String {
+        format!("Welcome to Chyabrung SaaS, {}!", self.name)
+    }
 }
 
 pub fn worker(queue: Queue, mailer: Mailer) -> Worker {
-    Worker::new(queue).register::<SendWelcomeEmail>().state(mailer).state(templates())
+    Worker::new(queue).register::<SendWelcomeEmail>().state(mailer)
 }
 
 pub fn scheduler(db: Db) -> Scheduler {

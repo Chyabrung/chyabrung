@@ -25,6 +25,7 @@ wildcard DNS record (`*.example.com`) at your server.
 │   └── routes/
 │       ├── web.rs               pages for browsers (/)
 │       └── api.rs               the JSON API (/api/...)
+├── templates/mail/          email designs: layout.html and welcome_mail.html
 ├── migrations/              Rust files that create the tenants, users and projects tables
 ├── tests/                   automated tests
 ├── .env                     secrets and local settings (not in git)

@@ -1,3 +1,4 @@
+use crate::mail::WelcomeMail;
 use crate::models::User;
 use crate::requests::{LoginRequest, RegisterRequest};
 use crate::responses::UserResource;
@@ -19,6 +20,7 @@ impl AuthController {
             &json!({ "name": input.name, "email": input.email.to_lowercase(), "password_hash": hash }),
         )
         .await?;
+        Mail::to(&user.email).send_later(WelcomeMail { name: user.name.clone() })?;
         let token = jwt.issue(&user.identity())?;
         Ok(Created(TokenResponse { token, user: UserResource::make(user) }))
     }

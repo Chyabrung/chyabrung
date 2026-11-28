@@ -70,6 +70,125 @@ pub fn model(name: &str, fields: Option<&str>, with_migration: bool) -> CliResul
     Ok(())
 }
 
+/// The shared email layout written to `templates/mail/layout.html`.
+pub const MAIL_LAYOUT: &str = include_str!("../assets/mail_layout.html");
+
+pub fn mail_source(ty: &str) -> String {
+    format!(
+        r#"use chyabrung::prelude::*;
+
+#[derive(Serialize)]
+pub struct {ty} {{
+    pub name: String,
+}}
+
+impl Mailable for {ty} {{
+    fn subject(&self) -> String {{
+        format!("Hello, {{}}!", self.name)
+    }}
+}}
+"#
+    )
+}
+
+pub fn mail_view() -> &'static str {
+    r##"{% extends "layout.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px;font-size:22px;">Hello, {{ name }}!</h1>
+<p style="margin:0 0 16px;">Write your message here.</p>
+<p style="margin:0;"><a href="#" style="display:inline-block;background:#18181b;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none;">Open</a></p>
+{% endblock %}
+"##
+}
+
+pub const MAIL_ENV: &str = r#"MAIL_MAILER=log
+MAIL_SCHEME=null
+MAIL_HOST=127.0.0.1
+MAIL_PORT=2525
+MAIL_USERNAME=null
+MAIL_PASSWORD=null
+MAIL_FROM_ADDRESS="hello@example.com"
+MAIL_FROM_NAME="${APP_NAME}"
+"#;
+
+/// `pub mod <folder>;` in `src/lib.rs` (or `mod <folder>;` in `src/main.rs`), unless it is there.
+pub fn declare_mod(folder: &str) -> CliResult {
+    for (file, line) in [("src/lib.rs", format!("pub mod {folder};")), ("src/main.rs", format!("mod {folder};"))] {
+        let Ok(src) = std::fs::read_to_string(file) else { continue };
+        if src.lines().any(|l| l.trim().trim_start_matches("pub ").starts_with(&format!("mod {folder};"))) {
+            return Ok(());
+        }
+        let mut lines: Vec<String> = src.lines().map(str::to_owned).collect();
+        let at = lines.iter().rposition(|l| l.trim_start().starts_with("pub mod ") || l.trim_start().starts_with("mod ")).map(|i| i + 1).unwrap_or(0);
+        lines.insert(at, line.clone());
+        let mut out = lines.join("\n");
+        out.push('\n');
+        std::fs::write(file, out).map_err(|e| format!("{file}: {e}"))?;
+        crate::util::ok(&format!("added `{line}` to {file}"));
+        return Ok(());
+    }
+    Ok(())
+}
+
+/// What sending mail needs, created when missing: `src/mail/`, the email
+/// layout in `templates/mail/` and the `MAIL_*` settings in `.env` files.
+pub fn setup_mail() -> CliResult {
+    let mod_rs = Path::new("src/mail/mod.rs");
+    if !mod_rs.exists() {
+        write_new(mod_rs, "")?;
+    }
+    declare_mod("mail")?;
+    let layout = Path::new("templates/mail/layout.html");
+    if !layout.exists() {
+        write_new(layout, MAIL_LAYOUT)?;
+    }
+    for env in [".env", ".env.example"] {
+        let Ok(src) = std::fs::read_to_string(env) else { continue };
+        if src.lines().any(|l| l.trim_start().starts_with("MAIL_MAILER")) {
+            continue;
+        }
+        let sep = if src.is_empty() || src.ends_with("\n\n") {
+            ""
+        } else if src.ends_with('\n') {
+            "\n"
+        } else {
+            "\n\n"
+        };
+        std::fs::write(env, format!("{src}{sep}{MAIL_ENV}")).map_err(|e| format!("{env}: {e}"))?;
+        crate::util::ok(&format!("added the MAIL_* settings to {env}"));
+    }
+    Ok(())
+}
+
+/// `chy make:mail OrderShipped`: the email in `src/mail/` and its design in `templates/mail/`.
+pub fn mail(name: &str) -> CliResult {
+    let ty = pascal(name);
+    let file = snake(name);
+    if ty.is_empty() {
+        return Err("give the email a name, e.g. `chy make:mail OrderShipped`".into());
+    }
+    let view = PathBuf::from(format!("templates/mail/{file}.html"));
+    if view.exists() {
+        return Err(format!("{} already exists; nothing was created", view.display()));
+    }
+    if !Path::new("Cargo.toml").exists() {
+        return Err("no Cargo.toml here: run `chy make:mail` inside a Chyabrung app".into());
+    }
+    setup_mail()?;
+    write_new(&PathBuf::from(format!("src/mail/{file}.rs")), &mail_source(&ty))?;
+    crate::resource::register_module(Path::new("src/mail"), &file, Some(&ty))?;
+    write_new(&view, mail_view())?;
+    let manifest = std::fs::read_to_string("Cargo.toml").unwrap_or_default();
+    if !manifest.contains("\"mail\"") && !manifest.contains("\"full\"") {
+        println!("  turn mail on with `chy add mail`");
+    }
+    println!();
+    println!("  send it: Mail::to(&user.email).send({ty} {{ name: user.name.clone() }}).await?;");
+    println!("  design:  templates/mail/{file}.html (the struct's fields are its {{{{ variables }}}})");
+    Ok(())
+}
+
 /// `chy make:controller PostController`
 pub fn controller(name: &str) -> CliResult {
     let base = snake(name).trim_end_matches("_controller").to_string();
@@ -256,6 +375,15 @@ pub fn seeder(name: &str) -> CliResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mail_templates() {
+        let src = mail_source("OrderShipped");
+        assert!(src.contains("pub struct OrderShipped {") && src.contains("impl Mailable for OrderShipped {"), "{src}");
+        assert!(src.contains("format!(\"Hello, {}!\", self.name)"), "{src}");
+        assert!(mail_view().starts_with("{% extends \"layout.html\" %}"));
+        assert!(MAIL_LAYOUT.contains("{% block content %}"));
+    }
 
     #[test]
     fn model_and_migration_templates() {

@@ -89,7 +89,7 @@ fn extract(dir: &Dir<'_>, base: &Path, out: &Path, vars: &dyn Fn(&str) -> String
 
 fn features_for(template: &str) -> &'static str {
     match template {
-        "api" => "\"sqlite\", \"auth\", \"storage\"",
+        "api" => "\"sqlite\", \"auth\", \"storage\", \"mail\"",
         "blog" => "\"sqlite\", \"auth\", \"ui\"",
         "saas" => "\"sqlite\", \"auth\", \"tenancy\", \"jobs-db\", \"mail\"",
         _ => "\"sqlite\"",

@@ -24,7 +24,7 @@ const FEATURES: &[Feature] = &[
     },
     Feature { name: "jobs", about: "in-memory background queues and the cron scheduler", extras: &[] },
     Feature { name: "jobs-db", about: "background queues stored in the database", extras: &[] },
-    Feature { name: "mail", about: "SMTP mail with templates", extras: &[] },
+    Feature { name: "mail", about: "email: src/mail/, templates/mail/ and the MAIL_* settings", extras: &[] },
     Feature { name: "storage", about: "local, S3 and Cloudflare R2 file storage", extras: &[] },
     Feature { name: "tenancy", about: "subdomain multi-tenancy", extras: &[] },
     Feature { name: "full", about: "everything above", extras: &[("leptos@0.8", "ssr,islands")] },
@@ -80,6 +80,10 @@ pub fn run_add(features: &[String]) -> CliResult {
     for (krate, feats) in &extras {
         step(&format!("adding {krate}"));
         run(Command::new("cargo").args(["add", krate, "--features", feats]))?;
+    }
+    if chy_features.iter().any(|f| *f == "mail" || *f == "full") {
+        step("adding src/mail/, templates/mail/layout.html and the MAIL_* settings");
+        crate::make::setup_mail()?;
     }
     if testing {
         step("adding chyabrung-testing as a dev-dependency");

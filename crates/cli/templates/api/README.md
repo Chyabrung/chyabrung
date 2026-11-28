@@ -28,9 +28,11 @@ chy build        # optimized release build
 │   │   ├── upload_controller.rs
 │   │   └── realtime_controller.rs Server-Sent Events and WebSocket
 │   ├── models/              one struct per database table (User, Post)
+│   ├── mail/                one struct per kind of email (WelcomeMail)
 │   ├── requests/            incoming data and its validation rules
 │   ├── responses/           how models look in the JSON output (PostResource, UserResource)
 │   └── middleware/          code that runs before/after handlers
+├── templates/mail/          email designs: layout.html and one .html per email
 ├── migrations/              Rust files that create and change tables (up / down)
 ├── database/seeds/          sample data for development
 ├── public/                  static files, served at /assets/...

@@ -125,6 +125,12 @@ enum Cmd {
     /// Generate a background job
     #[command(name = "make:job")]
     MakeJob { name: String },
+    /// Generate an email: a struct in src/mail/ and its design in templates/mail/
+    #[command(name = "make:mail")]
+    MakeMail {
+        /// e.g. `OrderShipped`
+        name: String,
+    },
     /// Generate a page under app/ (e.g. `blog/[slug]`)
     #[command(name = "make:page")]
     MakePage { path: String },
@@ -222,6 +228,7 @@ fn main() {
         Cmd::MakeSearch { table, columns } => make::search(&table, &columns),
         Cmd::MakeMiddleware { name } => make::middleware(&name),
         Cmd::MakeJob { name } => make::job(&name),
+        Cmd::MakeMail { name } => make::mail(&name),
         Cmd::MakePage { path } => make::page(&path),
         Cmd::MakeSeeder { name } => make::seeder(&name),
         Cmd::Down { message, retry, secret, no_secret, allow } => {

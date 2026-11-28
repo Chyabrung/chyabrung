@@ -20,7 +20,13 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let mailer = Mailer::from_env().unwrap_or_else(|_| Mailer::log("Chyabrung SaaS <hello@example.test>"));
+    let mailer = match Mailer::from_env() {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
     let key = Key::from_env().unwrap_or_else(|_| Key::generate());
 
     // Background worker and scheduler run alongside the web server.

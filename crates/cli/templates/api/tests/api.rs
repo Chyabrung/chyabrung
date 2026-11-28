@@ -3,11 +3,15 @@ use chyabrung::storage::Storage;
 use chyabrung_testing::{test_db_with, TestClient};
 
 async fn client() -> (TestClient, tempfile::TempDir) {
+    client_with(Mailer::memory("App <app@example.com>")).await
+}
+
+async fn client_with(mailer: Mailer) -> (TestClient, tempfile::TempDir) {
     let db = test_db_with(&{{crate_name}}::migrator().expect("read migrations")).await;
     let jwt = Jwt::new(b"test-secret-test-secret-test-secret".to_vec()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let storage = Storage::local(dir.path(), "/storage");
-    (TestClient::new({{crate_name}}::app(db, jwt, Cache::memory(), storage)), dir)
+    (TestClient::new({{crate_name}}::app(db, jwt, Cache::memory(), storage).state(mailer)), dir)
 }
 
 async fn register(c: &TestClient, email: &str) -> String {
@@ -21,6 +25,18 @@ async fn register(c: &TestClient, email: &str) -> String {
     assert!(v["user"].get("password_hash").is_none(), "password hash must not leak");
     assert!(v["user"].get("email").is_some(), "UserResource lists the email");
     v["token"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn register_sends_a_welcome_mail() {
+    let mailer = Mailer::memory("App <app@example.com>");
+    let (c, _d) = client_with(mailer.clone()).await;
+    register(&c, "ann@example.com").await;
+    let sent = mailer.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, ["ann@example.com"]);
+    assert_eq!(sent[0].subject, "Welcome, Ann!");
+    assert!(sent[0].html.as_deref().unwrap().contains("Welcome, Ann!"));
 }
 
 #[tokio::test]

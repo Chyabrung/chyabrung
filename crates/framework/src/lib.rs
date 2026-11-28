@@ -152,7 +152,7 @@ pub mod prelude {
     pub use chyabrung_jobs::{Job, JobContext, Queue, Scheduler, Worker};
 
     #[cfg(feature = "mail")]
-    pub use chyabrung_mail::{Mail, Mailer, Templates};
+    pub use chyabrung_mail::{Attachment, Mail, Mailable, Mailer, MailMessage};
 
     #[cfg(feature = "storage")]
     pub use chyabrung_storage::Storage;
