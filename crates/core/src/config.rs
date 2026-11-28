@@ -6,7 +6,7 @@
 //! 3. the base value in `chyabrung.toml`.
 //!
 //! The environment is read from `APP_ENV` (or `CHY_ENV`) and defaults to
-//! `development`. `.env` is loaded first, then `.env.<env>` (which wins).
+//! `development` in debug builds and `production` in release builds. `.env` is loaded first, then `.env.<env>` (which wins).
 //! String values may reference environment variables as `${VAR}` or
 //! `${VAR:-default}`.
 //!
@@ -71,16 +71,30 @@ impl fmt::Display for Environment {
 static ENV: OnceLock<Environment> = OnceLock::new();
 
 /// The current environment (cached after first call).
+///
+/// Without `APP_ENV`/`CHY_ENV`, debug builds (`cargo run`, `chy dev`) run as
+/// `development` and release builds as `production`, so a server started
+/// without settings never shows development error pages.
 pub fn environment() -> &'static Environment {
     ENV.get_or_init(|| {
         load_dotenv();
-        let v = std::env::var("APP_ENV").or_else(|_| std::env::var("CHY_ENV")).unwrap_or_default();
-        Environment::parse(&v)
+        match std::env::var("APP_ENV").or_else(|_| std::env::var("CHY_ENV")) {
+            Ok(v) => Environment::parse(&v),
+            Err(_) if cfg!(debug_assertions) => Environment::Development,
+            Err(_) => Environment::Production,
+        }
     })
 }
 
-/// Whether we are in development (enables detailed error output).
+/// Whether we are in development or testing (enables detailed error output).
 pub fn is_dev() -> bool {
+    is_local()
+}
+
+/// Whether the app runs on a developer's machine (`development` or
+/// `testing`). Every other environment, including `staging`, gets the
+/// production security defaults: `Secure` cookies and a required `APP_KEY`.
+pub fn is_local() -> bool {
     matches!(environment(), Environment::Development | Environment::Testing)
 }
 

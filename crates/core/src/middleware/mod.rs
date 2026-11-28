@@ -18,7 +18,7 @@
 mod compression;
 mod cors;
 mod logger;
-mod rate_limit;
+pub(crate) mod rate_limit;
 mod request_id;
 mod secure_headers;
 mod timeout;

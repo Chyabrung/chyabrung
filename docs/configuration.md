@@ -2,15 +2,22 @@
 
 ## Environments
 
-`APP_ENV` (or `CHY_ENV`) selects the environment: `development` (default),
-`testing`, `production`, or any custom name such as `staging`.
+`APP_ENV` (or `CHY_ENV`) selects the environment: `development`, `testing`,
+`production`, or any custom name such as `staging`. Without it, debug builds
+(`cargo run`, `chy dev`) run as `development` and release builds
+(`cargo build --release`) as `production`, so a server started without
+settings never shows development error pages.
 
-| | development | production |
+| | development / testing | production, staging and other names |
 |---|---|---|
 | 5xx error messages | shown | replaced by a generic text |
 | HTML error pages | detailed (status, message, cause chain, hints) | minimal |
-| logs | compact, human-readable | JSON lines |
+| logs | compact, human-readable | JSON lines (production) |
 | session/CSRF cookies | not `Secure` | `Secure` |
+| missing `APP_KEY` | random key, with a warning | error |
+| `/docs` and `/openapi.json` | served | off (see `OpenApi::public`) |
+
+`APP_KEY` must be at least 32 bytes; `chy key:generate` makes one.
 
 ## `.env` files
 

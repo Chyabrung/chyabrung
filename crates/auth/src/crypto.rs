@@ -10,6 +10,9 @@ use std::sync::Arc;
 
 type HmacSha256 = Hmac<Sha256>;
 
+/// Shortest accepted secret key: 32 bytes, the size of the HMAC-SHA256 output.
+pub const MIN_KEY_BYTES: usize = 32;
+
 /// A secret key used for signing cookies, sessions and tokens.
 #[derive(Clone)]
 pub struct Key(Arc<Vec<u8>>);
@@ -21,11 +24,14 @@ impl std::fmt::Debug for Key {
 }
 
 impl Key {
-    /// Use raw bytes (at least 32 recommended).
+    /// Use raw bytes: at least 32 (`chy key:generate` makes a good one).
     pub fn new(bytes: impl Into<Vec<u8>>) -> Result<Self> {
         let b = bytes.into();
-        if b.len() < 16 {
-            return Err(Error::internal("Secret key must be at least 16 bytes (32+ recommended)"));
+        if b.len() < MIN_KEY_BYTES {
+            return Err(Error::internal(format!(
+                "Secret key must be at least {MIN_KEY_BYTES} bytes, got {} (run `chy key:generate`)",
+                b.len()
+            )));
         }
         Ok(Self(Arc::new(b)))
     }
@@ -37,8 +43,9 @@ impl Key {
         Self(Arc::new(b))
     }
 
-    /// Read `APP_KEY` (plain text or `base64:...`). In development a random
-    /// key is generated with a warning if it is missing; in production it is an error.
+    /// Read `APP_KEY` (plain text or `base64:...`). In development and testing
+    /// a random key is generated with a warning if it is missing; in every
+    /// other environment (production, staging...) it is an error.
     pub fn from_env() -> Result<Self> {
         chyabrung_core::config::load_dotenv();
         match std::env::var("APP_KEY") {
@@ -51,11 +58,14 @@ impl Key {
                 };
                 Key::new(bytes)
             }
-            Err(_) if !chyabrung_core::config::is_production() => {
+            Err(_) if chyabrung_core::config::is_local() => {
                 tracing::warn!("APP_KEY is not set; using a random key (run `chy key:generate`)");
                 Ok(Key::generate())
             }
-            Err(_) => Err(Error::internal("APP_KEY must be set in production (run `chy key:generate`)")),
+            Err(_) => Err(Error::internal(format!(
+                "APP_KEY must be set in {} (run `chy key:generate`)",
+                chyabrung_core::config::environment()
+            ))),
         }
     }
 

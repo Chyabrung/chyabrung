@@ -44,6 +44,7 @@ pub struct App {
     body_limit: usize,
     shutdown_timeout: Duration,
     header_read_timeout: Duration,
+    max_connections: usize,
     openapi: Option<crate::openapi::OpenApi>,
     maintenance: Option<crate::maintenance::Maintenance>,
 }
@@ -90,6 +91,7 @@ impl App {
             body_limit: DEFAULT_BODY_LIMIT,
             shutdown_timeout: Duration::from_secs(30),
             header_read_timeout: Duration::from_secs(30),
+            max_connections: DEFAULT_MAX_CONNECTIONS,
             openapi: None,
             maintenance: None,
         }
@@ -158,6 +160,8 @@ impl App {
     ///
     /// The spec is built once, when the app starts, from every route
     /// registered by then (the call can go anywhere in the builder chain).
+    /// Both are served in development and testing only, unless
+    /// [`OpenApi::public`](crate::openapi::OpenApi::public) is set.
     pub fn openapi(mut self, config: crate::openapi::OpenApi) -> Self {
         self.openapi = Some(config);
         self
@@ -235,6 +239,14 @@ impl App {
         self
     }
 
+    /// The most connections served at once (default 10 000). Further
+    /// connections wait in the operating system's queue until one closes,
+    /// so a flood of connections cannot use up the server's file handles.
+    pub fn max_connections(mut self, n: usize) -> Self {
+        self.max_connections = n.max(1);
+        self
+    }
+
     /// Registered routes as `(method, path)` pairs.
     pub fn routes(&self) -> Vec<(String, String)> {
         self.router.routes()
@@ -245,7 +257,7 @@ impl App {
     pub fn route_table(&self) -> Vec<crate::router::RouteInfo> {
         let global = crate::middleware::chain_names(&self.global);
         let mut rows = self.router.route_table(&global);
-        if let Some(cfg) = &self.openapi {
+        if let Some(cfg) = self.openapi.as_ref().filter(|c| c.is_served()) {
             for (path, name) in [(cfg.spec_url(), "openapi.spec"), (cfg.docs_url(), "openapi.docs")] {
                 rows.push(crate::router::RouteInfo {
                     method: "GET".into(),
@@ -265,7 +277,7 @@ impl App {
 
     /// Compile the app into a cloneable service that handles requests in-process.
     pub fn into_service(mut self) -> Result<AppService> {
-        if let Some(cfg) = self.openapi.take() {
+        if let Some(cfg) = self.openapi.take().filter(|c| c.is_served()) {
             let spec = Arc::new(cfg.build(self.router.documented_routes()));
             let page = Arc::new(cfg.docs_html());
             let spec_ep: Endpoint = Arc::new(move |_req| {
@@ -306,6 +318,7 @@ impl App {
                 ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names }),
                 shutdown_timeout: self.shutdown_timeout,
                 header_read_timeout: self.header_read_timeout,
+                max_connections: self.max_connections,
             }),
         })
     }
@@ -398,7 +411,11 @@ struct Inner {
     ctx: Arc<AppContext>,
     shutdown_timeout: Duration,
     header_read_timeout: Duration,
+    max_connections: usize,
 }
+
+/// Default for [`App::max_connections`].
+pub const DEFAULT_MAX_CONNECTIONS: usize = 10_000;
 
 /// A compiled application that can handle requests in-process.
 ///
@@ -525,9 +542,16 @@ pub async fn serve(
         .keep_alive_interval(Some(Duration::from_secs(60)))
         .keep_alive_timeout(Duration::from_secs(20));
     let mut signal = std::pin::pin!(signal);
+    // One permit per open connection: at the limit, stop accepting until one closes.
+    let permits = Arc::new(tokio::sync::Semaphore::new(service.inner.max_connections));
     loop {
+        let next = async {
+            let permit = permits.clone().acquire_owned().await;
+            (permit, listener.accept().await)
+        };
         tokio::select! {
-            accepted = listener.accept() => {
+            (permit, accepted) = next => {
+                let Ok(permit) = permit else { break };
                 let (stream, remote) = match accepted {
                     Ok(v) => v,
                     Err(e) => {
@@ -549,6 +573,7 @@ pub async fn serve(
                 let conn = builder.serve_connection_with_upgrades(TokioIo::new(stream), hyper_svc);
                 let conn = graceful.watch(conn.into_owned());
                 tokio::spawn(async move {
+                    let _permit = permit;
                     if let Err(e) = conn.await {
                         tracing::debug!("connection error: {e}");
                     }

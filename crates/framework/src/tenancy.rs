@@ -155,7 +155,7 @@ pub struct Tenancy {
 /// one tenant cannot use that session on another tenant's subdomain.
 pub fn tenancy(base_domain: &str, resolver: impl TenantResolver + 'static) -> Tenancy {
     Tenancy {
-        base_domains: if chyabrung_core::config::is_production() {
+        base_domains: if !chyabrung_core::config::is_local() {
             vec![base_domain.to_ascii_lowercase()]
         } else {
             vec![base_domain.to_ascii_lowercase(), "localhost".into()]

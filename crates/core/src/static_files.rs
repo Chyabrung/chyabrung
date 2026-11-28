@@ -51,6 +51,17 @@ pub fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
     Some(out)
 }
 
+/// Extensions (lower-case, without the dot) that browsers run as a page or
+/// script when opened directly. Uploaded files with these extensions could
+/// run JavaScript on your domain.
+pub fn is_active_extension(ext: &str) -> bool {
+    matches!(
+        ext,
+        "html" | "htm" | "xhtml" | "xht" | "shtml" | "svg" | "svgz" | "xml" | "xsl" | "xslt" | "js" | "mjs" | "cjs"
+            | "wasm" | "swf" | "hta" | "mht" | "mhtml"
+    )
+}
+
 /// Whether a request path touches a hidden file or folder (`.env`, `.git/`...).
 /// `.well-known/` stays reachable for ACME challenges and `security.txt`.
 fn is_hidden(rel: &str) -> bool {
@@ -116,6 +127,14 @@ pub async fn serve_file(root: &Path, rel: &str, headers: &http::HeaderMap) -> Re
         }
     }
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=3600"));
+    // Browsers must use the declared type, never guess "this looks like HTML".
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    // SVG and XML opened directly can run scripts; a sandbox stops that and
+    // has no effect when they are shown with `<img>`.
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    if matches!(ext.as_str(), "svg" | "svgz" | "xml" | "xsl" | "xslt") {
+        h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
+    }
     res
 }
 
@@ -165,7 +184,13 @@ mod tests {
         std::fs::write(dir.join("app.css"), "body{}").unwrap();
         let h = http::HeaderMap::new();
         assert_eq!(serve_file(&dir, ".env", &h).await.status(), StatusCode::NOT_FOUND);
-        assert_eq!(serve_file(&dir, "app.css", &h).await.status(), StatusCode::OK);
+        let css = serve_file(&dir, "app.css", &h).await;
+        assert_eq!(css.status(), StatusCode::OK);
+        assert_eq!(css.headers()["x-content-type-options"], "nosniff");
+        assert!(css.headers().get("content-security-policy").is_none());
+        std::fs::write(dir.join("logo.svg"), "<svg/>").unwrap();
+        let svg = serve_file(&dir, "logo.svg", &h).await;
+        assert_eq!(svg.headers()["content-security-policy"], "sandbox");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

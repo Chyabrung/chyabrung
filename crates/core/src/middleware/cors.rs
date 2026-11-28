@@ -132,8 +132,16 @@ impl Middleware for Cors {
                 .get(header::ORIGIN)
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_owned);
+            // With a list of origins the answer depends on `Origin`, so every
+            // response (allowed or not, with or without the header) must say
+            // so, or a shared cache could hand one origin's reply to another.
+            let varies = !this.inner.any_origin || this.inner.credentials;
             let Some(origin) = origin else {
-                return next(req).await;
+                let mut res = next(req).await;
+                if varies {
+                    res.headers_mut().append(header::VARY, HeaderValue::from_static("Origin"));
+                }
+                return res;
             };
             let allowed = this.allowed_origin(&origin);
             let preflight = req.method() == Method::OPTIONS
@@ -172,6 +180,8 @@ impl Middleware for Cors {
                 if let Some(e) = &c.expose {
                     set(&mut res, header::ACCESS_CONTROL_EXPOSE_HEADERS, e);
                 }
+            }
+            if varies {
                 res.headers_mut().append(header::VARY, HeaderValue::from_static("Origin"));
             }
             res

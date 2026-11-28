@@ -31,10 +31,15 @@ What it does:
    upload the sources and build on the server (installs Rust if needed).
 2. **Upload** the binary, `public/`, `dist/`, `migrations/`, `chyabrung.toml`
    and the env file.
-3. **systemd**: installs `/etc/systemd/system/<app>.service` with
-   `APP_ENV=production`, `APP_HOST=127.0.0.1`, `APP_PORT=<port>`,
-   `Restart=always`, a graceful `SIGTERM` stop, `NoNewPrivileges` and
-   `PrivateTmp`; then enables and restarts it.
+3. **systemd**: creates a system user named after the app and installs
+   `/etc/systemd/system/<app>.service`, which runs the app as that user (never
+   as root) with `APP_ENV=production`, `APP_HOST=127.0.0.1`, `APP_PORT=<port>`,
+   `Restart=always`, a graceful `SIGTERM` stop, `NoNewPrivileges`,
+   `PrivateTmp`, `ProtectSystem=full` and `ProtectHome`; then enables and
+   restarts it. The app may write its own folder (SQLite, `storage/`), but its
+   binary stays owned by root, and `.env` is readable only by root and the
+   app (`640`). Files are staged in `~/.chy-staging/<app>` of the SSH user,
+   never in the shared `/tmp`.
 4. **Nginx**: installs a reverse-proxy site (keepalive upstream, WebSocket
    upgrade headers, `X-Forwarded-*`, unbuffered streaming for SSE and
    streamed pages, long-cached `/assets/` and `/pkg/`), runs `nginx -t` and reloads.

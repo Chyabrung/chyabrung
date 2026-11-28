@@ -134,16 +134,42 @@ impl Sql {
         };
         types.get(t).and_then(|m| m.get(c)).cloned()
     }
+    /// Copy raw SQL, turning each `?` placeholder into a bound value.
+    /// A `?` inside a quoted string (`'why?'`) or identifier (`"a?"`) stays as
+    /// it is, and `??` writes a literal `?` (e.g. Postgres' JSONB `?` operator).
     fn push_raw_with_binds(&mut self, sql: &str, binds: &[Value]) {
         let mut it = binds.iter();
-        for c in sql.chars() {
-            if c == '?' {
-                match it.next() {
-                    Some(v) => self.bind(v.clone()),
-                    None => self.text.push('?'),
+        let mut chars = sql.chars().peekable();
+        let mut quote: Option<char> = None;
+        while let Some(c) = chars.next() {
+            match quote {
+                Some(q) => {
+                    self.text.push(c);
+                    // A doubled quote (`'it''s'`) is an escaped quote, not the end.
+                    if c == q {
+                        if chars.peek() == Some(&q) {
+                            self.text.push(q);
+                            chars.next();
+                        } else {
+                            quote = None;
+                        }
+                    }
                 }
-            } else {
-                self.text.push(c);
+                None => match c {
+                    '\'' | '"' | '`' => {
+                        quote = Some(c);
+                        self.text.push(c);
+                    }
+                    '?' if chars.peek() == Some(&'?') => {
+                        chars.next();
+                        self.text.push('?');
+                    }
+                    '?' => match it.next() {
+                        Some(v) => self.bind(v.clone()),
+                        None => self.text.push('?'),
+                    },
+                    c => self.text.push(c),
+                },
             }
         }
     }
@@ -576,6 +602,33 @@ impl QueryBuilder {
     /// `ORDER BY column DESC`.
     pub fn order_by_desc(mut self, column: &str) -> Self {
         self.orders.push(Order::Column(column.into(), true));
+        self
+    }
+
+    /// Sort by a column the visitor chose (e.g. `?sort=-created_at`), but
+    /// only one listed in `allowed`. A leading `-` sorts descending; several
+    /// columns can be given separated by commas (`name,-id`). Unknown columns
+    /// are ignored.
+    ///
+    /// Use this instead of `order_by(user_input)`: sorting by any column
+    /// lets a visitor work out values they cannot see (such as password
+    /// hashes) from the order of the results.
+    ///
+    /// ```
+    /// # fn q(db: chyabrung_db::Db, sort: &str) {
+    /// db.table("posts").sort(sort, &["title", "created_at"]);
+    /// # }
+    /// ```
+    pub fn sort(mut self, input: &str, allowed: &[&str]) -> Self {
+        for part in input.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            let (column, desc) = match part.strip_prefix('-') {
+                Some(c) => (c.trim(), true),
+                None => (part.strip_prefix('+').unwrap_or(part).trim(), false),
+            };
+            if allowed.contains(&column) {
+                self.orders.push(Order::Column(column.into(), desc));
+            }
+        }
         self
     }
 
@@ -1335,6 +1388,27 @@ mod tests {
             .where_raw("score > ? OR vip = ?", [Value::Int(3), Value::Bool(true)])
             .to_select_sql();
         assert_eq!(s.text, "SELECT * FROM `users` INNER JOIN `posts` ON `posts`.`user_id` = `users`.`id` WHERE (score > ? OR vip = ?)");
+    }
+
+    #[test]
+    fn sort_only_uses_allowed_columns() {
+        let s = qb(Dialect::Sqlite).sort("-created_at, password_hash ,name", &["name", "created_at"]).to_select_sql();
+        assert_eq!(s.text, "SELECT * FROM \"users\" ORDER BY \"created_at\" DESC, \"name\" ASC");
+        let s = qb(Dialect::Sqlite).sort("", &["name"]).to_select_sql();
+        assert_eq!(s.text, "SELECT * FROM \"users\"");
+    }
+
+    #[test]
+    fn raw_question_marks_in_strings_are_not_placeholders() {
+        let s = qb(Dialect::Postgres)
+            .where_raw("note = 'why?' AND name = 'it''s?' AND id = ?", [Value::Int(5)])
+            .where_raw("tags ?? 'rust' AND \"odd?\" = ?", [Value::Int(6)])
+            .to_select_sql();
+        assert_eq!(
+            s.text,
+            "SELECT * FROM \"users\" WHERE (note = 'why?' AND name = 'it''s?' AND id = $1) AND (tags ? 'rust' AND \"odd?\" = $2)"
+        );
+        assert_eq!(s.binds, vec![Value::Int(5), Value::Int(6)]);
     }
 
     #[test]

@@ -201,6 +201,15 @@ async fn middleware_order_and_builtins() {
     std::io::Read::read_to_string(&mut d, &mut s).unwrap();
     assert_eq!(s.len(), 5000);
 
+    // Responses for other origins, or with no Origin at all, still vary on it.
+    let mut r = req("GET", "/rid");
+    r.headers_mut().insert(header::ORIGIN, "https://evil.dev".parse().unwrap());
+    let res = svc.call(r).await;
+    assert!(!res.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    assert!(res.headers().get_all(header::VARY).iter().any(|v| v == "Origin"));
+    let res = svc.call(req("GET", "/rid")).await;
+    assert!(res.headers().get_all(header::VARY).iter().any(|v| v == "Origin"));
+
     let mut r = req("OPTIONS", "/");
     r.headers_mut().insert(header::ORIGIN, "https://ok.dev".parse().unwrap());
     r.headers_mut().insert(header::ACCESS_CONTROL_REQUEST_METHOD, "POST".parse().unwrap());
@@ -305,6 +314,21 @@ async fn real_server_http1_websocket_and_graceful_shutdown() {
     let reply = ws.next().await.unwrap().unwrap();
     assert_eq!(reply.into_text().unwrap(), "echo:ping");
     drop(ws);
+
+    // A page on another site may not open the socket (cookies would be sent).
+    let upgrade = |origin: &str| {
+        format!(
+            "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: {origin}\r\n\r\n",
+            addr.port()
+        )
+    };
+    for (origin, status) in [("https://evil.example", "403"), ("http://127.0.0.1:5173", "101")] {
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s.write_all(upgrade(origin).as_bytes()).await.unwrap();
+        let mut head = [0u8; 12];
+        s.read_exact(&mut head).await.unwrap();
+        assert_eq!(&head[9..12], status.as_bytes(), "Origin {origin}");
+    }
 
     tx.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(10), server).await.unwrap().unwrap().unwrap();

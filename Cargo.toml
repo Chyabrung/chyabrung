@@ -21,7 +21,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Chyabrung/chyabrung"
@@ -32,16 +32,16 @@ keywords = ["web", "framework", "http", "fullstack", "async"]
 categories = ["web-programming::http-server", "asynchronous"]
 
 [workspace.dependencies]
-chyabrung = { path = "crates/framework", version = "0.2.3" }
-chyabrung-core = { path = "crates/core", version = "0.2.3" }
-chyabrung-macros = { path = "crates/macros", version = "0.2.3" }
-chyabrung-db = { path = "crates/db", version = "0.2.3", default-features = false }
-chyabrung-auth = { path = "crates/auth", version = "0.2.3" }
-chyabrung-ui = { path = "crates/ui", version = "0.2.3" }
-chyabrung-jobs = { path = "crates/jobs", version = "0.2.3" }
-chyabrung-mail = { path = "crates/mail", version = "0.2.3" }
-chyabrung-storage = { path = "crates/storage", version = "0.2.3" }
-chyabrung-testing = { path = "crates/testing", version = "0.2.3" }
+chyabrung = { path = "crates/framework", version = "0.2.4" }
+chyabrung-core = { path = "crates/core", version = "0.2.4" }
+chyabrung-macros = { path = "crates/macros", version = "0.2.4" }
+chyabrung-db = { path = "crates/db", version = "0.2.4", default-features = false }
+chyabrung-auth = { path = "crates/auth", version = "0.2.4" }
+chyabrung-ui = { path = "crates/ui", version = "0.2.4" }
+chyabrung-jobs = { path = "crates/jobs", version = "0.2.4" }
+chyabrung-mail = { path = "crates/mail", version = "0.2.4" }
+chyabrung-storage = { path = "crates/storage", version = "0.2.4" }
+chyabrung-testing = { path = "crates/testing", version = "0.2.4" }
 
 tokio = { version = "1", features = ["full"] }
 hyper = { version = "1", features = ["server", "http1", "http2"] }
@@ -68,7 +68,7 @@ regex = "1"
 uuid = { version = "1", features = ["v4"] }
 percent-encoding = "2"
 httpdate = "1"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "chrono", "uuid", "json", "rust_decimal"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "chrono", "uuid", "json", "rust_decimal"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 argon2 = "0.5"
 hmac = "0.12"

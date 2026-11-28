@@ -97,6 +97,11 @@ OpenApi::new("Blog API", "1.0.0")
 `app.openapi_spec(&config)` returns the spec as JSON without serving it, for
 example to write it to a file in CI.
 
-The docs page loads Swagger UI from the jsDelivr CDN. If you set a
-Content-Security-Policy, allow `cdn.jsdelivr.net` for `/docs`, or turn the
-page off in production by calling `.openapi(...)` only in development.
+The spec and the docs page are served in development and testing only: they
+list every route of your API. To publish them in production too, use
+`OpenApi::new(..).public(true)`.
+
+The docs page loads one exact version of Swagger UI from the jsDelivr CDN with
+integrity hashes, so the browser refuses the files if the CDN ever serves
+something else. If you set a Content-Security-Policy, allow
+`cdn.jsdelivr.net` for `/docs`.

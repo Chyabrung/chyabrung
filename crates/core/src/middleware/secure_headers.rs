@@ -39,13 +39,16 @@ pub fn secure_headers() -> SecureHeaders {
 }
 
 impl SecureHeaders {
-    /// Set (or replace) a header.
-    pub fn set(mut self, name: &'static str, value: &str) -> Self {
-        if let Ok(v) = HeaderValue::from_str(value) {
-            let name = HeaderName::from_static(name);
-            let h = Arc::make_mut(&mut self.headers);
-            h.retain(|(k, _)| k != name);
-            h.push((name, v));
+    /// Set (or replace) a header. Any capitalisation works (`X-Custom` or
+    /// `x-custom`); an invalid name or value is logged and ignored.
+    pub fn set(mut self, name: &str, value: &str) -> Self {
+        match (HeaderName::from_bytes(name.trim().to_ascii_lowercase().as_bytes()), HeaderValue::from_str(value)) {
+            (Ok(name), Ok(v)) => {
+                let h = Arc::make_mut(&mut self.headers);
+                h.retain(|(k, _)| k != name);
+                h.push((name, v));
+            }
+            _ => tracing::error!("secure_headers(): ignoring invalid header `{name}: {value}`"),
         }
         self
     }
@@ -75,5 +78,19 @@ impl Middleware for SecureHeaders {
             }
             res
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_accepts_any_capitalisation_and_ignores_bad_names() {
+        let h = secure_headers().set("X-Frame-Options", "DENY").set("bad name", "x");
+        let frame: Vec<_> = h.headers.iter().filter(|(k, _)| k == "x-frame-options").collect();
+        assert_eq!(frame.len(), 1);
+        assert_eq!(frame[0].1, "DENY");
+        assert!(!h.headers.iter().any(|(k, _)| k.as_str().contains(' ')));
     }
 }

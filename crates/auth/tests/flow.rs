@@ -158,7 +158,10 @@ async fn csrf_protection() {
             .body(Body::from(body))
             .unwrap()
     };
-    assert_eq!(svc.call(multipart(&token)).await.status(), StatusCode::OK);
+    let res = svc.call(multipart(&token)).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    // The handler still sees the whole form after the token was read.
+    assert_eq!(res.into_body().to_text().await.unwrap(), "2");
     assert_eq!(svc.call(multipart("wrong")).await.status().as_u16(), 419);
 
     // A planted, malformed cookie is ignored and replaced with a fresh token.
