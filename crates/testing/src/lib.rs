@@ -142,6 +142,15 @@ impl TestRequest {
     pub fn bearer(self, token: &str) -> Self {
         self.header("authorization", &format!("Bearer {token}"))
     }
+    /// Send the CSRF token from the `chy_csrf` cookie as `X-CSRF-Token`, the
+    /// way a front end does for apps using `csrf()`. The cookie is set by
+    /// any earlier response, so make one request (e.g. a `GET`) first.
+    pub fn csrf(self) -> Self {
+        match self.client.cookie("chy_csrf") {
+            Some(token) => self.header("x-csrf-token", &token),
+            None => self,
+        }
+    }
     /// `Accept: text/html` (browser-like).
     pub fn html(self) -> Self {
         self.header("accept", "text/html")

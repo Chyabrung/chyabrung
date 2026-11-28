@@ -483,6 +483,8 @@ impl<M: Model> ModelQuery<M> {
         fn order_by_desc(column: &str);
         /// See [`QueryBuilder::order_by_raw`].
         fn order_by_raw(expr: &str);
+        /// See [`QueryBuilder::sort`].
+        fn sort(input: &str, allowed: &[&str]);
         /// See [`QueryBuilder::latest`].
         fn latest();
         /// See [`QueryBuilder::oldest`].

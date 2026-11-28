@@ -19,6 +19,28 @@ pub fn escape(s: &str) -> String {
     out
 }
 
+/// Serialize `value` as JSON that is safe to place inside a `<script>` tag.
+///
+/// Plain JSON can contain `</script>` or `<!--`, which end or change the
+/// script element, so `<`, `>` and `&` (and the line separators U+2028 and
+/// U+2029, which break older JavaScript parsers) are written as `\u` escapes.
+/// The result is still valid JSON and a valid JavaScript expression.
+pub fn script_json<T: serde::Serialize + ?Sized>(value: &T) -> String {
+    let json = serde_json::to_string(value).unwrap_or_else(|_| "null".into());
+    let mut out = String::with_capacity(json.len());
+    for c in json.chars() {
+        match c {
+            '<' => out.push_str("\\u003c"),
+            '>' => out.push_str("\\u003e"),
+            '&' => out.push_str("\\u0026"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 fn hint(report: &ErrorReport) -> &'static str {
     match report.status.as_u16() {
         404 => "Check the URL, or register the route with <code>App::get(\"/path\", handler)</code>. <code>App::routes()</code> lists every registered route.",
@@ -109,6 +131,15 @@ table td{{padding:.2rem 1rem .2rem 0}} footer{{padding:1rem 3rem;color:#78716c;f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn script_json_cannot_close_the_script_tag() {
+        let s = script_json("</script><script>alert(1)</script><!-- & \u{2028}");
+        assert!(!s.contains('<') && !s.contains('>') && !s.contains('&'));
+        assert!(!s.contains('\u{2028}'));
+        let back: String = serde_json::from_str(&s).unwrap();
+        assert_eq!(back, "</script><script>alert(1)</script><!-- & \u{2028}");
+    }
 
     #[test]
     fn escapes_and_renders() {

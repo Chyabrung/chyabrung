@@ -340,7 +340,7 @@ async fn serve_page(pages: Arc<Pages>, idx: usize, req: Request) -> Response {
                         .title
                         .map(|t| {
                             let t = doc.title_template.replace("%s", &t);
-                            format!("<script>document.title={};</script>", serde_json::to_string(&t).unwrap_or_default())
+                            format!("<script>document.title={};</script>", chyabrung_core::dev_page::script_json(&t))
                         })
                         .unwrap_or_default();
                     format!("<template id=\"chy-resolved\">{inner}</template>{SWAP_SCRIPT}{title}{}", doc.close())

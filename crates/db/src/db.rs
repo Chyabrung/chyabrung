@@ -386,7 +386,7 @@ impl Executor {
     pub(crate) async fn execute(&self, sql: &str, binds: &[Value], log: bool) -> Result<ExecResult> {
         let started = Instant::now();
         let r = on_executor!(self, e => {
-            bind_all!(sqlx::query::<Driver>(sql), binds).execute(e).await.map(NativeResult::into_exec).map_err(db_err)
+            bind_all!(sqlx::query::<Driver>(sqlx::AssertSqlSafe(sql.to_owned())), binds).execute(e).await.map(NativeResult::into_exec).map_err(db_err)
         });
         log_query(log, sql, binds, started);
         r
@@ -395,7 +395,7 @@ impl Executor {
     pub(crate) async fn fetch(&self, sql: &str, binds: &[Value], log: bool) -> Result<Vec<Row>> {
         let started = Instant::now();
         let r = on_executor!(self, e => {
-            bind_all!(sqlx::query::<Driver>(sql), binds)
+            bind_all!(sqlx::query::<Driver>(sqlx::AssertSqlSafe(sql.to_owned())), binds)
                 .fetch_all(e)
                 .await
                 .map(|rows| rows.iter().map(NativeRow::convert).collect::<Vec<Row>>())
@@ -407,7 +407,7 @@ impl Executor {
 
     pub(crate) async fn execute_script(&self, sql: &str) -> Result<()> {
         on_executor!(self, e => {
-            sqlx::raw_sql(sql).execute(e).await.map(|_| ()).map_err(db_err)
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_owned())).execute(e).await.map(|_| ()).map_err(db_err)
         })
     }
 }

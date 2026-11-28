@@ -5,6 +5,7 @@ use crate::response::{IntoResponse, Response};
 use futures_util::future::BoxFuture;
 use http::{header, HeaderValue};
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,7 +13,7 @@ use std::time::{Duration, Instant};
 const MAX_TRACKED_CLIENTS: usize = 100_000;
 
 /// The client IP as reported by a trusted reverse proxy.
-fn proxy_client_ip(headers: &http::HeaderMap) -> Option<String> {
+pub(crate) fn proxy_client_ip(headers: &http::HeaderMap) -> Option<String> {
     let real = headers.get("x-real-ip").and_then(|v| v.to_str().ok()).map(str::trim).filter(|v| !v.is_empty());
     if let Some(ip) = real {
         return Some(ip.to_string());
@@ -25,6 +26,22 @@ fn proxy_client_ip(headers: &http::HeaderMap) -> Option<String> {
         .map(str::trim)
         .rfind(|v| !v.is_empty())
         .map(str::to_owned)
+}
+
+/// The bucket for a client address. IPv6 users usually get a whole /64
+/// network, so addresses are counted per /64: otherwise one client could
+/// switch addresses on every request. IPv4-mapped IPv6 counts as IPv4.
+fn client_key(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => v4.to_string(),
+            None => {
+                let s = v6.segments();
+                format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+            }
+        },
+    }
 }
 
 type KeyFn = Arc<dyn Fn(&Request) -> String + Send + Sync>;
@@ -100,12 +117,15 @@ impl RateLimit {
         }
         if self.trust_proxy {
             if let Some(ip) = proxy_client_ip(req.headers()) {
-                return ip;
+                return match ip.parse::<IpAddr>() {
+                    Ok(ip) => client_key(ip),
+                    Err(_) => ip,
+                };
             }
         }
         req.extensions()
             .get::<ConnectInfo>()
-            .map(|c| c.0.ip().to_string())
+            .map(|c| client_key(c.0.ip()))
             .unwrap_or_else(|| "unknown".into())
     }
 
@@ -127,9 +147,22 @@ impl RateLimit {
             b.map.retain(|_, (start, _)| now.duration_since(*start) < window);
             b.last_sweep = Some(now);
             if b.map.len() >= MAX_TRACKED_CLIENTS {
-                // Under a flood of distinct keys, start a fresh window rather than grow without bound.
-                tracing::warn!("rate limiter is tracking {} clients; resetting", b.map.len());
-                b.map.clear();
+                // Under a flood of distinct keys, forget the least active
+                // clients. Busy ones (like someone guessing passwords) keep
+                // their count, so rotating addresses cannot reset them.
+                tracing::warn!("rate limiter is tracking {} clients; dropping the least active", b.map.len());
+                let mut counts: Vec<u64> = b.map.values().map(|(_, n)| *n).collect();
+                let cut = counts.len() / 10;
+                let (_, threshold, _) = counts.select_nth_unstable(cut);
+                let threshold = *threshold;
+                let mut dropped = 0;
+                b.map.retain(|_, (_, n)| {
+                    let keep = *n > threshold || dropped > cut;
+                    if !keep {
+                        dropped += 1;
+                    }
+                    keep
+                });
             }
         }
         let entry = b.map.entry(key).or_insert((now, 0));
@@ -196,5 +229,28 @@ mod tests {
             rl.hit(format!("k{i}"));
         }
         assert!(rl.buckets.lock().unwrap().map.len() <= MAX_TRACKED_CLIENTS);
+    }
+
+    #[test]
+    fn a_flood_of_new_clients_does_not_reset_a_busy_one() {
+        let rl = rate_limit(5, Duration::from_secs(60));
+        for _ in 0..5 {
+            assert!(rl.hit("attacker".into()).0);
+        }
+        for i in 0..(MAX_TRACKED_CLIENTS + 10) {
+            rl.hit(format!("k{i}"));
+        }
+        assert!(!rl.hit("attacker".into()).0, "the flood reset the attacker's count");
+    }
+
+    #[test]
+    fn ipv6_is_counted_per_64() {
+        let a: IpAddr = "2001:db8:1:2:aaaa::1".parse().unwrap();
+        let b: IpAddr = "2001:db8:1:2:ffff::9".parse().unwrap();
+        let c: IpAddr = "2001:db8:1:3::1".parse().unwrap();
+        assert_eq!(client_key(a), client_key(b));
+        assert_ne!(client_key(a), client_key(c));
+        assert_eq!(client_key("::ffff:203.0.113.9".parse().unwrap()), "203.0.113.9");
+        assert_eq!(client_key("203.0.113.9".parse().unwrap()), "203.0.113.9");
     }
 }

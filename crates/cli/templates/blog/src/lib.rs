@@ -56,6 +56,7 @@ pub fn app(db: Db, key: Key) -> App {
         .middleware(logger())
         .middleware(compression())
         .middleware(secure_headers())
+        .middleware(timeout(std::time::Duration::from_secs(30)))
         .middleware(sessions(key))
         .middleware(csrf())
         .static_files("/assets", "public")

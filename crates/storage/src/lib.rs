@@ -43,7 +43,8 @@ pub trait Driver: Send + Sync {
     async fn list(&self, prefix: &str) -> Result<Vec<String>>;
     /// Public URL.
     fn url(&self, path: &str) -> String;
-    /// A time-limited URL (presigned for S3; the public URL for local disks).
+    /// A time-limited URL (presigned for S3). Drivers that cannot make links
+    /// expire must return an error rather than a permanent URL.
     fn temporary_url(&self, path: &str, expires: Duration) -> Result<String>;
 }
 
@@ -118,8 +119,14 @@ impl Driver for LocalDriver {
     fn url(&self, path: &str) -> String {
         format!("{}/{}", self.base_url.trim_end_matches('/'), sigv4::encode_path(path.trim_start_matches('/')))
     }
-    fn temporary_url(&self, path: &str, _expires: Duration) -> Result<String> {
-        Ok(self.url(path))
+    fn temporary_url(&self, _path: &str, _expires: Duration) -> Result<String> {
+        // Files on a local disk are served publicly by `static_files`, so a
+        // link to them never expires. Returning that as "temporary" would
+        // make private files public.
+        Err(Error::internal(
+            "temporary_url needs the s3 disk (FILESYSTEM_DISK=s3); local files have no expiring links. \
+             Keep private files outside the public folder and send them from a handler that checks access",
+        ))
     }
 }
 
@@ -159,7 +166,13 @@ impl S3Driver {
             region: cfg.region.clone(),
             service: "s3".into(),
         };
-        Self { cfg, creds, http: reqwest::Client::new() }
+        // Without timeouts a stalled storage server would hang requests forever.
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(120))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self { cfg, creds, http }
     }
 
     /// `(scheme+host, host, encoded path)` for an object key.
@@ -428,7 +441,8 @@ impl Storage {
     pub fn url(&self, path: &str) -> String {
         self.driver.url(path)
     }
-    /// Time-limited URL.
+    /// A link that stops working after `expires` (at most 7 days). Only the
+    /// s3 disk can make one; the local disk returns an error.
     pub fn temporary_url(&self, path: &str, expires: Duration) -> Result<String> {
         self.driver.temporary_url(path, expires)
     }
@@ -454,6 +468,8 @@ mod tests {
         assert_eq!(s.get_string("a/b.txt").await.unwrap(), "hello");
         assert_eq!(s.list("a/").await.unwrap(), vec!["a/b.txt"]);
         assert_eq!(s.url("a/b.txt"), "/storage/a/b.txt");
+        // A public link must never be handed out as an expiring one.
+        assert!(s.temporary_url("a/b.txt", Duration::from_secs(60)).is_err());
         assert!(s.put("../escape.txt", "x").await.is_err());
         s.delete("a/b.txt").await.unwrap();
         assert!(!s.exists("a/b.txt").await.unwrap());

@@ -18,7 +18,7 @@ use crate::identity::Identity;
 use crate::session::{FromSession, Session};
 use chyabrung_core::middleware::{Middleware, Next};
 use chyabrung_core::{
-    Body, Cookie, Cookies, Error, FromRequest, FromRequestParts, Multipart, IntoResponse, IntoResponseParts, Request, RequestExt, Response,
+    Body, Cookie, Cookies, Error, FromRequestParts, Multipart, IntoResponse, IntoResponseParts, Request, RequestExt, Response,
     Result, SameSite,
 };
 use futures_util::future::BoxFuture;
@@ -56,7 +56,7 @@ pub struct Csrf {
 
 /// Create the CSRF middleware.
 pub fn csrf() -> Csrf {
-    Csrf { cookie: "chy_csrf".into(), exempt: Vec::new(), secure: chyabrung_core::config::is_production() }
+    Csrf { cookie: "chy_csrf".into(), exempt: Vec::new(), secure: !chyabrung_core::config::is_local() }
 }
 
 impl Csrf {
@@ -90,22 +90,6 @@ fn path_has_prefix(path: &str, prefix: &str) -> bool {
         return true;
     }
     path == prefix || path.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('/'))
-}
-
-/// Find the `_token` field in a buffered multipart body.
-async fn multipart_token(parts: &Parts, bytes: chyabrung_core::reexports::bytes::Bytes) -> Option<String> {
-    let mut b = http::Request::builder().method(parts.method.clone()).uri(parts.uri.clone());
-    if let Some(ct) = parts.headers.get(http::header::CONTENT_TYPE) {
-        b = b.header(http::header::CONTENT_TYPE, ct.clone());
-    }
-    let req = b.body(Body::from(bytes)).ok()?;
-    let mut mp = <Multipart as FromRequest>::from_request(req).await.ok()?;
-    while let Ok(Some(field)) = mp.next_field().await {
-        if field.name() == Some("_token") {
-            return field.text().await.ok();
-        }
-    }
-    None
 }
 
 fn token_mismatch() -> Response {
@@ -153,23 +137,23 @@ impl Middleware for Csrf {
                     Some(h) => Some(h),
                     None => {
                         let ct = req.header("content-type").unwrap_or("").to_ascii_lowercase();
-                        let form = ct.starts_with("application/x-www-form-urlencoded");
-                        let multipart = ct.starts_with("multipart/form-data");
-                        if form || multipart {
+                        if ct.starts_with("application/x-www-form-urlencoded") {
                             let (parts, body) = req.into_parts();
                             let limit = chyabrung_core::request::body_limit_of(&parts.extensions);
                             let bytes = match body.to_bytes_limited(limit).await {
                                 Ok(b) => b,
                                 Err(_) => return Error::bad_request("Unreadable form body").into_response(),
                             };
-                            let field = if form {
-                                serde_urlencoded::from_bytes::<Vec<(String, String)>>(&bytes)
-                                    .ok()
-                                    .and_then(|v| v.into_iter().find(|(k, _)| k == "_token").map(|(_, v)| v))
-                            } else {
-                                multipart_token(&parts, bytes.clone()).await
-                            };
+                            let field = serde_urlencoded::from_bytes::<Vec<(String, String)>>(&bytes)
+                                .ok()
+                                .and_then(|v| v.into_iter().find(|(k, _)| k == "_token").map(|(_, v)| v));
                             req = Request::from_parts(parts, Body::from(bytes));
+                            field
+                        } else if ct.starts_with("multipart/form-data") {
+                            // Read only up to `_token` (forms put it first), so
+                            // large uploads are streamed, not held in memory.
+                            let (field, rebuilt) = Multipart::peek_field(req, "_token").await;
+                            req = rebuilt;
                             field
                         } else {
                             None

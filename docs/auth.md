@@ -39,7 +39,14 @@ async fn cart(session: Session) -> Result<String> {
 }
 ```
 
-Options: `.cookie_name()`, `.ttl()`, `.secure()`, `.same_site()`, `.domain(".example.com")`.
+Options: `.cookie_name()`, `.ttl()`, `.anonymous_ttl()`, `.secure()`, `.same_site()`, `.domain(".example.com")`.
+
+A session nobody is logged in to (one holding only a CSRF token or a cart)
+lasts 2 hours from its last change (`.anonymous_ttl()`); a logged-in session
+lasts `.ttl()`. `MemoryStore` keeps at most 100 000 sessions
+(`MemoryStore::new(key).max_sessions(n)`). When it is full it drops sessions
+of visitors who are not logged in first, so bots cannot use up memory or log
+real users out.
 
 ## Logging in
 

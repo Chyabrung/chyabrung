@@ -102,13 +102,25 @@ impl SessionStore for CookieStore {
 /// How often [`MemoryStore`] drops expired sessions.
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
+/// Default upper bound on sessions kept by [`MemoryStore`].
+const DEFAULT_MAX_SESSIONS: usize = 100_000;
+
+/// Where the logged-in identity lives in the session.
+const AUTH_KEY: &str = "_auth";
+
 /// Server-side in-memory session store. Logging out deletes the session, so
 /// copies of the cookie stop working immediately. Single process only.
+///
+/// At most [`max_sessions`](MemoryStore::max_sessions) sessions are kept
+/// (100 000 by default). When it is full, sessions of visitors who are not
+/// logged in are dropped first, so a flood of cookieless requests cannot
+/// exhaust memory or log real users out.
 #[derive(Clone)]
 pub struct MemoryStore {
     key: Key,
     map: Arc<Mutex<HashMap<String, (Data, Instant)>>>,
     last_sweep: Arc<Mutex<Instant>>,
+    max: usize,
 }
 
 impl std::fmt::Debug for MemoryStore {
@@ -124,12 +136,51 @@ impl MemoryStore {
             key: key.derive("session-id"),
             map: Arc::new(Mutex::new(HashMap::new())),
             last_sweep: Arc::new(Mutex::new(Instant::now())),
+            max: DEFAULT_MAX_SESSIONS,
         }
+    }
+    /// The most sessions to keep (default 100 000).
+    pub fn max_sessions(mut self, max: usize) -> Self {
+        self.max = max.max(1);
+        self
+    }
+    /// How many sessions are stored now.
+    pub fn len(&self) -> usize {
+        self.lock().len()
+    }
+    /// Whether no sessions are stored.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, (Data, Instant)>> {
         match self.map.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
+        }
+    }
+}
+
+/// Make room in a full store: drop expired sessions, then anonymous ones
+/// (oldest expiry first), and only then logged-in ones, down to 90% of `max`.
+fn make_room(m: &mut HashMap<String, (Data, Instant)>, max: usize, now: Instant) {
+    m.retain(|_, (_, exp)| *exp > now);
+    if m.len() < max {
+        return;
+    }
+    let target = max - max / 10 - 1;
+    for anonymous_only in [true, false] {
+        if m.len() <= target {
+            return;
+        }
+        let mut victims: Vec<(Instant, String)> = m
+            .iter()
+            .filter(|(_, (d, _))| !anonymous_only || !d.contains_key(AUTH_KEY))
+            .map(|(k, (_, exp))| (*exp, k.clone()))
+            .collect();
+        victims.sort_unstable();
+        let excess = m.len() - target;
+        for (_, k) in victims.into_iter().take(excess) {
+            m.remove(&k);
         }
     }
 }
@@ -162,6 +213,9 @@ impl SessionStore for MemoryStore {
         let mut m = self.lock();
         if sweep {
             m.retain(|_, (_, exp)| *exp > now);
+        }
+        if m.len() >= self.max && !m.contains_key(id) {
+            make_room(&mut m, self.max, now);
         }
         m.insert(id.to_string(), (data.clone(), now + ttl));
         Ok(self.key.sign(id))
@@ -276,18 +330,18 @@ impl Session {
     pub fn login(&self, identity: &Identity) -> Result<()> {
         self.regenerate();
         self.remove::<serde_json::Value>(crate::csrf::SESSION_KEY);
-        self.insert("_auth", identity)
+        self.insert(AUTH_KEY, identity)
     }
 
     /// Log out: forget the identity and regenerate the id.
     pub fn logout(&self) {
-        self.remove::<serde_json::Value>("_auth");
+        self.remove::<serde_json::Value>(AUTH_KEY);
         self.regenerate();
     }
 
     /// The logged-in identity, if any.
     pub fn identity(&self) -> Option<Identity> {
-        self.get("_auth")
+        self.get(AUTH_KEY)
     }
 }
 
@@ -315,6 +369,7 @@ pub struct SessionMiddleware {
     store: Arc<dyn SessionStore>,
     cookie_name: String,
     ttl: Duration,
+    anonymous_ttl: Duration,
     secure: bool,
     same_site: SameSite,
     domain: Option<String>,
@@ -332,7 +387,8 @@ impl SessionMiddleware {
             store: Arc::new(store),
             cookie_name: "chy_session".into(),
             ttl: Duration::from_secs(60 * 60 * 24 * 7),
-            secure: chyabrung_core::config::is_production(),
+            anonymous_ttl: Duration::from_secs(60 * 60 * 2),
+            secure: !chyabrung_core::config::is_local(),
             same_site: SameSite::Lax,
             domain: None,
         }
@@ -342,12 +398,19 @@ impl SessionMiddleware {
         self.cookie_name = n.into();
         self
     }
-    /// Session lifetime (default 7 days).
+    /// Lifetime of a logged-in session (default 7 days).
     pub fn ttl(mut self, ttl: Duration) -> Self {
         self.ttl = ttl;
         self
     }
-    /// Force the `Secure` flag (default: on in production).
+    /// Lifetime of a session nobody is logged in to, e.g. one holding only
+    /// a CSRF token or a cart (default 2 hours, never longer than [`ttl`](Self::ttl)).
+    /// Each change to the session starts the lifetime again.
+    pub fn anonymous_ttl(mut self, ttl: Duration) -> Self {
+        self.anonymous_ttl = ttl;
+        self
+    }
+    /// Force the `Secure` flag (default: on everywhere except development and testing).
     pub fn secure(mut self, on: bool) -> Self {
         self.secure = on;
         self
@@ -413,12 +476,40 @@ impl Middleware for SessionMiddleware {
                 let _ = cfg.store.destroy(&id).await;
                 base(Cookie::removal(cfg.cookie_name.clone())).apply(&mut res);
             } else if modified {
-                match cfg.store.save(&id, &data, cfg.ttl).await {
-                    Ok(value) => base(Cookie::new(cfg.cookie_name.clone(), value).max_age(cfg.ttl)).apply(&mut res),
+                let ttl = if data.contains_key(AUTH_KEY) { cfg.ttl } else { cfg.anonymous_ttl.min(cfg.ttl) };
+                match cfg.store.save(&id, &data, ttl).await {
+                    Ok(value) => base(Cookie::new(cfg.cookie_name.clone(), value).max_age(ttl)).apply(&mut res),
                     Err(e) => tracing::error!("failed to save session: {e}"),
                 }
             }
             res
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data(logged_in: bool) -> Data {
+        let mut d = Data::new();
+        d.insert("_csrf".into(), "t".into());
+        if logged_in {
+            d.insert(AUTH_KEY.into(), serde_json::json!({ "id": "1" }));
+        }
+        d
+    }
+
+    #[tokio::test]
+    async fn memory_store_is_bounded_and_keeps_logged_in_users() {
+        let store = MemoryStore::new(Key::generate()).max_sessions(100);
+        let ttl = Duration::from_secs(3600);
+        store.save("user", &data(true), ttl).await.unwrap();
+        for i in 0..1_000 {
+            store.save(&format!("bot{i}"), &data(false), ttl).await.unwrap();
+        }
+        assert!(store.len() <= 100);
+        let cookie = store.key.sign("user");
+        assert!(store.load(&cookie).await.is_some(), "the logged-in session was evicted");
     }
 }

@@ -31,7 +31,7 @@ fn now() -> u64 {
 }
 
 impl Jwt {
-    /// Create with a secret (at least 16 bytes).
+    /// Create with a secret (at least 32 bytes).
     pub fn new(secret: impl Into<Vec<u8>>) -> Result<Self> {
         Ok(Self::with_key(Key::new(secret)?))
     }

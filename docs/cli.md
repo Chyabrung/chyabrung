@@ -75,7 +75,10 @@ Who still gets through:
 
 - anyone who opened the **bypass URL** (it sets a cookie for 12 hours). Pick it
   with `--secret`, or turn it off with `--no-secret`;
-- **IP addresses** given with `--allow 203.0.113.7` (repeatable);
+- **IP addresses** given with `--allow 203.0.113.7` (repeatable). Behind a
+  proxy on the same machine (the Nginx from `chy deploy`), the visitor's
+  address comes from `X-Real-IP`; for a proxy elsewhere add
+  `Maintenance::new().trust_proxy(true)`;
 - **logged-in admins**, and any other rule set in code;
 - **paths** you keep up, such as health checks and webhooks.
 
@@ -124,7 +127,7 @@ example, connect to its database).
 `chy doctor` runs a set of checks and exits non-zero if any fail:
 
 - `Cargo.toml` depends on `chyabrung`; `chyabrung.toml` parses
-- `.env` exists; `APP_KEY` is set, decodes, and is at least 16 bytes
+- `.env` exists; `APP_KEY` is set, decodes, and is at least 32 bytes
   (it is only required in production)
 - the configured `app.host`:`app.port` is free
 - the database answers within 5 seconds and no migrations are pending

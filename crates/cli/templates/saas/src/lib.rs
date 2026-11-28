@@ -286,7 +286,12 @@ pub fn app(db: Db, queue: Queue, key: Key) -> App {
         .middleware(request_id())
         .middleware(logger())
         .middleware(secure_headers())
+        .middleware(timeout(Duration::from_secs(30)))
         .middleware(tenancy(BASE_DOMAIN, DbResolver::new(db)).optional().header("x-tenant"))
         .middleware(sessions(key))
+        // Workspaces are subdomains of one site, so `SameSite` cookies do not
+        // stop one workspace's pages from posting to another: the front end
+        // sends the `chy_csrf` cookie back as the `X-CSRF-Token` header.
+        .middleware(csrf())
         .routes(routes::routes)
 }

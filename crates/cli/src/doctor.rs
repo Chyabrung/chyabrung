@@ -137,10 +137,8 @@ fn check_app_key(value: Option<&str>, production: bool) -> (Level, String) {
         },
         None => v.len(),
     };
-    if bytes < 16 {
-        (Level::Fail, format!("only {bytes} bytes; at least 16 needed (run `chy key:generate`)"))
-    } else if bytes < 32 {
-        (Level::Warn, format!("{bytes} bytes; 32+ recommended"))
+    if bytes < 32 {
+        (Level::Fail, format!("only {bytes} bytes; at least 32 needed (run `chy key:generate`)"))
     } else {
         (Level::Ok, format!("{bytes} bytes"))
     }
@@ -284,7 +282,7 @@ mod tests {
         assert_eq!(check_app_key(Some(""), true).0, Level::Fail);
         assert_eq!(check_app_key(Some("base64:!!"), false).0, Level::Fail);
         assert_eq!(check_app_key(Some("short"), false).0, Level::Fail);
-        assert_eq!(check_app_key(Some("0123456789abcdef"), false).0, Level::Warn);
+        assert_eq!(check_app_key(Some("0123456789abcdef"), false).0, Level::Fail);
         assert_eq!(check_app_key(Some(&crate::util::new_key()), true).0, Level::Ok);
     }
 

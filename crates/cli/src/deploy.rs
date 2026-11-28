@@ -68,10 +68,19 @@ impl DeployConfig {
     }
 }
 
-/// The systemd unit.
+/// Folder on the server where uploads wait before they are moved into place,
+/// relative to the deploy user's home (where `ssh` and `scp` start). Only
+/// that user can open it, unlike `/tmp`, where another user could plant a
+/// file or symlink first, and the app's own user cannot reach it either.
+fn staging(c: &DeployConfig) -> String {
+    format!(".chy-staging/{}", c.app)
+}
+
+/// The systemd unit. The app runs as its own unprivileged system user
+/// (named after the app), never as root.
 pub fn systemd_unit(c: &DeployConfig) -> String {
     format!(
-        "[Unit]\nDescription={app} (Chyabrung)\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={path}\nExecStart={path}/{app}\nEnvironmentFile=-{path}/.env\nEnvironment=APP_ENV=production\nEnvironment=APP_HOST=127.0.0.1\nEnvironment=APP_PORT={port}\nRestart=always\nRestartSec=2\nKillSignal=SIGTERM\nTimeoutStopSec=35\nNoNewPrivileges=true\nPrivateTmp=true\nLimitNOFILE=65535\n\n[Install]\nWantedBy=multi-user.target\n",
+        "[Unit]\nDescription={app} (Chyabrung)\nAfter=network.target\n\n[Service]\nType=simple\nUser={app}\nGroup={app}\nWorkingDirectory={path}\nExecStart={path}/{app}\nEnvironmentFile=-{path}/.env\nEnvironment=APP_ENV=production\nEnvironment=APP_HOST=127.0.0.1\nEnvironment=APP_PORT={port}\nRestart=always\nRestartSec=2\nKillSignal=SIGTERM\nTimeoutStopSec=35\nNoNewPrivileges=true\nPrivateTmp=true\nProtectSystem=full\nProtectHome=true\nLimitNOFILE=65535\n\n[Install]\nWantedBy=multi-user.target\n",
         app = c.app,
         path = c.path,
         port = c.port
@@ -91,26 +100,29 @@ pub fn nginx_site(c: &DeployConfig) -> String {
 
 /// Remote commands run after upload.
 pub fn remote_script(c: &DeployConfig) -> String {
+    let (app, path) = (&c.app, &c.path);
+    // The script `cd`s into the app folder, so name the staging folder in full.
+    let stage = format!("\"$HOME\"/{}", staging(c));
     let mut s = format!(
-        "set -e\nmkdir -p {path}\ncd {path}\n",
-        path = c.path
+        "set -e\nmkdir -p {path}\ncd {path}\n\
+         id -u {app} >/dev/null 2>&1 || useradd --system --no-create-home --home-dir {path} --shell /usr/sbin/nologin {app}\n"
     );
     if c.build == "remote" {
         s.push_str(&format!(
-            "tar xzf /tmp/{app}-src.tgz -C {path}\ncommand -v cargo >/dev/null || (curl -sSf https://sh.rustup.rs | sh -s -- -y)\n. \"$HOME/.cargo/env\"\ncargo build --release\ncp target/release/{app} {path}/{app}\n",
-            app = c.app,
-            path = c.path
+            "tar xzf {stage}/{app}-src.tgz -C {path}\ncommand -v cargo >/dev/null || (curl -sSf https://sh.rustup.rs | sh -s -- -y)\n. \"$HOME/.cargo/env\"\ncargo build --release\ncp target/release/{app} {path}/{app}\n"
         ));
     }
+    // The app may write its own folder (SQLite, storage/, logs) but not its
+    // binary or settings: those stay owned by root.
     s.push_str(&format!(
-        "chmod +x {path}/{app}\nmv /tmp/{app}.service /etc/systemd/system/{app}.service\nsystemctl daemon-reload\nsystemctl enable {app} >/dev/null 2>&1\nsystemctl restart {app}\n",
-        path = c.path,
-        app = c.app
+        "chown -R {app}:{app} {path}\n\
+         chown root:root {path}/{app}\nchmod 755 {path}/{app}\n\
+         if [ -f {path}/.env ]; then chown root:{app} {path}/.env; chmod 640 {path}/.env; fi\n\
+         mv {stage}/{app}.service /etc/systemd/system/{app}.service\nsystemctl daemon-reload\nsystemctl enable {app} >/dev/null 2>&1\nsystemctl restart {app}\n"
     ));
     if c.domain.is_some() {
         s.push_str(&format!(
-            "command -v nginx >/dev/null || (apt-get update -y && apt-get install -y nginx)\nmv /tmp/{app}.nginx /etc/nginx/sites-available/{app}\nln -sf /etc/nginx/sites-available/{app} /etc/nginx/sites-enabled/{app}\nnginx -t\nsystemctl reload nginx\n",
-            app = c.app
+            "command -v nginx >/dev/null || (apt-get update -y && apt-get install -y nginx)\nmv {stage}/{app}.nginx /etc/nginx/sites-available/{app}\nln -sf /etc/nginx/sites-available/{app} /etc/nginx/sites-enabled/{app}\nnginx -t\nsystemctl reload nginx\n"
         ));
         if let (Some(domain), Some(email)) = (&c.domain, &c.email) {
             s.push_str(&format!(
@@ -118,7 +130,7 @@ pub fn remote_script(c: &DeployConfig) -> String {
             ));
         }
     }
-    s.push_str(&format!("systemctl --no-pager status {} | head -n 5\n", c.app));
+    s.push_str(&format!("rm -rf {stage}\nsystemctl --no-pager status {app} | head -n 5\n"));
     s
 }
 
@@ -134,7 +146,7 @@ fn scp(c: &DeployConfig, local: &str, remote_path: &str) -> CliResult {
 
 fn upload_text(c: &DeployConfig, content: &str, remote_path: &str) -> CliResult {
     let mut child = ssh(c)
-        .arg(format!("cat > {remote_path}"))
+        .arg(format!("umask 077 && cat > {remote_path}"))
         .stdin(Stdio::piped())
         .spawn()
         .map_err(|e| format!("ssh failed: {e}"))?;
@@ -172,18 +184,18 @@ pub fn run(dry_run: bool) -> CliResult {
         check_production_env(&c.env_file, &env)?;
     }
     step(&format!("deploying {app} to {}", c.remote()));
-    crate::util::run(ssh(&c).arg(format!("mkdir -p {}", c.path)))?;
+    let stage = staging(&c);
+    // A fresh staging folder only the deploy user can open (umask 077 → mode 700).
+    crate::util::run(ssh(&c).arg(format!("mkdir -p {} && rm -rf {stage} && (umask 077 && mkdir -p {stage})", c.path)))?;
 
     if c.build == "remote" {
         step("packaging sources");
-        crate::util::run(Command::new("tar").args([
-            "czf",
-            &format!("{}/{app}-src.tgz", std::env::temp_dir().display()),
-            "--exclude=target",
-            "--exclude=.git",
-            ".",
-        ]))?;
-        scp(&c, &format!("{}/{app}-src.tgz", std::env::temp_dir().display()), &format!("/tmp/{app}-src.tgz"))?;
+        // Inside target/ (excluded from the archive), not a shared temp folder.
+        std::fs::create_dir_all("target").map_err(|e| e.to_string())?;
+        let tarball = format!("target/{app}-src.tgz");
+        crate::util::run(Command::new("tar").args(["czf", &tarball, "--exclude=./target", "--exclude=./.git", "."]))?;
+        scp(&c, &tarball, &format!("{stage}/{app}-src.tgz"))?;
+        let _ = std::fs::remove_file(&tarball);
     } else {
         step("building release binary");
         let mut cmd = Command::new("cargo");
@@ -207,14 +219,16 @@ pub fn run(dry_run: bool) -> CliResult {
             scp(&c, dir, &c.path)?;
         }
     }
-    if std::path::Path::new(&c.env_file).exists() {
-        scp(&c, &c.env_file, &format!("{}/.env", c.path))?;
+    if let Ok(env) = std::fs::read_to_string(&c.env_file) {
+        // Written with umask 077 so the secrets are never readable by other users,
+        // even for a moment; the remote script then gives the app group read access.
+        upload_text(&c, &env, &format!("{}/.env", c.path))?;
     } else {
         eprintln!("  note: {} not found; the server keeps its existing .env", c.env_file);
     }
-    upload_text(&c, &systemd_unit(&c), &format!("/tmp/{app}.service"))?;
+    upload_text(&c, &systemd_unit(&c), &format!("{stage}/{app}.service"))?;
     if c.domain.is_some() {
-        upload_text(&c, &nginx_site(&c), &format!("/tmp/{app}.nginx"))?;
+        upload_text(&c, &nginx_site(&c), &format!("{stage}/{app}.nginx"))?;
     }
     step("configuring systemd, Nginx and TLS");
     let mut child = ssh(&c).arg("bash -s").stdin(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
@@ -293,5 +307,20 @@ mod tests {
         let script = remote_script(&c);
         assert!(script.contains("certbot --nginx -d example.com"));
         assert!(script.contains("systemctl restart blog"));
+    }
+
+    #[test]
+    fn app_runs_unprivileged_and_staging_avoids_tmp() {
+        let c = cfg();
+        let unit = systemd_unit(&c);
+        assert!(unit.contains("User=blog\nGroup=blog"));
+        assert!(unit.contains("ProtectSystem=full"));
+        let script = remote_script(&c);
+        assert!(script.contains("useradd --system"));
+        assert!(script.contains("chmod 640 /opt/blog/.env"));
+        assert!(script.contains("chown root:root /opt/blog/blog"));
+        assert!(!script.contains("/tmp/"), "staging must not use /tmp:\n{script}");
+        assert!(script.contains("mv \"$HOME\"/.chy-staging/blog/blog.service /etc/systemd/system/blog.service"));
+        assert!(!script.contains("chown -R blog:blog \"$HOME\""));
     }
 }

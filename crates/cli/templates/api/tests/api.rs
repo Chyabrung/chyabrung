@@ -78,6 +78,10 @@ async fn upload_and_misc() {
     let v: serde_json::Value = res.json();
     let url = v["url"].as_str().unwrap();
     assert!(url.starts_with("/storage/uploads/") && url.ends_with(".txt"));
+    // Pages and scripts are refused: they would run on this domain.
+    let html = "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x.html\"\r\nContent-Type: text/html\r\n\r\n<script>alert(1)</script>\r\n--B--\r\n";
+    c.post("/api/upload").bearer(&token).header("content-type", "multipart/form-data; boundary=B").body(html)
+        .send().await.assert_status(422);
     c.get("/").send().await.assert_ok().assert_header("x-content-type-options", "nosniff").assert_see("chyabrung");
     c.get("/api/nope").send().await.assert_not_found().assert_json_path("error.code", "not_found");
     c.delete("/api/stats").send().await.assert_status(405);

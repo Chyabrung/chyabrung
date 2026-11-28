@@ -68,6 +68,21 @@ let users: Vec<User> = db.table("users")
     .await?;
 ```
 
+In raw SQL (`where_raw`, `select_raw`, `order_by_raw_bind`...) each `?` is a
+bound value. A `?` inside a quoted string (`'why?'`) stays as it is, and
+`??` writes a literal `?`, e.g. Postgres' JSONB operator: `"tags ?? ?"`.
+
+When visitors choose the sort order (`?sort=-created_at`), use `sort`, which
+only accepts the columns you list; a leading `-` means descending:
+
+```rust
+let posts = Post::query().sort(&params.sort, &["title", "created_at"]).get().await?;
+```
+
+Never pass visitor input to `order_by`: sorting by any column lets someone
+work out values they cannot see (such as password hashes) from the order of
+the results.
+
 ### Subqueries, grouping and unions
 
 ```rust

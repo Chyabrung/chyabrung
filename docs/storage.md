@@ -30,7 +30,7 @@ disk.exists("avatars/7.png").await?;
 disk.delete("avatars/7.png").await?;
 disk.list("avatars/").await?;
 let url = disk.url("avatars/7.png");                     // public URL
-let link = disk.temporary_url("invoices/7.pdf", Duration::from_secs(600))?;   // presigned (S3/R2)
+let link = disk.temporary_url("invoices/7.pdf", Duration::from_secs(600))?;   // expiring link (s3 disk only)
 ```
 
 Uploading from a form:
@@ -43,6 +43,16 @@ async fn avatar(user: Auth, storage: Storage, mut form: Multipart) -> Result<Str
     Ok(storage.url(&key))
 }
 ```
+
+Files on the local disk are served from your own domain. Pick the extension
+yourself, or accept only a list of safe types: an uploaded `.html` or `.svg`
+file could otherwise run JavaScript on your site. `Field::save_to_dir` drops
+such extensions, and static files are sent with `X-Content-Type-Options:
+nosniff` (and a `sandbox` policy for SVG and XML).
+
+`temporary_url` needs the s3 disk: local files have no expiring links, so it
+returns an error rather than a permanent public one. Keep private files
+outside the public folder and send them from a handler that checks access.
 
 Environment variables for `Storage::from_env()`. `FILESYSTEM_DISK` picks the disk:
 

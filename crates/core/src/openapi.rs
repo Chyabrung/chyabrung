@@ -300,6 +300,15 @@ impl RouteDoc {
     }
 }
 
+/// Swagger UI is loaded from a CDN at this exact version, and the browser
+/// checks each file against its hash (Subresource Integrity), so a changed or
+/// compromised file on the CDN is refused instead of running on your domain.
+/// To upgrade: change the version and recompute both hashes with
+/// `curl -s <url> | openssl dgst -sha384 -binary | openssl base64 -A`.
+const SWAGGER_UI_VERSION: &str = "5.36.0";
+const SWAGGER_UI_CSS_SRI: &str = "sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc";
+const SWAGGER_UI_JS_SRI: &str = "sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+";
+
 /// Configuration of the generated spec and docs page. Enable with
 /// [`App::openapi`](crate::App::openapi).
 #[derive(Clone, Debug)]
@@ -310,10 +319,14 @@ pub struct OpenApi {
     servers: Vec<String>,
     docs_path: String,
     spec_path: String,
+    public: bool,
 }
 
 impl OpenApi {
     /// A spec titled `title`, at API version `version`.
+    ///
+    /// The spec and docs page are served in development and testing only;
+    /// call [`public`](Self::public) to also serve them in production.
     pub fn new(title: impl Into<String>, version: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -322,7 +335,18 @@ impl OpenApi {
             servers: Vec::new(),
             docs_path: "/docs".into(),
             spec_path: "/openapi.json".into(),
+            public: false,
         }
+    }
+    /// Also serve the spec and docs page outside development and testing
+    /// (they list every route of your API, so this is off by default).
+    pub fn public(mut self, on: bool) -> Self {
+        self.public = on;
+        self
+    }
+    /// Whether the spec and docs page are served in the current environment.
+    pub fn is_served(&self) -> bool {
+        self.public || crate::config::is_local()
     }
     /// A description shown at the top of the docs (Markdown).
     pub fn description(mut self, d: impl Into<String>) -> Self {
@@ -404,7 +428,7 @@ impl OpenApi {
     /// The Swagger UI page.
     pub fn docs_html(&self) -> String {
         let title = html_escape(&self.title);
-        let spec = serde_json::to_string(&self.spec_path).unwrap_or_else(|_| "\"/openapi.json\"".into());
+        let spec = crate::dev_page::script_json(&self.spec_path);
         format!(
             r##"<!doctype html>
 <html lang="en">
@@ -412,12 +436,12 @@ impl OpenApi {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · API docs</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@{SWAGGER_UI_VERSION}/swagger-ui.css" integrity="{SWAGGER_UI_CSS_SRI}" crossorigin="anonymous">
 <style>body{{margin:0}} .swagger-ui .topbar{{display:none}}</style>
 </head>
 <body>
 <div id="swagger-ui"></div>
-<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js" crossorigin></script>
+<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@{SWAGGER_UI_VERSION}/swagger-ui-bundle.js" integrity="{SWAGGER_UI_JS_SRI}" crossorigin="anonymous"></script>
 <script>
 window.ui = SwaggerUIBundle({{ url: {spec}, dom_id: "#swagger-ui", deepLinking: true, persistAuthorization: true, tryItOutEnabled: true }});
 </script>

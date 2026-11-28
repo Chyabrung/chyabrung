@@ -95,6 +95,7 @@ pub struct Maintenance {
     allow: Vec<AllowFn>,
     except: Vec<String>,
     page: Option<PageFn>,
+    trust_proxy: bool,
 }
 
 impl std::fmt::Debug for Maintenance {
@@ -112,7 +113,29 @@ impl Default for Maintenance {
 impl Maintenance {
     /// Watch the default file (`storage/framework/down`).
     pub fn new() -> Self {
-        Self { file: PathBuf::from(DEFAULT_FILE), allow: Vec::new(), except: Vec::new(), page: None }
+        Self { file: PathBuf::from(DEFAULT_FILE), allow: Vec::new(), except: Vec::new(), page: None, trust_proxy: false }
+    }
+
+    /// Read the visitor's address for `chy down --allow <ip>` from the
+    /// reverse proxy's `X-Real-IP` / `X-Forwarded-For` headers, for a proxy
+    /// on another machine. A proxy on the same machine (like the Nginx that
+    /// `chy deploy` sets up) is trusted without this.
+    pub fn trust_proxy(mut self, on: bool) -> Self {
+        self.trust_proxy = on;
+        self
+    }
+
+    /// The visitor's address: the connection's, or the proxy's report of it
+    /// when the connection comes from a trusted proxy.
+    fn client_ip(&self, req: &Request) -> Option<std::net::IpAddr> {
+        let direct = req.client_ip();
+        let via_proxy = self.trust_proxy || direct.is_some_and(|ip| ip.is_loopback());
+        if via_proxy {
+            if let Some(ip) = crate::middleware::rate_limit::proxy_client_ip(req.headers()).and_then(|s| s.parse().ok()) {
+                return Some(ip);
+            }
+        }
+        direct
     }
 
     /// Watch another file.
@@ -180,7 +203,7 @@ impl Maintenance {
         if self.except.iter().any(|e| path == e || path.starts_with(&format!("{}/", e.trim_end_matches('/')))) {
             return Decision::Pass;
         }
-        if let Some(ip) = req.client_ip() {
+        if let Some(ip) = self.client_ip(req) {
             if state.allow.iter().any(|a| a.parse::<std::net::IpAddr>().is_ok_and(|x| x == ip)) {
                 return Decision::Pass;
             }
@@ -226,7 +249,8 @@ fn bypass_redirect(secret: &str) -> Response {
     let mut res = Response::new(Body::empty());
     *res.status_mut() = StatusCode::FOUND;
     res.headers_mut().insert(header::LOCATION, HeaderValue::from_static("/"));
-    let cookie = format!("{BYPASS_COOKIE}={secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200");
+    let secure = if crate::config::is_local() { "" } else { "; Secure" };
+    let cookie = format!("{BYPASS_COOKIE}={secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200{secure}");
     if let Ok(v) = HeaderValue::from_str(&cookie) {
         res.headers_mut().insert(header::SET_COOKIE, v);
     }
@@ -277,6 +301,22 @@ fn default_page(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn allowed_ip_is_read_through_a_local_proxy_only() {
+        let state = DownState { message: None, retry: None, secret: None, allow: vec!["203.0.113.7".into()], since: 1 };
+        let req = |peer: &str, real_ip: &str| {
+            let mut r = http::Request::builder().uri("/").header("x-real-ip", real_ip).body(Body::empty()).unwrap();
+            r.extensions_mut().insert(crate::request::ConnectInfo(format!("{peer}:5000").parse().unwrap()));
+            r
+        };
+        let m = Maintenance::new();
+        // Nginx on the same machine reports the visitor's address.
+        assert!(matches!(m.decide(&req("127.0.0.1", "203.0.113.7"), &state), Decision::Pass));
+        // A remote client cannot claim an allowed address with a header.
+        assert!(matches!(m.decide(&req("198.51.100.1", "203.0.113.7"), &state), Decision::Block));
+        assert!(matches!(m.clone().trust_proxy(true).decide(&req("10.0.0.2", "203.0.113.7"), &state), Decision::Pass));
+    }
 
     #[test]
     fn down_and_up_round_trip() {
