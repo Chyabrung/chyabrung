@@ -1,9 +1,9 @@
 name: CI
 
+# Runs only when started by hand: Actions → CI → "Run workflow".
+# Pushes, tags and releases do not trigger a build.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
