@@ -31,6 +31,10 @@
 
 use bytes::Bytes;
 use chyabrung_core::{App, AppService, Body};
+
+/// Move the app clock forward (cache lifetimes, locks) in a
+/// `#[chyabrung::test]`, instead of sleeping: `travel(5.minutes())`.
+pub use chyabrung_core::clock::travel;
 use http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::Serialize;

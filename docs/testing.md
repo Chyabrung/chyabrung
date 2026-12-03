@@ -6,7 +6,7 @@ Add `chyabrung-testing` as a dev-dependency (features `db`, `auth`).
 use chyabrung::prelude::*;
 use chyabrung_testing::{test_db_with, TestClient};
 
-#[tokio::test]
+#[chyabrung::test]
 async fn creating_a_post() {
     let db = test_db_with(&my_app::migrator()).await;     // fresh in-memory SQLite, migrated
     let c = TestClient::new(my_app::app(db));
@@ -27,6 +27,24 @@ async fn creating_a_post() {
 ```
 
 Requests run **in-process**: no ports and no network, so they take microseconds.
+
+`#[chyabrung::test]` works like `#[tokio::test]`, and it also gives each test:
+
+- its own empty memory cache, whatever `CACHE_STORE` says;
+- its own clock. Move it forward with `travel` instead of sleeping:
+
+```rust
+use chyabrung_testing::travel;
+
+#[chyabrung::test]
+async fn reports_expire() {
+    Cache::put("report", 1, 10.minutes()).await.unwrap();
+    travel(11.minutes());
+    assert!(Cache::missing("report").await.unwrap());
+}
+```
+
+Arguments go to `tokio::test`: `#[chyabrung::test(flavor = "multi_thread")]`.
 
 ## Request builder
 
@@ -52,7 +70,7 @@ On failure they print the response body. Read the body with `.text()`,
 - Database: `test_db()` / `test_db_with(&migrator)`, plus [factories](migrations.md#factories).
 - Mail: `Mailer::memory(..)`, then assert on `mailer.sent()`.
 - Jobs: `Queue::memory()` (or a database queue on the test DB), then `worker.drain().await`.
-- Cache: `Cache::memory()`.
+- Cache: nothing to do; `#[chyabrung::test]` gives each test an empty one.
 - Storage: `Storage::local(tempdir, "/storage")`.
 - Time-sensitive JWTs: `Jwt::new(secret)?.ttl(..)`.
 

@@ -11,7 +11,7 @@ async fn client_with(mailer: Mailer) -> (TestClient, tempfile::TempDir) {
     let jwt = Jwt::new(b"test-secret-test-secret-test-secret".to_vec()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let storage = Storage::local(dir.path(), "/storage");
-    (TestClient::new({{crate_name}}::app(db, jwt, Cache::memory(), storage).state(mailer)), dir)
+    (TestClient::new({{crate_name}}::app(db, jwt, storage).state(mailer)), dir)
 }
 
 async fn register(c: &TestClient, email: &str) -> String {
@@ -27,7 +27,7 @@ async fn register(c: &TestClient, email: &str) -> String {
     v["token"].as_str().unwrap().to_string()
 }
 
-#[tokio::test]
+#[chyabrung::test]
 async fn register_sends_a_welcome_mail() {
     let mailer = Mailer::memory("App <app@example.com>");
     let (c, _d) = client_with(mailer.clone()).await;
@@ -39,7 +39,7 @@ async fn register_sends_a_welcome_mail() {
     assert!(sent[0].html.as_deref().unwrap().contains("Welcome, Ann!"));
 }
 
-#[tokio::test]
+#[chyabrung::test]
 async fn auth_flow() {
     let (c, _d) = client().await;
     c.post("/api/auth/register").json(&json!({"name": "A", "email": "bad", "password": "x"})).send().await
@@ -55,7 +55,7 @@ async fn auth_flow() {
         .assert_ok().assert_json_path("user.name", "Ann");
 }
 
-#[tokio::test]
+#[chyabrung::test]
 async fn posts_crud_and_ownership() {
     let (c, _d) = client().await;
     let ann = register(&c, "ann@example.com").await;
@@ -84,7 +84,7 @@ async fn posts_crud_and_ownership() {
     c.get("/api/stats").send().await.assert_json_path("posts", 1);
 }
 
-#[tokio::test]
+#[chyabrung::test]
 async fn upload_and_misc() {
     let (c, _d) = client().await;
     let token = register(&c, "ann@example.com").await;

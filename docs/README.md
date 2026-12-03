@@ -17,7 +17,7 @@
 ## Data
 - [Database](database.md): query builder, models, relationships, transactions
 - [Migrations, seeders and factories](migrations.md)
-- [Cache](cache.md): memory and Redis, `remember`
+- [Cache](cache.md): `put`, `get`, `remember` and locks on memory, files, the database, Redis or Memcached
 
 ## Security
 - [Validation](validation.md): request types with `#[derive(Validate)]`, taken as handler arguments

@@ -118,7 +118,7 @@ fn feature_warnings(cargo: &str) -> Vec<String> {
         out.push("docker-compose.yml points DATABASE_URL at PostgreSQL, but the `postgres` feature is off: run `chy add postgres`".into());
     }
     if !full && !dep.contains("\"redis\"") {
-        out.push("Redis is used through REDIS_URL only with the `redis` feature: run `chy add redis` (the app falls back to an in-memory cache without it)".into());
+        out.push("docker-compose.yml sets CACHE_STORE=redis, which needs the `redis` feature: run `chy add redis`".into());
     }
     if cargo.contains("path = ") {
         out.push("Cargo.toml has `path = ...` dependencies; they are outside the Docker build context, so switch them to crates.io versions before building".into());
@@ -231,6 +231,7 @@ services:
       APP_KEY: ${{APP_KEY:?set APP_KEY (run `chy key:generate`)}}
       DATABASE_URL: postgres://chyabrung:${{POSTGRES_PASSWORD:-chyabrung}}@db:5432/{db}
       REDIS_URL: redis://redis:6379
+      CACHE_STORE: redis
       RUST_LOG: ${{RUST_LOG:-info}}
     volumes:
       - storage:/app/storage

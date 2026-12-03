@@ -13,9 +13,11 @@
 
 pub mod app;
 pub mod body;
+pub mod clock;
 pub mod config;
 pub mod debug;
 pub mod dev_page;
+pub mod duration;
 pub mod error;
 pub mod extract;
 pub mod handler;
@@ -29,6 +31,7 @@ pub mod route;
 pub mod router;
 pub mod sse;
 pub mod static_files;
+pub mod task;
 pub mod validation;
 pub mod welcome;
 pub mod ws;
@@ -67,6 +70,7 @@ pub mod reexports {
 pub mod prelude {
     pub use crate::app::App;
     pub use crate::config::Config;
+    pub use crate::duration::DurationExt;
     pub use crate::error::{Error, Result};
     pub use crate::extract::{
         Cookie, Cookies, Extension, Form, Headers, Multipart, Path, Query, SameSite, State,

@@ -46,6 +46,14 @@ fn client_key(ip: IpAddr) -> String {
 
 type KeyFn = Arc<dyn Fn(&Request) -> String + Send + Sync>;
 
+/// Where a rate limit keeps its counts, so several servers share them.
+/// The cache stores implement it: `rate_limit(60, 1.minutes()).store(Cache::store("redis")?)`.
+pub trait RateLimitStore: Send + Sync + 'static {
+    /// Count one hit for `key` in a window of `window`. Returns the hits in
+    /// the current window and the time until it resets.
+    fn hit(&self, key: String, window: Duration) -> BoxFuture<'static, crate::Result<(u64, Duration)>>;
+}
+
 /// In-memory fixed-window rate limiter keyed by client IP (or a custom key).
 ///
 /// ```
@@ -56,8 +64,8 @@ type KeyFn = Arc<dyn Fn(&Request) -> String + Send + Sync>;
 /// ```
 ///
 /// Adds `X-RateLimit-Limit`, `X-RateLimit-Remaining` and, when limited,
-/// `Retry-After` headers. For multi-instance deployments use a shared store
-/// (e.g. the Redis cache) in a custom middleware.
+/// `Retry-After` headers. Counts are kept in this process; when several
+/// servers run the app, share them with [`RateLimit::store`].
 #[derive(Clone)]
 pub struct RateLimit {
     max: u64,
@@ -65,6 +73,7 @@ pub struct RateLimit {
     trust_proxy: bool,
     key: Option<KeyFn>,
     buckets: Arc<Mutex<Buckets>>,
+    store: Option<Arc<dyn RateLimitStore>>,
 }
 
 impl std::fmt::Debug for RateLimit {
@@ -87,6 +96,7 @@ pub fn rate_limit(max: u64, window: Duration) -> RateLimit {
         trust_proxy: false,
         key: None,
         buckets: Arc::new(Mutex::new(Buckets::default())),
+        store: None,
     }
 }
 
@@ -105,6 +115,14 @@ impl RateLimit {
         self.trust_proxy = on;
         self
     }
+    /// Keep the counts in a shared store (a cache store such as Redis or the
+    /// database), so every server running the app counts together. If the
+    /// store fails, requests are let through and the error is logged.
+    pub fn store(mut self, store: impl RateLimitStore) -> Self {
+        self.store = Some(Arc::new(store));
+        self
+    }
+
     /// Use a custom key (e.g. API token or user id).
     pub fn key_by(mut self, f: impl Fn(&Request) -> String + Send + Sync + 'static) -> Self {
         self.key = Some(Arc::new(f));
@@ -177,9 +195,23 @@ impl RateLimit {
 
 impl Middleware for RateLimit {
     fn handle(&self, req: Request, next: Next) -> BoxFuture<'static, Response> {
-        let (allowed, remaining, reset) = self.hit(self.key_for(&req));
+        let key = self.key_for(&req);
         let max = self.max;
+        let window = self.window;
+        let shared = self.store.clone();
+        let local = if shared.is_none() { Some(self.hit(key.clone())) } else { None };
         Box::pin(async move {
+            let (allowed, remaining, reset) = match (local, shared) {
+                (Some(hit), _) => hit,
+                (None, Some(store)) => match store.hit(format!("chy:rate:{key}"), window).await {
+                    Ok((hits, reset)) => (hits <= max, max.saturating_sub(hits), reset),
+                    Err(e) => {
+                        tracing::warn!("rate limit store failed, letting the request through: {}", e.message());
+                        (true, max, window)
+                    }
+                },
+                (None, None) => (true, max, window),
+            };
             let mut res = if allowed {
                 next(req).await
             } else {

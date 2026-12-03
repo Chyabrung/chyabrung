@@ -31,7 +31,7 @@ async fn signup(c: &TestClient, ws: &str, email: &str) {
         .assert_status(201);
 }
 
-#[tokio::test]
+#[chyabrung::test]
 async fn signup_queues_welcome_email() {
     let ctx = setup().await;
     let c = client(&ctx).await;
@@ -53,7 +53,7 @@ async fn signup_queues_welcome_email() {
     assert!(sent[0].html.as_deref().unwrap().contains("acme.example.test"));
 }
 
-#[tokio::test]
+#[chyabrung::test]
 async fn tenants_are_isolated() {
     let ctx = setup().await;
     let acme = client(&ctx).await;
@@ -80,7 +80,7 @@ async fn tenants_are_isolated() {
     acme.get("/nope").host("unknown.example.test").send().await.assert_not_found();
 }
 
-#[tokio::test]
+#[chyabrung::test]
 async fn roles_and_permissions() {
     let ctx = setup().await;
     let owner = client(&ctx).await;

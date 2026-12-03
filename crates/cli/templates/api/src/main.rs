@@ -21,7 +21,6 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let cache = Cache::from_env().await.unwrap_or_else(|_| Cache::memory());
     let storage = match chyabrung::storage::Storage::from_env_or_local("storage/public", "/storage") {
         Ok(s) => s,
         Err(e) => {
@@ -30,5 +29,6 @@ async fn main() {
         }
     };
 
-    {{crate_name}}::app(db, jwt, cache, storage).serve().await;
+    {{crate_name}}::config::cache::cache().install();
+    {{crate_name}}::app(db, jwt, storage).serve().await;
 }

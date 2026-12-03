@@ -28,7 +28,7 @@ mod timeout;
 pub use compression::{compression, Compression};
 pub use cors::{cors, Cors};
 pub use logger::{logger, Logger};
-pub use rate_limit::{rate_limit, RateLimit};
+pub use rate_limit::{rate_limit, RateLimit, RateLimitStore};
 pub use request_id::{request_id, RequestId, RequestIdMiddleware};
 pub use secure_headers::{secure_headers, SecureHeaders};
 pub use timeout::{timeout, Timeout};

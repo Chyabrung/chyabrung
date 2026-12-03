@@ -17,7 +17,7 @@ impl PostController {
         Ok(PostResource::collection(page))
     }
 
-    async fn store(user: Auth, cache: Cache, input: PostRequest) -> Result<Resource<PostResource>> {
+    async fn store(user: Auth, input: PostRequest) -> Result<Resource<PostResource>> {
         let post = Post::create(&json!({
             "user_id": user.id.parse::<i64>().unwrap_or_default(),
             "title": input.title,
@@ -25,7 +25,7 @@ impl PostController {
             "published": input.published,
         }))
         .await?;
-        cache.forget("stats").await?;
+        Cache::forget("stats").await?;
         Ok(PostResource::make(post).created())
     }
 
@@ -45,12 +45,12 @@ impl PostController {
         Ok(PostResource::make(post.refresh().await?))
     }
 
-    async fn destroy(user: Auth, cache: Cache, post: Post) -> Result<NoContent> {
+    async fn destroy(user: Auth, post: Post) -> Result<NoContent> {
         if !post.can_be_changed_by(&user, "posts.delete") {
             return Err(Error::forbidden("You can only change your own posts."));
         }
         post.delete().await?;
-        cache.forget("stats").await?;
+        Cache::forget("stats").await?;
         Ok(NoContent)
     }
 }

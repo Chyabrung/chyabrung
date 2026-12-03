@@ -6,7 +6,7 @@ async fn client() -> TestClient {
     TestClient::new({{crate_name}}::app(db, Key::generate()))
 }
 
-#[tokio::test]
+#[chyabrung::test]
 async fn write_and_read_a_post() {
     let c = client().await;
     c.get("/").html().send().await.assert_ok().assert_see("No posts yet");

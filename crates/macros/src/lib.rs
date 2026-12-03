@@ -5,6 +5,7 @@
 //! - `#[derive(Validate)]` with `#[validate(required, email, min = 1, max = 10, regex = "..", custom = "fn", url, nested, message = "..")]`
 //! - `#[model]` — models: one struct per table, with `#[has_many]`-style relations
 //! - `#[server]` — server functions callable from components
+//! - `#[test]` — async tests with an empty cache and a clock that `travel` moves
 
 use proc_macro::TokenStream;
 
@@ -217,4 +218,36 @@ pub fn server(attr: TokenStream, item: TokenStream) -> TokenStream {
     server::expand(attr.into(), item.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
+}
+
+/// An async test. Like `#[tokio::test]`, and each test also gets its own
+/// empty memory cache (whatever `CACHE_STORE` says) and its own clock, which
+/// `chyabrung_testing::travel(5.minutes())` moves forward instead of sleeping.
+///
+/// ```ignore
+/// #[chyabrung::test]
+/// async fn counts_posts() {
+///     Cache::put("k", 1, 1.minutes()).await.unwrap();
+///     travel(2.minutes());
+///     assert!(Cache::missing("k").await.unwrap());
+/// }
+/// ```
+///
+/// Arguments go to `tokio::test`: `#[chyabrung::test(flavor = "multi_thread")]`.
+#[proc_macro_attribute]
+pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let args = proc_macro2::TokenStream::from(attr);
+    let mut f = syn::parse_macro_input!(item as syn::ItemFn);
+    if f.sig.asyncness.is_none() {
+        return syn::Error::new_spanned(f.sig.fn_token, "#[chyabrung::test] goes on an `async fn`").to_compile_error().into();
+    }
+    let block = &f.block;
+    let wrapped: syn::Block = syn::parse_quote!({ ::chyabrung::__private::test_scope(async move #block).await });
+    *f.block = wrapped;
+    let extra = if args.is_empty() { quote::quote!() } else { quote::quote!(, #args) };
+    quote::quote!(
+        #[::chyabrung::tokio::test(crate = "::chyabrung::tokio" #extra)]
+        #f
+    )
+    .into()
 }

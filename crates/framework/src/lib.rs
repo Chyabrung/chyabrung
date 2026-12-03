@@ -53,6 +53,29 @@ pub use serde_json;
 
 #[cfg(all(feature = "macros", not(target_arch = "wasm32")))]
 pub use chyabrung_macros::controller;
+#[cfg(all(feature = "macros", not(target_arch = "wasm32")))]
+pub use chyabrung_macros::test;
+
+/// Background tasks that keep the request's context (its app, database,
+/// cache and test clock): `chyabrung::task::spawn(async { ... })`.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod task {
+    pub use chyabrung_core::task::Context;
+    #[cfg(not(feature = "db"))]
+    pub use chyabrung_core::task::spawn;
+    #[cfg(feature = "db")]
+    pub use chyabrung_db::task::spawn;
+}
+
+#[doc(hidden)]
+#[cfg(not(target_arch = "wasm32"))]
+pub mod __private {
+    pub async fn test_scope<F: std::future::Future>(fut: F) -> F::Output {
+        #[cfg(feature = "db")]
+        let fut = async move { chyabrung_db::CacheStore::memory().scope(fut).await };
+        chyabrung_core::clock::with_test_clock(fut).await
+    }
+}
 
 /// Validation: the `Validate` trait, rules and (with `macros`) the derive.
 #[cfg(not(target_arch = "wasm32"))]
@@ -131,7 +154,7 @@ pub mod prelude {
 
     #[cfg(feature = "db")]
     pub use chyabrung_db::{
-        Cache, Db, Factory, Faker, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
+        Cache, CacheStore, Db, Factory, Faker, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
         Timestamp, Value,
     };
     #[cfg(all(feature = "db", feature = "macros"))]

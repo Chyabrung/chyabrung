@@ -23,6 +23,8 @@ chy --help
 | `chy make:seeder users` | `database/seeds/users.sql` |
 | `chy migrate` / `migrate:rollback [--step N]` / `migrate:status` / `migrate:fresh` | SQL migrations in `migrations/` |
 | `chy db:seed` | `database/seeds/*.sql`, then `src/bin/seed.rs` if present |
+| `chy cache:clear [store]` | empty the cache (default: the `CACHE_STORE` store) ([Cache](cache.md)) |
+| `chy cache:prune [store]` | remove expired values from the cache now |
 | `chy key:generate [--show]` | write a random `APP_KEY` to `.env` |
 | `chy down [-m "msg"] [--retry 60] [--secret s] [--allow IP]` | maintenance mode: a 503 "back soon" page ([below](#maintenance-mode)) |
 | `chy up` | end maintenance mode |

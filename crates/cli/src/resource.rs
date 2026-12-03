@@ -414,10 +414,10 @@ async fn client() -> (TestClient, tempfile::TempDir) {{
     let jwt = Jwt::new(b"test-secret-test-secret-test-secret".to_vec()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let storage = Storage::local(dir.path(), "/storage");
-    (TestClient::new({krate}::app(db, jwt, Cache::memory(), storage)), dir)
+    (TestClient::new({krate}::app(db, jwt, storage)), dir)
 }}
 
-#[tokio::test]
+#[chyabrung::test]
 async fn {file}_crud() {{
     let (c, _d) = client().await;
 {invalid}

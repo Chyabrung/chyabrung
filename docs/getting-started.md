@@ -141,7 +141,7 @@ It is served at `/about`, wrapped in `app/layout.rs`. See [Frontend](frontend.md
 ## 8. Test
 
 ```rust
-#[tokio::test]
+#[chyabrung::test]
 async fn health_works() {
     let c = TestClient::new(app(test_db().await, Key::generate()));
     c.get("/health").send().await.assert_ok().assert_json_path("ok", true);

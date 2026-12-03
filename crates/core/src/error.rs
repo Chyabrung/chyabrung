@@ -185,6 +185,12 @@ impl Error {
     pub fn details(&self) -> Option<&serde_json::Value> {
         self.inner.details.as_ref()
     }
+    /// Whether this error was caused by a `T`, for example
+    /// `error.is::<LockTimeout>()`.
+    pub fn is<T: std::error::Error + 'static>(&self) -> bool {
+        self.inner.source.as_ref().is_some_and(|s| s.is::<T>())
+    }
+
     /// The source error, if any.
     pub fn source_error(&self) -> Option<&(dyn std::error::Error + Send + Sync + 'static)> {
         self.inner.source.as_deref()

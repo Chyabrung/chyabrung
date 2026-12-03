@@ -61,8 +61,8 @@ impl NoteController {
     }
 
     /// How many notes there are, cached.
-    async fn count(cache: Cache) -> Result<String> {
-        let n: i64 = cache.remember("notes", None, || async { Note::query().count().await }).await?;
+    async fn count() -> Result<String> {
+        let n: i64 = Cache::remember_forever("notes", || async { Note::query().count().await }).await?;
         Ok(n.to_string())
     }
 }
@@ -78,7 +78,7 @@ async fn app() -> App {
     db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL)", Vec::<Value>::new())
         .await
         .unwrap();
-    App::bare().state(db).state(Cache::memory()).routes(routes)
+    App::bare().state(db).state(CacheStore::memory()).routes(routes)
 }
 
 #[tokio::test]

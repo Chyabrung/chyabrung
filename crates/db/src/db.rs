@@ -21,6 +21,10 @@ tokio::task_local! {
     static SCOPED_DB: Db;
 }
 
+pub(crate) fn scoped_db() -> Option<Db> {
+    SCOPED_DB.try_with(Db::clone).ok()
+}
+
 /// The global default database (see [`Db::current`]).
 static GLOBAL_DB: std::sync::RwLock<Option<Db>> = std::sync::RwLock::new(None);
 

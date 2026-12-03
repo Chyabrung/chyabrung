@@ -250,6 +250,9 @@ pub fn migration(name: &str) -> CliResult<String> {
 /// `create_posts_table`, `add_bio_to_users_table`, or anything else.
 pub fn migration_rs(name: &str) -> String {
     let n = snake(name);
+    if n == "create_cache_table" {
+        return "chyabrung::db::cache::tables!();\n".to_string();
+    }
     let header = "use chyabrung::db::Schema;\n";
     if let Some(table) = n.strip_prefix("create_").and_then(|s| s.strip_suffix("_table")) {
         return format!(

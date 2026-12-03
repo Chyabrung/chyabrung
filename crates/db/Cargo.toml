@@ -25,6 +25,8 @@ tracing.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
 rand.workspace = true
+sha2.workspace = true
+hex.workspace = true
 redis = { workspace = true, optional = true }
 
 [dev-dependencies]

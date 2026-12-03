@@ -122,12 +122,12 @@ async fn list_posts(paging: Paging) -> Result<Page<Post>> {
     Post::query().where_("published", true).latest().paginate(paging.page.unwrap_or(1), paging.per_page.unwrap_or(10)).await
 }
 
-async fn create_post(user: Auth, cache: Cache, input: PostInput) -> Result<Created<Post>> {
+async fn create_post(user: Auth, input: PostInput) -> Result<Created<Post>> {
     let post = Post::create(
         &json!({ "user_id": user.id.parse::<i64>().unwrap_or_default(), "title": input.title, "body": input.body, "published": input.published }),
     )
     .await?;
-    cache.forget("stats").await?;
+    Cache::forget("stats").await?;
     Ok(Created(post))
 }
 
@@ -152,19 +152,18 @@ async fn update_post(user: Auth, mut post: Post, input: PostInput) -> Result<Pos
     post.refresh().await
 }
 
-async fn delete_post(user: Auth, cache: Cache, post: Post) -> Result<NoContent> {
+async fn delete_post(user: Auth, post: Post) -> Result<NoContent> {
     ensure_owner(&user, &post, "posts.delete")?;
     post.delete().await?;
-    cache.forget("stats").await?;
+    Cache::forget("stats").await?;
     Ok(NoContent)
 }
 
-async fn stats(cache: Cache) -> Result<Json<serde_json::Value>> {
-    let v = cache
-        .remember("stats", Some(Duration::from_secs(60)), || async {
-            Ok(json!({ "users": User::query().count().await?, "posts": Post::query().count().await? }))
-        })
-        .await?;
+async fn stats() -> Result<Json<serde_json::Value>> {
+    let v = Cache::remember("stats", 1.minutes(), || async {
+        Ok(json!({ "users": User::query().count().await?, "posts": Post::query().count().await? }))
+    })
+    .await?;
     Ok(Json(v))
 }
 
@@ -229,12 +228,11 @@ fn routes(route: &mut Route) {
 }
 
 /// Build the application.
-pub fn app(db: Db, jwt: Jwt, cache: Cache, storage: Storage) -> App {
+pub fn app(db: Db, jwt: Jwt, storage: Storage) -> App {
     let roles = Roles::new().role("admin", &["*"]).role("editor", &["posts.update"]).role("user", &[]);
     App::new()
         .state(db)
         .state(jwt.clone())
-        .state(cache)
         .state(storage)
         .state(roles)
         .middleware(request_id())

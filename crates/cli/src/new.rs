@@ -147,8 +147,9 @@ mod tests {
                         }
                         assert!(path.ends_with(".rs"), "{path}: migrations are .rs files");
                         let src = f.contents_utf8().unwrap_or_default();
+                        let from_macro = src.trim() == "chyabrung::db::cache::tables!();";
                         assert!(
-                            src.contains("pub fn up(schema: &mut Schema)") && src.contains("pub fn down(schema: &mut Schema)"),
+                            from_macro || (src.contains("pub fn up(schema: &mut Schema)") && src.contains("pub fn down(schema: &mut Schema)")),
                             "{path}: needs `up` and `down`"
                         );
                         checked += 1;

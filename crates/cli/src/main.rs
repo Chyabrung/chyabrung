@@ -4,6 +4,7 @@
 
 mod add;
 mod build;
+mod cache;
 mod db;
 mod deploy;
 mod dev;
@@ -179,6 +180,18 @@ enum Cmd {
     /// Run seeders (database/seeds/*.sql, then src/bin/seed.rs if present)
     #[command(name = "db:seed")]
     DbSeed,
+    /// Remove every value from the cache (default: the CACHE_STORE store)
+    #[command(name = "cache:clear")]
+    CacheClear {
+        /// Store to clear: file, database, redis, memcached, failover
+        store: Option<String>,
+    },
+    /// Remove expired values from the cache (default: the CACHE_STORE store)
+    #[command(name = "cache:prune")]
+    CachePrune {
+        /// Store to prune: file, database, failover
+        store: Option<String>,
+    },
     /// Generate APP_KEY in .env
     #[command(name = "key:generate")]
     KeyGenerate {
@@ -242,6 +255,8 @@ fn main() {
         Cmd::MigrateStatus => db::status(),
         Cmd::MigrateFresh => db::fresh(),
         Cmd::DbSeed => db::seed(),
+        Cmd::CacheClear { store } => cache::clear(store.as_deref()),
+        Cmd::CachePrune { store } => cache::prune(store.as_deref()),
         Cmd::KeyGenerate { show } => util::key_generate(show),
         Cmd::Routes { features, json } => routes::run(features.as_deref(), json),
         Cmd::Doctor => doctor::run(),

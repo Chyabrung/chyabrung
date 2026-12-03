@@ -18,7 +18,6 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let cache = Cache::from_env().await.unwrap_or_else(|_| Cache::memory());
     let storage = chyabrung::storage::Storage::local("storage/public", "/storage");
-    rest_api::app(db, jwt, cache, storage).listen("0.0.0.0:2007").await;
+    rest_api::app(db, jwt, storage).listen("0.0.0.0:2007").await;
 }

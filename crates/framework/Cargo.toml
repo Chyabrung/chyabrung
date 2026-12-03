@@ -76,3 +76,7 @@ all-features = true
 [[test]]
 name = "orm"
 required-features = ["full"]
+
+[[test]]
+name = "cache"
+required-features = ["full"]

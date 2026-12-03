@@ -1,3 +1,4 @@
+pub mod config;
 pub mod controllers;
 pub mod mail;
 pub mod middleware;
@@ -16,14 +17,14 @@ pub fn migrator() -> Result<Migrator> {
     Ok(chyabrung::db::migrations!())
 }
 
-pub fn app(db: Db, jwt: Jwt, cache: Cache, storage: Storage) -> App {
+pub fn app(db: Db, jwt: Jwt, storage: Storage) -> App {
     let roles = Roles::new().role("admin", &["*"]).role("editor", &["posts.update"]).role("user", &[]);
 
     App::new()
         .state(db)
         .state(jwt.clone())
-        .state(cache)
         .state(storage)
+        .state(config::cache::cache())
         .state(roles)
         .middleware(request_id())
         .middleware(logger())

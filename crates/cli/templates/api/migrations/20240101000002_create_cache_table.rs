@@ -1,0 +1,1 @@
+chyabrung::db::cache::tables!();

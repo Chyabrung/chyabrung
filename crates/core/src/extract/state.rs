@@ -70,13 +70,46 @@ pub fn app_context(ext: &http::Extensions) -> Option<&AppContext> {
     ext.get::<Arc<AppContext>>().map(|a| &**a)
 }
 
+type Locals = Arc<std::sync::Mutex<HashMap<(TypeId, String), Arc<dyn Any + Send + Sync>>>>;
+
 tokio::task_local! {
     static CURRENT_APP: Arc<AppContext>;
+    static REQUEST_LOCALS: Locals;
 }
 
 /// Run `fut` with `ctx` as the current app (done for every request).
 pub(crate) async fn with_app_context<F: std::future::Future>(ctx: Arc<AppContext>, fut: F) -> F::Output {
-    CURRENT_APP.scope(ctx, fut).await
+    CURRENT_APP.scope(ctx, REQUEST_LOCALS.scope(Locals::default(), fut)).await
+}
+
+/// The app and per-request values of a request, carried into background tasks.
+#[derive(Clone)]
+pub(crate) struct RequestScope {
+    app: Arc<AppContext>,
+    locals: Locals,
+}
+
+pub(crate) fn capture_request() -> Option<RequestScope> {
+    let app = CURRENT_APP.try_with(Arc::clone).ok()?;
+    let locals = REQUEST_LOCALS.try_with(Arc::clone).unwrap_or_default();
+    Some(RequestScope { app, locals })
+}
+
+pub(crate) async fn scope_request<F: std::future::Future>(scope: RequestScope, fut: F) -> F::Output {
+    CURRENT_APP.scope(scope.app, REQUEST_LOCALS.scope(scope.locals, fut)).await
+}
+
+/// A value kept for the rest of the current request, made by `init` the
+/// first time `key` is asked for. `None` outside a request.
+pub fn request_local<T: Clone + Send + Sync + 'static>(key: &str, init: impl FnOnce() -> T) -> Option<T> {
+    REQUEST_LOCALS
+        .try_with(|locals| {
+            let mut map = locals.lock().unwrap_or_else(|e| e.into_inner());
+            let entry = map.entry((TypeId::of::<T>(), key.to_string())).or_insert_with(|| Arc::new(init()));
+            entry.downcast_ref::<T>().cloned()
+        })
+        .ok()
+        .flatten()
 }
 
 /// State registered with `App::state(value)` on the app handling the

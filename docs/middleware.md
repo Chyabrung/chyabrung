@@ -41,7 +41,7 @@ async fn maintenance(req: Request, next: Next) -> Response {
 | `request_id()` | reads or creates `X-Request-Id`, echoes it, extractable as `RequestId` |
 | `cors()` | CORS + preflight. `.allow_origin("https://app.example")`, `.allow_credentials(true)` (requires explicit origins), `.allow_methods(..)`, `.max_age(..)` |
 | `compression()` | gzip/deflate for buffered text, JSON, JS, SVG and WASM responses ≥ 860 bytes |
-| `rate_limit(max, window)` | fixed window per client IP (IPv6 per /64 network). `.trust_proxy(true)`, `.key_by(|req| ...)`. Sends `X-RateLimit-*` and `Retry-After` |
+| `rate_limit(max, window)` | fixed window per client IP (IPv6 per /64 network). `.trust_proxy(true)`, `.key_by(|req| ...)`, `.store(cache_store)` to share counts between servers. Sends `X-RateLimit-*` and `Retry-After` |
 | `timeout(duration)` | aborts slow handlers with `408` |
 | `secure_headers()` | `nosniff`, `X-Frame-Options`, referrer policy, COOP, permissions policy; `.hsts(secs)`, `.csp(policy)` |
 | `sessions(key)` | cookie sessions (auth) |
@@ -63,6 +63,12 @@ App::new()
     .middleware(rate_limit(300, Duration::from_secs(60)).trust_proxy(true))
 ```
 
-The built-in rate limiter keeps counters in memory. Behind a load balancer
-with several instances, use a custom key or a shared store such as the
-Redis cache.
+The rate limiter keeps its counters in memory. When several servers run the
+app, keep them in a shared [cache store](cache.md) so the servers count
+together:
+
+```rust
+.middleware(rate_limit(300, 1.minutes()).store(Cache::store("redis")?))
+```
+
+If the store fails, requests are let through and the error is logged.

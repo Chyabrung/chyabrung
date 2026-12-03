@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 chyabrung-core.workspace = true
-chyabrung-db = { workspace = true, features = ["sqlite", "postgres", "mysql"] }
+chyabrung-db = { workspace = true, features = ["sqlite", "postgres", "mysql", "redis"] }
 clap.workspace = true
 tokio.workspace = true
 notify.workspace = true

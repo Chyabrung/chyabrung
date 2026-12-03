@@ -1,7 +1,5 @@
-//! Using the database from handlers: `db: Db` and `cache: Cache` arguments,
-//! models taken straight from the URL (`post: Post`), and `Page<T>` responses.
+//! Using the database from handlers: `db: Db` arguments, models taken straight from the URL (`post: Post`), and `Page<T>` responses.
 
-use crate::cache::Cache;
 use crate::db::Db;
 use crate::query::Page;
 use chyabrung_core::reexports::http::request::Parts;
@@ -15,16 +13,6 @@ impl FromRequestParts for Db {
             Some(db) => Ok(db.clone()),
             None => Db::current(),
         }
-    }
-}
-
-/// `cache: Cache` in a handler: the cache registered with `.state(cache)`.
-impl FromRequestParts for Cache {
-    async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
-        chyabrung_core::extract::app_context(&parts.extensions)
-            .and_then(|c| c.state().get::<Cache>())
-            .cloned()
-            .ok_or_else(|| Error::internal("No cache: add `.state(cache)` to your app (for example `Cache::memory()`)"))
     }
 }
 

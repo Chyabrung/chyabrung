@@ -1,17 +1,15 @@
 use crate::models::{Post, User};
 use chyabrung::prelude::*;
-use std::time::Duration;
 
 pub struct StatsController;
 
 #[controller]
 impl StatsController {
-    async fn index(cache: Cache) -> Result<Json<serde_json::Value>> {
-        let stats = cache
-            .remember("stats", Some(Duration::from_secs(60)), || async {
-                Ok(json!({ "users": User::query().count().await?, "posts": Post::query().count().await? }))
-            })
-            .await?;
+    async fn index() -> Result<Json<serde_json::Value>> {
+        let stats = Cache::remember("stats", 1.minutes(), || async {
+            Ok(json!({ "users": User::query().count().await?, "posts": Post::query().count().await? }))
+        })
+        .await?;
         Ok(Json(stats))
     }
 }
