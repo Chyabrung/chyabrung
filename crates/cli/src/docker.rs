@@ -15,14 +15,12 @@ const PORT: u16 = 8000;
 pub struct Plan {
     /// Package (and binary) name.
     pub app: String,
-    /// Library crate name, for the WASM build.
-    pub lib: String,
     /// `rust:<version>-slim-bookworm` tag.
     pub rust_version: String,
     /// Build Tailwind CSS from `style/app.css`.
     pub css: bool,
-    /// `wasm-bindgen-cli` version when the app hydrates islands.
-    pub wasm_bindgen: Option<String>,
+    /// The views have Rust scripts, compiled by `chy`.
+    pub scripts: bool,
     /// Pass `--locked` (a `Cargo.lock` exists).
     pub locked: bool,
 }
@@ -33,7 +31,7 @@ pub fn run(force: bool) -> CliResult {
     if cargo.contains("workspace = true") {
         return Err("this crate inherits from a parent workspace, so it can't build from its own directory. `chy docker` needs a standalone app like the ones `chy new` creates".into());
     }
-    let plan = plan(&cargo)?;
+    let plan = plan()?;
     let files = [
         ("Dockerfile", dockerfile(&plan)),
         (".dockerignore", dockerignore().to_string()),
@@ -56,30 +54,14 @@ pub fn run(force: bool) -> CliResult {
     Ok(())
 }
 
-fn plan(cargo: &str) -> CliResult<Plan> {
+fn plan() -> CliResult<Plan> {
     let app = crate::util::package_name()?;
-    let table: toml::Table = cargo.parse().map_err(|e| format!("Cargo.toml: {e}"))?;
-    let lib = table
-        .get("lib")
-        .and_then(|l| l.get("name"))
-        .and_then(|n| n.as_str())
-        .map(str::to_owned)
-        .unwrap_or_else(|| app.clone())
-        .replace('-', "_");
-    let lock = std::fs::read_to_string("Cargo.lock").ok();
-    let wasm_bindgen = if crate::build::supports_hydration() {
-        let v = lock.as_deref().and_then(|l| locked_version(l, "wasm-bindgen"));
-        Some(v.ok_or("this app builds WASM islands; run `cargo generate-lockfile` first so the Dockerfile can pin wasm-bindgen-cli to the same version")?)
-    } else {
-        None
-    };
     Ok(Plan {
         app,
-        lib,
         rust_version: rust_version().unwrap_or_else(|| "1".into()),
         css: Path::new("style/app.css").exists(),
-        wasm_bindgen,
-        locked: lock.is_some(),
+        scripts: crate::scripts::used(),
+        locked: Path::new("Cargo.lock").exists(),
     })
 }
 
@@ -96,18 +78,6 @@ fn parse_rust_version(s: &str) -> Option<String> {
     }
     let mut parts = v.split('.');
     Some(format!("{}.{}", parts.next()?, parts.next()?))
-}
-
-/// The version of `name` in a `Cargo.lock`.
-fn locked_version(lock: &str, name: &str) -> Option<String> {
-    let t: toml::Table = lock.parse().ok()?;
-    t.get("package")?
-        .as_array()?
-        .iter()
-        .find(|p| p.get("name").and_then(|n| n.as_str()) == Some(name))?
-        .get("version")?
-        .as_str()
-        .map(str::to_owned)
 }
 
 fn feature_warnings(cargo: &str) -> Vec<String> {
@@ -160,9 +130,10 @@ FROM rust:${RUST_VERSION}-slim-bookworm AS build
 WORKDIR /app
 "#,
     );
-    if let Some(v) = &p.wasm_bindgen {
+    if p.scripts {
         s.push_str(&format!(
-            "RUN rustup target add wasm32-unknown-unknown \\\n && cargo install wasm-bindgen-cli --version {v} --locked\n"
+            "RUN rustup target add wasm32-unknown-unknown \\\n && cargo install chyabrung-cli --version {} --locked\n",
+            env!("CARGO_PKG_VERSION")
         ));
     }
     s.push_str("COPY . .\n");
@@ -177,19 +148,13 @@ WORKDIR /app
     cargo build --release{locked}; \
     mkdir -p /out/storage; \
     cp target/release/{app} /out/{app}; \
-    for p in public migrations templates chyabrung.toml; do \
+    for p in public migrations templates views chyabrung.toml; do \
       if [ -e "$p" ]; then cp -r "$p" /out/; fi; \
     done"#,
         app = p.app
     ));
-    if p.wasm_bindgen.is_some() {
-        s.push_str(&format!(
-            r#"; \
-    cargo build --lib --release{locked} --target wasm32-unknown-unknown --no-default-features --features hydrate; \
-    wasm-bindgen target/wasm32-unknown-unknown/release/{lib}.wasm --target web \
-      --out-dir /out/dist/pkg --out-name app --no-typescript"#,
-            lib = p.lib
-        ));
+    if p.scripts {
+        s.push_str("; \\\n    chy build --scripts; \\\n    mkdir -p /out/dist; \\\n    cp -r dist/rust /out/dist/rust");
     }
     s.push_str(&format!(
         r#"
@@ -281,13 +246,12 @@ volumes:
 mod tests {
     use super::*;
 
-    fn plan(css: bool, wasm: bool) -> Plan {
+    fn plan(css: bool, scripts: bool) -> Plan {
         Plan {
             app: "my-app".into(),
-            lib: "my_app".into(),
             rust_version: "1.99".into(),
             css,
-            wasm_bindgen: wasm.then(|| "0.2.100".into()),
+            scripts,
             locked: true,
         }
     }
@@ -306,14 +270,14 @@ mod tests {
     }
 
     #[test]
-    fn css_and_wasm_dockerfile() {
+    fn css_and_scripts_dockerfile() {
         let d = dockerfile(&plan(true, true));
         assert!(d.contains("FROM debian:bookworm-slim AS css"));
         assert!(d.contains("releases/download/${TAILWIND_VERSION}/tailwindcss-linux-$arch"));
         assert!(d.contains("COPY --from=css /app/public/app.css public/app.css"));
-        assert!(d.contains("cargo install wasm-bindgen-cli --version 0.2.100 --locked"));
-        assert!(d.contains("release/my_app.wasm"));
-        assert!(d.contains("--out-dir /out/dist/pkg"));
+        assert!(d.contains("cargo install chyabrung-cli --version"));
+        assert!(d.contains("chy build --scripts"));
+        assert!(d.contains("cp -r dist/rust /out/dist/rust"));
     }
 
     #[test]
@@ -329,9 +293,6 @@ mod tests {
     fn versions() {
         assert_eq!(parse_rust_version("rustc 1.99.0 (b940084d7 2026-09-28)").as_deref(), Some("1.99"));
         assert_eq!(parse_rust_version("rustc 1.100.0-nightly (abc 2026-11-01)"), None);
-        let lock = "version = 4\n[[package]]\nname = \"wasm-bindgen\"\nversion = \"0.2.100\"\n";
-        assert_eq!(locked_version(lock, "wasm-bindgen").as_deref(), Some("0.2.100"));
-        assert_eq!(locked_version(lock, "serde"), None);
     }
 
     #[test]

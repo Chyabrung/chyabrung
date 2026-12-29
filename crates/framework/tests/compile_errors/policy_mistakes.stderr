@@ -1,0 +1,29 @@
+error: the first argument of a policy function is the user: `user: &User` (or `user: Option<&User>` to also answer for guests)
+  --> tests/compile_errors/policy_mistakes.rs:17:25
+   |
+17 |     pub fn update(user: User, post: &Post) -> bool {
+   |                         ^^^^
+
+error: policy functions take no `self`; the first argument of a policy function is the user: `user: &User` (or `user: Option<&User>` to also answer for guests)
+  --> tests/compile_errors/policy_mistakes.rs:26:19
+   |
+26 |     pub fn update(&self, post: &Post) -> bool {
+   |                   ^^^^^
+
+error: every function of a policy checks the same type, here `User`; write another policy for this one
+  --> tests/compile_errors/policy_mistakes.rs:38:26
+   |
+38 |     pub fn update(post: &Post) -> bool {
+   |                          ^^^^
+
+error: a policy function answers with `-> bool` or `-> Access`
+  --> tests/compile_errors/policy_mistakes.rs:47:9
+   |
+47 |     pub fn view(user: &User) {
+   |         ^^^^^^^^^^^^^^^^^^^^
+
+error: expected `route` or `route("post")`, the record named by the URL
+  --> tests/compile_errors/policy_mistakes.rs:53:42
+   |
+53 | #[validate(authorize(PostPolicy::update, post))]
+   |                                          ^^^^

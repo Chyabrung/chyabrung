@@ -4,18 +4,17 @@
 //! - `#[derive(ToSchema)]` — OpenAPI schemas (also emitted by `Validate` and `#[model]`)
 //! - `#[derive(Validate)]` with `#[validate(required, email, min = 1, max = 10, regex = "..", custom = "fn", url, nested, message = "..")]`
 //! - `#[model]` — models: one struct per table, with `#[has_many]`-style relations
-//! - `#[server]` — server functions callable from components
+//! - `#[policy]` — who may do what: `user.authorize(PostPolicy::update, &post)`
 //! - `#[test]` — async tests with an empty cache and a clock that `travel` moves
 
 use proc_macro::TokenStream;
 
 mod controller;
-mod file_routes;
 mod migrations;
 mod model;
 mod openapi;
+mod policy;
 mod resource;
-mod server;
 mod validate;
 
 /// A controller: an `impl` block whose `async fn`s are route handlers.
@@ -103,9 +102,52 @@ pub fn derive_to_schema(input: TokenStream) -> TokenStream {
 /// `length(min = N, max = N)`, `regex = "pattern"`, `custom = "path::to::fn"`
 /// (a `fn(&FieldType) -> Result<(), String>`), `nested`, and an optional
 /// `message = "..."` overriding the message of every rule on that field.
+///
+/// On the struct, `#[validate(authorize(PostPolicy::update, route("post")))]`
+/// checks a policy before the input is read; `route("post")` is the record of
+/// the `{post}` URL parameter, and plain `route` finds it like a `post: Post`
+/// argument does.
 #[proc_macro_derive(Validate, attributes(validate))]
 pub fn derive_validate(input: TokenStream) -> TokenStream {
     validate::expand(syn::parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// A policy: functions that say who may do what with a record.
+///
+/// ```ignore
+/// pub struct PostPolicy;
+///
+/// #[policy]
+/// impl PostPolicy {
+///     fn before(user: &User) -> Option<bool> {
+///         user.is_admin.then_some(true)                  // admins may do everything
+///     }
+///     pub fn view(user: Option<&User>, post: &Post) -> bool {
+///         post.published || user.is_some_and(|u| u.id == post.user_id)
+///     }
+///     pub fn create(user: &User) -> bool {
+///         user.email_verified
+///     }
+///     pub fn update(user: &User, post: &Post) -> Access {
+///         if user.id == post.user_id { Access::allow() } else { Access::deny("You do not own this post.") }
+///     }
+/// }
+///
+/// user.authorize(PostPolicy::update, &post).await?;      // stops with 403
+/// if user.can(PostPolicy::create, ()).await? { /* ... */ }
+/// ```
+///
+/// - The first argument is the user: `&User`, or `Option<&User>` to also
+///   answer for guests, who are denied otherwise. The records follow.
+/// - Functions return `bool`, `Access`, or a `Result` of one, and may be `async`.
+/// - `before` runs first: `Some(true)` allows, `Some(false)` denies, `None`
+///   asks the function. Add `ability: &str` to know which one is asked.
+/// - Every function here is an ability; put helpers in another `impl` block.
+#[proc_macro_attribute]
+pub fn policy(attr: TokenStream, item: TokenStream) -> TokenStream {
+    policy::expand(attr.into(), item.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }
@@ -156,22 +198,6 @@ pub fn model(attr: TokenStream, item: TokenStream) -> TokenStream {
         .into()
 }
 
-/// File-based routing: scans `app/` (or the given directory)
-/// and generates `pub fn pages() -> chyabrung::ui::Pages`.
-///
-/// ```ignore
-/// chyabrung::ui::file_routes!();          // uses ./app
-/// App::new().pages(pages()).listen("0.0.0.0:2007").await;
-/// ```
-///
-/// Page files export `pub fn page(cx: PageContext) -> impl IntoView` or
-/// `pub async fn page(cx: PageContext) -> Result<impl IntoView>`; layouts
-/// export `pub fn layout(children: AnyView) -> impl IntoView`.
-#[proc_macro]
-pub fn file_routes(input: TokenStream) -> TokenStream {
-    file_routes::expand(input.into()).unwrap_or_else(syn::Error::into_compile_error).into()
-}
-
 /// The app's migrations, collected from `migrations/` at compile time.
 ///
 /// ```ignore
@@ -204,20 +230,6 @@ pub fn file_routes(input: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn migrations(input: TokenStream) -> TokenStream {
     migrations::expand(input.into()).unwrap_or_else(syn::Error::into_compile_error).into()
-}
-
-/// Turn an async function into a server function.
-///
-/// On the server the function runs as-is and is exposed at
-/// `POST /_chy/fn/<name>`; in the browser (wasm32) its body is replaced by a
-/// `fetch` call to that endpoint, so components can call backend code
-/// directly. Arguments must be `Serialize + Deserialize`; the return type
-/// must be `Result<T, E>` with `T: Serialize + DeserializeOwned`.
-#[proc_macro_attribute]
-pub fn server(attr: TokenStream, item: TokenStream) -> TokenStream {
-    server::expand(attr.into(), item.into())
-        .unwrap_or_else(syn::Error::into_compile_error)
-        .into()
 }
 
 /// An async test. Like `#[tokio::test]`, and each test also gets its own

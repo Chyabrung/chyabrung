@@ -69,10 +69,15 @@ async fn dashboard(user: Auth) -> String { format!("Hi {}", user.name.clone().un
 ```
 
 `Auth` responds `401` when nobody is logged in. Use `Option<Auth>` for optional auth.
+`Auth` holds the `Identity` saved at login; `Auth<User>` loads your `User`
+model by its id, and responds `401` when that account is gone.
 
 The roles and permissions in a session are the ones saved at login. To make
 a role change or a deleted account count right away, reload the user in a
 middleware on each request (the `saas` template's `current_member` does this).
+
+To also ask for a code from an authenticator app, see
+[Two-factor authentication](two-factor.md).
 
 ## JWT
 
@@ -117,10 +122,14 @@ App::new()
 
 // or inline:
 async fn publish(user: Auth, post: Post) -> Result<NoContent> {
-    user.authorize("posts.publish")?;               // 403 if missing
+    user.require_permission("posts.publish")?;      // 403 if missing
     Ok(NoContent)
 }
 ```
+
+Inside a handler, `user.has_permission("posts.edit")` answers with a `bool`.
+For rules about one record ("only the author may edit this post"), write a
+policy: see [Authorization](authorization.md).
 
 Also available: `require_any_role(&[..])`, `guard(|id| ...)` for custom
 checks, and `guest_only("/dashboard")` for login pages. `.redirect_to(path)`
@@ -141,10 +150,8 @@ as a field too. Requests with a `Bearer` token (APIs) are exempt (they don't
 use the session login, only the token), and
 `.exempt("/webhooks")` skips `/webhooks` and everything below it.
 Read the token in handlers with the `CsrfToken` extractor (`token.field()`
-renders the hidden input), or in pages with `{cx.form().csrf()}` (see [Forms](frontend.md#forms)).
-Server functions called from islands send the header automatically. Server
-functions also only accept `Content-Type: application/json`, which browsers
-cannot send cross-site without a CORS preflight.
+renders the hidden input), in views with `{{ csrf_field() }}` (see [Views](views.md#forms)).
+Requests from Rust scripts in views send the header automatically.
 
 ## OAuth (Google, GitHub)
 

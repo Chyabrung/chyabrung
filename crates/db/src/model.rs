@@ -178,6 +178,11 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     fn columns() -> &'static [&'static str];
     /// This instance's primary key value.
     fn primary_key_value(&self) -> Value;
+    /// A primary key read from text (a URL, a logged-in user's id), or `None`
+    /// when it cannot be one, like `abc` for a number.
+    fn parse_key(raw: &str) -> Option<Value> {
+        Some(raw.parse::<i64>().map(Value::Int).unwrap_or_else(|_| Value::from(raw)))
+    }
     /// Declared relations (generated from `#[has_many]`-style field attributes).
     fn relations() -> &'static [RelationDef] {
         &[]

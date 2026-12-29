@@ -525,8 +525,18 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     // `{id}`, 404 if missing), and a model returned from a handler answers as JSON.
     // A model that is also an input type (`#[derive(Validate)]`) is read from
     // the request body instead, so it gets no URL binding.
+    let url_key = input.generics.params.is_empty()
+        && !crate::openapi::has_validate_rules(&input)
+        && !have.iter().any(|h| h == "Validate");
+    let parse_key = url_key.then(|| {
+        quote! {
+            fn parse_key(raw: &str) -> ::core::option::Option<#db::Value> {
+                <#pk_ty as ::std::str::FromStr>::from_str(raw).ok().map(#db::Value::from)
+            }
+        }
+    });
     let web_impl = if input.generics.params.is_empty() {
-        let binding = if crate::openapi::has_validate_rules(&input) || have.iter().any(|h| h == "Validate") {
+        let binding = if !url_key {
             quote!()
         } else {
             let key_probe = crate::openapi::probe(&pk_ty);
@@ -536,8 +546,8 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                         parts: &mut ::chyabrung::http::request::Parts,
                     ) -> ::chyabrung::Result<Self> {
                         let raw = #db::web::route_key(parts, #self_snake)?;
-                        let key: #pk_ty = ::std::str::FromStr::from_str(raw)
-                            .map_err(|_| #db::web::not_found(<Self as #db::Model>::TABLE, raw))?;
+                        let key = <Self as #db::Model>::parse_key(raw)
+                            .ok_or_else(|| #db::web::not_found(<Self as #db::Model>::TABLE, raw))?;
                         <Self as #db::Model>::find(key).await
                     }
                 }
@@ -583,6 +593,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             fn primary_key_value(&self) -> #db::Value {
                 #db::Value::from(::std::clone::Clone::clone(&self.#pk_field))
             }
+            #parse_key
             #relations_fn
         }
         #methods_impl

@@ -40,14 +40,6 @@ fn dependencies(explicit: Option<&str>, features: &str, testing_features: &str) 
     }
 }
 
-/// The same dependency for the browser build, which only has the `ui` feature.
-fn browser_dependency(dep: &str) -> String {
-    match dep.split_once("features = [") {
-        Some((start, _)) => format!("{start}features = [\"ui\"] }}"),
-        None => dep.to_string(),
-    }
-}
-
 /// Render placeholders.
 pub fn render(content: &str, name: &str, dep: &str, testing_dep: &str, key: &str) -> String {
     content
@@ -55,7 +47,6 @@ pub fn render(content: &str, name: &str, dep: &str, testing_dep: &str, key: &str
         .replace("{{crate_name}}", &name.replace('-', "_"))
         .replace("{{chyabrung_dep}}", dep)
         .replace("{{testing_dep}}", testing_dep)
-        .replace("{{chyabrung_browser_dep}}", &browser_dependency(dep))
         .replace("{{app_key}}", key)
 }
 
@@ -99,7 +90,7 @@ fn extract(dir: &Dir<'_>, base: &Path, out: &Path, vars: &dyn Fn(&str) -> String
 fn features_for(template: &str) -> &'static str {
     match template {
         "api" => "\"sqlite\", \"auth\", \"storage\", \"mail\"",
-        "blog" | "fullstack" => "\"sqlite\", \"auth\", \"ui\"",
+        "blog" | "fullstack" => "\"sqlite\", \"auth\"",
         "saas" => "\"sqlite\", \"auth\", \"tenancy\", \"jobs-db\", \"mail\"",
         _ => "\"sqlite\"",
     }

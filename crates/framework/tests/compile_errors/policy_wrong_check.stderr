@@ -1,0 +1,29 @@
+error[E0308]: mismatched types
+  --> tests/compile_errors/policy_wrong_check.rs:23:40
+   |
+23 |     user.authorize(PostPolicy::update, &*user).await
+   |          ---------                     ^^^^^^ expected `&Post`, found `&User`
+   |          |
+   |          arguments to this method are incorrect
+   |
+   = note: expected reference `&Post`
+              found reference `&User`
+note: method defined here
+  --> $WORKSPACE/crates/auth/src/policy.rs
+   |
+   |     fn authorize<'a, A: Ability<Self>>(&'a self, ability: A, args: A::Args<'a>) -> impl Future<Output = Result<()>> + Send + 'a {
+   |        ^^^^^^^^^
+
+error[E0599]: no associated function or constant named `updte` found for struct `PostPolicy` in the current scope
+  --> tests/compile_errors/policy_wrong_check.rs:27:32
+   |
+13 | struct PostPolicy;
+   | ----------------- associated function or constant `updte` not found for this struct
+...
+27 |     user.authorize(PostPolicy::updte, &post).await
+   |                                ^^^^^ associated function or constant not found in `PostPolicy`
+   |
+help: there is an associated constant `update` with a similar name
+   |
+27 |     user.authorize(PostPolicy::update, &post).await
+   |                                   +

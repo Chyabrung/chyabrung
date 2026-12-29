@@ -2,6 +2,7 @@
 //! the version check `chy dev` runs, and "who holds this port?".
 
 use crate::util::{ok, run, step, CliResult};
+use std::path::Path;
 use std::process::Command;
 
 /// This CLI's version, e.g. `0.2.0`.
@@ -98,6 +99,12 @@ pub fn upgrade() -> CliResult {
     } else if !manifest.contains("chyabrung") {
         return Err("this Cargo.toml does not depend on chyabrung".into());
     }
+    if let Ok(main) = std::fs::read_to_string("src/main.rs") {
+        if main.contains("chyabrung::ui::ssg::") {
+            std::fs::write("src/main.rs", main.replace("chyabrung::ui::ssg::", "chyabrung::ssg::")).map_err(|e| format!("src/main.rs: {e}"))?;
+            ok("src/main.rs now uses chyabrung::ssg");
+        }
+    }
     step("updating Cargo.lock…");
     let mut cmd = Command::new("cargo");
     cmd.args(["update", "-p", "chyabrung"]);
@@ -110,6 +117,9 @@ pub fn upgrade() -> CliResult {
         (Some(b), Some(a)) if a != b => ok(&format!("chyabrung {b} → {a}")),
         (_, Some(a)) => ok(&format!("chyabrung {a} (already up to date)")),
         _ => {}
+    }
+    if Path::new("app").is_dir() || manifest.contains("leptos") {
+        println!("  \x1b[33mnote:\x1b[0m pages in app/ are gone: move them to HTML views, see docs/views.md");
     }
     println!("  release notes: https://github.com/Chyabrung/chyabrung/releases");
     println!("  new template features (e.g. `.openapi(...)`) are opt-in; run `cargo build` to check the app");

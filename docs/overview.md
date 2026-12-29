@@ -29,54 +29,41 @@ async fn main() {
 }
 ```
 
-## Fullstack pages with file-based routing
+## HTML pages
 
 ```rust
-// app/blog/[slug]/page.rs  →  GET /blog/{slug}   (server-rendered)
-use chyabrung::prelude::*;
-use chyabrung::ui::prelude::*;
-
-pub async fn page(cx: PageContext) -> Result<impl IntoView> {
-    let slug = cx.param("slug").unwrap_or_default().to_string();
-    let db: Db = cx.state()?;
-    let post: Post = Post::query().where_("slug", slug).first_or_fail().await?;
-    cx.title(post.title.clone());
-    Ok(view! {
-        <article>
-            <h1>{post.title}</h1>
-            <Counter initial=0 />   // an island: the only part hydrated in the browser
-        </article>
-    })
+async fn index() -> Result<View> {
+    let posts = Post::query().latest().get().await?;
+    Ok(view("posts.index", data! { posts }))
 }
 ```
 
-## Server functions
+```html
+<!-- views/posts/index.chy.rs -->
+{% extends "layouts.app" %}
 
-```rust
-// src/api.rs  →  one function, callable from the browser, executed on the server
-#[server]
-pub async fn add_todo(title: String) -> Result<Todo, ServerFnError> {
-    let db: chyabrung::db::Db = chyabrung::ui::server_fn::state()?;
-    let id = db.table("todos").insert_get_id(&json!({ "title": title })).await?;
-    Ok(db.table("todos").find(id).await?)
-}
+{% block content %}
+    {% for post in posts %}
+        <a href="/posts/{{ post.id }}">{{ post.title }}</a>
+    {% endfor %}
+{% endblock %}
 ```
 
-## Islands
+## Rust in the browser
 
-```rust
-use leptos::prelude::*;
+```html
+<button id="plus">+</button> <span id="count">0</span>
 
-#[island]
-pub fn Counter(initial: i32) -> impl IntoView {
-    let (count, set_count) = signal(initial);
-    view! {
-        <button on:click=move |_| set_count.update(|c| *c += 1)>"Clicked " {move || count.get()} " times"</button>
-    }
-}
+<script lang="rust">
+    let mut count = 0;
+    find("#plus").on_click(move || {
+        count += 1;
+        find("#count").set_text(count);
+    });
+</script>
 ```
 
 ## Next steps
 
 - [Getting started](getting-started.md): build and deploy an app step by step
-- [Routing](routing.md) · [Extractors](extractors.md) · [Database](database.md) · [Frontend](frontend.md)
+- [Routing](routing.md) · [Extractors](extractors.md) · [Database](database.md) · [Views](views.md)

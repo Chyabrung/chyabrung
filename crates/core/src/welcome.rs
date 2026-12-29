@@ -38,7 +38,7 @@ fn render(app: &str, env: &str) -> String {
         card("routing.md", "Routing", "Routes, parameters, groups, named routes and responses."),
         card("database.md", "Database", "Query builder, models, relationships and migrations."),
         card("auth.md", "Authentication", "Sessions, JWT, guards, roles, CSRF and OAuth."),
-        card("frontend.md", "Frontend", "Server-rendered pages, islands and server functions."),
+        card("views.md", "Views", "HTML pages, layouts, forms and Rust in the browser."),
         card("cli.md", "The chy CLI", "Generators, migrations, builds and one-command deploys."),
     ]
     .concat();
@@ -119,7 +119,7 @@ fn render(app: &str, env: &str) -> String {
     <div class="step"><code>src/lib.rs</code><span>Replace this page: change the <code>"/"</code> route to your own handler.</span></div>
     <div class="step"><code>chy make:controller PostController</code><span>Generate a controller with CRUD handlers.</span></div>
     <div class="step"><code>chy make:model Post -m</code><span>Create a model and its migration, then run <code>chy migrate</code>.</span></div>
-    <div class="step"><code>chy add ui</code><span>Add server-rendered pages, islands and server functions.</span></div>
+    <div class="step"><code>chy make:view home</code><span>Create an HTML page in <code>views/</code>.</span></div>
   </div>
 
   <footer>

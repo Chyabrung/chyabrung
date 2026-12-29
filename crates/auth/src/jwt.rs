@@ -153,7 +153,7 @@ mod tests {
         let j = jwt();
         let t = j.issue(&Identity::new("7").with_permission("posts.edit")).unwrap();
         let id: Identity = j.verify(&t).unwrap();
-        assert!(id.can("posts.edit"));
+        assert!(id.has_permission("posts.edit"));
         let mut parts: Vec<&str> = t.split('.').collect();
         let forged = URL_SAFE_NO_PAD.encode(br#"{"id":"1","roles":["admin"]}"#);
         parts[1] = &forged;

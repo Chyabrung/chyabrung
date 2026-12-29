@@ -91,7 +91,7 @@ pub fn systemd_unit(c: &DeployConfig) -> String {
 pub fn nginx_site(c: &DeployConfig) -> String {
     let server_name = c.domain.clone().unwrap_or_else(|| "_".into());
     format!(
-        "upstream {app}_upstream {{\n    server 127.0.0.1:{port};\n    keepalive 64;\n}}\n\nserver {{\n    listen 80;\n    listen [::]:80;\n    server_name {server_name};\n    client_max_body_size 20m;\n\n    location /assets/ {{\n        alias {path}/public/;\n        expires 30d;\n        access_log off;\n    }}\n\n    location /pkg/ {{\n        alias {path}/dist/pkg/;\n        expires 30d;\n    }}\n\n    location / {{\n        proxy_pass http://{app}_upstream;\n        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n        proxy_set_header X-Forwarded-Host $host;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection $connection_upgrade;\n        proxy_buffering off;\n        proxy_read_timeout 3600s;\n    }}\n}}\n\nmap $http_upgrade $connection_upgrade {{\n    default upgrade;\n    ''      close;\n}}\n",
+        "upstream {app}_upstream {{\n    server 127.0.0.1:{port};\n    keepalive 64;\n}}\n\nserver {{\n    listen 80;\n    listen [::]:80;\n    server_name {server_name};\n    client_max_body_size 20m;\n\n    location /assets/ {{\n        alias {path}/public/;\n        expires 30d;\n        access_log off;\n    }}\n\n    location / {{\n        proxy_pass http://{app}_upstream;\n        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n        proxy_set_header X-Forwarded-Host $host;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection $connection_upgrade;\n        proxy_buffering off;\n        proxy_read_timeout 3600s;\n    }}\n}}\n\nmap $http_upgrade $connection_upgrade {{\n    default upgrade;\n    ''      close;\n}}\n",
         app = c.app,
         port = c.port,
         path = c.path,
@@ -214,7 +214,7 @@ pub fn run(dry_run: bool) -> CliResult {
         step("uploading binary and assets");
         scp(&c, &bin, &format!("{}/{app}", c.path))?;
     }
-    for dir in ["public", "dist", "migrations", "chyabrung.toml"] {
+    for dir in ["public", "dist", "migrations", "templates", "views", "chyabrung.toml"] {
         if std::path::Path::new(dir).exists() {
             scp(&c, dir, &c.path)?;
         }

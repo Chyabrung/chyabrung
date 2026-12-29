@@ -17,6 +17,7 @@ pub mod clock;
 pub mod config;
 pub mod debug;
 pub mod dev_page;
+pub mod date;
 pub mod duration;
 pub mod error;
 pub mod extract;
@@ -25,15 +26,21 @@ pub mod handler;
 pub mod logging;
 pub mod maintenance;
 pub mod middleware;
+#[doc(hidden)]
+pub mod navigation;
 pub mod openapi;
 pub mod request;
 pub mod response;
 pub mod route;
 pub mod router;
+#[doc(hidden)]
+pub mod rust_script;
 pub mod sse;
+pub mod ssg;
 pub mod static_files;
 pub mod task;
 pub mod validation;
+pub mod view;
 pub mod welcome;
 pub mod ws;
 
@@ -54,6 +61,7 @@ pub use response::{Created, Html, IntoResponse, IntoResponseParts, Json, JsonRes
 pub use route::{Group, ResourceOptions, ResourceRoutes, Route, RouteOptions};
 pub use router::{RouteInfo, Router, UrlFor};
 pub use validation::{Validate, ValidationErrors};
+pub use view::{view, View, Views};
 pub use welcome::welcome;
 
 /// Re-exports of the crates Chyabrung builds on.
@@ -87,6 +95,8 @@ pub mod prelude {
     pub use crate::router::UrlFor;
     pub use crate::sse::{Event, Sse};
     pub use crate::validation::Validate;
+    pub use crate::view::{view, View, Views};
+    pub use crate::data;
     pub use crate::welcome::welcome;
     pub use crate::ws::{WebSocket, WebSocketUpgrade};
     pub use http::{Method, StatusCode};

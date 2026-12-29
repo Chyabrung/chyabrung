@@ -15,11 +15,11 @@ pages = ["routing", "middleware", "extractors", "validation", "openapi", "realti
 
 [[section]]
 title = "Frontend"
-pages = ["frontend"]
+pages = ["views"]
 
 [[section]]
 title = "Security"
-pages = ["auth"]
+pages = ["auth", "authorization", "two-factor"]
 
 [[section]]
 title = "Database"

@@ -66,4 +66,7 @@ Invalid input gets a `422`:
                        "name":["The name field must be at least 2 characters."]}}}}
 ```
 
+To check a [policy](authorization.md#authorizing-an-input-type) before the
+input is read, add `#[validate(authorize(PostPolicy::update, route))]` to the struct.
+
 Or validate by hand: `input.validate()?` (the `ValidationErrors` converts into a 422 `Error`).

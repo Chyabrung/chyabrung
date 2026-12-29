@@ -25,7 +25,7 @@ Optional tools, used automatically when present:
 | tool | used for | install |
 |------|----------|---------|
 | Tailwind standalone CLI | `style/app.css` → `public/app.css` | download into `./bin/tailwindcss` |
-| `wasm-bindgen` + `wasm32-unknown-unknown` | hydrating interactive islands | `cargo install wasm-bindgen-cli` and `rustup target add wasm32-unknown-unknown` |
+| `wasm32-unknown-unknown` target | Rust scripts in views | `rustup target add wasm32-unknown-unknown` |
 | `oha` | load-testing benchmarks | `cargo install oha` |
 
 ## 2. Create an app
@@ -38,7 +38,7 @@ chy db:seed                            # runs database/seeds/*.sql
 chy dev                                # http://127.0.0.1:2007
 ```
 
-`chy dev` builds the app, runs it, watches `src/`, `app/` and
+`chy dev` builds the app, runs it, watches `src/`, `views/` and
 `migrations/`, rebuilds on save and reloads your browser.
 
 ## 3. Your first route
@@ -125,18 +125,31 @@ See [Authentication](auth.md).
 
 ## 7. Pages
 
-Create `app/about/page.rs`:
-
-```rust
-use chyabrung::ui::prelude::*;
-
-pub fn page(cx: PageContext) -> impl IntoView {
-    cx.title("About");
-    view! { <h1 class="text-3xl font-bold">"About us"</h1> }
-}
+```sh
+chy make:view about
 ```
 
-It is served at `/about`, wrapped in `app/layout.rs`. See [Frontend](frontend.md).
+This creates `views/about.chy.rs`:
+
+```html
+{% extends "layouts.app" %}
+
+{% block content %}
+    <h1>About {{ name }}</h1>
+{% endblock %}
+```
+
+Show it from a handler:
+
+```rust
+async fn about() -> View {
+    view("about", data! { name: "us" })
+}
+
+route.get("/about", about);
+```
+
+See [Views](views.md) for loops, layouts and forms.
 
 ## 8. Test
 

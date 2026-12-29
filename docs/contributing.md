@@ -28,7 +28,7 @@ cargo fmt --all
 ```sh
 cargo run -p hello                            # routing, state, database, JSON
 cargo run -p rest-api                         # JSON API with JWT auth
-cargo run -p fullstack-app --bin fullstack    # SSR pages, islands, server functions
+cargo run -p fullstack-app --bin fullstack    # HTML views with Rust scripts
 cargo run -p saas-multitenant                 # subdomain tenancy, roles, queued mail
 ```
 

@@ -231,53 +231,6 @@ async fn model_derive() {
     assert_eq!(found.category_id, c.id);
 }
 
-// ---- server functions + file routes --------------------------------------------
-
-#[server]
-pub async fn double(n: i64) -> std::result::Result<i64, ServerFnError> {
-    let factor: i64 = chyabrung::ui::server_fn::state::<i64>()?;
-    if n < 0 {
-        return Err(ServerFnError::with_status(400, "negative"));
-    }
-    Ok(n * factor)
-}
-
-#[server(name = "greet")]
-pub async fn greet_user() -> Result<String> {
-    Ok("hi".to_string())
-}
-
-mod routes {
-    chyabrung::ui::file_routes!("tests/fixtures/app");
-}
-
-#[tokio::test]
-async fn server_function_macro() {
-    // Direct call on the server runs the body.
-    let app = App::bare().state(2i64).server_functions();
-    let c = TestClient::new(app);
-    c.post("/_chy/fn/double").json(&json!({"n": 21})).send().await.assert_ok().assert_json(json!(42));
-    c.post("/_chy/fn/double").json(&json!({"n": -1})).send().await.assert_status(400);
-    c.post("/_chy/fn/greet").header("content-type", "application/json").send().await.assert_ok().assert_json(json!("hi"));
-}
-
-#[tokio::test]
-async fn file_based_routing() {
-    let pages = routes::pages();
-    let mut paths = pages.paths();
-    paths.sort();
-    assert_eq!(paths, vec!["/", "/about", "/pricing", "/users/{id}"]);
-    let app = App::bare().pages(pages);
-    let c = TestClient::new(app);
-    c.get("/").html().send().await.assert_ok().assert_see("<title>Home</title>").assert_see("root-layout");
-    c.get("/about").html().send().await.assert_ok().assert_see("About us");
-    c.get("/pricing").html().send().await.assert_ok().assert_see("Pricing");
-    c.get("/users/5").html().send().await.assert_ok().assert_see("User #");
-    c.get("/users/abc").html().send().await.assert_status(400);
-    c.get("/nowhere").html().send().await.assert_status(404).assert_see("Lost?");
-    assert!(routes::pages().static_paths().contains(&"/users/1".to_string()));
-}
-
 // ---- tenancy ----------------------------------------------------------------------
 
 #[tokio::test]

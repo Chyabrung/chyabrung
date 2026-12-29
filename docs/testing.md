@@ -51,7 +51,7 @@ Arguments go to `tokio::test`: `#[chyabrung::test(flavor = "multi_thread")]`.
 `get`, `post`, `put`, `patch`, `delete`, then `.header(k, v)`, `.bearer(token)`,
 `.json(&v)`, `.form(&v)`, `.body(bytes)`, `.html()` (browser `Accept`),
 `.host("acme.example.com")` (tenancy), `.extension(value)`, and
-`.acting_as(identity)` (skip auth). Finish with `.send().await`.
+`.acting_as(identity)` (skip auth; for `Auth<User>` pass `Identity::new(user.id.to_string())`). Finish with `.send().await`.
 
 The client keeps a **cookie jar**, so sessions, flash messages and CSRF
 cookies carry across requests just like in a browser.

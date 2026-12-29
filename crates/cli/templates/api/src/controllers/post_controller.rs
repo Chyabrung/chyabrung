@@ -1,4 +1,5 @@
 use crate::models::Post;
+use crate::policies::PostPolicy;
 use crate::requests::{PageQuery, PostRequest};
 use crate::responses::PostResource;
 use chyabrung::prelude::*;
@@ -35,9 +36,7 @@ impl PostController {
     }
 
     async fn update(user: Auth, mut post: Post, input: PostRequest) -> Result<Resource<PostResource>> {
-        if !post.can_be_changed_by(&user, "posts.update") {
-            return Err(Error::forbidden("You can only change your own posts."));
-        }
+        user.authorize(PostPolicy::update, &post).await?;
         post.title = input.title;
         post.body = input.body;
         post.published = input.published;
@@ -46,9 +45,7 @@ impl PostController {
     }
 
     async fn destroy(user: Auth, post: Post) -> Result<NoContent> {
-        if !post.can_be_changed_by(&user, "posts.delete") {
-            return Err(Error::forbidden("You can only change your own posts."));
-        }
+        user.authorize(PostPolicy::delete, &post).await?;
         post.delete().await?;
         Cache::forget("stats").await?;
         Ok(NoContent)

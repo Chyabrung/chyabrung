@@ -101,7 +101,60 @@ fn parse_rules(field: &syn::Field) -> syn::Result<Rules> {
     Ok(r)
 }
 
+/// `#[validate(authorize(PostPolicy::update, route("post")))]` on the struct:
+/// the statements checking it, given `req`.
+fn parse_authorize(input: &DeriveInput) -> syn::Result<Option<TokenStream>> {
+    let mut found = None;
+    for attr in input.attrs.iter().filter(|a| a.path().is_ident("validate")) {
+        attr.parse_nested_meta(|meta| {
+            if !meta.path.is_ident("authorize") {
+                return Err(meta.error("expected `authorize(PostPolicy::update, route)`; other rules go on the fields"));
+            }
+            if found.is_some() {
+                return Err(meta.error("only one `authorize` per input type"));
+            }
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let ability: syn::Path = content.parse()?;
+            let mut records = Vec::new();
+            while !content.is_empty() {
+                content.parse::<syn::Token![,]>()?;
+                if content.is_empty() {
+                    break;
+                }
+                let word: syn::Ident = content.parse()?;
+                if word != "route" {
+                    return Err(syn::Error::new(word.span(), "expected `route` or `route(\"post\")`, the record named by the URL"));
+                }
+                if content.peek(syn::token::Paren) {
+                    let inner;
+                    syn::parenthesized!(inner in content);
+                    let name: LitStr = inner.parse()?;
+                    records.push(quote!(::chyabrung::auth::policy::route_record(&parts, #name).await?));
+                } else {
+                    records.push(quote!(::chyabrung::auth::policy::route_argument(&mut parts).await?));
+                }
+            }
+            let names: Vec<_> = (0..records.len()).map(|i| quote::format_ident!("record{i}")).collect();
+            let args = if names.len() == 1 { quote!(#(&#names)*) } else { quote!((#(&#names),*)) };
+            found = Some(quote! {
+                #[allow(unused_mut)]
+                let (mut parts, body) = req.into_parts();
+                #(let #names = #records;)*
+                ::chyabrung::auth::policy::authorize_input(&parts, #ability, #args).await?;
+                let req = ::chyabrung::Request::from_parts(parts, body);
+            });
+            Ok(())
+        })?;
+    }
+    if found.is_some() && !input.generics.params.is_empty() {
+        return Err(syn::Error::new_spanned(&input.generics, "`authorize` does not work on generic input types"));
+    }
+    Ok(found)
+}
+
 pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
+    let authorize = parse_authorize(&input)?;
     let name = &input.ident;
     let (impl_g, ty_g, where_c) = input.generics.split_for_impl();
     let fields = match &input.data {
@@ -217,6 +270,7 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         quote! {
             impl ::chyabrung::FromRequest<#v::ViaInput> for #name {
                 async fn from_request(req: ::chyabrung::Request) -> ::chyabrung::Result<Self> {
+                    #authorize
                     #v::read_input::<Self>(req).await
                 }
             }

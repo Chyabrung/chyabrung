@@ -33,6 +33,8 @@ regex.workspace = true
 uuid.workspace = true
 percent-encoding.workspace = true
 httpdate.workspace = true
+minijinja.workspace = true
+chrono.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -30,7 +30,7 @@ Every route appears with its method, path and path parameters. Methods of a
 | `Json<T>` / `Form<T>` / `Multipart` argument | request body |
 | `Query<T>` | one query parameter per field |
 | `Path<i64>`, `Path<(String, i64)>` | typed path parameters |
-| `user: Auth` | bearer-token security and a `401` response |
+| `user: Auth`, `user: Auth<User>` | bearer-token security and a `401` response |
 | `-> Post`, `-> Vec<Post>`, `-> Page<Post>`, `-> Json<T>` (or a `Result` of one) | the `200` response body |
 | `-> Created<T>` | a `201` response with that body |
 | `-> NoContent` | a `204` response |
@@ -80,7 +80,7 @@ route.post("/import", import).doc(|d| d.json_body(|c| ImportRequest::schema(c)).
 route.get("/internal", internal).doc(|d| d.hidden()); // leave it out of the spec
 ```
 
-Static files, server functions and `/docs` itself are never listed.
+Static files and `/docs` itself are never listed.
 
 ## Options
 

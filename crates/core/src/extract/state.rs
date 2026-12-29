@@ -48,6 +48,7 @@ pub struct AppContext {
     pub(crate) state: StateMap,
     pub(crate) body_limit: usize,
     pub(crate) names: Arc<crate::router::UrlFor>,
+    pub(crate) views: crate::view::Views,
 }
 
 impl AppContext {
@@ -87,6 +88,11 @@ pub(crate) async fn with_app_context<F: std::future::Future>(ctx: Arc<AppContext
 pub(crate) struct RequestScope {
     app: Arc<AppContext>,
     locals: Locals,
+}
+
+/// The app handling the current request.
+pub(crate) fn current_app() -> Option<Arc<AppContext>> {
+    CURRENT_APP.try_with(Arc::clone).ok()
 }
 
 pub(crate) fn capture_request() -> Option<RequestScope> {

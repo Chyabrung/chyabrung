@@ -17,21 +17,6 @@ pub fn slugify(title: &str) -> String {
     s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-")
 }
 
-#[derive(Deserialize, Validate)]
-struct NewPost {
-    #[validate(required, max = 200)]
-    title: String,
-    #[validate(required)]
-    body: String,
-}
-
-async fn create_post(input: NewPost) -> Result<Redirect> {
-    let slug = slugify(&input.title);
-    Post::create(&json!({ "slug": slug, "title": input.title, "body": input.body }))
-        .await?;
-    Ok(Redirect::to(format!("/posts/{slug}")))
-}
-
 pub fn migrator() -> Result<Migrator> {
     Ok(chyabrung::db::migrations!())
 }
@@ -47,7 +32,6 @@ pub fn app(db: Db, key: Key) -> App {
         .middleware(csrf())
         .static_files("/assets", "public")
         .routes(routes::routes)
-        .pages(routes::pages())
 }
 
 pub fn static_paths() -> Vec<String> {

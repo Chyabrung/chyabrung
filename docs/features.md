@@ -13,9 +13,10 @@ Everything Chyabrung includes, how to switch subsystems on with Cargo features, 
 <tr><td><b>Middleware</b></td><td>Plain <code>next(req)</code> functions · logger · CORS · gzip/deflate · rate limiting · request IDs · timeouts · secure headers</td></tr>
 <tr><td><b>Database</b></td><td>Fluent query builder (joins, aggregates, pagination) · <code>#[model]</code> with relationships, eager loading, timestamps and soft deletes · transactions · migrations · seeders · factories · PostgreSQL, MySQL and SQLite</td></tr>
 <tr><td><b>Cache</b></td><td>Memory, file, database, Redis, Memcached or failover stores · <code>put</code> / <code>get</code> / <code>remember</code> / <code>flexible</code> / counters · per-request memo · atomic locks · shared rate limits</td></tr>
-<tr><td><b>Auth & security</b></td><td>Argon2id hashing · cookie sessions with flash data · JWT · <code>Auth</code> extractor · guards · roles and wildcard permissions · CSRF · Google and GitHub OAuth (PKCE)</td></tr>
+<tr><td><b>Auth & security</b></td><td>Argon2id hashing · cookie sessions with flash data · JWT · <code>Auth</code> extractor · guards · roles and wildcard permissions · <code>#[policy]</code> authorization · CSRF · two-factor codes and recovery codes · Google and GitHub OAuth (PKCE)</td></tr>
 <tr><td><b>Validation</b></td><td><code>#[derive(Validate)]</code> with <code>required</code>, <code>email</code>, <code>url</code>, <code>min</code>, <code>max</code>, <code>length</code>, <code>regex</code>, <code>custom</code>, <code>nested</code> → 422 with per-field messages</td></tr>
-<tr><td><b>Frontend</b></td><td>Built on Leptos · file-based routing · nested layouts · streamed loading states · error and 404 pages · SSR · islands hydration · signals · <code>#[server]</code> functions · static site generation · Tailwind CSS</td></tr>
+<tr><td><b>Views</b></td><td>HTML in <code>views/*.chy.rs</code> · <code>view("name", data! { ... })</code> · layouts, includes and components · forms with messages and typed values · error pages · navigation without page reloads · edits show without a rebuild</td></tr>
+<tr><td><b>Rust in the browser</b></td><td><code>&lt;script lang="rust"&gt;</code> in any view · elements, events, timers and requests · compile errors with the line of the view</td></tr>
 <tr><td><b>Realtime</b></td><td>WebSockets · Server-Sent Events · static files with ETag / 304</td></tr>
 <tr><td><b>Jobs</b></td><td>Queues backed by memory, database or Redis · retries with backoff · cron scheduler</td></tr>
 <tr><td><b>Mail</b></td><td>SMTP (STARTTLS / TLS) · Jinja templates · attachments · in-memory mailer for tests</td></tr>
@@ -35,8 +36,7 @@ Enable only what you need — or everything with `full`.
 | `macros` *(default)* | `#[controller]`, `#[derive(Validate)]`, `#[model]`, `#[derive(ToSchema)]` |
 | `sqlite` · `postgres` · `mysql` | the database layer with that driver |
 | `redis` | Redis cache, and the Redis job queue with `jobs` |
-| `auth` | sessions, JWT, Argon2, guards, CSRF, OAuth |
-| `ui` | Leptos SSR, file-based routing, islands, server functions |
+| `auth` | sessions, JWT, Argon2, guards, policies, CSRF, OAuth |
 | `jobs` · `jobs-db` | background queues and the cron scheduler |
 | `mail` | SMTP with templates |
 | `storage` | local, S3 and R2 file storage |
@@ -49,7 +49,7 @@ Enable only what you need — or everything with `full`.
 |---|---|
 | [`hello`](../examples/hello) | Routing, state, database, JSON |
 | [`rest-api`](../examples/rest-api) | JSON API with JWT auth and validation |
-| [`fullstack-app`](../examples/fullstack-app) | SSR pages, islands, server functions |
+| [`fullstack-app`](../examples/fullstack-app) | HTML views with Rust scripts, a JSON API |
 | [`saas-multitenant`](../examples/saas-multitenant) | Subdomain tenancy, roles, queued mail |
 
 Run commands for each example are in the [contributing guide](contributing.md).
@@ -63,10 +63,10 @@ facade crate, which re-exports everything behind feature flags.
 |---|---|
 | [`chyabrung`](https://crates.io/crates/chyabrung) | Facade crate: prelude and feature flags |
 | [`chyabrung-core`](https://crates.io/crates/chyabrung-core) | Server, router, extractors, middleware, config |
-| [`chyabrung-macros`](https://crates.io/crates/chyabrung-macros) | `#[controller]`, `#[derive(Validate)]`, `#[model]`, `#[server]`, `file_routes!` |
+| [`chyabrung-macros`](https://crates.io/crates/chyabrung-macros) | `#[controller]`, `#[derive(Validate)]`, `#[model]` |
 | [`chyabrung-db`](https://crates.io/crates/chyabrung-db) | Query builder, models, migrations, seeders, cache |
 | [`chyabrung-auth`](https://crates.io/crates/chyabrung-auth) | Sessions, JWT, Argon2, guards, CSRF, OAuth |
-| [`chyabrung-ui`](https://crates.io/crates/chyabrung-ui) | Pages, SSR, streaming, islands, server functions, SSG |
+| [`chyabrung-browser`](https://crates.io/crates/chyabrung-browser) | What Rust scripts in views can use |
 | [`chyabrung-jobs`](https://crates.io/crates/chyabrung-jobs) | Queues and scheduler |
 | [`chyabrung-mail`](https://crates.io/crates/chyabrung-mail) | SMTP and templates |
 | [`chyabrung-storage`](https://crates.io/crates/chyabrung-storage) | Local, S3, R2 |

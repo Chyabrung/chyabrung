@@ -1,14 +1,8 @@
-//! `chy build`: release binary + minified CSS + WASM islands + optional static export.
+//! `chy build`: release binary + minified CSS + Rust scripts + optional static export.
 
 use crate::util::{ok, run as exec, step, which, CliResult};
 use std::path::Path;
 use std::process::Command;
-
-pub(crate) fn supports_hydration() -> bool {
-    std::fs::read_to_string("Cargo.toml")
-        .map(|s| s.contains("cdylib") && s.contains("hydrate"))
-        .unwrap_or(false)
-}
 
 fn build_css() -> CliResult {
     if !Path::new("style/app.css").exists() {
@@ -33,20 +27,8 @@ fn build_css() -> CliResult {
     Ok(())
 }
 
-fn lib_name() -> CliResult<String> {
-    let s = std::fs::read_to_string("Cargo.toml").map_err(|e| e.to_string())?;
-    let t: toml::Table = s.parse().map_err(|e| format!("Cargo.toml: {e}"))?;
-    let name = t
-        .get("lib")
-        .and_then(|l| l.get("name"))
-        .and_then(|n| n.as_str())
-        .map(str::to_owned)
-        .unwrap_or(crate::util::package_name()?);
-    Ok(name.replace('-', "_"))
-}
-
 /// Cargo's target directory (handles workspaces and `CARGO_TARGET_DIR`).
-fn target_dir() -> String {
+pub(crate) fn target_dir() -> String {
     Command::new("cargo")
         .args(["metadata", "--format-version", "1", "--no-deps"])
         .output()
@@ -56,41 +38,10 @@ fn target_dir() -> String {
         .unwrap_or_else(|| "target".into())
 }
 
-pub(crate) fn build_wasm(release: bool) -> CliResult {
-    step("building WASM islands (wasm32-unknown-unknown, feature `hydrate`)");
-    if !which("wasm-bindgen") {
-        return Err("wasm-bindgen CLI not found: `cargo install wasm-bindgen-cli` (and `rustup target add wasm32-unknown-unknown`)".into());
-    }
-    let mut cargo = Command::new("cargo");
-    cargo.args([
-        "build",
-        "--lib",
-        "--target",
-        "wasm32-unknown-unknown",
-        "--no-default-features",
-        "--features",
-        "hydrate",
-    ]);
-    if release {
-        cargo.arg("--release");
-    }
-    exec(&mut cargo)?;
-    let profile = if release { "release" } else { "debug" };
-    let wasm = format!("{}/wasm32-unknown-unknown/{profile}/{}.wasm", target_dir(), lib_name()?);
-    exec(Command::new("wasm-bindgen").args([&wasm, "--target", "web", "--out-dir", "dist/pkg", "--out-name", "app", "--no-typescript"]))?;
-    if release && which("wasm-opt") {
-        let _ = exec(Command::new("wasm-opt").args(["-Oz", "dist/pkg/app_bg.wasm", "-o", "dist/pkg/app_bg.wasm"]));
-    }
-    ok("dist/pkg/app.js + app_bg.wasm");
-    Ok(())
-}
-
 /// `chy build`
-pub fn run_build(static_site: bool, wasm: bool) -> CliResult {
+fn run_build(static_site: bool) -> CliResult {
     build_css()?;
-    if wasm && supports_hydration() {
-        build_wasm(true)?;
-    }
+    crate::scripts::build(true)?;
     step("building release binary");
     let exe = crate::dev::cargo_build(true, None)?;
     ok(&format!("{}", exe.display()));
@@ -100,18 +51,18 @@ pub fn run_build(static_site: bool, wasm: bool) -> CliResult {
         if Path::new("public").is_dir() {
             copy_dir(Path::new("public"), &Path::new("dist/site").join("assets"))?;
         }
-        if Path::new("dist/pkg").is_dir() {
-            copy_dir(Path::new("dist/pkg"), &Path::new("dist/site").join("pkg"))?;
-        }
         ok("dist/site");
     }
     Ok(())
 }
 
 /// Entry point.
-pub fn run(static_site: bool, wasm: bool) -> CliResult {
+pub fn run(static_site: bool, only_scripts: bool) -> CliResult {
     crate::util::package_name()?;
-    run_build(static_site, wasm)
+    if only_scripts {
+        return crate::scripts::build(true);
+    }
+    run_build(static_site)
 }
 
 fn copy_dir(from: &Path, to: &Path) -> CliResult {

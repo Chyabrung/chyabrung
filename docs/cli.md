@@ -8,18 +8,20 @@ chy --help
 | command | description |
 |---------|-------------|
 | `chy new <app> [--template api\|blog\|fullstack\|saas] [--chyabrung-path DIR]` | scaffold an app (with `.env`, a fresh `APP_KEY`, tests) |
-| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add ui auth sqlite`), adding `leptos` for `ui` and `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings |
-| `chy dev [--features ..] [--reload-port 35729]` | build, run, watch `src/ app/ templates/ migrations/`, rebuild, restart and live-reload the browser; runs Tailwind in watch mode and rebuilds the WASM islands |
-| `chy build [--static] [--no-wasm]` | minified CSS, WASM islands (`dist/pkg`), release binary; `--static` pre-renders to `dist/site` |
+| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add auth sqlite`), adding `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings |
+| `chy dev [--features ..] [--reload-port 35729]` | build, run, watch `src/ views/ templates/ migrations/`, rebuild, restart and live-reload the browser (changes in `views/` and `templates/` only reload it); runs Tailwind in watch mode and compiles the Rust scripts of views |
+| `chy build [--static] [--scripts]` | minified CSS, Rust scripts (`dist/rust`), release binary; `--static` pre-renders to `dist/site`; `--scripts` only compiles the scripts |
 | `chy make:model Post [--fields "title,body:text"] [-m]` | `src/models/post.rs` with those columns (+ the migration that creates its table with `-m`) |
 | `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
 | `chy make:controller PostController` | a `#[controller]` with `index`, `store`, `show`, `update` and `destroy` |
 | `chy make:migration create_posts_table` | `migrations/<timestamp>_create_posts_table.rs` with `up` / `down` (pre-filled for `create_*_table` and `add_*_to_*_table`) |
 | `chy make:search posts -c title,body` | migration that adds the full-text search index for your database ([Database](database.md#full-text-search)) |
 | `chy make:middleware EnsureAdmin` | middleware skeleton |
+| `chy make:policy Post` | `src/policies/post.rs`: who may view, create, update and delete a post ([Authorization](authorization.md)) |
 | `chy make:job SendWelcomeEmail` | job skeleton |
 | `chy make:mail OrderShipped` | `src/mail/order_shipped.rs` (the email) and `templates/mail/order_shipped.html` (its design) ([Mail](mail.md)) |
-| `chy make:page blog/[slug]` | `app/blog/[slug]/page.rs` |
+| `chy make:two-factor` | two-factor authentication: migration, routes, and pages or a controller (see [Two-factor](two-factor.md)) |
+| `chy make:view posts.index` | `views/posts/index.chy.rs`, and `views/layouts/app.chy.rs` when missing |
 | `chy make:seeder users` | `database/seeds/users.sql` |
 | `chy migrate` / `migrate:rollback [--step N]` / `migrate:status` / `migrate:fresh` | SQL migrations in `migrations/` |
 | `chy db:seed` | `database/seeds/*.sql`, then `src/bin/seed.rs` if present |
@@ -51,7 +53,7 @@ chy upgrade       # in each app: use the matching chyabrung version
 
 Each app pins its own chyabrung version in `Cargo.toml` (`"0.2"` means any
 0.2.x), so installing a new `chy` never changes your apps by itself. `chy dev`
-tells you when an app is behind the CLI. `chy upgrade` changes only the
+tells you when an app is behind the CLI. `chy upgrade` changes the
 version and the lockfile; new template features, such as `.openapi(...)`,
 stay opt-in.
 
@@ -134,8 +136,8 @@ example, connect to its database).
   (it is only required in production)
 - the configured `app.host`:`app.port` is free
 - the database answers within 5 seconds and no migrations are pending
-- `cargo` and `rustc`, plus Tailwind, the `wasm32-unknown-unknown` target,
-  `wasm-bindgen` and `ssh`/`scp` when the project uses them
+- `cargo` and `rustc`, plus Tailwind, the browser target for Rust
+  scripts and `ssh`/`scp` when the project uses them
 
 ## Docker
 
@@ -143,11 +145,10 @@ example, connect to its database).
 
 - **`Dockerfile`**: a multi-stage build. BuildKit cache mounts keep the cargo
   registry and `target/` between builds, so a code change recompiles only your
-  crate. Tailwind CSS (from `style/app.css`) and WASM islands are built inside
-  the image when the app has them, with `wasm-bindgen-cli` pinned to your
-  `Cargo.lock`. The runtime image is `gcr.io/distroless/cc-debian12:nonroot`
+  crate. Tailwind CSS (from `style/app.css`) and Rust scripts are built inside
+  the image when the app has them. The runtime image is `gcr.io/distroless/cc-debian12:nonroot`
   (no shell, non-root, about 25 MB plus your binary), with `public/`,
-  `migrations/`, `chyabrung.toml` and a writable `storage/`.
+  `views/`, `migrations/`, `chyabrung.toml` and a writable `storage/`.
 - **`.dockerignore`**: keeps `target/`, `.git`, `.env*`, local databases and
   build output out of the build context.
 - **`docker-compose.yml`**: the app on port 8000, PostgreSQL 17 and Redis 7,
@@ -172,7 +173,6 @@ files unless you pass `--force`.
 Instead of editing `Cargo.toml` by hand, enable framework features with `chy add`:
 
 ```sh
-chy add ui              # adds the "ui" feature and leptos
 chy add sqlite auth     # several at once
 chy add testing         # chyabrung-testing as a dev-dependency
 chy add --list          # everything you can add

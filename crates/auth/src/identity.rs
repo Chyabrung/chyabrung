@@ -1,5 +1,6 @@
 //! The authenticated identity, the `Auth` extractor, roles and permissions.
 
+use crate::policy::AuthUser;
 use chyabrung_core::{Error, FromRequestParts, Result};
 use http::request::Parts;
 use serde::{Deserialize, Serialize};
@@ -61,12 +62,12 @@ impl Identity {
     }
     /// Whether the identity holds a permission (wildcards: `*`, `posts.*`).
     /// Roles can grant permissions through a [`Roles`] registry.
-    pub fn can(&self, permission: &str) -> bool {
+    pub fn has_permission(&self, permission: &str) -> bool {
         self.permissions.iter().any(|p| permission_matches(p, permission))
     }
     /// Return `403` unless the identity holds the permission.
-    pub fn authorize(&self, permission: &str) -> Result<()> {
-        if self.can(permission) {
+    pub fn require_permission(&self, permission: &str) -> Result<()> {
+        if self.has_permission(permission) {
             Ok(())
         } else {
             Err(Error::forbidden(format!("Missing permission `{permission}`")))
@@ -126,7 +127,8 @@ impl Roles {
     }
 }
 
-/// Extractor for the authenticated identity; responds `401` when absent.
+/// Extractor for the logged-in user; responds `401` when there is none.
+/// `Auth` is the [`Identity`]; `Auth<User>` loads your model by its id.
 ///
 /// ```
 /// # use chyabrung_core::prelude::*;
@@ -134,11 +136,11 @@ impl Roles {
 /// async fn me(user: Auth) -> String { format!("hello {}", user.id) }
 /// ```
 #[derive(Debug, Clone)]
-pub struct Auth(pub Identity);
+pub struct Auth<U = Identity>(pub U);
 
-impl std::ops::Deref for Auth {
-    type Target = Identity;
-    fn deref(&self) -> &Identity {
+impl<U> std::ops::Deref for Auth<U> {
+    type Target = U;
+    fn deref(&self) -> &U {
         &self.0
     }
 }
@@ -159,24 +161,23 @@ pub fn has_role(role: impl Into<String>) -> impl Fn(&chyabrung_core::Request) ->
 /// A request rule: the logged-in user has `permission` (wildcards allowed).
 pub fn has_permission(permission: impl Into<String>) -> impl Fn(&chyabrung_core::Request) -> bool + Send + Sync + 'static {
     let permission = permission.into();
-    move |req| req.extensions().get::<Identity>().is_some_and(|id| id.can(&permission))
+    move |req| req.extensions().get::<Identity>().is_some_and(|id| id.has_permission(&permission))
 }
 
 /// `user: Auth` marks the route as "login required" in the API docs.
-impl chyabrung_core::openapi::DescribeArg for Auth {
+impl<U> chyabrung_core::openapi::DescribeArg for Auth<U> {
     fn describe_arg(doc: chyabrung_core::openapi::RouteDoc, _method: &str) -> chyabrung_core::openapi::RouteDoc {
         doc.auth()
     }
 }
 
-impl FromRequestParts for Auth {
+impl<U: AuthUser> FromRequestParts for Auth<U> {
     async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
-        parts
-            .extensions
-            .get::<Identity>()
-            .cloned()
-            .map(Auth)
-            .ok_or_else(|| Error::unauthorized("Authentication required"))
+        let user = match parts.extensions.get::<Identity>() {
+            Some(identity) => U::load(identity).await?,
+            None => None,
+        };
+        user.map(Auth).ok_or_else(|| Error::unauthorized("Authentication required"))
     }
 }
 
@@ -197,7 +198,7 @@ mod tests {
         let roles = Roles::new().role("editor", &["posts.*"]);
         let mut id = Identity::new("1").with_role("editor");
         roles.expand(&mut id);
-        assert!(id.can("posts.publish"));
-        assert!(id.authorize("users.delete").is_err());
+        assert!(id.has_permission("posts.publish"));
+        assert!(id.require_permission("users.delete").is_err());
     }
 }

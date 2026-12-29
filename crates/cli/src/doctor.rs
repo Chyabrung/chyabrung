@@ -294,24 +294,11 @@ fn tools(r: &mut Report) {
         }
     }
 
-    if crate::build::supports_hydration() {
-        let has_target = Command::new("rustup")
-            .args(["target", "list", "--installed"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).contains("wasm32-unknown-unknown"))
-            .unwrap_or(false);
-        if has_target {
-            r.line(Level::Ok, "wasm32-unknown-unknown target", "");
+    if crate::scripts::used() {
+        if crate::scripts::has_target() {
+            r.line(Level::Ok, "browser target for Rust scripts", "");
         } else {
-            r.line(Level::Warn, "wasm32-unknown-unknown target", "missing; run `rustup target add wasm32-unknown-unknown`");
-        }
-        if which("wasm-bindgen") {
-            r.line(Level::Ok, "wasm-bindgen", "");
-        } else {
-            r.line(Level::Warn, "wasm-bindgen", "missing; run `cargo install wasm-bindgen-cli`");
-        }
-        if !which("wasm-opt") {
-            r.line(Level::Skip, "wasm-opt", "not found (optional; shrinks WASM bundles)");
+            r.line(Level::Warn, "browser target for Rust scripts", "missing; run `rustup target add wasm32-unknown-unknown`");
         }
     }
 

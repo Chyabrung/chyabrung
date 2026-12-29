@@ -194,7 +194,8 @@ Write the arguments with a plain name and type. The framework fills them in:
 |---|---|---|
 | `post: Post` (a model) | the row whose key is `{post}` or `{id}` in the URL | `404` |
 | `input: PostRequest` (a `#[derive(Validate)]` type) | the request data, checked against its rules: the JSON or form body, or the query string for `GET` | `422` with a message per field |
-| `user: Auth` | the logged-in user: `user.id`, `user.can("posts.edit")`, `user.authorize(...)` | `401` |
+| `user: Auth` | the logged-in user: `user.id`, `user.has_permission("posts.edit")` | `401` |
+| `user: Auth<User>` | the logged-in user as your model, for [policies](authorization.md): `user.authorize(PostPolicy::update, &post).await?` | `401` |
 | `db: Db`, `jwt: Jwt`, `storage: Storage`, `mailer: Mailer`, `queue: Queue` | the service registered with `.state(...)` | `500` |
 | `session: Session` | the visitor's session | `500` |
 | `Path(slug): Path<String>` | a URL value that isn't a model | `400` |

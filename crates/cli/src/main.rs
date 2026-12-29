@@ -13,9 +13,12 @@ mod doctor;
 mod maintenance;
 mod make;
 mod new;
+mod policy;
 mod resource;
 mod upgrade;
 mod routes;
+mod scripts;
+mod two_factor;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -33,7 +36,7 @@ enum Cmd {
     New {
         /// App name (directory)
         name: String,
-        /// Template: api, blog, fullstack (pages with islands) or saas
+        /// Template: api, blog, fullstack (views with Rust scripts) or saas
         #[arg(short, long, default_value = "api")]
         template: String,
         /// Path to a local Chyabrung checkout to depend on
@@ -57,14 +60,14 @@ enum Cmd {
         #[arg(long, default_value_t = 35729)]
         reload_port: u16,
     },
-    /// Optimized release build (binary, CSS, WASM islands, optional static export)
+    /// Optimized release build (binary, CSS, Rust scripts, optional static export)
     Build {
         /// Also pre-render pages to dist/site
         #[arg(long = "static")]
         static_site: bool,
-        /// Skip the WASM build even if the crate supports hydration
+        /// Only compile the Rust scripts of the views
         #[arg(long)]
-        no_wasm: bool,
+        scripts: bool,
     },
     /// Generate a model (use --migration to add a migration)
     #[command(name = "make:model")]
@@ -123,6 +126,12 @@ enum Cmd {
     /// Generate a middleware
     #[command(name = "make:middleware")]
     MakeMiddleware { name: String },
+    /// Generate a policy: who may view, create, update and delete a model
+    #[command(name = "make:policy")]
+    MakePolicy {
+        /// The model, e.g. `Post` (makes `PostPolicy` in `src/policies/`)
+        name: String,
+    },
     /// Generate a background job
     #[command(name = "make:job")]
     MakeJob { name: String },
@@ -132,9 +141,12 @@ enum Cmd {
         /// e.g. `OrderShipped`
         name: String,
     },
-    /// Generate a page under app/ (e.g. `blog/[slug]`)
-    #[command(name = "make:page")]
-    MakePage { path: String },
+    /// Generate a view: `posts.index` creates views/posts/index.chy.rs
+    #[command(name = "make:view")]
+    MakeView { name: String },
+    /// Add two-factor authentication (authenticator apps and recovery codes)
+    #[command(name = "make:two-factor")]
+    MakeTwoFactor,
     /// Generate a seeder SQL file
     #[command(name = "make:seeder")]
     MakeSeeder { name: String },
@@ -231,7 +243,7 @@ fn main() {
         Cmd::New { name, template, chyabrung_path } => new::run(&name, &template, chyabrung_path.as_deref()),
         Cmd::Add { features, list } => if list { add::list() } else { add::run_add(&features) },
         Cmd::Dev { features, reload_port } => dev::run(features.as_deref(), reload_port),
-        Cmd::Build { static_site, no_wasm } => build::run(static_site, !no_wasm),
+        Cmd::Build { static_site, scripts } => build::run(static_site, scripts),
         Cmd::MakeModel { name, fields, migration } => make::model(&name, fields.as_deref(), migration),
         Cmd::MakeController { name } => make::controller(&name),
         Cmd::MakeResource { name, fields } => resource::run(&name, fields.as_deref()),
@@ -240,9 +252,11 @@ fn main() {
         Cmd::MakeMigration { name } => make::migration(&name).map(|_| ()),
         Cmd::MakeSearch { table, columns } => make::search(&table, &columns),
         Cmd::MakeMiddleware { name } => make::middleware(&name),
+        Cmd::MakePolicy { name } => policy::run(&name),
         Cmd::MakeJob { name } => make::job(&name),
         Cmd::MakeMail { name } => make::mail(&name),
-        Cmd::MakePage { path } => make::page(&path),
+        Cmd::MakeView { name } => make::view(&name),
+        Cmd::MakeTwoFactor => two_factor::run(),
         Cmd::MakeSeeder { name } => make::seeder(&name),
         Cmd::Down { message, retry, secret, no_secret, allow } => {
             maintenance::down(maintenance::DownOptions { message, retry, secret, no_secret, allow })

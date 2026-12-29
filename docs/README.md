@@ -4,7 +4,7 @@
 
 **Features:** [Feature list](features.md), Cargo features, examples and the crate map.
 
-**Quick tour:** [Chyabrung at a glance](overview.md), short code examples of the API, pages and server functions.
+**Quick tour:** [Chyabrung at a glance](overview.md), short code examples of the API, HTML pages and Rust in the browser.
 
 ## Backend
 - [Routing](routing.md): methods, params, groups, named routes, route attributes, controllers, responses
@@ -23,9 +23,11 @@
 - [Validation](validation.md): request types with `#[derive(Validate)]`, taken as handler arguments
 - [API resources](resources.md): how models look as JSON (`#[resource]`, `Resource<T>`, collections)
 - [Authentication](auth.md): Argon2, sessions, JWT, guards, roles and permissions, CSRF, OAuth
+- [Authorization](authorization.md): policies that say who may view, edit or delete a record
+- [Two-factor authentication](two-factor.md): authenticator app codes and recovery codes
 
 ## Frontend
-- [Frontend](frontend.md): file-based routing, layouts, streaming, islands, signals, server functions, SSG, Tailwind, hydration
+- [Views](views.md): pages in HTML (`.chy.rs`) with data, layouts, components, forms, error pages, and Rust scripts that run in the browser
 
 ## Background and extras
 - [Jobs and scheduling](jobs.md)

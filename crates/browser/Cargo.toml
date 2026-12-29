@@ -1,0 +1,21 @@
+[package]
+name = "chyabrung-browser"
+description = "What `<script lang=\"rust\">` in Chyabrung views can use: elements, events, timers and requests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "console", "CssStyleDeclaration", "Document", "DomTokenList", "Element", "Event", "EventTarget", "Headers",
+    "HtmlDocument", "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "Node",
+    "NodeList", "RequestInit", "Response", "Window",
+] }

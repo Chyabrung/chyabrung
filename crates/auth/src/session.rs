@@ -470,10 +470,13 @@ impl Middleware for SessionMiddleware {
                 inner.modified = true;
             }
             if let Some(form) = inner.flashed.remove(FORM_KEY).and_then(|v| serde_json::from_value::<FormState>(v).ok()) {
+                chyabrung_core::view::share_form(form.clone());
                 req.extensions_mut().insert(form);
             }
             let session = Session { inner: Arc::new(Mutex::new(inner)) };
             req.extensions_mut().insert(session.clone());
+            let read = session.clone();
+            chyabrung_core::view::share_session(move |key| read.get_flash(key).or_else(|| read.get(key)));
             let submitted = SubmittedForm::default();
             let form_page = form_page(&req);
             if form_page.is_some() {
@@ -485,6 +488,7 @@ impl Middleware for SessionMiddleware {
                     if let Some(roles) = app_context(req.extensions()).and_then(|c| c.state().get::<Roles>()) {
                         roles.expand(&mut identity);
                     }
+                    chyabrung_core::view::share("auth", &identity);
                     req.extensions_mut().insert(identity);
                     req.extensions_mut().insert(FromSession);
                 }

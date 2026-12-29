@@ -3,6 +3,8 @@
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use chyabrung_core::{Error, Result};
+use chacha20poly1305::aead::{Aead, Payload};
+use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use hmac::{Hmac, Mac};
 use rand::RngCore;
 use sha2::Sha256;
@@ -103,6 +105,33 @@ impl Key {
         }
     }
 
+    /// Encrypt a string (XChaCha20-Poly1305). `context` says what it belongs
+    /// to, e.g. a user id; [`decrypt`](Self::decrypt) needs the same one, so
+    /// a value copied to another row cannot be read there.
+    pub fn encrypt(&self, value: &str, context: &str) -> Result<String> {
+        let mut out = vec![0u8; 24];
+        rand::thread_rng().fill_bytes(&mut out);
+        let sealed = self
+            .cipher()
+            .and_then(|c| c.encrypt(XNonce::from_slice(&out), Payload { msg: value.as_bytes(), aad: context.as_bytes() }).ok())
+            .ok_or_else(|| Error::internal("Encryption failed"))?;
+        out.extend(sealed);
+        Ok(URL_SAFE_NO_PAD.encode(out))
+    }
+
+    /// Read a value made by [`encrypt`](Self::encrypt). `None` if it was
+    /// changed, or made with another key or context.
+    pub fn decrypt(&self, encrypted: &str, context: &str) -> Option<String> {
+        let bytes = URL_SAFE_NO_PAD.decode(encrypted).ok()?;
+        let (nonce, sealed) = (bytes.get(..24)?, bytes.get(24..)?);
+        let plain = self.cipher()?.decrypt(XNonce::from_slice(nonce), Payload { msg: sealed, aad: context.as_bytes() }).ok()?;
+        String::from_utf8(plain).ok()
+    }
+
+    fn cipher(&self) -> Option<XChaCha20Poly1305> {
+        <XChaCha20Poly1305 as chacha20poly1305::KeyInit>::new_from_slice(self.derive("encrypt").bytes()).ok()
+    }
+
     /// Sign a string: returns `value.signature`.
     pub fn sign(&self, value: &str) -> String {
         format!("{value}.{}", URL_SAFE_NO_PAD.encode(self.sign_bytes(value.as_bytes())))
@@ -144,6 +173,17 @@ mod tests {
         assert!(k.unsign(&s.replace("hello", "hellp")).is_none());
         let other = Key::generate();
         assert!(other.unsign(&s).is_none());
+    }
+
+    #[test]
+    fn encrypt_roundtrip() {
+        let k = Key::generate();
+        let e = k.encrypt("secret", "user 1").unwrap();
+        assert_ne!(e, k.encrypt("secret", "user 1").unwrap());
+        assert_eq!(k.decrypt(&e, "user 1").as_deref(), Some("secret"));
+        assert_eq!(k.decrypt(&e, "user 2"), None);
+        assert_eq!(Key::generate().decrypt(&e, "user 1"), None);
+        assert_eq!(k.decrypt("short", ""), None);
     }
 
     #[test]

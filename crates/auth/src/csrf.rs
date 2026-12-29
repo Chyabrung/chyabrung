@@ -108,6 +108,7 @@ impl Middleware for Csrf {
                 // logs the user in, so drop the identity the session cookie gave.
                 req.extensions_mut().remove::<Identity>();
                 req.extensions_mut().remove::<FromSession>();
+                chyabrung_core::view::share("auth", ());
             }
 
             if unsafe_method && !exempt {
@@ -146,6 +147,7 @@ impl Middleware for Csrf {
                 }
             }
 
+            chyabrung_core::view::share_csrf(CsrfToken(token.clone()));
             req.extensions_mut().insert(CsrfToken(token.clone()));
             let mut res = next(req).await;
             // Logging in clears the session token: issue a fresh one.

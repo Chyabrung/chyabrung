@@ -1,0 +1,14 @@
+{% extends "layouts.app" %}
+
+{% block title %}Two-factor login{% endblock %}
+
+{% block content %}
+    <h1 class="mb-2 text-3xl font-bold">Enter your code</h1>
+    <p class="mb-6 text-stone-600">Open your authenticator app and type the 6-digit code, or use a recovery code.</p>
+    <form method="post" action="/two-factor" class="space-y-4">
+        {{ csrf_field() }}
+        <input name="code" autocomplete="one-time-code" autofocus class="w-full rounded border px-3 py-2">
+        <p class="text-sm text-red-700">{{ error("code") }}</p>
+        <button class="rounded bg-stone-900 px-4 py-2 text-white">Log in</button>
+    </form>
+{% endblock %}

@@ -1,18 +1,38 @@
+use crate::{slugify, Post};
 use chyabrung::prelude::*;
-use chyabrung::ui::Pages;
-
-mod app_pages {
-    chyabrung::ui::file_routes!();
-}
 
 pub fn routes(route: &mut Route) {
-    route.post("/posts", crate::create_post);
+    route.get("/", home).name("home");
+    route.view("/about", "about").name("about");
+    route.view("/posts/new", "posts.new").name("posts.new");
+    route.post("/posts", store).name("posts.store");
+    route.get("/posts/{slug}", show).name("posts.show");
 }
 
-pub fn pages() -> Pages {
-    app_pages::pages().document(Document::new().title("{{app_name}}").title_template("%s · {{app_name}}"))
+async fn home() -> Result<View> {
+    let posts = Post::query().order_by_desc("id").get().await?;
+    Ok(view("home", data! { posts }))
+}
+
+async fn show(Path(slug): Path<String>) -> Result<View> {
+    let post: Post = Post::query().where_("slug", slug).first_or_fail().await?;
+    Ok(view("posts.show", data! { post }))
+}
+
+#[derive(Deserialize, Validate)]
+struct NewPost {
+    #[validate(required, max = 200)]
+    title: String,
+    #[validate(required)]
+    body: String,
+}
+
+async fn store(input: NewPost) -> Result<Redirect> {
+    let slug = slugify(&input.title);
+    Post::create(&json!({ "slug": slug, "title": input.title, "body": input.body })).await?;
+    Ok(Redirect::to(format!("/posts/{slug}")))
 }
 
 pub fn static_paths() -> Vec<String> {
-    app_pages::pages().static_paths()
+    ["/", "/about"].map(String::from).to_vec()
 }

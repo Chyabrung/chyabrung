@@ -6,25 +6,11 @@ description = "A fullstack app built with Chyabrung"
 
 [workspace]
 
-[lib]
-name = "{{crate_name}}_lib"
-crate-type = ["cdylib", "rlib"]
-
-[features]
-hydrate = ["chyabrung/hydrate"]
-
 [dependencies]
-leptos = { version = "0.8", features = ["islands"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 {{chyabrung_dep}}
 tokio = { version = "1", features = ["full"] }
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-{{chyabrung_browser_dep}}
-wasm-bindgen = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [dev-dependencies]
 {{testing_dep}}

@@ -29,6 +29,7 @@ chy build        # optimized release build
 │   │   └── realtime_controller.rs Server-Sent Events and WebSocket
 │   ├── models/              one struct per database table (User, Post)
 │   ├── mail/                one struct per kind of email (WelcomeMail)
+│   ├── policies/            who may change a post (PostPolicy)
 │   ├── requests/            incoming data and its validation rules
 │   ├── responses/           how models look in the JSON output (PostResource, UserResource)
 │   └── middleware/          code that runs before/after handlers

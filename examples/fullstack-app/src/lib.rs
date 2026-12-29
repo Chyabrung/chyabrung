@@ -1,29 +1,33 @@
-//! A fullstack todo app.
-//!
-//! - Pages live in `app/` (file-based routing, rendered on the server).
-//! - Interactive components are islands (`src/components.rs`), hydrated in
-//!   the browser when the wasm bundle is built with `chy build`.
-//! - Islands call server functions (`src/api.rs`) that use the database.
+use chyabrung::prelude::*;
 
-pub mod api;
-pub mod components;
+pub mod routes;
 
-/// A todo item — shared by server and browser code.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[model]
 pub struct Todo {
     pub id: i64,
     pub title: String,
     pub done: bool,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-mod server;
-#[cfg(not(target_arch = "wasm32"))]
-pub use server::{app, migrator, static_paths};
+pub fn migrator() -> Result<Migrator> {
+    Ok(chyabrung::db::migrations!())
+}
 
-/// Browser entry point: hydrate the islands on the page.
-#[cfg(all(feature = "hydrate", target_arch = "wasm32"))]
-#[wasm_bindgen::prelude::wasm_bindgen]
-pub fn hydrate() {
-    chyabrung::ui::hydrate_islands();
+pub fn app(db: Db, key: Key) -> App {
+    App::new()
+        .state(db)
+        .middleware(request_id())
+        .middleware(logger())
+        .middleware(compression())
+        .middleware(secure_headers())
+        .middleware(sessions(key))
+        .middleware(csrf())
+        .static_files("/assets", "public")
+        .routes(routes::routes)
+}
+
+pub fn static_paths() -> Vec<String> {
+    routes::static_paths()
 }

@@ -81,6 +81,9 @@ impl Middleware for Authenticate {
         if let (Some(roles), Some(id)) = (roles, req.extensions_mut().get_mut::<Identity>()) {
             roles.expand(id);
         }
+        if let Some(id) = req.extensions().get::<Identity>() {
+            chyabrung_core::view::share("auth", id);
+        }
         next(req)
     }
 }
@@ -159,7 +162,7 @@ pub fn require_any_role(roles: &[&str]) -> Guard {
 /// Require a permission.
 pub fn require_permission(permission: &str) -> Guard {
     let p = permission.to_string();
-    Guard { check: Arc::new(move |id| id.authorize(&p)), login_redirect: None }
+    Guard { check: Arc::new(move |id| id.require_permission(&p)), login_redirect: None }
 }
 
 /// Custom guard.

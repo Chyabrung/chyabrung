@@ -22,6 +22,7 @@ Handler arguments are extractors. All but the last implement
 | `Db`, `Jwt`, `Storage`, `Mailer`, `Queue`, `OAuth` | the one registered with `.state(...)` | 500 |
 | `Option<T>` | `None` instead of an error | — |
 | `Result<T>` | the error, to handle yourself | — |
+| `Auth<User>` (auth, db) | the logged-in user as your model | 401 |
 | `Auth`, `Session`, `CsrfToken` (auth) | identity, session, CSRF token | 401 / 500 |
 | `Tenant`, `TenantDb` (tenancy) | current tenant, scoped DB | 404 |
 | `WebSocketUpgrade` | WebSocket handshake | 400 |

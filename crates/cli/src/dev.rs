@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
-const WATCH: &[&str] = &["src", "app", "templates", "migrations", "chyabrung.toml", "Cargo.toml", ".env"];
+const WATCH: &[&str] = &["src", "views", "templates", "migrations", "chyabrung.toml", "Cargo.toml", ".env"];
 
 /// Build with cargo and return the path of the produced binary.
 pub fn cargo_build(release: bool, features: Option<&str>) -> CliResult<PathBuf> {
@@ -40,17 +40,18 @@ pub fn cargo_build(release: bool, features: Option<&str>) -> CliResult<PathBuf> 
     exe.ok_or_else(|| "cargo produced no binary (is this an application crate?)".into())
 }
 
-/// Build the server and, for apps with islands, the browser bundle. They use
-/// separate folders in `target/`, so both run at once. A failing bundle is
-/// reported but does not stop the server.
+/// Compile the views' Rust scripts. Errors are shown but do not stop the server.
+fn build_scripts() {
+    if let Err(e) = crate::scripts::build(false) {
+        eprintln!("{e}");
+    }
+}
+
+/// Build the server and the views' Rust scripts at the same time.
 fn build_all(features: Option<&str>) -> CliResult<PathBuf> {
     std::thread::scope(|s| {
-        let wasm = crate::build::supports_hydration().then(|| s.spawn(|| crate::build::build_wasm(false)));
-        let exe = cargo_build(false, features);
-        if let Some(Ok(Err(e))) = wasm.map(|w| w.join()) {
-            eprintln!("islands were not rebuilt: {e}");
-        }
-        exe
+        s.spawn(build_scripts);
+        cargo_build(false, features)
     })
 }
 
@@ -82,6 +83,14 @@ fn spawn_app(exe: &Path, reload_url: &str) -> CliResult<Child> {
 fn relevant(path: &Path) -> bool {
     let s = path.to_string_lossy();
     !(s.contains("target") || s.contains(".git") || s.ends_with('~') || s.contains("public/app.css") || s.contains("public\\app.css"))
+}
+
+/// Views and mail designs are read by the running app: a change to them only
+/// needs a browser reload.
+fn needs_build(path: &Path) -> bool {
+    let path = std::env::current_dir().ok().and_then(|dir| path.strip_prefix(dir).ok()).unwrap_or(path);
+    let path = path.strip_prefix(".").unwrap_or(path);
+    !(path.starts_with("views") || path.starts_with("templates"))
 }
 
 /// Run the dev loop.
@@ -134,8 +143,8 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
     let (fs_tx, fs_rx) = mpsc::channel();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(ev) = res {
-            if ev.paths.iter().any(|p| relevant(p)) {
-                let _ = fs_tx.send(());
+            if !matches!(ev.kind, notify::EventKind::Access(_)) && ev.paths.iter().any(|p| relevant(p)) {
+                let _ = fs_tx.send(ev.paths.iter().any(|p| relevant(p) && needs_build(p)));
             }
         }
     })
@@ -159,15 +168,22 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
     ok(&format!("watching for changes (live reload on :{reload_port}); Ctrl-C to stop"));
 
     loop {
-        if fs_rx.recv().is_err() {
-            break;
-        }
+        let Ok(mut build) = fs_rx.recv() else { break };
         // Debounce bursts of events.
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(300) {
-            if fs_rx.recv_timeout(Duration::from_millis(100)).is_ok() {
-                continue;
+            if let Ok(b) = fs_rx.recv_timeout(Duration::from_millis(100)) {
+                build |= b;
             }
+        }
+        if !build && child.is_some() {
+            build_scripts();
+            if tailwind.is_some() {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            let _ = tx.send(());
+            ok("views changed, reloaded");
+            continue;
         }
         step("change detected, rebuilding…");
         match build_all(features) {
@@ -207,4 +223,20 @@ fn tailwind_watch() -> Option<Child> {
     let (exe, mut args) = bin;
     args.extend(["-i", "style/app.css", "-o", "public/app.css", "--watch"].map(String::from));
     Command::new(exe).args(args).stdout(Stdio::null()).spawn().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn views_need_no_build() {
+        let absolute = std::env::current_dir().unwrap().join("views").join("home.chy.rs");
+        for p in [Path::new("views/home.chy.rs"), Path::new("templates/mail/layout.html"), &absolute] {
+            assert!(!needs_build(p), "{}", p.display());
+        }
+        for p in ["src/views/home.rs", "Cargo.toml"] {
+            assert!(needs_build(Path::new(p)), "{p}");
+        }
+    }
 }

@@ -69,6 +69,11 @@ impl Route {
 
     method_fns!(get => GET, post => POST, put => PUT, patch => PATCH, delete => DELETE, options => OPTIONS);
 
+    /// Add a page that only shows a view: `route.view("/about", "about")`.
+    pub fn view(&mut self, path: &str, name: &'static str) -> RouteOptions<'_> {
+        self.get(path, move || async move { crate::view::view(name, ()) })
+    }
+
     /// Add a route that answers every HTTP method.
     pub fn any<H: Handler<T>, T: 'static>(&mut self, path: &str, handler: H) -> RouteOptions<'_> {
         self.add(None, path, handler)

@@ -70,5 +70,5 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p chyabrung --no-default-features --features hydrate --target wasm32-unknown-unknown
-      - run: cargo check -p fullstack-app --lib --target wasm32-unknown-unknown --no-default-features --features hydrate
+      - run: cargo check -p chyabrung-browser --target wasm32-unknown-unknown
+      - run: cd examples/fullstack-app && cargo run --manifest-path ../../Cargo.toml -p chyabrung-cli -- build --scripts

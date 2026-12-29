@@ -42,7 +42,7 @@ What it does:
    never in the shared `/tmp`.
 4. **Nginx**: installs a reverse-proxy site (keepalive upstream, WebSocket
    upgrade headers, `X-Forwarded-*`, unbuffered streaming for SSE and
-   streamed pages, long-cached `/assets/` and `/pkg/`), runs `nginx -t` and reloads.
+   streamed pages, long-cached `/assets/`), runs `nginx -t` and reloads.
 5. **TLS**: `certbot --nginx -d <domain> --redirect` the first time.
 
 Building on Windows: local builds produce Windows binaries. Use `build = "remote"`,

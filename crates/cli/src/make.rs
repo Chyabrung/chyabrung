@@ -349,49 +349,57 @@ impl Job for {ty} {{
     Ok(())
 }
 
-const WATCH_APP: &str = "println!(\"cargo:rerun-if-changed=app\");";
+const VIEW_LAYOUT: &str = r#"<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Home{% endblock %}</title>
+    <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+    {% block content %}{% endblock %}
+</body>
+</html>
+"#;
 
-/// `src` of a build script with [`WATCH_APP`] added, or `None` when it has no `fn main() {`.
-fn with_app_watch(src: &str) -> Option<String> {
-    if src.contains("rerun-if-changed=app\"") {
-        return Some(src.to_string());
-    }
-    let at = src.find("fn main() {")? + "fn main() {".len();
-    Some(format!("{}\n    {WATCH_APP}{}", &src[..at], &src[at..]))
+fn view_source(name: &str) -> String {
+    let title = name.replace(['.', '-', '_'], " ");
+    let title = title[..1].to_uppercase() + &title[1..];
+    format!(
+        "{{% extends \"layouts.app\" %}}\n\n{{% block title %}}{title}{{% endblock %}}\n\n{{% block content %}}\n    <h1>{title}</h1>\n{{% endblock %}}\n"
+    )
 }
 
-/// Make cargo rebuild when a page is added to `app/` (`file_routes!()` lists
-/// the pages at compile time). Creates or updates `build.rs`.
-pub fn watch_app_dir() -> CliResult {
-    let path = Path::new("build.rs");
-    let Ok(src) = std::fs::read_to_string(path) else {
-        return write_new(path, &format!("fn main() {{\n    {WATCH_APP}\n}}\n"));
-    };
-    match with_app_watch(&src) {
-        Some(new) if new == src => {}
-        Some(new) => {
-            std::fs::write(path, new).map_err(|e| format!("build.rs: {e}"))?;
-            crate::util::ok("build.rs now rebuilds the app when a page is added");
-        }
-        None => println!("  add this to `main` in build.rs so new pages are found: {WATCH_APP}"),
+const EDITOR_SETTINGS: &str = include_str!("../templates/blog/.vscode/settings.json");
+
+/// Tell VS Code that views are HTML; by their ending it takes them for Rust.
+pub fn highlight_views() -> CliResult {
+    let settings = Path::new(".vscode/settings.json");
+    match std::fs::read_to_string(settings) {
+        Err(_) => write_new(settings, EDITOR_SETTINGS)?,
+        Ok(s) if s.contains("views/**/*.chy.rs") => {}
+        Ok(_) => println!("  to color views as HTML in VS Code, add to .vscode/settings.json:\n      \"files.associations\": {{ \"**/views/**/*.chy.rs\": \"html\" }}"),
     }
     Ok(())
 }
 
-/// `chy make:page blog/[slug]`
-pub fn page(path: &str) -> CliResult {
-    let clean = path.trim_matches('/');
-    let dynamic = clean.contains('[');
-    let src = if dynamic {
-        "use chyabrung::prelude::*;\nuse chyabrung::ui::prelude::*;\n\npub async fn page(cx: PageContext) -> Result<impl IntoView> {\n    let params: serde_json::Value = cx.params()?;\n    Ok(view! { <h1>\"Params: \" {params.to_string()}</h1> })\n}\n".to_string()
-    } else {
-        format!(
-            "use chyabrung::ui::prelude::*;\n\npub fn page(cx: PageContext) -> impl IntoView {{\n    cx.title(\"{clean}\");\n    view! {{ <h1>\"{clean}\"</h1> }}\n}}\n"
-        )
-    };
-    let file = if clean.is_empty() { PathBuf::from("app/page.rs") } else { PathBuf::from(format!("app/{clean}/page.rs")) };
-    write_new(&file, &src)?;
-    watch_app_dir()
+/// `chy make:view posts.index`: `views/posts/index.chy.rs`, and the layout
+/// `views/layouts/app.chy.rs` when there is none.
+pub fn view(name: &str) -> CliResult {
+    let name = name.trim_end_matches(".chy.rs").replace(['/', '\\'], ".");
+    let valid = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    if !name.split('.').all(valid) {
+        return Err("a view name has letters, numbers, - and _, with dots for folders, e.g. `chy make:view posts.index`".into());
+    }
+    write_new(&PathBuf::from(format!("views/{}.chy.rs", name.replace('.', "/"))), &view_source(&name))?;
+    let layout = Path::new("views/layouts/app.chy.rs");
+    if !layout.exists() {
+        write_new(layout, VIEW_LAYOUT)?;
+    }
+    highlight_views()?;
+    println!("  show it with `view(\"{name}\", data! {{ }})` in a handler, or `route.view(\"/{}\", \"{name}\")`", name.replace('.', "/"));
+    Ok(())
 }
 
 /// `chy make:seeder users`
@@ -408,12 +416,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn build_script_watches_pages() {
-        let old = "fn main() {\n    println!(\"cargo:rerun-if-changed=migrations\");\n}\n";
-        let new = with_app_watch(old).unwrap();
-        assert!(new.contains("rerun-if-changed=app\"") && new.contains("rerun-if-changed=migrations"), "{new}");
-        assert_eq!(with_app_watch(&new).unwrap(), new);
-        assert!(with_app_watch("// nothing").is_none());
+    fn view_sources() {
+        let v = view_source("posts.index");
+        assert!(v.starts_with("{% extends \"layouts.app\" %}") && v.contains("<h1>Posts index</h1>"), "{v}");
+        assert!(view("../x").is_err() && view("a b").is_err() && view("").is_err());
     }
 
     #[test]

@@ -36,5 +36,5 @@ How a request finds its tenant: `acme.example.com` → the `acme` row of
 `tenants` → `Tenant` in handlers. `TenantDb` queries only that tenant's
 rows, so one tenant never sees another's data. Roles map to permissions in
 `permissions_for` in `src/lib.rs`, and handlers check them with
-`user.authorize("projects.create")`.
+`user.require_permission("projects.create")`.
 

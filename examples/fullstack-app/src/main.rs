@@ -2,27 +2,35 @@ use chyabrung::prelude::*;
 
 #[tokio::main]
 async fn main() {
-    if std::env::var_os("DATABASE_URL").is_none() {
-        std::env::set_var("DATABASE_URL", "sqlite://fullstack.db");
-    }
     chyabrung::config::load_dotenv();
     let db = Db::connect_env().await;
-    if let Err(e) = fullstack_app::migrator().run(&db).await {
+    let migrated = match fullstack_app::migrator() {
+        Ok(m) => m.run(&db).await.map(|_| ()),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = migrated {
         eprintln!("migrations failed: {e}");
         std::process::exit(1);
     }
-    let key = Key::from_env().unwrap_or_else(|_| Key::generate());
+    let key = match Key::from_env() {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
     let app = fullstack_app::app(db, key);
 
-    // `chy build --static` runs the binary with `--export <dir>`.
-    if let Some(dir) = chyabrung::ui::ssg::export_requested() {
-        let paths = fullstack_app::static_paths();
-        let result = match app.into_service() {
-            Ok(svc) => chyabrung::ui::ssg::export(&svc, &paths, &dir).await.map(|f| f.len()),
-            Err(e) => Err(e),
+    if let Some(dir) = chyabrung::ssg::export_requested() {
+        let svc = match app.into_service() {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
         };
-        match result {
-            Ok(n) => println!("exported {n} pages to {}", dir.display()),
+        match chyabrung::ssg::export(&svc, &fullstack_app::static_paths(), &dir).await {
+            Ok(files) => println!("exported {} pages to {}", files.len(), dir.display()),
             Err(e) => {
                 eprintln!("export failed: {e}");
                 std::process::exit(1);
@@ -30,5 +38,5 @@ async fn main() {
         }
         return;
     }
-    app.listen("0.0.0.0:2007").await;
+    app.serve().await;
 }

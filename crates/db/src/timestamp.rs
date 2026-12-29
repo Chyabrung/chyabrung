@@ -20,7 +20,7 @@
 //! the formats every supported database returns.
 
 use crate::value::Value;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::ops::Deref;
@@ -50,24 +50,7 @@ impl Timestamp {
     /// How long ago, in words: `just now`, `5 minutes ago`, `2 days ago`,
     /// or `in 3 hours` for a time in the future.
     pub fn ago(&self) -> String {
-        let secs = (Utc::now() - self.0).num_seconds();
-        let (future, secs) = (secs < 0, secs.unsigned_abs());
-        if secs < 45 {
-            return "just now".into();
-        }
-        let (n, unit) = match secs {
-            s if s < 3_600 => (s.div_ceil(60).max(1), "minute"),
-            s if s < 86_400 => (s / 3_600, "hour"),
-            s if s < 2_592_000 => (s / 86_400, "day"),
-            s if s < 31_536_000 => (s / 2_592_000, "month"),
-            s => (s / 31_536_000, "year"),
-        };
-        let words = format!("{n} {unit}{}", if n == 1 { "" } else { "s" });
-        if future {
-            format!("in {words}")
-        } else {
-            format!("{words} ago")
-        }
+        chyabrung_core::date::ago(self.0)
     }
 }
 
@@ -115,24 +98,7 @@ impl FromStr for Timestamp {
     /// `2024-05-01 10:00:00[.123][+00]` (taken as UTC without an offset) and
     /// plain dates (`2024-05-01`, midnight UTC).
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let t = s.trim();
-        if let Ok(d) = DateTime::parse_from_rfc3339(t) {
-            return Ok(Self(d.with_timezone(&Utc)));
-        }
-        for f in ["%Y-%m-%d %H:%M:%S%.f%#z", "%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%dT%H:%M:%S%.f%#z"] {
-            if let Ok(d) = DateTime::parse_from_str(t, f) {
-                return Ok(Self(d.with_timezone(&Utc)));
-            }
-        }
-        for f in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M"] {
-            if let Ok(d) = NaiveDateTime::parse_from_str(t, f) {
-                return Ok(Self(d.and_utc()));
-            }
-        }
-        if let Ok(d) = NaiveDate::parse_from_str(t, "%Y-%m-%d") {
-            return Ok(Self(d.and_hms_opt(0, 0, 0).unwrap_or_default().and_utc()));
-        }
-        Err(TimestampError(t.to_string()))
+        chyabrung_core::date::parse(s).map(Self).ok_or_else(|| TimestampError(s.trim().to_string()))
     }
 }
 

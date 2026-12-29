@@ -12,9 +12,3 @@ pub struct Post {
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
-
-impl Post {
-    pub fn can_be_changed_by(&self, user: &Identity, permission: &str) -> bool {
-        user.id == self.user_id.to_string() || user.can(permission)
-    }
-}

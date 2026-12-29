@@ -135,16 +135,31 @@ async fn show_post(post: Post) -> Post {
     post
 }
 
-fn ensure_owner(user: &Identity, post: &Post, permission: &str) -> Result<()> {
-    if user.id == post.user_id.to_string() || user.can(permission) {
-        Ok(())
-    } else {
-        Err(Error::forbidden("You can only change your own posts."))
+/// Who may change a post: its author, or someone with the permission.
+struct PostPolicy;
+
+#[policy]
+impl PostPolicy {
+    pub fn update(user: &Identity, post: &Post) -> Access {
+        Self::owner_or(user, post, "posts.update")
+    }
+    pub fn delete(user: &Identity, post: &Post) -> Access {
+        Self::owner_or(user, post, "posts.delete")
+    }
+}
+
+impl PostPolicy {
+    fn owner_or(user: &Identity, post: &Post, permission: &str) -> Access {
+        if user.id == post.user_id.to_string() || user.has_permission(permission) {
+            Access::allow()
+        } else {
+            Access::deny("You can only change your own posts.")
+        }
     }
 }
 
 async fn update_post(user: Auth, mut post: Post, input: PostInput) -> Result<Post> {
-    ensure_owner(&user, &post, "posts.update")?;
+    user.authorize(PostPolicy::update, &post).await?;
     post.title = input.title;
     post.body = input.body;
     post.published = input.published;
@@ -153,7 +168,7 @@ async fn update_post(user: Auth, mut post: Post, input: PostInput) -> Result<Pos
 }
 
 async fn delete_post(user: Auth, post: Post) -> Result<NoContent> {
-    ensure_owner(&user, &post, "posts.delete")?;
+    user.authorize(PostPolicy::delete, &post).await?;
     post.delete().await?;
     Cache::forget("stats").await?;
     Ok(NoContent)

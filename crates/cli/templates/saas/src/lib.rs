@@ -200,18 +200,18 @@ async fn me(user: Auth, tenant: Tenant) -> Json<serde_json::Value> {
 }
 
 async fn list_projects(user: Auth, db: TenantDb) -> Result<Json<Vec<serde_json::Value>>> {
-    user.authorize("projects.view")?;
+    user.require_permission("projects.view")?;
     Ok(Json(db.table("projects").select(&["id", "name"]).order_by("id").get().await?))
 }
 
 async fn create_project(user: Auth, db: TenantDb, input: NewProject) -> Result<Created<serde_json::Value>> {
-    user.authorize("projects.create")?;
+    user.require_permission("projects.create")?;
     let id = db.insert("projects", &json!({ "name": input.name, "created_at": chyabrung::db::model::now() })).await?;
     Ok(Created(json!({ "id": id, "name": input.name })))
 }
 
 async fn delete_project(user: Auth, db: TenantDb, Path(id): Path<i64>) -> Result<NoContent> {
-    user.authorize("projects.delete")?;
+    user.require_permission("projects.delete")?;
     match db.table("projects").where_("id", id).delete().await? {
         0 => Err(Error::not_found("Project not found")),
         _ => Ok(NoContent),
@@ -223,7 +223,7 @@ async fn members(db: TenantDb) -> Result<Json<Vec<Member>>> {
 }
 
 async fn invite(user: Auth, db: TenantDb, input: Invite) -> Result<Created<serde_json::Value>> {
-    user.authorize("members.invite")?;
+    user.require_permission("members.invite")?;
     let role = input.role.unwrap_or_else(|| "member".into());
     if !["admin", "member"].contains(&role.as_str()) {
         return Err(Error::unprocessable("role must be admin or member"));

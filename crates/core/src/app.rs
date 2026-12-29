@@ -52,6 +52,7 @@ pub struct App {
     max_connections: usize,
     openapi: Option<crate::openapi::OpenApi>,
     maintenance: Option<crate::maintenance::Maintenance>,
+    views: Option<crate::view::Views>,
 }
 
 impl Default for App {
@@ -87,6 +88,7 @@ impl App {
             max_connections: DEFAULT_MAX_CONNECTIONS,
             openapi: None,
             maintenance: None,
+            views: None,
         }
     }
 
@@ -164,6 +166,13 @@ impl App {
     /// Serve files from `dir` under the URL `prefix` (e.g. `/assets`).
     pub fn static_files(mut self, prefix: &str, dir: impl Into<PathBuf>) -> Self {
         self.router = crate::static_files::register(self.router, prefix, dir.into());
+        self
+    }
+
+    /// Set up the views folder: shared values, filters, functions. Not needed
+    /// for plain views in `views/`. See [`Views`](crate::Views).
+    pub fn views(mut self, views: crate::view::Views) -> Self {
+        self.views = Some(views);
         self
     }
 
@@ -246,6 +255,15 @@ impl App {
                 .endpoint(Some(Method::GET), cfg.spec_url(), spec_ep)
                 .endpoint(Some(Method::GET), cfg.docs_url(), page_ep);
         }
+        let has_views = self.views.is_some();
+        let views = self.views.take().unwrap_or_default();
+        let has_views = has_views || views.dir().is_dir();
+        if has_views {
+            let script: Endpoint = Arc::new(|_| Box::pin(async { crate::navigation::browser_js() }));
+            let router = std::mem::take(&mut self.router).endpoint(Some(Method::GET), crate::navigation::BROWSER_JS_PATH, script);
+            self.router = crate::static_files::register(router, crate::rust_script::URL, crate::rust_script::OUT_DIR.into());
+            self.global.push(Arc::new(crate::navigation::redirects_for_navigation));
+        }
         let mut extra = self.router.take_middleware();
         let compiled = Arc::new(self.router.compile()?);
         let names = compiled.names.clone();
@@ -268,8 +286,9 @@ impl App {
         Ok(AppService {
             inner: Arc::new(Inner {
                 direct,
+                has_views,
                 endpoint: wrap(chain, dispatch),
-                ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names }),
+                ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names, views }),
                 shutdown_timeout: self.shutdown_timeout,
                 header_read_timeout: self.header_read_timeout,
                 max_connections: self.max_connections,
@@ -361,6 +380,7 @@ fn exit_with_dev_parent() {
 struct Inner {
     /// Set when there is no global middleware: dispatch without boxing.
     direct: Option<Arc<CompiledRouter>>,
+    has_views: bool,
     endpoint: Endpoint,
     ctx: Arc<AppContext>,
     shutdown_timeout: Duration,
@@ -398,10 +418,19 @@ impl AppService {
         req.extensions_mut().insert(self.inner.ctx.clone());
         // In development, browser requests collect their SQL for the error page.
         let log = (html.is_some() && config::is_dev()).then(crate::debug::QueryLog::default);
+        let error_views = self.inner.has_views && html.is_some();
         let fut = async {
-            match &self.inner.direct {
+            if self.inner.has_views {
+                crate::view::share("path", req.uri().path());
+            }
+            let res = match &self.inner.direct {
                 Some(router) => router.dispatch(req).await,
                 None => (self.inner.endpoint)(req).await,
+            };
+            if error_views {
+                self.with_error_view(res)
+            } else {
+                res
             }
         };
         // The app's state is reachable from anywhere in this request
@@ -416,7 +445,8 @@ impl AppService {
             if let Some(report) = res.extensions().get::<ErrorReport>().cloned() {
                 let (mut parts, _) = res.into_parts();
                 let queries = log.and_then(|l| l.lock().ok().map(|q| q.clone())).unwrap_or_default();
-                let html = crate::dev_page::render_with_queries(&report, &method, path, config::is_dev(), &queries);
+                let mut html = crate::dev_page::render_with_queries(&report, &method, path, config::is_dev(), &queries);
+                html.push_str(&crate::navigation::live_reload());
                 let new = Html(html).into_response();
                 parts.headers.insert(
                     http::header::CONTENT_TYPE,
@@ -427,6 +457,22 @@ impl AppService {
             }
         }
         res
+    }
+
+    /// Show a failed page with the app's own error view, if it has one. In
+    /// development, server errors keep the page with the details.
+    fn with_error_view(&self, res: Response) -> Response {
+        let Some(report) = res.extensions().get::<ErrorReport>() else { return res };
+        if report.status.is_server_error() && config::is_dev() {
+            return res;
+        }
+        let Some(page) = self.inner.ctx.views.error_page(report) else { return res };
+        let (mut parts, _) = res.into_parts();
+        parts.extensions.remove::<ErrorReport>();
+        parts.headers.remove(http::header::CONTENT_LENGTH);
+        parts.headers.remove(http::header::CONTENT_ENCODING);
+        parts.headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/html; charset=utf-8"));
+        Response::from_parts(parts, Html(page).into_response().into_body())
     }
 
     /// Generate a URL for a named route.
