@@ -320,3 +320,41 @@ async fn session_logins_get_role_permissions_without_authenticate() {
     let res = svc.call(get("/posts/edit", Some(&c))).await;
     assert_eq!(res.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn invalid_browser_forms_go_back_to_the_form() {
+    use chyabrung_core::{FormState, ValidationErrors};
+    async fn save(Form(_): Form<Vec<(String, String)>>) -> Result<&'static str> {
+        let mut errors = ValidationErrors::new();
+        errors.add("title", "Taken");
+        Err(errors.into())
+    }
+    let svc = App::bare()
+        .middleware(sessions(Key::generate()))
+        .routes(|route| {
+            route.post("/save", save);
+            route.get("/state", |f: Option<Extension<FormState>>| async move {
+                f.map(|f| format!("{} {}", f.0.errors["title"][0], f.0.old["title"])).unwrap_or_default()
+            });
+        })
+        .into_service()
+        .unwrap();
+    let post = |accept: &str, referer: &str| {
+        let mut r = post_form("/save", "title=Hi&password=x".into(), "");
+        for (k, v) in [("accept", accept), ("host", "a.test"), ("referer", referer)] {
+            r.headers_mut().insert(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.parse().unwrap());
+        }
+        svc.call(r)
+    };
+    let res = post("text/html", "http://a.test/posts/new?x=1").await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    assert_eq!(res.headers()[header::LOCATION], "/posts/new?x=1");
+    let session = cookie_of(&res, "chy_session").unwrap();
+    let res = svc.call(get("/state", Some(&session))).await;
+    assert_eq!(res.into_body().to_text().await.unwrap(), "Taken Hi");
+
+    // API clients get the 422, and nobody is sent to another site.
+    assert_eq!(post("application/json", "http://a.test/x").await.status().as_u16(), 422);
+    assert_eq!(post("text/html", "http://evil.test/x").await.status().as_u16(), 422);
+    assert_eq!(post("text/html", "http://a.test//evil.test").await.headers()[header::LOCATION], "/evil.test");
+}

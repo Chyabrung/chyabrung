@@ -29,7 +29,11 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use chyabrung_core::extract::app_context;
 use chyabrung_core::middleware::{Middleware, Next};
-use chyabrung_core::{Cookie, Cookies, Error, FromRequestParts, IntoResponseParts, Request, Response, Result, SameSite};
+use chyabrung_core::form::SubmittedForm;
+use chyabrung_core::{
+    Cookie, Cookies, Error, ErrorReport, FormState, FromRequestParts, IntoResponse, IntoResponseParts, Redirect, Request, RequestExt,
+    Response, Result, SameSite,
+};
 use futures_util::future::BoxFuture;
 use http::request::Parts;
 use serde::de::DeserializeOwned;
@@ -427,6 +431,27 @@ impl SessionMiddleware {
     }
 }
 
+/// Where a failed form's messages and values wait for the next page.
+const FORM_KEY: &str = "_form";
+
+/// The page a browser submitted this form from (`None` for API calls and
+/// anything that is not a form). Only ever a path on this site.
+fn form_page(req: &Request) -> Option<String> {
+    let content_type = req.header("content-type")?.to_ascii_lowercase();
+    let is_form = content_type.starts_with("application/x-www-form-urlencoded") || content_type.starts_with("multipart/form-data");
+    if !is_form || !req.wants_html() {
+        return None;
+    }
+    let referer: http::Uri = req.header("referer")?.parse().ok()?;
+    let host = req.header("host").or_else(|| req.uri().authority().map(|a| a.as_str()))?;
+    if !referer.authority()?.as_str().eq_ignore_ascii_case(host) {
+        return None;
+    }
+    // One leading slash: `//evil.example` would leave the site.
+    let path = referer.path_and_query()?.as_str().trim_start_matches(['/', '\\']);
+    Some(format!("/{path}"))
+}
+
 impl Middleware for SessionMiddleware {
     fn handle(&self, mut req: Request, next: Next) -> BoxFuture<'static, Response> {
         let cfg = self.clone();
@@ -444,8 +469,16 @@ impl Middleware for SessionMiddleware {
                 inner.flashed = f;
                 inner.modified = true;
             }
+            if let Some(form) = inner.flashed.remove(FORM_KEY).and_then(|v| serde_json::from_value::<FormState>(v).ok()) {
+                req.extensions_mut().insert(form);
+            }
             let session = Session { inner: Arc::new(Mutex::new(inner)) };
             req.extensions_mut().insert(session.clone());
+            let submitted = SubmittedForm::default();
+            let form_page = form_page(&req);
+            if form_page.is_some() {
+                req.extensions_mut().insert(submitted.clone());
+            }
             if let Some(mut identity) = session.identity() {
                 if req.extensions().get::<Identity>().is_none() {
                     // Give role permissions from a `Roles` registry, as `authenticate()` does.
@@ -457,6 +490,16 @@ impl Middleware for SessionMiddleware {
                 }
             }
             let mut res = next(req).await;
+
+            // A browser form with invalid input: back to the form, with the messages.
+            if let Some(page) = form_page {
+                let failure = res.extensions().get::<ErrorReport>().and_then(|r| FormState::from_failure(r, &submitted));
+                if let Some(form) = failure {
+                    if session.flash(FORM_KEY, &form).is_ok() {
+                        res = Redirect::to(page).into_response();
+                    }
+                }
+            }
 
             let (id, prev, data, modified, destroyed) = {
                 let g = session.lock();

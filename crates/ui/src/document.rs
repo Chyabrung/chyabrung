@@ -4,6 +4,18 @@ use crate::pages::Meta;
 use chyabrung_core::dev_page::escape;
 use leptos::prelude::*;
 
+/// Starts islands and moves between pages without full page loads.
+pub(crate) const BROWSER_JS: &str = include_str!("browser.js");
+/// Where [`BROWSER_JS`] is served.
+pub(crate) const BROWSER_JS_PATH: &str = "/_chy/app.js";
+
+/// Marks where a layout's children start, so `browser.js` can replace them.
+pub(crate) fn slot_start(key: &str) -> String {
+    format!("<!--chy:slot {}-->", key.replace("--", "__").replace('>', "_"))
+}
+/// Marks where a layout's children end.
+pub(crate) const SLOT_END: &str = "<!--chy:end-->";
+
 /// Render a view to an HTML string inside a fresh reactive owner.
 pub fn render_to_string(f: impl FnOnce() -> AnyView) -> String {
     let owner = Owner::new();
@@ -28,6 +40,8 @@ pub struct Document {
     pub scripts: Vec<String>,
     /// URL of the wasm-bindgen JS module for islands hydration (e.g. `/pkg/app.js`).
     pub hydrate: Option<String>,
+    /// Move between pages without full page loads (on by default).
+    pub navigation: bool,
     /// `<body class>`.
     pub body_class: String,
 }
@@ -38,10 +52,7 @@ impl Default for Document {
         if std::path::Path::new("public/app.css").exists() {
             stylesheets.push("/assets/app.css".to_string());
         }
-        let hydrate = ["dist/pkg/app.js", "public/pkg/app.js"]
-            .iter()
-            .find(|p| std::path::Path::new(p).exists())
-            .map(|_| "/pkg/app.js".to_string());
+        let hydrate = std::path::Path::new("dist/pkg/app.js").exists().then(|| "/pkg/app.js".to_string());
         Self {
             lang: "en".into(),
             title: "Chyabrung".into(),
@@ -50,6 +61,7 @@ impl Default for Document {
             stylesheets,
             scripts: Vec::new(),
             hydrate,
+            navigation: true,
             body_class: String::new(),
         }
     }
@@ -90,6 +102,12 @@ impl Document {
         self.hydrate = Some(js.into());
         self
     }
+    /// Turn off (`false`) moving between pages without full page loads.
+    /// For a single link or form, add the `data-reload` attribute instead.
+    pub fn navigation(mut self, on: bool) -> Self {
+        self.navigation = on;
+        self
+    }
     /// Set the body class.
     pub fn body_class(mut self, c: impl Into<String>) -> Self {
         self.body_class = c.into();
@@ -121,7 +139,13 @@ impl Document {
             h.push_str(&format!(" class=\"{}\"", escape(&self.body_class)));
         }
         h.push('>');
+        h.push_str(&slot_start("body"));
         h
+    }
+
+    /// The end of the page's content, scripts and closing tags.
+    pub(crate) fn end(&self) -> String {
+        format!("{SLOT_END}{}", self.close())
     }
 
     /// Scripts and closing tags.
@@ -130,11 +154,15 @@ impl Document {
         for s in &self.scripts {
             h.push_str(&format!("<script defer src=\"{}\"></script>", escape(s)));
         }
-        if let Some(js) = &self.hydrate {
-            h.push_str(&format!(
-                "<script type=\"module\">import init, {{ hydrate }} from '{}'; init().then(() => hydrate && hydrate());</script>",
-                escape(js)
-            ));
+        if self.navigation || self.hydrate.is_some() {
+            h.push_str(&format!("<script defer src=\"{BROWSER_JS_PATH}?v={}\"", env!("CARGO_PKG_VERSION")));
+            if self.navigation {
+                h.push_str(" data-nav");
+            }
+            if let Some(js) = &self.hydrate {
+                h.push_str(&format!(" data-islands=\"{}\"", escape(js)));
+            }
+            h.push_str("></script>");
         }
         if let Ok(url) = std::env::var("CHY_LIVE_RELOAD") {
             h.push_str(&format!(

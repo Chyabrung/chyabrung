@@ -43,8 +43,22 @@ fn pages() -> Pages {
             dirs: &["", "slow"],
             kind: PageFn::Async(Arc::new(|_cx| {
                 Box::pin(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
                     Ok(view! { <p>"done"</p> }.into_any())
+                })
+            })),
+            static_params: None,
+        })
+        .page(PageDef {
+            path: "/slow/{ms}",
+            dirs: &["", "slow"],
+            kind: PageFn::Async(Arc::new(|cx: PageContext| {
+                Box::pin(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(cx.params()?)).await;
+                    cx.title("A & B");
+                    let state: Option<u8> = chyabrung_core::extract::current_state();
+                    assert_eq!(state, Some(7), "the app is reachable while streaming");
+                    Err(Error::not_found("gone"))
                 })
             })),
             static_params: None,
@@ -52,7 +66,7 @@ fn pages() -> Pages {
 }
 
 fn svc() -> AppService {
-    App::bare().pages(pages()).into_service().unwrap()
+    App::bare().state(7u8).pages(pages()).into_service().unwrap()
 }
 
 async fn get(svc: &AppService, path: &str) -> (u16, String) {
@@ -97,6 +111,56 @@ async fn streaming_loading() {
 }
 
 #[tokio::test]
+async fn failing_pages_with_a_loading_view_use_error_rs() {
+    let s = svc();
+    let (status, html) = get(&s, "/slow/0").await;
+    assert_eq!(status, 404, "an error before streaming starts keeps its status");
+    assert!(html.contains("Oops ") && !html.contains("Loading..."), "{html}");
+    let (status, html) = get(&s, "/slow/150").await;
+    assert_eq!(status, 200);
+    assert!(html.contains("Loading...") && html.contains("Oops "), "{html}");
+    assert!(html.contains("data-title=\"A &amp; B\""), "{html}");
+}
+
+#[tokio::test]
+async fn navigation_script_and_slots() {
+    let s = svc();
+    let (_, html) = get(&s, "/").await;
+    assert!(html.contains("<!--chy:slot body--><div class=\"shell\">"), "{html}");
+    assert!(html.contains("<!--chy:slot /--><h1>Hello "), "{html}");
+    assert_eq!(html.matches("<!--chy:end-->").count(), 2);
+    assert!(html.contains("src=\"/_chy/app.js?v=") && html.contains(" data-nav"), "{html}");
+    let (status, js) = get(&s, "/_chy/app.js").await;
+    assert_eq!(status, 200);
+    assert!(js.contains("startIslands"));
+
+    let s = App::bare().pages(pages().document(Document::new().navigation(false))).into_service().unwrap();
+    assert!(!get(&s, "/").await.1.contains("/_chy/app.js"));
+}
+
+#[tokio::test]
+async fn navigation_gets_redirects_in_a_header() {
+    let s = App::bare()
+        .pages(pages())
+        .routes(|r| {
+            r.get("/out", || async { chyabrung_core::Redirect::to("https://example.com/") });
+        })
+        .into_service()
+        .unwrap();
+    let req = |nav: bool| {
+        let mut b = http::Request::builder().uri("/out");
+        if nav {
+            b = b.header("x-chy-nav", "1");
+        }
+        b.body(Body::empty()).unwrap()
+    };
+    let res = s.call(req(true)).await;
+    assert_eq!(res.status().as_u16(), 204);
+    assert_eq!(res.headers()["x-chy-location"], "https://example.com/");
+    assert_eq!(s.call(req(false)).await.status().as_u16(), 303);
+}
+
+#[tokio::test]
 async fn not_found_page() {
     let (status, html) = get(&svc(), "/missing").await;
     assert_eq!(status, 404);
@@ -114,6 +178,7 @@ async fn static_export() {
     assert_eq!(files.len(), 4);
     let html = std::fs::read_to_string(dir.path().join("users").join("2").join("index.html")).unwrap();
     assert!(html.contains("user "));
+    assert!(dir.path().join("_chy").join("app.js").is_file());
 }
 
 // A hand-registered server function (what `#[server]` generates).

@@ -29,11 +29,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Create a new app from a template (api, blog, saas)
+    /// Create a new app from a template (api, blog, fullstack, saas)
     New {
         /// App name (directory)
         name: String,
-        /// Template: api, blog or saas
+        /// Template: api, blog, fullstack (pages with islands) or saas
         #[arg(short, long, default_value = "api")]
         template: String,
         /// Path to a local Chyabrung checkout to depend on

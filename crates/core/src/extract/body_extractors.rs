@@ -2,6 +2,7 @@
 
 use super::{read_body, FromRequest, FromRequestParts};
 use crate::error::{Error, Result};
+use crate::form::SubmittedForm;
 use crate::request::Request;
 use crate::response::Json;
 use http::request::Parts;
@@ -110,7 +111,11 @@ impl<T: DeserializeOwned + Send> FromRequest for Form<T> {
                 "Expected request with `Content-Type: application/x-www-form-urlencoded`",
             ));
         }
+        let submitted = req.extensions().get::<SubmittedForm>().cloned();
         let bytes = read_body(req).await?;
+        if let Some(s) = submitted {
+            s.remember(&bytes);
+        }
         serde_urlencoded::from_bytes(&bytes)
             .map(Form)
             .map_err(|e| Error::unprocessable(format!("Invalid form data: {e}")))

@@ -1,7 +1,6 @@
 //! Server-side setup: routes, migrations and middleware.
 
 use chyabrung::prelude::*;
-use std::collections::HashMap;
 
 mod routes {
     chyabrung::ui::file_routes!();
@@ -12,15 +11,16 @@ pub fn migrator() -> Migrator {
     chyabrung::db::migrations!()
 }
 
+#[derive(Deserialize, Validate)]
+struct NewTodo {
+    #[validate(required, max = 200, message = "Please enter a title")]
+    title: String,
+}
+
 /// Classic HTML form handler (works without JavaScript).
-async fn create_todo(db: Db, session: Session, Form(form): Form<HashMap<String, String>>) -> Result<Redirect> {
-    let title = form.get("title").map(|t| t.trim().to_string()).unwrap_or_default();
-    if title.is_empty() {
-        session.flash("error", "Please enter a title")?;
-    } else {
-        db.table("todos").insert(&json!({ "title": title, "done": false })).await?;
-        session.flash("success", "Todo added")?;
-    }
+async fn create_todo(db: Db, session: Session, input: NewTodo) -> Result<Redirect> {
+    db.table("todos").insert(&json!({ "title": input.title.trim(), "done": false })).await?;
+    session.flash("success", "Todo added")?;
     Ok(Redirect::to("/"))
 }
 

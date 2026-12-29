@@ -18,33 +18,13 @@ use crate::identity::Identity;
 use crate::session::{FromSession, Session};
 use chyabrung_core::middleware::{Middleware, Next};
 use chyabrung_core::{
-    Body, Cookie, Cookies, Error, FromRequestParts, Multipart, IntoResponse, IntoResponseParts, Request, RequestExt, Response,
-    Result, SameSite,
+    Body, Cookie, Cookies, Error, Multipart, IntoResponse, IntoResponseParts, Request, RequestExt, Response,
+    SameSite,
 };
 use futures_util::future::BoxFuture;
-use http::request::Parts;
 use http::{Method, StatusCode};
 
-/// The CSRF token for the current request; render it into forms.
-#[derive(Debug, Clone)]
-pub struct CsrfToken(pub String);
-
-impl CsrfToken {
-    /// A hidden form input with the token.
-    pub fn field(&self) -> String {
-        format!("<input type=\"hidden\" name=\"_token\" value=\"{}\">", chyabrung_core::dev_page::escape(&self.0))
-    }
-}
-
-impl FromRequestParts for CsrfToken {
-    async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
-        parts
-            .extensions
-            .get::<CsrfToken>()
-            .cloned()
-            .ok_or_else(|| Error::internal("No CSRF token: add `.middleware(csrf())` to your app"))
-    }
-}
+pub use chyabrung_core::form::CsrfToken;
 
 /// CSRF middleware.
 #[derive(Debug, Clone)]

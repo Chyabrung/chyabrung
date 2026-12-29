@@ -10,6 +10,7 @@
 //! `chy build --static` runs your app with `--export <dir>`; call
 //! [`export_requested`] at startup to support it.
 
+use crate::document::{BROWSER_JS, BROWSER_JS_PATH};
 use chyabrung_core::{AppService, Body, Error, Result};
 use std::path::{Path, PathBuf};
 
@@ -52,6 +53,12 @@ pub async fn export(service: &AppService, paths: &[String], out_dir: impl AsRef<
         tracing::info!("exported {path} -> {}", file.display());
         written.push(file);
     }
+    // The script the exported pages load.
+    let script = out_dir.join(BROWSER_JS_PATH.trim_start_matches('/'));
+    if let Some(parent) = script.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    tokio::fs::write(&script, BROWSER_JS).await?;
     Ok(written)
 }
 

@@ -31,7 +31,7 @@ Optional tools, used automatically when present:
 ## 2. Create an app
 
 ```sh
-chy new hello-blog --template blog     # or: api, saas
+chy new hello-blog --template blog     # or: api, fullstack, saas
 cd hello-blog
 chy migrate                            # applies migrations/*.sql
 chy db:seed                            # runs database/seeds/*.sql

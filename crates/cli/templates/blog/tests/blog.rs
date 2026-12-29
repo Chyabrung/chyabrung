@@ -25,6 +25,23 @@ async fn write_and_read_a_post() {
     c.get("/posts/missing").html().send().await.assert_not_found();
 }
 
+#[chyabrung::test]
+async fn invalid_post_goes_back_to_the_form() {
+    let c = client().await;
+    c.get("/posts/new").html().send().await.assert_ok();
+    c.post("/posts")
+        .html()
+        .csrf()
+        .header("host", "blog.test")
+        .header("referer", "http://blog.test/posts/new")
+        .form(&[("title", "Keep me"), ("body", "")])
+        .send()
+        .await
+        .assert_redirect("/posts/new");
+    c.get("/posts/new").html().send().await.assert_see("The body field is required.").assert_see("value=\"Keep me\"");
+    c.get("/posts/new").html().send().await.assert_dont_see("field is required");
+}
+
 #[test]
 fn slugs() {
     assert_eq!({{crate_name}}::slugify("Hello, World! 2024"), "hello-world-2024");

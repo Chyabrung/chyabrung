@@ -40,8 +40,35 @@ pub fn cargo_build(release: bool, features: Option<&str>) -> CliResult<PathBuf> 
     exe.ok_or_else(|| "cargo produced no binary (is this an application crate?)".into())
 }
 
+/// Build the server and, for apps with islands, the browser bundle. They use
+/// separate folders in `target/`, so both run at once. A failing bundle is
+/// reported but does not stop the server.
+fn build_all(features: Option<&str>) -> CliResult<PathBuf> {
+    std::thread::scope(|s| {
+        let wasm = crate::build::supports_hydration().then(|| s.spawn(|| crate::build::build_wasm(false)));
+        let exe = cargo_build(false, features);
+        if let Some(Ok(Err(e))) = wasm.map(|w| w.join()) {
+            eprintln!("islands were not rebuilt: {e}");
+        }
+        exe
+    })
+}
+
+/// Copy the built binary to `chy-dev/` next to it and return the copy.
+/// Windows locks a running program's file, so running the original would make
+/// every rebuild fail.
+fn dev_copy(exe: &Path) -> CliResult<PathBuf> {
+    let dir = exe.with_file_name("chy-dev");
+    let copy = dir.join(exe.file_name().unwrap_or_default());
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::copy(exe, &copy))
+        .map_err(|e| format!("cannot copy the app to {}: {e}", copy.display()))?;
+    Ok(copy)
+}
+
 fn spawn_app(exe: &Path, reload_url: &str) -> CliResult<Child> {
-    Command::new(exe)
+    let exe = dev_copy(exe)?;
+    Command::new(&exe)
         .env("APP_ENV", std::env::var("APP_ENV").unwrap_or_else(|_| "development".into()))
         .env("CHY_LIVE_RELOAD", reload_url)
         // The app exits when this pipe closes, i.e. when `chy dev` ends in
@@ -122,7 +149,7 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
     }
 
     step("building…");
-    let mut child = match cargo_build(false, features) {
+    let mut child = match build_all(features) {
         Ok(exe) => Some(spawn_app(&exe, &reload_url)?),
         Err(e) => {
             eprintln!("{e} — waiting for changes");
@@ -143,7 +170,7 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
             }
         }
         step("change detected, rebuilding…");
-        match cargo_build(false, features) {
+        match build_all(features) {
             Ok(exe) => {
                 if let Some(mut c) = child.take() {
                     let _ = c.kill();

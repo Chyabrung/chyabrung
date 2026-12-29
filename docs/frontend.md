@@ -41,8 +41,15 @@ App::new()
     .pages(routes::pages().document(Document::new().title("Shop").title_template("%s · Shop")))
 ```
 
-`chy make:page blog/[slug]` creates a page file. `file_routes!` runs at
-compile time, so `chy dev` picks up new files on the next rebuild.
+`chy make:page blog/[slug]` creates a page file. `file_routes!` lists the
+pages at compile time, so `build.rs` must tell cargo to watch `app/`
+(`chy make:page` and the templates set this up):
+
+```rust
+fn main() {
+    println!("cargo:rerun-if-changed=app");
+}
+```
 
 ## Pages
 
@@ -78,8 +85,59 @@ pub fn static_params() -> Vec<Vec<(&'static str, String)>> {
 
 `PageContext` gives you `param`, `params::<T>()`, `query::<T>()`,
 `state::<T>()`, `extension::<T>()` (e.g. `Session`, `CsrfToken`,
-`Identity`), `extract::<T>()` for any extractor, `headers()`, `title`,
+`Identity`), `extract::<T>()` for any extractor, `form()`, `headers()`, `title`,
 `meta_tag` and `status`.
+
+## Navigation without page reloads
+
+Links and forms work like in a single-page app, with nothing to set up. A
+small script fetches the next page and replaces only the part that changed.
+Layouts shared by both pages stay as they are, and so do the islands in them.
+Every page is still a normal server-rendered page, so it also works without
+JavaScript.
+
+- `data-reload` on a link, a form or anything around them does a normal page
+  load instead: `<a href="/report" data-reload>`.
+- `Document::new().navigation(false)` turns it off for the whole app.
+- `<html>` has a `data-loading` attribute while a page loads, for a progress bar.
+- Scripts that set up elements should run on the `chy:load` event of
+  `document`, which fires after the first page and every later one.
+
+## Forms
+
+```rust
+// app/posts/new/page.rs
+pub fn page(cx: PageContext) -> impl IntoView {
+    let form = cx.form();
+    view! {
+        <form method="post" action="/posts">
+            {form.csrf()}
+            <input name="title" value=form.old("title") />
+            <p class="text-red-700">{form.error("title")}</p>
+            <button>"Publish"</button>
+        </form>
+    }
+}
+```
+
+```rust
+#[derive(Deserialize, Validate)]
+struct NewPost {
+    #[validate(required, max = 200)]
+    title: String,
+}
+
+async fn create_post(input: NewPost) -> Result<Redirect> {
+    let post = Post::create(&json!({ "title": input.title })).await?;
+    Ok(Redirect::to(format!("/posts/{}", post.id)))
+}
+```
+
+When the input is invalid, the browser goes back to the form, which shows
+the messages and what was typed. This needs `sessions(key)` and, for the
+token, `csrf()`. API clients get the `422` JSON as usual. For edit forms use
+`form.old_or("title", &post.title)`. Passwords are never filled in again,
+and without JavaScript neither are values too long for the session cookie.
 
 ## Layouts, loading and errors
 
@@ -100,9 +158,11 @@ pub fn not_found() -> impl IntoView { view! { <h1>"Not found"</h1> } }
 ```
 
 Layouts nest from the root down. When an async page has a `loading.rs` in
-its folder (or a parent), the response is **streamed**. The document, the
+its folder (or a parent), the response is **streamed**
+when the page takes longer than 100 ms. The document, the
 layouts and the loading view are sent at once. The page content follows when
-its data is ready and replaces the loading view in place. Without a
+its data is ready and replaces the loading view in place. A page that fails after
+streaming started shows `error.rs` too, but the status stays `200`. Without a
 `loading.rs`, the server waits and sends the complete page.
 
 ## Islands and signals
@@ -158,7 +218,8 @@ compiled for both targets. They're plain `Serialize + Deserialize` Rust types.
 
 ## Hydration build
 
-For islands to become interactive, build the browser bundle. In `Cargo.toml`:
+`chy new my-app --template fullstack` creates an app with all of this set up.
+To add islands to an existing app, set up the browser bundle. In `Cargo.toml`:
 
 ```toml
 [lib]
@@ -182,7 +243,8 @@ In `src/lib.rs`:
 pub fn hydrate() { chyabrung::ui::hydrate_islands(); }
 ```
 
-`chy build` then compiles `--target wasm32-unknown-unknown --features hydrate`,
+`chy dev` rebuilds the bundle on every change. `chy build` compiles it for
+production with `--target wasm32-unknown-unknown --features hydrate`,
 runs `wasm-bindgen` into `dist/pkg/` and optimizes with `wasm-opt` if
 installed. Pages automatically load `/pkg/app.js` when `dist/pkg/app.js` exists.
 Without the bundle, pages still render fully on the server; islands just

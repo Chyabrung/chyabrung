@@ -349,6 +349,35 @@ impl Job for {ty} {{
     Ok(())
 }
 
+const WATCH_APP: &str = "println!(\"cargo:rerun-if-changed=app\");";
+
+/// `src` of a build script with [`WATCH_APP`] added, or `None` when it has no `fn main() {`.
+fn with_app_watch(src: &str) -> Option<String> {
+    if src.contains("rerun-if-changed=app\"") {
+        return Some(src.to_string());
+    }
+    let at = src.find("fn main() {")? + "fn main() {".len();
+    Some(format!("{}\n    {WATCH_APP}{}", &src[..at], &src[at..]))
+}
+
+/// Make cargo rebuild when a page is added to `app/` (`file_routes!()` lists
+/// the pages at compile time). Creates or updates `build.rs`.
+pub fn watch_app_dir() -> CliResult {
+    let path = Path::new("build.rs");
+    let Ok(src) = std::fs::read_to_string(path) else {
+        return write_new(path, &format!("fn main() {{\n    {WATCH_APP}\n}}\n"));
+    };
+    match with_app_watch(&src) {
+        Some(new) if new == src => {}
+        Some(new) => {
+            std::fs::write(path, new).map_err(|e| format!("build.rs: {e}"))?;
+            crate::util::ok("build.rs now rebuilds the app when a page is added");
+        }
+        None => println!("  add this to `main` in build.rs so new pages are found: {WATCH_APP}"),
+    }
+    Ok(())
+}
+
 /// `chy make:page blog/[slug]`
 pub fn page(path: &str) -> CliResult {
     let clean = path.trim_matches('/');
@@ -362,8 +391,7 @@ pub fn page(path: &str) -> CliResult {
     };
     let file = if clean.is_empty() { PathBuf::from("app/page.rs") } else { PathBuf::from(format!("app/{clean}/page.rs")) };
     write_new(&file, &src)?;
-    println!("  `file_routes!()` picks it up on the next build (touch src/main.rs if needed)");
-    Ok(())
+    watch_app_dir()
 }
 
 /// `chy make:seeder users`
@@ -378,6 +406,15 @@ pub fn seeder(name: &str) -> CliResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn build_script_watches_pages() {
+        let old = "fn main() {\n    println!(\"cargo:rerun-if-changed=migrations\");\n}\n";
+        let new = with_app_watch(old).unwrap();
+        assert!(new.contains("rerun-if-changed=app\"") && new.contains("rerun-if-changed=migrations"), "{new}");
+        assert_eq!(with_app_watch(&new).unwrap(), new);
+        assert!(with_app_watch("// nothing").is_none());
+    }
 
     #[test]
     fn mail_templates() {

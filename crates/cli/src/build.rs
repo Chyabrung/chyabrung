@@ -56,24 +56,29 @@ fn target_dir() -> String {
         .unwrap_or_else(|| "target".into())
 }
 
-fn build_wasm() -> CliResult {
+pub(crate) fn build_wasm(release: bool) -> CliResult {
     step("building WASM islands (wasm32-unknown-unknown, feature `hydrate`)");
     if !which("wasm-bindgen") {
         return Err("wasm-bindgen CLI not found: `cargo install wasm-bindgen-cli` (and `rustup target add wasm32-unknown-unknown`)".into());
     }
-    exec(Command::new("cargo").args([
+    let mut cargo = Command::new("cargo");
+    cargo.args([
         "build",
         "--lib",
-        "--release",
         "--target",
         "wasm32-unknown-unknown",
         "--no-default-features",
         "--features",
         "hydrate",
-    ]))?;
-    let wasm = format!("{}/wasm32-unknown-unknown/release/{}.wasm", target_dir(), lib_name()?);
+    ]);
+    if release {
+        cargo.arg("--release");
+    }
+    exec(&mut cargo)?;
+    let profile = if release { "release" } else { "debug" };
+    let wasm = format!("{}/wasm32-unknown-unknown/{profile}/{}.wasm", target_dir(), lib_name()?);
     exec(Command::new("wasm-bindgen").args([&wasm, "--target", "web", "--out-dir", "dist/pkg", "--out-name", "app", "--no-typescript"]))?;
-    if which("wasm-opt") {
+    if release && which("wasm-opt") {
         let _ = exec(Command::new("wasm-opt").args(["-Oz", "dist/pkg/app_bg.wasm", "-o", "dist/pkg/app_bg.wasm"]));
     }
     ok("dist/pkg/app.js + app_bg.wasm");
@@ -84,7 +89,7 @@ fn build_wasm() -> CliResult {
 pub fn run_build(static_site: bool, wasm: bool) -> CliResult {
     build_css()?;
     if wasm && supports_hydration() {
-        build_wasm()?;
+        build_wasm(true)?;
     }
     step("building release binary");
     let exe = crate::dev::cargo_build(true, None)?;

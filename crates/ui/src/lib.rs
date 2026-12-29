@@ -6,6 +6,9 @@
 //!   `app/users/[id]/page.rs` → `/users/{id}`, layouts, loading and error pages.
 //! - **Server-side rendering** of every page, with **streaming** of
 //!   `loading.rs` while async pages fetch data.
+//! - **Navigation without page loads**: links and forms replace only the part
+//!   of the page that changed.
+//! - **Forms** with [`PageContext::form`]: CSRF token, messages and typed values.
 //! - **Islands hydration**: mark interactive components `#[island]` and they
 //!   hydrate in the browser with full signal reactivity.
 //! - **Server functions** with `#[server]`: call backend code from components.
@@ -40,6 +43,8 @@ pub use errors::{PageError, ServerFnError};
 #[cfg(not(target_arch = "wasm32"))]
 mod document;
 #[cfg(not(target_arch = "wasm32"))]
+mod form;
+#[cfg(not(target_arch = "wasm32"))]
 mod pages;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ssg;
@@ -48,6 +53,8 @@ pub mod tailwind;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use document::{render_to_string, Document};
+#[cfg(not(target_arch = "wasm32"))]
+pub use form::PageForm;
 #[cfg(not(target_arch = "wasm32"))]
 pub use pages::{AppUiExt, ErrorFn, LayoutFn, LoadingFn, PageContext, PageDef, PageFn, Pages};
 

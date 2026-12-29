@@ -141,7 +141,7 @@ as a field too. Requests with a `Bearer` token (APIs) are exempt (they don't
 use the session login, only the token), and
 `.exempt("/webhooks")` skips `/webhooks` and everything below it.
 Read the token in handlers with the `CsrfToken` extractor (`token.field()`
-renders the hidden input), or in pages with `cx.extension::<CsrfToken>()`.
+renders the hidden input), or in pages with `{cx.form().csrf()}` (see [Forms](frontend.md#forms)).
 Server functions called from islands send the header automatically. Server
 functions also only accept `Content-Type: application/json`, which browsers
 cannot send cross-site without a CORS preflight.

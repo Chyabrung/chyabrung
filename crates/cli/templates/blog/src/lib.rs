@@ -1,5 +1,4 @@
 use chyabrung::prelude::*;
-use std::collections::HashMap;
 
 pub mod routes;
 
@@ -26,15 +25,7 @@ struct NewPost {
     body: String,
 }
 
-async fn create_post(session: Session, Form(form): Form<HashMap<String, String>>) -> Result<Redirect> {
-    let input = NewPost {
-        title: form.get("title").cloned().unwrap_or_default(),
-        body: form.get("body").cloned().unwrap_or_default(),
-    };
-    if let Err(e) = input.validate() {
-        session.flash("error", &e.to_string())?;
-        return Ok(Redirect::to("/posts/new"));
-    }
+async fn create_post(input: NewPost) -> Result<Redirect> {
     let slug = slugify(&input.title);
     Post::create(&json!({ "slug": slug, "title": input.title, "body": input.body }))
         .await?;

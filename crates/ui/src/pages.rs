@@ -1,15 +1,18 @@
 //! Pages, layouts and the per-request [`PageContext`].
 
-use crate::document::{render_to_string, Document};
+use crate::document::{render_to_string, slot_start, Document, BROWSER_JS, BROWSER_JS_PATH, SLOT_END};
 use crate::errors::PageError;
+use crate::form::PageForm;
 use bytes::Bytes;
 use chyabrung_core::extract::state_from_parts;
+use chyabrung_core::middleware::Next;
 use chyabrung_core::{App, Body, Error, FromRequestParts, Html, IntoResponse, PathParams, Request, RequestExt, Response, Result};
 use futures_util::future::BoxFuture;
 use futures_util::StreamExt;
 use http::request::Parts;
 use http::{Method, StatusCode};
 use leptos::prelude::*;
+use leptos::tachys::html::InertElement;
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -136,6 +139,10 @@ impl PageContext {
     pub fn extension<T: Clone + Send + Sync + 'static>(&self) -> Option<T> {
         self.inner.extensions.get::<T>().cloned()
     }
+    /// The CSRF token, messages and typed values for the page's form.
+    pub fn form(&self) -> PageForm {
+        PageForm { token: self.extension(), state: self.extension() }
+    }
     /// Run any extractor (`Auth`, `Session`, `Cookies`, ...).
     pub async fn extract<T: FromRequestParts>(&self) -> Result<T> {
         let mut parts = self.parts();
@@ -239,16 +246,18 @@ impl Pages {
         out
     }
 
-    fn layouts_for(&self, dirs: &[&str]) -> Vec<LayoutFn> {
-        dirs.iter().filter_map(|d| self.layouts.get(*d).cloned()).collect()
+    fn layouts_for(&self, dirs: &[&str]) -> Vec<(String, LayoutFn)> {
+        dirs.iter().filter_map(|d| Some((format!("/{d}"), self.layouts.get(*d)?.clone()))).collect()
     }
     fn nearest<T: Clone>(map: &HashMap<String, T>, dirs: &[&str]) -> Option<T> {
         dirs.iter().rev().find_map(|d| map.get(*d).cloned())
     }
 }
 
-fn wrap(layouts: &[LayoutFn], inner: AnyView) -> AnyView {
-    layouts.iter().rev().fold(inner, |acc, l| l(acc))
+fn wrap(layouts: &[(String, LayoutFn)], inner: AnyView) -> AnyView {
+    layouts.iter().rev().fold(inner, |acc, (key, layout)| {
+        layout((InertElement::new(slot_start(key)), acc, InertElement::new(SLOT_END)).into_any())
+    })
 }
 
 fn default_error(e: PageError) -> AnyView {
@@ -275,7 +284,11 @@ fn html_response(status: StatusCode, html: String) -> Response {
     res
 }
 
-const SWAP_SCRIPT: &str = "<script>(function(){var t=document.getElementById('chy-resolved');var s=document.getElementById('chy-suspense');if(t&&s){s.replaceWith(t.content.cloneNode(true));t.remove();}})();</script>";
+/// How long to wait for an async page before streaming its `loading.rs`.
+/// Pages ready sooner are sent whole: no flicker, and errors get their status.
+const STREAM_AFTER: std::time::Duration = std::time::Duration::from_millis(100);
+
+const SWAP_SCRIPT: &str = "<script>(function(){var t=document.getElementById('chy-resolved');var s=document.getElementById('chy-suspense');if(t&&s){s.replaceWith(t.content.cloneNode(true));if(t.dataset.title)document.title=t.dataset.title;t.remove();}})();</script>";
 
 async fn serve_page(pages: Arc<Pages>, idx: usize, req: Request) -> Response {
     let def = pages.defs[idx].clone();
@@ -284,18 +297,16 @@ async fn serve_page(pages: Arc<Pages>, idx: usize, req: Request) -> Response {
     let layouts = pages.layouts_for(def.dirs);
     let error_view = Pages::nearest(&pages.errors, def.dirs);
     let doc = pages.document.clone();
+    let show_error = move |e: PageError| match &error_view {
+        Some(f) => f(e),
+        None => default_error(e),
+    };
     let render_error = {
         let layouts = layouts.clone();
+        let show_error = show_error.clone();
         move |e: Error| {
             let pe = page_error(&e);
-            let ev = error_view.clone();
-            let body = render_to_string(|| {
-                let v = match &ev {
-                    Some(f) => f(pe.clone()),
-                    None => default_error(pe.clone()),
-                };
-                wrap(&layouts, v)
-            });
+            let body = render_to_string(|| wrap(&layouts, show_error(pe.clone())));
             (StatusCode::from_u16(pe.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), body)
         }
     };
@@ -305,57 +316,84 @@ async fn serve_page(pages: Arc<Pages>, idx: usize, req: Request) -> Response {
             let body = render_to_string(|| wrap(&layouts, f(cx2)));
             let meta = cx.take_meta();
             let status = meta.status.unwrap_or(StatusCode::OK);
-            html_response(status, format!("{}{body}{}", doc.open(&meta), doc.close()))
+            html_response(status, format!("{}{body}{}", doc.open(&meta), doc.end()))
         }
-        PageFn::Async(f) => match Pages::nearest(&pages.loading, def.dirs) {
-            None => match f(cx.clone()).await {
-                Ok(view) => {
-                    let body = render_to_string(|| wrap(&layouts, view));
-                    let meta = cx.take_meta();
-                    html_response(meta.status.unwrap_or(StatusCode::OK), format!("{}{body}{}", doc.open(&meta), doc.close()))
-                }
-                Err(e) => {
-                    let (status, body) = render_error(e);
-                    let meta = cx.take_meta();
-                    html_response(status, format!("{}{body}{}", doc.open(&meta), doc.close()))
-                }
-            },
-            Some(loading) => {
-                // Stream: shell + loading view now, the page when it resolves.
-                let shell = render_to_string(|| {
-                    let slot = view! { <div id="chy-suspense">{loading()}</div> }.into_any();
-                    wrap(&layouts, slot)
-                });
-                let first = format!("{}{shell}", doc.open(&cx.take_meta()));
-                let rest = async move {
-                    let inner = match f(cx.clone()).await {
-                        Ok(view) => render_to_string(|| view),
-                        Err(e) => {
-                            let pe = page_error(&e);
-                            render_to_string(|| default_error(pe))
-                        }
-                    };
-                    let meta = cx.take_meta();
-                    let title = meta
-                        .title
-                        .map(|t| {
-                            let t = doc.title_template.replace("%s", &t);
-                            format!("<script>document.title={};</script>", chyabrung_core::dev_page::script_json(&t))
-                        })
-                        .unwrap_or_default();
-                    format!("<template id=\"chy-resolved\">{inner}</template>{SWAP_SCRIPT}{title}{}", doc.close())
+        PageFn::Async(f) => {
+            let whole = |result: Result<AnyView>, cx: &PageContext| {
+                let (status, body) = match result {
+                    Ok(view) => (None, render_to_string(|| wrap(&layouts, view))),
+                    Err(e) => {
+                        let (status, body) = render_error(e);
+                        (Some(status), body)
+                    }
                 };
-                let stream = futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(Bytes::from(first)) })
-                    .chain(futures_util::stream::once(async move { Ok(Bytes::from(rest.await)) }));
-                let mut res = Response::new(Body::from_stream(stream));
-                res.headers_mut().insert(
-                    http::header::CONTENT_TYPE,
-                    http::HeaderValue::from_static("text/html; charset=utf-8"),
-                );
-                res
+                let meta = cx.take_meta();
+                let status = status.or(meta.status).unwrap_or(StatusCode::OK);
+                html_response(status, format!("{}{body}{}", doc.open(&meta), doc.end()))
+            };
+            let mut page = f(cx.clone());
+            let Some(loading) = Pages::nearest(&pages.loading, def.dirs) else {
+                return whole(page.await, &cx);
+            };
+            if let Ok(result) = tokio::time::timeout(STREAM_AFTER, &mut page).await {
+                return whole(result, &cx);
             }
-        },
+            // Stream: shell + loading view now, the page when it resolves.
+            let shell = render_to_string(|| {
+                let slot = view! { <div id="chy-suspense">{loading()}</div> }.into_any();
+                wrap(&layouts, slot)
+            });
+            let first = format!("{}{shell}{SLOT_END}<!--chy:more-->", doc.open(&cx.take_meta()));
+            // The body is sent after this function returns: keep the app's
+            // database and cache reachable from the page until then.
+            let context = chyabrung_core::task::Context::capture();
+            let rest = context.scope(async move {
+                let inner = match page.await {
+                    Ok(view) => render_to_string(|| view),
+                    Err(e) => {
+                        let pe = page_error(&e);
+                        render_to_string(|| show_error(pe))
+                    }
+                };
+                let title = cx.take_meta().title.map(|t| doc.title_template.replace("%s", &t)).unwrap_or_default();
+                let title = chyabrung_core::dev_page::escape(&title);
+                format!("<template id=\"chy-resolved\" data-title=\"{title}\">{inner}</template>{SWAP_SCRIPT}{}", doc.close())
+            });
+            let stream = futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(Bytes::from(first)) })
+                .chain(futures_util::stream::once(async move { Ok(Bytes::from(rest.await)) }));
+            let mut res = Response::new(Body::from_stream(stream));
+            res.headers_mut()
+                .insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/html; charset=utf-8"));
+            res
+        }
     }
+}
+
+/// The browser follows redirects by itself and cannot follow them to other
+/// sites, so `browser.js` gets the address in a header and goes there.
+fn redirects_for_navigation(req: Request, next: Next) -> BoxFuture<'static, Response> {
+    Box::pin(async move {
+        let navigating = req.header("x-chy-nav").is_some();
+        let get = req.method() == Method::GET;
+        let mut res = next(req).await;
+        // 307 and 308 repeat a POST, which only the browser can do.
+        let repeats = matches!(res.status(), StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT);
+        if navigating && res.status().is_redirection() && (get || !repeats) {
+            if let Some(to) = res.headers_mut().remove(http::header::LOCATION) {
+                *res.status_mut() = StatusCode::NO_CONTENT;
+                res.headers_mut().insert("x-chy-location", to);
+            }
+        }
+        res
+    })
+}
+
+fn browser_js() -> Response {
+    let mut res = Response::new(Body::from(BROWSER_JS));
+    let headers = res.headers_mut();
+    headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/javascript; charset=utf-8"));
+    headers.insert(http::header::CACHE_CONTROL, http::HeaderValue::from_static("public, max-age=3600"));
+    res
 }
 
 /// Adds `.pages(...)` and `.server_functions()` to [`App`].
@@ -369,7 +407,14 @@ pub trait AppUiExt {
 impl AppUiExt for App {
     fn pages(self, pages: Pages) -> Self {
         let pages = Arc::new(pages);
-        let mut app = self.server_functions();
+        let mut app = self.server_functions().endpoint(
+            Some(Method::GET),
+            BROWSER_JS_PATH,
+            Arc::new(|_| Box::pin(async { browser_js() })),
+        );
+        if pages.document.navigation {
+            app = app.middleware(redirects_for_navigation);
+        }
         for (idx, def) in pages.defs.iter().enumerate() {
             let p = pages.clone();
             app = app.endpoint(
@@ -396,7 +441,7 @@ impl AppUiExt for App {
                         None => default_error(PageError { status: 404, message: "Not found".into() }),
                     });
                     let meta = Meta { title: Some("Not found".into()), ..Default::default() };
-                    html_response(StatusCode::NOT_FOUND, format!("{}{body}{}", p.document.open(&meta), p.document.close()))
+                    html_response(StatusCode::NOT_FOUND, format!("{}{body}{}", p.document.open(&meta), p.document.end()))
                 }
             };
             app = app.routes(|route| route.fallback(not_found));

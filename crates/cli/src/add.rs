@@ -85,6 +85,9 @@ pub fn run_add(features: &[String]) -> CliResult {
         step("adding src/mail/, templates/mail/layout.html and the MAIL_* settings");
         crate::make::setup_mail()?;
     }
+    if chy_features.iter().any(|f| *f == "ui" || *f == "full") && std::path::Path::new("app").is_dir() {
+        crate::make::watch_app_dir()?;
+    }
     if testing {
         step("adding chyabrung-testing as a dev-dependency");
         run(Command::new("cargo").args(["add", "--dev", "chyabrung-testing"]))?;

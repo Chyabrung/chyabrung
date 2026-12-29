@@ -1,4 +1,4 @@
-//! `chy new <app> --template <api|blog|saas>`
+//! `chy new <app> --template <api|blog|fullstack|saas>`
 
 use crate::util::{ok, step, CliResult};
 use include_dir::{include_dir, Dir};
@@ -40,6 +40,14 @@ fn dependencies(explicit: Option<&str>, features: &str, testing_features: &str) 
     }
 }
 
+/// The same dependency for the browser build, which only has the `ui` feature.
+fn browser_dependency(dep: &str) -> String {
+    match dep.split_once("features = [") {
+        Some((start, _)) => format!("{start}features = [\"ui\"] }}"),
+        None => dep.to_string(),
+    }
+}
+
 /// Render placeholders.
 pub fn render(content: &str, name: &str, dep: &str, testing_dep: &str, key: &str) -> String {
     content
@@ -47,6 +55,7 @@ pub fn render(content: &str, name: &str, dep: &str, testing_dep: &str, key: &str
         .replace("{{crate_name}}", &name.replace('-', "_"))
         .replace("{{chyabrung_dep}}", dep)
         .replace("{{testing_dep}}", testing_dep)
+        .replace("{{chyabrung_browser_dep}}", &browser_dependency(dep))
         .replace("{{app_key}}", key)
 }
 
@@ -90,7 +99,7 @@ fn extract(dir: &Dir<'_>, base: &Path, out: &Path, vars: &dyn Fn(&str) -> String
 fn features_for(template: &str) -> &'static str {
     match template {
         "api" => "\"sqlite\", \"auth\", \"storage\", \"mail\"",
-        "blog" => "\"sqlite\", \"auth\", \"ui\"",
+        "blog" | "fullstack" => "\"sqlite\", \"auth\", \"ui\"",
         "saas" => "\"sqlite\", \"auth\", \"tenancy\", \"jobs-db\", \"mail\"",
         _ => "\"sqlite\"",
     }
@@ -126,7 +135,7 @@ mod tests {
     #[test]
     fn templates_are_embedded() {
         let t = templates();
-        for name in ["api", "blog", "saas"] {
+        for name in ["api", "blog", "fullstack", "saas"] {
             assert!(t.contains(&name.to_string()), "missing template {name}: {t:?}");
         }
     }
@@ -169,7 +178,7 @@ mod tests {
     #[test]
     fn scaffolds_every_template() {
         let d = tempfile::tempdir().unwrap();
-        for t in ["api", "blog", "saas"] {
+        for t in ["api", "blog", "fullstack", "saas"] {
             let tdir = TEMPLATES.get_dir(t).unwrap();
             let out = d.path().join(t);
             extract(tdir, tdir.path(), &out, &|text| render(text, "demo", "chyabrung = \"0.1\"", "chyabrung-testing = \"0.1\"", "k")).unwrap();
