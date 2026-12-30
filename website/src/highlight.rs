@@ -87,6 +87,43 @@ const SQL_KW: &[&str] = &[
     "and",
     "or",
 ];
+const JS_KW: &[&str] = &[
+    "async",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "declare",
+    "default",
+    "else",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "from",
+    "function",
+    "if",
+    "import",
+    "in",
+    "let",
+    "module",
+    "new",
+    "null",
+    "of",
+    "return",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "undefined",
+    "while",
+];
 const TOML_KW: &[&str] = &["true", "false"];
 const JSON_KW: &[&str] = &["true", "false", "null"];
 const DOCKER_KW: &[&str] = &[
@@ -130,6 +167,13 @@ fn lang(name: &str) -> Lang {
             keywords: TOML_KW,
             line_comment: &["#"],
             block_comment: false,
+            single_quote_strings: true,
+            rust: false,
+        },
+        "js" | "jsx" | "ts" | "tsx" => Lang {
+            keywords: JS_KW,
+            line_comment: &["//"],
+            block_comment: true,
             single_quote_strings: true,
             rust: false,
         },
@@ -379,6 +423,17 @@ mod tests {
         let lines = highlight_lines("/* one\ntwo */ x", "rust");
         assert_eq!(lines.len(), 2);
         assert!(lines[0].ends_with("</span>") && lines[1].starts_with("<span class=\"c\">"));
+    }
+
+    #[test]
+    fn javascript() {
+        let js = highlight_lines("// a\nimport { x } from \"https://b.c\";", "jsx").join("");
+        assert!(js.contains("<span class=\"c\">// a</span>"), "{js}");
+        assert!(js.contains("<span class=\"k\">import</span>"), "{js}");
+        assert!(
+            js.contains("<span class=\"s\">&quot;https://b.c&quot;</span>"),
+            "{js}"
+        );
     }
 
     #[test]

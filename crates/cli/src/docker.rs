@@ -7,6 +7,8 @@ use std::process::Command;
 
 /// Pinned Tailwind standalone CLI used when the app has `style/app.css`.
 const TAILWIND_VERSION: &str = "v4.1.13";
+/// Node.js that builds the React components.
+const NODE_VERSION: &str = "24";
 /// Port the app listens on inside the container.
 const PORT: u16 = 8000;
 
@@ -21,6 +23,8 @@ pub struct Plan {
     pub css: bool,
     /// The views have Rust scripts, compiled by `chy`.
     pub scripts: bool,
+    /// The app has React components, built by `chy` with Node.js.
+    pub react: bool,
     /// Pass `--locked` (a `Cargo.lock` exists).
     pub locked: bool,
     /// Database driver of the app.
@@ -112,6 +116,7 @@ fn plan(cargo: &str) -> CliResult<Plan> {
         rust_version: rust_version().unwrap_or_else(|| "1".into()),
         css: Path::new("style/app.css").exists(),
         scripts: crate::scripts::used(),
+        react: crate::react::used(),
         locked: Path::new("Cargo.lock").exists(),
         database: match () {
             _ if on("postgres") => Database::Postgres,
@@ -176,11 +181,15 @@ WORKDIR /app
     for (key, value) in p.profile {
         s.push_str(&format!("ENV {key}={value}\n"));
     }
-    if p.scripts {
-        s.push_str(&format!(
-            "RUN rustup target add wasm32-unknown-unknown \\\n && cargo install chyabrung-cli --version {} --locked\n",
-            env!("CARGO_PKG_VERSION")
-        ));
+    if p.react {
+        s.push_str(&format!("COPY --from=node:{NODE_VERSION}-bookworm-slim /usr/local/ /usr/local/\n"));
+    }
+    if p.scripts || p.react {
+        let target = if p.scripts { "rustup target add wasm32-unknown-unknown \\\n && " } else { "" };
+        s.push_str(&format!("RUN {target}cargo install chyabrung-cli --version {} --locked\n", env!("CARGO_PKG_VERSION")));
+    }
+    if p.react {
+        s.push_str("COPY package.json package-lock.json ./\nRUN npm ci\n");
     }
     s.push_str("COPY . .\n");
     if p.css {
@@ -199,8 +208,8 @@ WORKDIR /app
     done"#,
         app = p.app
     ));
-    if p.scripts {
-        s.push_str("; \\\n    chy build --scripts; \\\n    mkdir -p /out/dist; \\\n    cp -r dist/rust /out/dist/rust; \\\n    if [ -d dist/compressed ]; then cp -r dist/compressed /out/dist/compressed; fi");
+    if p.scripts || p.react {
+        s.push_str("; \\\n    chy build --scripts; \\\n    mkdir -p /out/dist; \\\n    for d in rust react compressed; do if [ -d dist/$d ]; then cp -r dist/$d /out/dist/$d; fi; done");
     }
     s.push_str(&format!(
         r#"
@@ -328,6 +337,7 @@ mod tests {
             rust_version: "1.99".into(),
             css,
             scripts,
+            react: false,
             locked: true,
             database: Database::Postgres,
             redis: true,
@@ -358,7 +368,9 @@ mod tests {
         assert!(d.contains("COPY --from=css /app/public/app.css public/app.css"));
         assert!(d.contains("cargo install chyabrung-cli --version"));
         assert!(d.contains("chy build --scripts"));
-        assert!(d.contains("cp -r dist/rust /out/dist/rust"));
+        assert!(d.contains("cp -r dist/$d /out/dist/$d") && !d.contains("npm ci"));
+        let d = dockerfile(&Plan { react: true, ..plan(false, false) });
+        assert!(d.contains("RUN npm ci\nCOPY . .") && d.contains("chy build --scripts") && !d.contains("wasm32"));
     }
 
     #[test]

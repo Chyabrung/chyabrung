@@ -178,6 +178,10 @@ async fn polled(Path(room): Path<String>, State(rooms): State<Rooms>) -> View {
 fn routes(route: &mut Route) {
     route.live("/{room}/board", Board);
     route.get("/{room}/polled", polled);
+    route.get("/{room}/react", |Path(room): Path<String>, State(rooms): State<Rooms>| async move {
+        let total = rooms.todos(&room).len();
+        view("react", data! { room, total })
+    });
     route.get("/health", || async { "ok" });
     route.get("/reloads", reloads);
     route.get("/{room}/todos", todos);

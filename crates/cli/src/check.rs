@@ -16,6 +16,7 @@ pub fn run(features: Option<&str>, json: bool) -> CliResult {
         println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
     } else {
         print!("{}", text(&report));
+        crate::react::build(false)?;
         crate::scripts::build(false)?;
     }
     match report.problems.len() {

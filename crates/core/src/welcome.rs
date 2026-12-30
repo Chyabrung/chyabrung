@@ -11,7 +11,10 @@ use crate::config::{self, Config};
 use crate::dev_page::escape;
 use crate::response::Html;
 
-const PAGE: &str = include_str!("welcome.html");
+/// The page, with `{app}`, `{version}` and `{env}` in it. `chy add react` makes
+/// the same page with React from it.
+#[doc(hidden)]
+pub const PAGE: &str = include_str!("welcome.html");
 
 /// A handler that renders the Chyabrung welcome page.
 ///
@@ -26,7 +29,7 @@ pub async fn welcome() -> Html<String> {
 }
 
 fn render(app: &str, env: &str) -> String {
-    PAGE.replace("{version}", env!("CARGO_PKG_VERSION")).replace("{env}", &escape(env)).replace("{app}", &escape(app))
+    PAGE.replace("{version}", crate::VERSION).replace("{env}", &escape(env)).replace("{app}", &escape(app))
 }
 
 #[cfg(test)]

@@ -61,6 +61,7 @@ pub async fn export(service: &AppService, paths: &[String], out_dir: impl AsRef<
     }
     tokio::fs::write(&script, BROWSER_JS).await?;
     copy_dir(Path::new(crate::rust_script::OUT_DIR), &out_dir.join(crate::rust_script::URL.trim_start_matches('/')))?;
+    copy_dir(Path::new(crate::react::OUT_DIR), &out_dir.join(crate::react::URL.trim_start_matches('/')))?;
     Ok(written)
 }
 

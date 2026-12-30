@@ -29,6 +29,7 @@
         <li chy:key="{{ todo }}">{{ todo }} <input class="note"> <button chy:click='remove({{ todo|tojson }})' chy:confirm="Remove {{ todo }}?">x</button></li>
     {% endfor %}
 </ul>
+{{ react("Counter", total=count) }}
 <div id="mine" chy:ignore>server</div>
 <div data-tabs><button data-tab="#tab-a" id="a">A</button><button data-tab="#tab-b" id="b">B</button></div>
 <p id="tab-a">Tab A</p><p id="tab-b" hidden>Tab B</p>

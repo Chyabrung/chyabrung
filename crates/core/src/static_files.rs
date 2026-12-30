@@ -28,6 +28,26 @@ pub(crate) fn register(router: Router, prefix: &str, dir: PathBuf) -> Router {
         .endpoint(Some(Method::GET), prefix, ep)
 }
 
+/// Files whose name changes with their content, so browsers can keep them.
+pub(crate) fn register_named_by_content(router: Router, prefix: &str, dir: PathBuf) -> Router {
+    let files = endpoint(Arc::new(dir));
+    let keep: Endpoint = Arc::new(move |mut req: Request| {
+        // A development build compresses slowly, and on one computer it saves nothing.
+        if cfg!(debug_assertions) {
+            req.headers_mut().remove(header::ACCEPT_ENCODING);
+        }
+        let answer = files(req);
+        Box::pin(async move {
+            let mut res = answer.await;
+            if res.status().is_success() || res.status() == StatusCode::NOT_MODIFIED {
+                res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+            }
+            res
+        })
+    });
+    router.endpoint(Some(Method::GET), &join_path(prefix, "/{*chy_static_path}"), keep)
+}
+
 fn endpoint(dir: Arc<PathBuf>) -> Endpoint {
     Arc::new(move |req: Request| {
         let dir = dir.clone();

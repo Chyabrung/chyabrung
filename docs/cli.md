@@ -8,10 +8,10 @@ chy --help
 | command | description |
 |---------|-------------|
 | `chy new <app> [--chyabrung-path DIR]` | scaffold an app (with `.env`, a fresh `APP_KEY`, tests) |
-| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add auth postgres`), adding `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings, and `storage` creates `src/config/filesystems.rs` |
-| `chy dev [--turbo] [--features ..] [--reload-port 35729]` | build, run, watch `src/ views/ templates/ migrations/ public/`, rebuild, restart and [update the page in the browser](views.md#development-and-production) without losing its state (changes in `views/`, `templates/` and `public/` need no rebuild); runs Tailwind in watch mode and compiles the Rust scripts of views; `--turbo` rebuilds faster ([below](#faster-rebuilds)) |
+| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add auth postgres`), adding `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings, `storage` creates `src/config/filesystems.rs`, and `react` sets up [React components](react.md) |
+| `chy dev [--turbo] [--features ..] [--reload-port 35729]` | build, run, watch `src/ views/ templates/ migrations/ public/`, rebuild, restart and [update the page in the browser](views.md#development-and-production) without losing its state (changes in `views/`, `templates/` and `public/` need no rebuild); runs Tailwind in watch mode and builds the Rust scripts and React components of views; `--turbo` rebuilds faster ([below](#faster-rebuilds)) |
 | `chy test [name] [--coverage] [--features ..] [-- args]` | run the app's tests, or only those whose name contains `name`; `--coverage` shows how much of the code they cover ([Testing](testing.md#running-tests)) |
-| `chy build [--release] [--static] [--scripts]` | minified CSS, Rust scripts (`dist/rust`), compressed files (`dist/compressed`), release binary (always optimized, `--release` only spells it out); `--static` pre-renders to `dist/site`; `--scripts` leaves out the CSS and the binary |
+| `chy build [--release] [--static] [--scripts]` | minified CSS, Rust scripts (`dist/rust`), React components (`dist/react`), compressed files (`dist/compressed`), release binary (always optimized, `--release` only spells it out); `--static` pre-renders to `dist/site`; `--scripts` leaves out the CSS and the binary |
 | `chy make:model Post [--fields "title,body:text"] [-m]` | `src/models/post.rs` with those columns (+ the migration that creates its table with `-m`) |
 | `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
 | `chy make:controller PostController` | a `#[controller]` with `index`, `store`, `show`, `update` and `destroy` |
@@ -27,6 +27,7 @@ chy --help
 | `chy make:two-factor` | two-factor authentication: migration, routes, and pages or a controller (see [Two-factor](two-factor.md)) |
 | `chy make:view posts.index` | `views/posts/index.chy.rs`, and `views/layouts/app.chy.rs` when missing |
 | `chy make:live TodoList` | a [live page](live.md): `src/live/todo_list.rs` and `views/live/todo_list.chy.rs` |
+| `chy make:react Chart` | a [React component](react.md): `views/react/Chart.jsx` |
 | `chy make:schedule` | `src/schedule.rs`: tasks that run at certain times ([Scheduling](scheduling.md)) |
 | `chy make:seeder users` | `database/seeds/users.sql` |
 | `chy db:migrate` | run the pending migrations in `migrations/` ([Migrations](migrations.md)) |
@@ -209,7 +210,7 @@ example, connect to its database).
 
 - **`Dockerfile`**: a multi-stage build. BuildKit cache mounts keep the cargo
   registry and `target/` between builds, so a code change recompiles only your
-  crate. Tailwind CSS (from `style/app.css`) and Rust scripts are built inside
+  crate. Tailwind CSS (from `style/app.css`), Rust scripts and React components are built inside
   the image when the app has them. The runtime image is `gcr.io/distroless/cc-debian12:nonroot`
   (no shell, non-root, about 25 MB plus your binary), with `public/`,
   `views/`, `migrations/`, `chyabrung.toml`, a writable `storage/` and a
@@ -241,6 +242,7 @@ chy add testing         # chyabrung-testing as a dev-dependency
 chy add ui              # components for views, and dark mode
 chy add pwa             # makes the app installable
 chy add seo             # tags for search engines, sitemap.xml and robots.txt
+chy add react           # React components in views
 chy add --list          # everything you can add
 ```
 

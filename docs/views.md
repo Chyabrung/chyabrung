@@ -165,6 +165,7 @@ This needs the `auth` feature with `sessions(key)` and `csrf()` on the app.
 | `page_url(2)` | the current address with another `page` |
 | `image("/assets/cat.jpg", alt="A cat")` | a picture in the size each screen needs ([Images](interactive.md#images)) |
 | `route("posts.show", id=post.id)` | the URL of a named route |
+| `react("Chart", sales=sales)` | a [React component](react.md) |
 | `post.created_at\|date("%d %b %Y")` | a date in your format |
 | `post.created_at\|date("%H:%M", tz="Asia/Kathmandu")` | the time in a timezone |
 | `post.created_at\|for_humans` | `3 days ago` |
@@ -188,6 +189,11 @@ value for one request, call `chyabrung::view::share("cart_count", 3)` in a middl
 
 `<button chy:click="delete(5)">` calls the Rust function `delete` on the server, and
 the page shows the result without a reload. See [Live pages](live.md).
+
+## React components
+
+`{{ react("Chart", sales=sales) }}` shows a component from `views/react/`, with npm packages
+and TypeScript when you want them. See [React components](react.md).
 
 ## Rust scripts
 

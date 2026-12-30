@@ -39,6 +39,7 @@
 //! | `{{ t("welcome", name=user.name) }}`, `locale` | a text in the visitor's language, and that language, see [`crate::lang`] |
 //! | `theme` | `dark` or `light` when the visitor chose one, else empty |
 //! | `{{ seo() }}`, `{{ seo_title("Home") }}` | tags for search engines and link previews, see [`crate::seo`] |
+//! | `{{ react("Chart", sales=sales) }}` | a React component from `views/react/`, see [`crate::react`] |
 //! | `{{ page_url(2) }}` | the current address with another `page` |
 //! | `{{ post.created_at\|date("%d %b %Y") }}`, `{{ post.created_at\|for_humans }}` | dates |
 
@@ -380,6 +381,24 @@ impl Views {
             }
         });
         add_helpers(&mut env);
+        let folder = dir.clone();
+        env.add_function("react", move |state: &minijinja::State, name: &str, given: Kwargs| {
+            let mut props = serde_json::Map::new();
+            let mut inside = String::new();
+            for key in given.args() {
+                let value: Value = given.get(key)?;
+                if key == "caller" {
+                    // `{% call react("Chart") %}Loading…{% endcall %}`
+                    inside = value.call(state, &[])?.to_string();
+                } else if value.is_undefined() {
+                    return Err(failed(format!("`react(\"{name}\", {key}=...)`: the view has no such value")));
+                } else {
+                    let value = serde_json::to_value(&value).map_err(|e| failed(format!("`{key}` cannot be given to React: {e}")))?;
+                    props.insert(key.to_string(), value);
+                }
+            }
+            crate::react::tag(&folder, name, &props.into(), &inside).map(Value::from_safe_string).map_err(|e| failed(e.message()))
+        });
         Self { dir, env, shared: Data::default() }
     }
 

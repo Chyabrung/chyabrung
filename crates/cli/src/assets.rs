@@ -99,7 +99,7 @@ fn compress_into(dirs: &[&str], out: &Path) -> CliResult<(usize, usize, usize)> 
 /// Compress the app's files for production.
 pub fn build() -> CliResult {
     step("compressing files");
-    let (files, before, after) = compress_into(&["public", chyabrung_core::rust_script::OUT_DIR], Path::new(COMPRESSED_DIR))?;
+    let (files, before, after) = compress_into(&["public", chyabrung_core::rust_script::OUT_DIR, chyabrung_core::react::OUT_DIR], Path::new(COMPRESSED_DIR))?;
     match files {
         0 => ok("nothing to compress"),
         _ => ok(&format!("{files} file{}: {} KB → {} KB", if files == 1 { "" } else { "s" }, before.div_ceil(1024), after.div_ceil(1024))),

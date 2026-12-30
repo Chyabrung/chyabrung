@@ -41,6 +41,7 @@ pub(crate) fn target_dir() -> String {
 /// Build what the browser loads: minified CSS and the views' Rust scripts, compressed.
 pub(crate) fn assets() -> CliResult {
     build_css()?;
+    crate::react::build(true)?;
     crate::scripts::build(true)?;
     crate::assets::build()
 }
@@ -66,6 +67,7 @@ fn run_build(static_site: bool) -> CliResult {
 pub fn run(static_site: bool, only_scripts: bool) -> CliResult {
     crate::util::package_name()?;
     if only_scripts {
+        crate::react::build(true)?;
         crate::scripts::build(true)?;
         return crate::assets::build();
     }

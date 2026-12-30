@@ -12,7 +12,7 @@ use crate::util::{step, CliResult};
 use std::path::Path;
 
 /// What the app reads at runtime, next to its binary.
-const ASSETS: &[&str] = &["public", "dist/rust", "dist/compressed", "templates", "views", "lang", "chyabrung.toml"];
+const ASSETS: &[&str] = &["public", "dist/rust", "dist/react", "dist/compressed", "templates", "views", "lang", "chyabrung.toml"];
 
 const LIB: &str = include_str!("../../assets/deploy/lib.sh");
 const DEPLOY: &str = include_str!("../../assets/deploy/deploy.sh");

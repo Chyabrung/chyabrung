@@ -22,6 +22,7 @@ What Chyabrung gives you, and where to read more about each part.
 | [Views](views.md) | HTML files with layouts, components and forms. Edits show without a rebuild. |
 | [Interactive pages](interactive.md) | Live search, updates, dialogs, dark mode and toasts, with page changes that do not reload. |
 | [Live pages](live.md) | `chy:click="add"` calls a Rust function on the server. No JavaScript, no reload. |
+| [React components](react.md) | `{{ react("Chart", sales=sales) }}` in any view, built by `chy`. |
 | [Rust in the browser](views.md#rust-scripts) | Write `<script lang="rust">` in any view. |
 | [Search engines](seo.md) | Titles, link previews, a sitemap and `robots.txt`. |
 | [Localization](localization.md) | Your texts and messages in the language of the visitor. |

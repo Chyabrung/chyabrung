@@ -30,10 +30,12 @@
 - [Two-factor authentication](two-factor.md): authenticator app codes and recovery codes
 
 ## Frontend
+- [Choosing a frontend](frontend.md): views, live pages, React, other libraries, or a frontend in its own project
 - [Views](views.md): pages in HTML (`.chy.rs`) with data, layouts, components, forms, error pages, and Rust scripts that run in the browser
 - [Interactive pages](interactive.md): updates of a part of a page, search as you type, infinite scroll, live updates, toasts, components, dark mode, images and installable apps
 - [Search engines](seo.md): titles, descriptions, link previews, sitemap.xml and robots.txt
 - [Live pages](live.md): `chy:click`, `chy:submit` and `chy:model` call Rust functions on the server, without JavaScript
+- [React components](react.md): `{{ react("Chart", sales=sales) }}` in a view, with npm packages and TypeScript
 
 ## Background and extras
 - [Dates and times](time.md): `now().plus(1.week())`, timezones, "3 days ago", and moving the clock in tests

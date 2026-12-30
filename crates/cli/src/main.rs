@@ -20,6 +20,7 @@ mod new;
 mod optimize;
 mod policy;
 mod queue;
+mod react;
 mod resource;
 mod upgrade;
 mod routes;
@@ -186,6 +187,9 @@ enum Cmd {
     /// Create the schedule: `src/schedule.rs`, for tasks that run at certain times
     #[command(name = "make:schedule")]
     MakeSchedule,
+    /// Create a React component, e.g. `chy make:react Chart`
+    #[command(name = "make:react")]
+    MakeReact { name: String },
     /// Add two-factor authentication (authenticator apps and recovery codes)
     #[command(name = "make:two-factor")]
     MakeTwoFactor,
@@ -420,6 +424,7 @@ fn main() {
         Cmd::MakeMail { name } => make::mail(&name),
         Cmd::MakeView { name } => make::view(&name),
         Cmd::MakeLive { name } => make::live(&name),
+        Cmd::MakeReact { name } => react::make(&name),
         Cmd::MakeSchedule => schedule::make(),
         Cmd::MakeTwoFactor => two_factor::run(),
         Cmd::MakeApiTokens => api_tokens::run(),

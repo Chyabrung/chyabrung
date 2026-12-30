@@ -361,9 +361,21 @@ impl Check<'_> {
                         self.problem(&source.file, x.line, format!("there is no function or macro `{name}`{hint}"));
                     } else if name == "route" {
                         self.route(source, &t[i..]);
+                    } else if name == "react" {
+                        self.react(source, &t[i..]);
                     }
                 }
             }
+        }
+    }
+
+    /// `react("Chart", sales=sales)`, starting at `react`.
+    fn react(&mut self, source: &Source, t: &[Token]) {
+        let Some(name) = t.get(2).filter(|n| n.kind == Kind::Text && t.get(3).is_some_and(|x| x.is(",") || x.is(")"))) else { return };
+        if !crate::react::exists(self.views.dir(), &name.text) {
+            let known = crate::react::names(self.views.dir());
+            let hint = did_you_mean(&name.text, known.iter().map(String::as_str));
+            self.problem(&source.file, name.line, format!("{}{hint}", crate::react::missing(&name.text)));
         }
     }
 

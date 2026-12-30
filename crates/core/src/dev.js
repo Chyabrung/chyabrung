@@ -255,6 +255,8 @@
       return fresh;
     }
     updateAttributes(live, old, now);
+    // What is in it belongs to React.
+    if (live.hasAttribute("data-react")) return live;
     updateNodes([...live.childNodes], [...old.childNodes], [...now.childNodes], live, live.firstChild, added);
     return live;
   }

@@ -15,7 +15,7 @@ pages = ["routing", "middleware", "extractors", "validation", "localization", "r
 
 [[section]]
 title = "Frontend"
-pages = ["views", "interactive", "live", "seo"]
+pages = ["frontend", "views", "interactive", "live", "react", "seo"]
 
 [[section]]
 title = "Security"

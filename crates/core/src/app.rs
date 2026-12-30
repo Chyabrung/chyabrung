@@ -363,7 +363,8 @@ impl App {
                 .endpoint(Some(Method::GET), crate::navigation::OFFLINE_PATH, offline);
             #[cfg(feature = "images")]
             let router = router.endpoint(Some(Method::GET), crate::images::ROUTE, Arc::new(|req| Box::pin(crate::images::serve(req))));
-            self.router = crate::static_files::register(router, crate::rust_script::URL, crate::rust_script::OUT_DIR.into());
+            let router = crate::static_files::register(router, crate::rust_script::URL, crate::rust_script::OUT_DIR.into());
+            self.router = crate::static_files::register_named_by_content(router, crate::react::URL, crate::react::OUT_DIR.into());
             self.global.push(Arc::new(crate::navigation::redirects_for_navigation));
         }
         let mut extra = self.router.take_middleware();

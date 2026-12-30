@@ -58,10 +58,12 @@ pub fn cargo_build(profile: Profile, features: Option<&str>) -> CliResult<PathBu
     exe.ok_or_else(|| "cargo produced no binary (is this an application crate?)".into())
 }
 
-/// Compile the views' Rust scripts. Errors are shown but do not stop the server.
+/// Compile the views' Rust scripts and React components. Errors are shown but do not stop the server.
 fn build_scripts() {
-    if let Err(e) = crate::scripts::build(false) {
-        eprintln!("{e}");
+    for built in [crate::react::build(false), crate::scripts::build(false)] {
+        if let Err(e) = built {
+            eprintln!("{e}");
+        }
     }
 }
 

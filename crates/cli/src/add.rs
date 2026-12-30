@@ -12,6 +12,7 @@ struct Feature {
 /// What only adds files: `(name, about)`.
 const FILES: &[(&str, &str)] = &[
     ("ui", "components for views in views/components/ui.chy.rs, and dark mode"),
+    ("react", "React components in views: views/react/ and {{ react(\"Counter\") }}"),
     ("pwa", "makes the app installable, with a page for no connection"),
     ("seo", "tags for search engines and link previews, sitemap.xml and robots.txt"),
 ];
@@ -99,6 +100,7 @@ pub fn run_add(features: &[String]) -> CliResult {
         match name.as_str() {
             "ui" => crate::ui::add_ui(app)?,
             "seo" => crate::ui::add_seo(app)?,
+            "react" => crate::react::add(app)?,
             _ => crate::ui::add_pwa(app, &crate::util::package_name()?)?,
         }
     }

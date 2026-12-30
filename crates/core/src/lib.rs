@@ -43,6 +43,7 @@ pub mod response;
 pub mod route;
 pub mod router;
 #[doc(hidden)]
+pub mod react;
 pub mod rust_script;
 pub mod sse;
 pub mod ssg;
@@ -82,6 +83,9 @@ pub use time::{now, today};
 pub use validation::{Validate, ValidationErrors};
 pub use view::{view, View, Views};
 pub use welcome::welcome;
+
+/// The version of Chyabrung the app runs on.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Re-exports of the crates Chyabrung builds on.
 pub mod reexports {

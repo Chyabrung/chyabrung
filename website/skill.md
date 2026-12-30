@@ -51,6 +51,7 @@ chy make:resource Post --fields "title,body:text"   # model, migration, controll
 chy make:model Tag --fields "name" -m               # model and migration
 chy make:view posts.index                           # views/posts/index.chy.rs
 chy make:live TodoList                              # a page whose buttons call Rust
+chy make:react Chart                                # a React component, after `chy add react`
 chy make:job SendInvoice
 chy make:schedule
 chy add mail storage                                # turn on more features
@@ -105,6 +106,8 @@ with `#[derive(Deserialize, Validate)]` as an argument is validated first. Retur
 | Forms and rules | https://chyabrung.com/docs/validation.md |
 | Layouts, components, forms in HTML | https://chyabrung.com/docs/views.md |
 | Buttons and inputs that call Rust without JavaScript | https://chyabrung.com/docs/live.md |
+| Charts, editors, npm packages in React | https://chyabrung.com/docs/react.md |
+| Vue, a mobile app or a separate frontend | https://chyabrung.com/docs/frontend.md |
 | Queries, relationships, saving | https://chyabrung.com/docs/database.md |
 | Tables | https://chyabrung.com/docs/migrations.md |
 | Login and roles | https://chyabrung.com/docs/auth.md |

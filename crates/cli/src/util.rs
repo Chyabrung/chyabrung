@@ -90,7 +90,8 @@ pub fn write_new(path: &Path, content: &str) -> CliResult {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     std::fs::write(path, content).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    ok(&format!("created {}", path.display().to_string().replace('\\', "/")));
+    let shown = path.strip_prefix(".").unwrap_or(path).display().to_string().replace('\\', "/");
+    ok(&format!("created {shown}"));
     Ok(())
 }
 

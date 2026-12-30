@@ -17,7 +17,7 @@
 Chyabrung is a fullstack web framework for Rust. It brings everything a modern
 web application needs into one framework: a fast HTTP server, routing,
 middleware, an expressive ORM with migrations, authentication, validation,
-HTML views with Rust scripts, live pages, background jobs, scheduled tasks, mail, file
+HTML views with Rust scripts, live pages, React components, background jobs, scheduled tasks, mail, file
 storage, multi-tenancy and a command-line tool that scaffolds, runs, builds
 and deploys your app.
 
@@ -35,7 +35,7 @@ To learn more, visit [chyabrung.com](https://chyabrung.com) and read the [docume
 ## Why Chyabrung?
 
 - ⚡ **Fast.** A lean Tokio and Hyper core with HTTP/1.1 and HTTP/2. See the [benchmarks](https://chyabrung.com/docs/benchmarks/).
-- 🧩 **Truly fullstack.** HTML views on the server, live pages where `chy:click` calls a Rust function, and `<script lang="rust">` for what runs in the browser.
+- 🧩 **Truly fullstack.** HTML views on the server, live pages where `chy:click` calls a Rust function, `<script lang="rust">` for what runs in the browser, and React components where you want them.
 - 🗄️ **Batteries included.** ORM, migrations, authentication, validation, background jobs, mail, an HTTP client, file storage and multi-tenancy out of the box.
 - 🛠️ **Productive.** The `chy` CLI creates projects, hot-reloads during development and deploys to Docker, your own server, AWS or Cloudflare in one command, with health checks and rollback.
 - 🪶 **Pay for what you use.** Every heavy subsystem sits behind a Cargo feature, so your app only compiles what it needs.

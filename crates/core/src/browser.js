@@ -1,4 +1,4 @@
-// Served at /_chy/app.js. Starts the Rust scripts of views, moves between pages
+// Served at /_chy/app.js. Starts the Rust scripts and React components of views, moves between pages
 // without a full page load, updates parts of a page (`data-update`,
 // `data-append`, `data-search`, `data-load`, `data-live`), runs the calls of
 // live pages (`chy:click`), and the small widgets: toasts, dialogs, menus, tabs
@@ -91,6 +91,70 @@
     }
   }
 
+  // ---- React components ----
+
+  // `{{ react("Chart", sales=sales) }}` in a view. The component is started
+  // once, and gets new props when the server sends other ones.
+  const components = new Map();
+  function startReact(nodes, skip = () => false) {
+    // The components of parts that are gone. Moved ones are in the page again.
+    for (const [el, component] of components) {
+      if (el.isConnected) continue;
+      components.delete(el);
+      component.stop();
+    }
+    for (const el of all(nodes, "[data-react]")) if (!skip(el) && !components.has(el)) components.set(el, startComponent(el));
+  }
+
+  function startComponent(el) {
+    let shown = null;
+    let src = null;
+    let turn = 0;
+    async function show() {
+      const mine = ++turn;
+      const name = el.dataset.react;
+      if (!el.dataset.src) return console.error(`The React component ${name} is not built. Run \`chy dev\` or \`chy build\`, and fix the errors it shows.`);
+      try {
+        if (src !== el.dataset.src) {
+          const wanted = el.dataset.src;
+          const [module] = await Promise.all([import(new URL(wanted, location.href).href), addStyles(el.dataset.css)]);
+          // Changed again, or gone, while it was loading.
+          if (mine !== turn) return;
+          if (shown) shown.unmount();
+          el.replaceChildren();
+          shown = module.default(el);
+          src = wanted;
+        }
+        shown.render(JSON.parse(el.dataset.props));
+      } catch (e) {
+        console.error(`The React component ${name} could not start.`, e);
+      }
+    }
+    const watch = new MutationObserver(show);
+    watch.observe(el, { attributes: true, attributeFilter: ["data-src", "data-props"] });
+    show();
+    return {
+      stop() {
+        turn++;
+        watch.disconnect();
+        if (shown) shown.unmount();
+      },
+    };
+  }
+
+  // The styles a component imports. It waits for them, so that it never shows without.
+  function addStyles(href) {
+    if (!href || document.querySelector(`link[data-react-css="${CSS.escape(href)}"]`)) return null;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.reactCss = href;
+    return new Promise((done) => {
+      link.onload = link.onerror = done;
+      document.head.append(link);
+    });
+  }
+
   const loaded = () => document.dispatchEvent(new CustomEvent("chy:load", { detail: { url: location.href } }));
 
   // They change when the content, or the whole layout, is replaced.
@@ -164,6 +228,7 @@
   function begin({ nodes, skip }) {
     runScripts(nodes, skip);
     startRust(nodes, skip);
+    startReact(nodes, skip);
     scan(nodes, skip);
   }
 
@@ -1213,6 +1278,8 @@
     const text = old instanceof HTMLTextAreaElement && old.defaultValue !== next.defaultValue;
     for (const { name } of [...old.attributes]) if (!next.hasAttribute(name) && !isChosen(old, name)) old.removeAttribute(name);
     for (const attr of next.attributes) if (changed(attr.name) && !isChosen(old, attr.name)) old.setAttributeNode(document.importNode(attr));
+    // What is in it belongs to React.
+    if (components.has(old)) return;
     if (old instanceof HTMLTemplateElement) return void (old.innerHTML = next.innerHTML);
     morphAll(old, old.firstChild, null, [...next.childNodes], added);
     if (old instanceof HTMLInputElement) {
@@ -1549,6 +1616,7 @@
   // ---- start ----
   openLive(shown && shown.live);
   startRust([document.body]);
+  startReact([document.body]);
   scan([document.body]);
   showToasts(document.body);
   settleFirst();
