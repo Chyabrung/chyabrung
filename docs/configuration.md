@@ -1,4 +1,4 @@
-# Configuration, errors and logging
+# Configuration and logging
 
 ## Environments
 
@@ -11,7 +11,7 @@ settings never shows development error pages.
 | | development / testing | production, staging and other names |
 |---|---|---|
 | 5xx error messages | shown | replaced by a generic text |
-| HTML error pages | detailed (status, message, cause chain, hints) | minimal |
+| [HTML error pages](error-handling.md#what-visitors-get) | detailed (status, message, cause chain, hints) | minimal |
 | logs | compact, human-readable | JSON lines (production) |
 | session/CSRF cookies | not `Secure` | `Secure` |
 | missing `APP_KEY` | random key, with a warning | error |
@@ -40,7 +40,7 @@ APP_ENV=development
 APP_KEY=base64:...            # chy key:generate
 APP_HOST=127.0.0.1
 APP_PORT=2007
-APP_URL=                        # https://shop.example.com, for full file URLs
+APP_URL=                        # https://shop.example.com, for full file URLs and passkeys
 
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
@@ -144,32 +144,6 @@ Lookup order for `cfg.get("app.port")`:
 3. `[app] port`.
 
 `${VAR}` and `${VAR:-default}` are expanded in strings.
-
-## Errors
-
-Return `Result<T>` (that is, `Result<T, chyabrung::Error>`) from handlers.
-`?` converts any `std::error::Error` into a 500. Use the constructors for
-specific statuses:
-
-```rust
-Err(Error::not_found("No such order"))
-Err(Error::forbidden("Only owners can do that"))
-Err(Error::unprocessable("Coupon expired").with_code("coupon_expired"))
-Err(Error::bad_request("Invalid").with_details(json!({"field": "sku"})))
-```
-
-Every error renders as:
-
-```json
-{"error": {"status": 404, "code": "not_found", "message": "No such order"}}
-```
-
-Validation errors include `details.fields`. Browsers (`Accept: text/html`)
-get an HTML page instead: a detailed one in development, a minimal one in
-production.
-
-Database errors map automatically: missing rows → 404, unique violations →
-409, pool timeouts → 503.
 
 ## Logging and tracing
 

@@ -25,6 +25,7 @@ chy --help
 | `chy make:api-tokens` | API tokens that users make and revoke: migration, routes, and a page or a controller (see [API tokens](api-tokens.md)) |
 | `chy make:lang ne` | a language file with the texts to translate (see [Localization](localization.md)) |
 | `chy make:two-factor` | two-factor authentication: migration, routes, and pages or a controller (see [Two-factor](two-factor.md)) |
+| `chy make:passkeys` | login with a fingerprint or face: migration, routes, and pages or a controller (see [Passkeys](passkeys.md)) |
 | `chy make:view posts.index` | `views/posts/index.chy.rs`, and `views/layouts/app.chy.rs` when missing |
 | `chy make:live TodoList` | a [live page](live.md): `src/live/todo_list.rs` and `views/live/todo_list.chy.rs` |
 | `chy make:react Chart` | a [React component](react.md): `views/react/Chart.jsx` |

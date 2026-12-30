@@ -1,6 +1,4 @@
-# Migrations, seeders and factories
-
-## Migrations
+# Migrations
 
 A migration is one file in `migrations/` with two functions: `up` makes a
 change to the database and `down` undoes it.
@@ -54,7 +52,7 @@ the database up to date.
 The schema builder writes the right SQL for the database in `.env`
 (`DB_CONNECTION`), so the same migrations run on PostgreSQL, MySQL and SQLite.
 
-### Generating migrations
+## Generating migrations
 
 | Command | Writes |
 |---|---|
@@ -64,7 +62,7 @@ The schema builder writes the right SQL for the database in `.env`
 | `chy make:model Post -m` | the model and its `create_posts_table` migration |
 | `chy make:resource Post --fields "title:string,body:text"` | the migration with those columns (and model, controller...) |
 
-### Changing a table
+## Changing a table
 
 ```rust
 pub fn up(schema: &mut Schema) {
@@ -85,7 +83,7 @@ pub fn down(schema: &mut Schema) {
 Other operations: `schema.rename("old", "new")`, `schema.drop("table")`,
 `schema.raw("CREATE VIEW ...")` for SQL the builder doesn't cover.
 
-### Columns and modifiers
+## Columns and modifiers
 
 | Columns | |
 |---|---|
@@ -109,7 +107,7 @@ Other operations: `schema.rename("old", "new")`, `schema.drop("table")`,
 | `.constrained_to("users")` | foreign key to a table with another name |
 | `.cascade_on_delete()`, `.null_on_delete()`, `.restrict_on_delete()` | what happens when the referenced row is deleted |
 
-### When a model and its table differ
+## When a model and its table differ
 
 `chy dev` compares your `#[model]` structs with the real tables each time the app
 has started, and shows what does not match and how to fix it:
@@ -123,7 +121,7 @@ that can be NULL without an `Option` field, required columns the model does not 
 migrations that were changed after they had run. `chy doctor` makes the same check.
 Models of apps with one database for each tenant are left out.
 
-### How it works
+## How it works
 
 `migrator()` in `src/lib.rs` is `Ok(chyabrung::db::migrations!())`. The macro
 collects every file in `migrations/` when the app compiles, so migrations
@@ -144,42 +142,6 @@ a failed migration can stay half done.
 Several servers can migrate at the same time, for example when they start
 together: one runs each migration while the others wait.
 
-## Seeders
+## Filling the tables
 
-```sh
-chy make:seeder users        # database/seeds/users.sql
-chy db:seed                  # runs database/seeds/*.sql in order, then src/bin/seed.rs if present
-```
-
-In Rust:
-
-```rust
-struct DemoSeeder;
-
-#[async_trait]
-impl Seeder for DemoSeeder {
-    async fn run(&self, db: &Db) -> Result<()> {
-        User::factory().count(10).create(db).await?;
-        Ok(())
-    }
-}
-
-chyabrung::db::run_seeders(&db, &[&DemoSeeder]).await?;
-```
-
-## Factories
-
-```rust
-impl Factory for User {
-    fn definition(f: &mut Faker) -> Self {
-        User { id: 0, name: f.name(), email: f.email(), active: true, created_at: None, updated_at: None }
-    }
-}
-
-let users = User::factory().count(5).create(&db).await?;                // persisted
-let admins = User::factory().count(2).state(|u| u.role = "admin".into()).create(&db).await?;
-let drafts: Vec<User> = User::factory().count(3).seed(42).make();       // not persisted, deterministic
-```
-
-`Faker` provides `name`, `first_name`, `last_name`, `email` (unique),
-`word`, `sentence(n)`, `paragraph(n)`, `number(min, max)`, `boolean` and `slug`.
+See [Seeding](seeding.md) for rows to start with, and [Factories](factories.md) for fake data.

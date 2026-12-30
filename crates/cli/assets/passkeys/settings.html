@@ -1,0 +1,35 @@
+{% extends "layouts.app" %}
+
+{% block title %}Passkeys{% endblock %}
+
+{% block content %}
+    <h1 class="mb-2 text-3xl font-bold">Passkeys</h1>
+    <p class="mb-6 text-stone-600 dark:text-stone-300">Log in with your fingerprint, face or PIN instead of a password.</p>
+    <form method="post" action="/settings/passkeys" chy:passkey="/settings/passkeys/options" class="mb-8 space-y-4">
+        {{ csrf_field() }}
+        <label class="block">Name
+            <input name="name" value="{{ old("name") }}" placeholder="My laptop" required maxlength="255" class="mt-1 w-full rounded border px-3 py-2">
+        </label>
+        <p class="text-sm text-red-700">{{ error("name") }}</p>
+        <button class="rounded bg-stone-900 px-4 py-2 text-white dark:bg-stone-100 dark:text-stone-900">Add a passkey</button>
+        <p class="text-sm text-red-700">{{ error("credential") }}</p>
+    </form>
+    <ul class="divide-y">
+        {% for passkey in passkeys %}
+            <li class="flex items-center justify-between py-3">
+                <div>
+                    <strong>{{ passkey.name }}</strong>
+                    <p class="text-sm text-stone-600 dark:text-stone-300">
+                        {% if passkey.last_used_at %}Last used {{ passkey.last_used_at|for_humans }}{% else %}Never used{% endif %}
+                    </p>
+                </div>
+                <form method="post" action="/settings/passkeys/{{ passkey.id }}/remove" chy:confirm="Remove this passkey?">
+                    {{ csrf_field() }}
+                    <button class="text-red-700">Remove</button>
+                </form>
+            </li>
+        {% else %}
+            <li class="py-3">No passkeys yet.</li>
+        {% endfor %}
+    </ul>
+{% endblock %}

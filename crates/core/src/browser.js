@@ -1009,6 +1009,70 @@
     document.addEventListener(type, ask, true);
   }
 
+  // ---- passkeys ----
+
+  // `<form chy:passkey="/passkey/options">` gets the options from there, asks
+  // for the fingerprint or face, and sends the answer as the field `credential`.
+  const toBytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const toText = (buffer) =>
+    btoa(Array.from(new Uint8Array(buffer), (b) => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  async function askPasskey(options) {
+    const key = options.publicKey;
+    key.challenge = toBytes(key.challenge);
+    for (const list of [key.allowCredentials, key.excludeCredentials]) for (const c of list || []) c.id = toBytes(c.id);
+    if (key.user) key.user.id = toBytes(key.user.id);
+    const made = await navigator.credentials[key.user ? "create" : "get"]({ publicKey: key });
+    const response = {};
+    for (const name of ["clientDataJSON", "attestationObject", "authenticatorData", "signature", "userHandle"]) {
+      if (made.response[name]) response[name] = toText(made.response[name]);
+    }
+    return JSON.stringify({ id: made.id, rawId: toText(made.rawId), type: made.type, response });
+  }
+
+  const PASSKEY_PROBLEMS = {
+    NotAllowedError: "No passkey was used. Please try again.",
+    InvalidStateError: "This device already has a passkey for your account.",
+    SecurityError: "Passkeys do not work on this address.",
+    NotSupportedError: "This device cannot make a passkey.",
+  };
+
+  async function fillPasskey(form, field) {
+    if (!window.PublicKeyCredential) throw new Error("Passkeys need a newer browser and a secure address (https).");
+    const token = form.querySelector("[name=_token]");
+    const headers = { Accept: "application/json", ...(token && { "X-CSRF-Token": token.value }) };
+    const res = await fetch(form.getAttribute("chy:passkey"), { method: "POST", headers });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.publicKey) throw new Error((body.error && body.error.message) || "Could not start. Please try again.");
+    field.value = await askPasskey(body);
+  }
+
+  document.addEventListener(
+    "submit",
+    async (event) => {
+      const form = event.target;
+      if (!form.hasAttribute("chy:passkey")) return;
+      let field = form.querySelector("[name=credential]");
+      if (field && field.value) return void setTimeout(() => (field.value = ""));
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (form.hasAttribute("aria-busy")) return;
+      if (!field) {
+        field = Object.assign(document.createElement("input"), { type: "hidden", name: "credential" });
+        form.append(field);
+      }
+      form.setAttribute("aria-busy", "true");
+      try {
+        await fillPasskey(form, field);
+      } catch (e) {
+        toast(PASSKEY_PROBLEMS[e.name] || e.message, "error");
+      }
+      form.removeAttribute("aria-busy");
+      if (field.value) form.requestSubmit(event.submitter);
+    },
+    true,
+  );
+
   // The state of the page, encrypted, as the server sent it. Calls wait for
   // each other, because each needs the state the one before it left.
   function openLive(data) {

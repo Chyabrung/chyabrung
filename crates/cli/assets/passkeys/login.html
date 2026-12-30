@@ -1,0 +1,13 @@
+{% extends "layouts.app" %}
+
+{% block title %}Log in{% endblock %}
+
+{% block content %}
+    <h1 class="mb-2 text-3xl font-bold">Log in</h1>
+    <p class="mb-6 text-stone-600 dark:text-stone-300">Use the fingerprint, face or PIN of your device.</p>
+    <form method="post" action="/passkey" chy:passkey="/passkey/options" class="space-y-4">
+        {{ csrf_field() }}
+        <button class="rounded bg-stone-900 px-4 py-2 text-white dark:bg-stone-100 dark:text-stone-900">Log in with a passkey</button>
+        <p class="text-sm text-red-700">{{ error("credential") }}</p>
+    </form>
+{% endblock %}

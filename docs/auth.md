@@ -79,6 +79,8 @@ middleware on each request.
 To also ask for a code from an authenticator app, see
 [Two-factor authentication](two-factor.md).
 
+To log in with a fingerprint or face instead of a password, see [Passkeys](passkeys.md).
+
 ## JWT
 
 ```rust

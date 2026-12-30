@@ -42,8 +42,11 @@
 //! | `{{ react("Chart", sales=sales) }}` | a React component from `views/react/`, see [`crate::react`] |
 //! | `{{ page_url(2) }}` | the current address with another `page` |
 //! | `{{ post.created_at\|date("%d %b %Y") }}`, `{{ post.created_at\|for_humans }}` | dates |
+//! | `{{ post.created_at\|bs_date("%-d %B %Y") }}`, `{{ invoice.due_on\|bs_format("%-d %B", nepali=true) }}` | dates in Bikram Sambat |
+//! | `{{ order.total\|money("NPR") }}`, `{{ order.total\|in_words }}` | numbers and money |
 
-use crate::time::{Date, ZonedDateTime};
+use crate::number::Num;
+use crate::time::{BsDate, Date, ZonedDateTime};
 use crate::error::{Error, ErrorReport, Result};
 use crate::extract::{request_local, Cookies};
 use crate::extract::state::current_app;
@@ -478,14 +481,14 @@ impl Views {
         let status = report.status;
         let own = format!("errors.{}", status.as_u16());
         let name = [own.as_str(), "errors.error"].into_iter().find(|n| self.exists(n))?;
-        let message = if status.is_server_error() {
-            status.canonical_reason().unwrap_or("Something went wrong").to_string()
+        let (message, details) = if status.is_server_error() {
+            (status.canonical_reason().unwrap_or("Something went wrong").to_string(), None)
         } else {
-            report.message.clone()
+            (report.message.clone(), report.details.as_ref())
         };
         match self.render(
             name,
-            crate::data! { status: status.as_u16(), message, details: report.details },
+            crate::data! { status: status.as_u16(), message, details },
         ) {
             Ok(html) => Some(crate::navigation::enhance(html)),
             Err(e) => {
@@ -552,6 +555,39 @@ fn read_date(value: &Value) -> std::result::Result<Option<ViewDate>, minijinja::
     let text = value.to_string();
     let day = text.parse().map(ViewDate::Day).ok().filter(|_| text.trim().len() == 10);
     day.or_else(|| text.parse().map(ViewDate::Moment).ok()).map(Some).ok_or_else(|| failed(format!("`{value}` is not a date")))
+}
+
+/// The options `nepali=true` and `words=true` of the date filters.
+fn language(options: &Kwargs) -> std::result::Result<(bool, bool), minijinja::Error> {
+    let on = |name| Ok::<_, minijinja::Error>(options.get::<Option<bool>>(name)?.unwrap_or(false));
+    let read = (on("nepali")?, on("words")?);
+    options.assert_all_used()?;
+    Ok(read)
+}
+
+/// Write a day in Bikram Sambat, for `bs_date` and `bs_format`.
+fn write_bs(day: BsDate, pattern: Option<&str>, options: &Kwargs) -> std::result::Result<String, minijinja::Error> {
+    let pattern = pattern.unwrap_or("%d %B %Y");
+    let text = match language(options)? {
+        (true, true) => Ok(day.in_nepali_words()),
+        (false, true) => Ok(day.in_words()),
+        (true, false) => day.try_format_nepali(pattern),
+        (false, false) => day.try_format(pattern),
+    };
+    text.map_err(|e| failed(e.to_string()))
+}
+
+/// Give a number, or a text holding one, to `write`. Nothing stays nothing.
+fn write_number(value: &Value, write: impl Fn(&dyn Num) -> String) -> std::result::Result<String, minijinja::Error> {
+    if value.is_none() || value.is_undefined() {
+        return Ok(String::new());
+    }
+    let text = value.to_string();
+    if let Ok(n) = text.trim().parse::<i128>() {
+        return Ok(write(&n));
+    }
+    let n = text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+    n.map(|n| write(&n)).ok_or_else(|| failed(format!("`{value}` is not a number")))
 }
 
 fn add_helpers(env: &mut Environment<'static>) {
@@ -623,15 +659,52 @@ fn add_helpers(env: &mut Environment<'static>) {
     env.add_function("image", |_: &str, _: Kwargs| Err::<Value, _>(failed("`image()` needs the images feature: run `chy add images`")));
     env.add_filter("date", |value: Value, pattern: Option<&str>, options: Kwargs| {
         let tz: Option<&str> = options.get("tz")?;
-        options.assert_all_used()?;
+        let language = language(&options)?;
         let pattern = pattern.unwrap_or("%d %b %Y");
+        macro_rules! write {
+            ($d:expr) => {
+                match language {
+                    (true, true) => Ok($d.in_nepali_words()),
+                    (false, true) => Ok($d.in_words()),
+                    (true, false) => $d.try_format_nepali(pattern),
+                    (false, false) => $d.try_format(pattern),
+                }
+            };
+        }
         let text = match (read_date(&value)?, tz) {
             (None, _) => Ok(String::new()),
-            (Some(ViewDate::Day(d)), _) => d.try_format(pattern),
-            (Some(ViewDate::Moment(t)), None) => t.try_format(pattern),
-            (Some(ViewDate::Moment(t)), Some(tz)) => t.in_tz(tz).and_then(|t| t.try_format(pattern)),
+            (Some(ViewDate::Day(d)), _) => write!(d),
+            (Some(ViewDate::Moment(t)), None) => write!(t),
+            (Some(ViewDate::Moment(t)), Some(tz)) => t.in_tz(tz).and_then(|t| write!(t)),
         };
         text.map_err(|e| failed(e.to_string()))
+    });
+    env.add_filter("comma", |value: Value| write_number(&value, |n| n.comma()));
+    env.add_filter("lakh_comma", |value: Value| write_number(&value, |n| n.lakh_comma()));
+    env.add_filter("in_words", |value: Value| write_number(&value, |n| n.in_words()));
+    env.add_filter("in_lakh_words", |value: Value| write_number(&value, |n| n.in_lakh_words()));
+    env.add_filter("in_nepali_words", |value: Value| write_number(&value, |n| n.in_nepali_words()));
+    env.add_filter("money", |value: Value, code: &str| write_number(&value, |n| n.money(code)));
+    env.add_filter("nepali_money", |value: Value| write_number(&value, |n| n.nepali_money()));
+    env.add_filter("rupees_in_words", |value: Value| write_number(&value, |n| n.rupees_in_words()));
+    env.add_filter("rupees_in_nepali_words", |value: Value| write_number(&value, |n| n.rupees_in_nepali_words()));
+    env.add_filter("nepali_digits", |value: Value| {
+        if value.is_none() || value.is_undefined() { String::new() } else { crate::number::nepali_digits(&value.to_string()) }
+    });
+    env.add_filter("bs_date", |value: Value, pattern: Option<&str>, options: Kwargs| {
+        let day = match read_date(&value)? {
+            None => return Ok(String::new()),
+            Some(ViewDate::Day(d)) => d.to_bs(),
+            Some(ViewDate::Moment(t)) => t.to_bs(),
+        };
+        write_bs(day.map_err(|e| failed(e.to_string()))?, pattern, &options)
+    });
+    env.add_filter("bs_format", |value: Value, pattern: Option<&str>, options: Kwargs| {
+        if value.is_none() || value.is_undefined() {
+            return Ok(String::new());
+        }
+        let day = value.to_string().parse::<BsDate>().map_err(|e| failed(e.to_string()))?;
+        write_bs(day, pattern, &options)
     });
     env.add_filter("for_humans", |value: Value| {
         Ok::<_, minijinja::Error>(match read_date(&value)? {

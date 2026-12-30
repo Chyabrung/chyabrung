@@ -80,7 +80,7 @@ impl ToSchema for Uuid {
 /// Methods that cut (`after`, `take`) return a part of the text. The others
 /// return a new `String`.
 pub trait Str {
-    /// `LaravelStyle` or `laravel style` → `laravel_style`.
+    /// `BlogPost` or `blog post` → `blog_post`.
     fn snake(&self) -> String;
     /// `BlogPost` → `blog-post`.
     fn kebab(&self) -> String;

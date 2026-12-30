@@ -25,6 +25,8 @@ There are three types, all in the prelude:
 Use `Timestamp` and `Date` for the fields of models and requests. The three
 share the methods below.
 
+For the Nepali calendar there is [`BsDate`](bs-date.md): `today().to_bs()?`.
+
 ## Formatting
 
 ```rust
@@ -47,6 +49,14 @@ t.format("%A at %H:%M");                // "Monday at 14:30"
 `format` panics if a directive doesn't exist. For a format that comes from
 outside, `try_format` returns an error instead.
 
+For Nepali text, or the day in words:
+
+```rust
+t.format_nepali("%Y %B %-d, %A");       // "२०२६ अक्टोबर ५, सोमबार"
+t.in_words();                           // "fifth October two thousand twenty-six"
+t.in_nepali_words();                    // "सन् दुई हजार छब्बीस अक्टोबर पाँच"
+```
+
 In [views](views.md):
 
 ```html
@@ -56,7 +66,7 @@ In [views](views.md):
 {{ post.created_at|for_humans }}                             3 minutes ago
 ```
 
-## In words
+## Compared with now
 
 ```rust
 t.for_humans();                         // "just now", "3 minutes ago", "in 4 weeks"

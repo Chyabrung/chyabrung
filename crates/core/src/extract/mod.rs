@@ -28,7 +28,7 @@ pub(crate) use body_extractors::read_urlencoded_body;
 pub(crate) use upload::read_form;
 pub use upload::UploadedFile;
 pub(crate) use state::with_app_context;
-pub use state::{app_context, current_state, request_local, state_from_parts, AppContext, Extension, State, StateMap};
+pub use state::{app_context, current_state, query_without, request_local, state_from_parts, AppContext, Extension, State, StateMap};
 
 use crate::body::Body;
 use crate::error::{Error, Result};

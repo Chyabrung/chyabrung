@@ -316,7 +316,8 @@ struct StoreBooking {
 }
 ```
 
-"Today" is the day in UTC.
+"Today" is the day in UTC. The rules also work on a [`BsDate`](bs-date.md), for which it
+is the day in Nepal.
 
 For a date you keep as a `String`:
 

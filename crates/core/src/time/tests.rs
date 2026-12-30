@@ -155,3 +155,13 @@ fn formats_and_errors() {
     assert_eq!(t.in_tz("Mars").unwrap_err().to_string(), "`Mars` is not a timezone (expected a name like Asia/Kathmandu or UTC)");
     assert_eq!(Date::new(2026, 2, 30).unwrap_err().to_string(), "there is no day 2026-02-30");
 }
+
+#[test]
+fn in_nepali_and_in_full_words() {
+    let day = civil::date(2026, 10, 5);
+    assert_eq!(day.format_nepali("%Y %B %-d, %A (%a) 1%%"), "२०२६ अक्टोबर ५, सोमबार (सोम) 1%");
+    assert_eq!(ts("2026-10-05T14:05:00Z").format_nepali("%Y-%m-%d %H:%M, %-I:%M %p"), "२०२६-१०-०५ १४:०५, २:०५ अपराह्न");
+    assert!(day.try_format_nepali("%").is_err());
+    assert_eq!(day.in_words(), "fifth October two thousand twenty-six");
+    assert_eq!(day.in_nepali_words(), "सन् दुई हजार छब्बीस अक्टोबर पाँच");
+}

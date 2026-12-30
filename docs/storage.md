@@ -393,6 +393,8 @@ form.avatar.store_as("avatars", format!("{}.{extension}", user.id)).disk("public
 use `client_name()` as the file's name: visitors choose it and could replace
 each other's files.
 
+For replacing, deleting and showing pictures, see [Images](images.md).
+
 The rules for files are in [Validation](validation.md#files). The whole form
 must fit in `App::body_limit` (2 MiB unless you change it).
 

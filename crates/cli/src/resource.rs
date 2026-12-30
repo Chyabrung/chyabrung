@@ -21,6 +21,7 @@ pub enum Kind {
     Float,
     Bool,
     Date,
+    BsDate,
     Timestamp,
 }
 
@@ -32,6 +33,7 @@ impl Kind {
             Kind::Float => "f64",
             Kind::Bool => "bool",
             Kind::Date => "Date",
+            Kind::BsDate => "BsDate",
             Kind::Timestamp => "Timestamp",
         }
     }
@@ -43,6 +45,7 @@ impl Kind {
             Kind::Float => format!("{n}.5"),
             Kind::Bool => (n % 2 == 1).to_string(),
             Kind::Date => format!("\"2026-01-{n:02}\""),
+            Kind::BsDate => format!("\"2083-01-{n:02}\""),
             Kind::Timestamp => format!("\"2026-01-{n:02}T10:00:00Z\""),
         }
     }
@@ -69,9 +72,10 @@ pub fn parse_fields(spec: Option<&str>) -> CliResult<Vec<FieldSpec>> {
             "float" | "double" | "f64" | "decimal" | "number" => Kind::Float,
             "bool" | "boolean" => Kind::Bool,
             "date" => Kind::Date,
+            "bs_date" | "bsdate" => Kind::BsDate,
             "timestamp" | "datetime" => Kind::Timestamp,
             other => {
-                return Err(format!("unknown field type `{other}` for `{name}`; use string, text, int, float, bool, date or timestamp (add `?` for optional)"))
+                return Err(format!("unknown field type `{other}` for `{name}`; use string, text, int, float, bool, date, bs_date or timestamp (add `?` for optional)"))
             }
         };
         if name.is_empty() || !name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
@@ -131,7 +135,7 @@ pub fn migration_rs(n: &Names, fields: &[FieldSpec]) -> String {
         .iter()
         .map(|f| {
             let mut c = match f.kind {
-                Kind::String => format!("table.string(\"{}\")", f.name),
+                Kind::String | Kind::BsDate => format!("table.string(\"{}\")", f.name),
                 Kind::Text => format!("table.text(\"{}\")", f.name),
                 Kind::Int => format!("table.big_integer(\"{}\")", f.name),
                 Kind::Float => format!("table.float(\"{}\")", f.name),
@@ -593,6 +597,9 @@ mod tests {
         assert!(f[3].optional);
         assert_eq!(parse_fields(None).unwrap()[0].name, "name");
         assert!(parse_fields(Some("x:blob")).is_err());
+        let due = parse_fields(Some("due_on:bs_date?")).unwrap();
+        assert!(model_source(&Names::new("Bill"), &due).contains("pub due_on: Option<BsDate>,"));
+        assert!(migration_rs(&Names::new("Bill"), &due).contains("table.string(\"due_on\").nullable();"));
         assert!(parse_fields(Some("id:int")).is_err());
         assert!(parse_fields(Some("a,a")).is_err());
     }

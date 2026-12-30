@@ -144,7 +144,7 @@ macro_rules! as_text {
         }
     )*};
 }
-as_text!(chyabrung_core::time::Timestamp, chyabrung_core::time::Date, chyabrung_core::str::Uuid, chyabrung_core::str::Ulid);
+as_text!(chyabrung_core::time::Timestamp, chyabrung_core::time::Date, chyabrung_core::time::BsDate, chyabrung_core::str::Uuid, chyabrung_core::str::Ulid);
 /// Stored as the moment, without its timezone.
 impl From<chyabrung_core::time::ZonedDateTime> for Value {
     fn from(v: chyabrung_core::time::ZonedDateTime) -> Self {

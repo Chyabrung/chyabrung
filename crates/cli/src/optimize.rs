@@ -112,6 +112,7 @@ const FEATURES: &[(&str, &[&str])] = &[
             "AuthorizeVisitor", "CsrfToken", "Identity", "Jwt", "Key", "Roles", "Session", "policy", "TwoFactor", "two_factor", "ApiToken",
         ],
     ),
+    ("passkeys", &["passkeys", "Passkey"]),
     ("jobs", &["jobs", "Job", "JobContext", "Queue", "Worker"]),
     ("jobs-db", &["jobs", "Job", "JobContext", "Queue", "Worker"]),
     ("mail", &["mail", "Mail", "Mailable", "Mailer", "MailMessage", "Attachment"]),

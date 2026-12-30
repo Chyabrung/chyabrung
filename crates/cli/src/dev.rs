@@ -42,20 +42,31 @@ pub fn cargo_build(profile: Profile, features: Option<&str>) -> CliResult<PathBu
     }
     cmd.stdout(Stdio::piped()).stderr(Stdio::inherit());
     let out = cmd.output().map_err(|e| format!("failed to run cargo: {e}"))?;
-    let mut exe = None;
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
-            if v["reason"] == "compiler-artifact" {
-                if let Some(e) = v["executable"].as_str() {
-                    exe = Some(PathBuf::from(e));
-                }
-            }
-        }
-    }
     if !out.status.success() {
         return Err("build failed".into());
     }
-    exe.ok_or_else(|| "cargo produced no binary (is this an application crate?)".into())
+    let cargo = std::fs::read_to_string("Cargo.toml").unwrap_or_default();
+    app_binary(&String::from_utf8_lossy(&out.stdout), &cargo)
+        .ok_or_else(|| "cargo produced no binary (is this an application crate?)".into())
+}
+
+/// The app's own program among those cargo built: `default-run`, else the one
+/// made from `src/main.rs`. Cargo lists them in the order they finish, so
+/// `src/bin/seed.rs` can come last.
+fn app_binary(messages: &str, cargo_toml: &str) -> Option<PathBuf> {
+    let manifest: toml::Table = cargo_toml.parse().unwrap_or_default();
+    let default_run = manifest.get("package").and_then(|p| p.get("default-run")).and_then(|n| n.as_str());
+    let built: Vec<serde_json::Value> = messages
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .filter(|v: &serde_json::Value| v["reason"] == "compiler-artifact" && v["executable"].is_string())
+        .collect();
+    let is_app = |v: &&serde_json::Value| match default_run {
+        Some(name) => v["target"]["name"] == name,
+        None => v["target"]["src_path"].as_str().is_some_and(|p| Path::new(p).ends_with("src/main.rs")),
+    };
+    let app = built.iter().find(is_app).or(built.last())?;
+    app["executable"].as_str().map(PathBuf::from)
 }
 
 /// Compile the views' Rust scripts and React components. Errors are shown but do not stop the server.
@@ -269,6 +280,28 @@ fn tailwind_watch() -> Option<Child> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starts_the_app_and_not_its_other_programs() {
+        let built = |name: &str, src: &str| {
+            serde_json::json!({
+                "reason": "compiler-artifact",
+                "target": { "name": name, "src_path": format!("/shop/{src}") },
+                "executable": format!("/shop/target/debug/{name}"),
+            })
+            .to_string()
+        };
+        let (app, seed) = (built("shop", "src/main.rs"), built("seed", "src/bin/seed.rs"));
+        let library = r#"{"reason":"compiler-artifact","target":{"name":"shop","src_path":"/shop/src/lib.rs"},"executable":null}"#;
+        let plain = "[package]\nname = \"shop\"\n";
+        for messages in [format!("{library}\n{app}\n{seed}"), format!("{seed}\n{library}\n{app}")] {
+            assert_eq!(app_binary(&messages, plain), Some("/shop/target/debug/shop".into()));
+            assert_eq!(app_binary(&messages, "[package]\ndefault-run = \"shop\"\n"), Some("/shop/target/debug/shop".into()));
+            assert_eq!(app_binary(&messages, "[package]\ndefault-run = \"seed\"\n"), Some("/shop/target/debug/seed".into()));
+        }
+        assert_eq!(app_binary(&seed, plain), Some("/shop/target/debug/seed".into()));
+        assert_eq!(app_binary(library, plain), None);
+    }
 
     #[test]
     fn views_need_no_build() {

@@ -15,3 +15,4 @@ node_modules/
 /browser-tests/test-results/
 /browser-tests/playwright-report/
 /browser-tests/app/views/components/ui.chy.rs
+/browser-tests/app/views/passkeys/

@@ -175,12 +175,13 @@ impl<M: Factory> FactoryBuilder<M> {
             })
             .collect()
     }
-    /// Build and insert, returning the stored models.
+    /// Build and insert, returning the stored models. Every value is saved as
+    /// set, `guarded` columns included.
     pub async fn create(self, db: &Db) -> Result<Vec<M>> {
         let items = self.make();
         let mut out = Vec::with_capacity(items.len());
         for m in items {
-            out.push(M::on(db).create(&m).await?);
+            out.push(M::on(db).force_create(&m).await?);
         }
         Ok(out)
     }

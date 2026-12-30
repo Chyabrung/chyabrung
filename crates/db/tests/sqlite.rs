@@ -293,6 +293,71 @@ async fn factories_and_seeders() {
 }
 
 #[tokio::test]
+async fn factories_save_every_value() {
+    #[derive(Debug, Clone, Serialize, Deserialize)]
+    struct Member {
+        id: i64,
+        role: String,
+        created_at: Option<String>,
+        updated_at: Option<String>,
+        deleted_at: Option<String>,
+    }
+    impl ModelHooks for Member {}
+    impl Model for Member {
+        const TABLE: &'static str = "members";
+        const PRIMARY_KEY: &'static str = "id";
+        const TIMESTAMPS: bool = true;
+        const SOFT_DELETES: bool = true;
+        const GUARDED: &'static [&'static str] = &["role"];
+        fn columns() -> &'static [&'static str] {
+            &["id", "role", "created_at", "updated_at", "deleted_at"]
+        }
+        fn primary_key_value(&self) -> Value {
+            self.id.into()
+        }
+    }
+    impl Factory for Member {
+        fn definition(_: &mut Faker) -> Self {
+            Member { id: 0, role: "member".into(), created_at: None, updated_at: None, deleted_at: None }
+        }
+    }
+    fn up(s: &mut Schema) {
+        s.create("members", |t| {
+            t.id();
+            t.string("role").default("none");
+            t.timestamps();
+            t.soft_deletes();
+        });
+    }
+    fn down(s: &mut Schema) {
+        s.drop("members");
+    }
+    let db = Db::memory().await.unwrap();
+    Migrator::new().add("20240101000000_create_members", up, down).run(&db).await.unwrap();
+
+    let plain = Member::factory().create(&db).await.unwrap().remove(0);
+    assert_eq!(plain.role, "member");
+    assert!(plain.created_at.is_some() && plain.updated_at.is_some(), "empty timestamps are filled");
+
+    let old = "2020-01-02 03:04:05";
+    let set = Member::factory()
+        .state(move |m| {
+            m.role = "admin".into();
+            m.created_at = Some(old.into());
+            m.deleted_at = Some(old.into());
+        })
+        .create(&db)
+        .await
+        .unwrap()
+        .remove(0);
+    assert_eq!(set.role, "admin", "a guarded column");
+    assert!(set.created_at.unwrap().starts_with("2020-01-02"));
+    assert!(set.deleted_at.unwrap().starts_with("2020-01-02"));
+    assert_eq!(Member::on(&db).count().await.unwrap(), 1);
+    assert_eq!(Member::on(&db).only_trashed().count().await.unwrap(), 1);
+}
+
+#[tokio::test]
 async fn migrations_status_and_rollback() {
     let db = setup().await;
     let m = migrator();

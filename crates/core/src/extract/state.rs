@@ -133,6 +133,28 @@ pub fn request_local<T: Clone + Send + Sync + 'static>(key: &str, init: impl FnO
         .flatten()
 }
 
+/// Remember the query string of the request for [`query_without`].
+pub(crate) fn share_query(uri: &http::Uri) {
+    if let Some(query) = uri.query() {
+        request_local::<Arc<str>>(QUERY, || query.into());
+    }
+}
+
+const QUERY: &str = "chy:query";
+
+/// The query values of the current request except `names`, ready to add to
+/// a link: `&q=drum`, or nothing.
+#[doc(hidden)]
+pub fn query_without(names: &[&str]) -> String {
+    let query = request_local::<Arc<str>>(QUERY, || "".into()).unwrap_or_default();
+    let mut values: Vec<(String, String)> = serde_urlencoded::from_str(&query).unwrap_or_default();
+    values.retain(|(key, _)| !names.contains(&key.as_str()));
+    match serde_urlencoded::to_string(values) {
+        Ok(rest) if !rest.is_empty() => format!("&{rest}"),
+        _ => String::new(),
+    }
+}
+
 /// State registered with `App::state(value)` on the app handling the
 /// current request, without an extractor. `None` outside a request (for
 /// example in a `tokio::spawn`ed task or a background job).

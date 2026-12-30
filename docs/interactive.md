@@ -241,6 +241,8 @@ kept in `storage/cache/images`.
 - `alt` is needed: it is read to people who cannot see the image. Use `alt=""` for decoration.
 - `class`, `sizes` and `eager=true` (for the image at the top of the page) are optional.
 
+For pictures that people upload, see [Images](images.md).
+
 ## Installable apps
 
 `chy add pwa` adds `public/manifest.webmanifest`, an icon and `views/offline.chy.rs`,

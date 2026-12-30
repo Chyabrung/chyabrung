@@ -31,6 +31,7 @@ mod source;
 mod test;
 mod api_tokens;
 mod lang;
+mod passkeys;
 mod two_factor;
 mod ui;
 mod util;
@@ -106,7 +107,7 @@ enum Cmd {
         /// e.g. `Comment`
         name: String,
         /// Columns, e.g. "body:text,post_id:int,approved:bool,note:string?"
-        /// (types: string, text, int, float, bool, date, timestamp; `?` = optional)
+        /// (types: string, text, int, float, bool, date, bs_date, timestamp; `?` = optional)
         #[arg(short, long)]
         fields: Option<String>,
         /// Also create the migration for its table
@@ -122,7 +123,7 @@ enum Cmd {
         /// e.g. `Post` (makes `PostRequest`)
         name: String,
         /// Fields, e.g. "title,body:text,published:bool,note:string?"
-        /// (types: string, text, int, float, bool, date, timestamp; `?` = optional). Default: "name:string"
+        /// (types: string, text, int, float, bool, date, bs_date, timestamp; `?` = optional). Default: "name:string"
         #[arg(short, long)]
         fields: Option<String>,
     },
@@ -138,7 +139,7 @@ enum Cmd {
         /// e.g. `Comment`
         name: String,
         /// Columns, e.g. "body:text,post_id:int,approved:bool,note:string?"
-        /// (types: string, text, int, float, bool, date, timestamp; `?` = optional). Default: "name:string"
+        /// (types: string, text, int, float, bool, date, bs_date, timestamp; `?` = optional). Default: "name:string"
         #[arg(short, long)]
         fields: Option<String>,
     },
@@ -193,6 +194,9 @@ enum Cmd {
     /// Add two-factor authentication (authenticator apps and recovery codes)
     #[command(name = "make:two-factor")]
     MakeTwoFactor,
+    /// Add passkeys: log in with a fingerprint or face
+    #[command(name = "make:passkeys")]
+    MakePasskeys,
     /// Add API tokens that users make and revoke themselves
     #[command(name = "make:api-tokens")]
     MakeApiTokens,
@@ -427,6 +431,7 @@ fn main() {
         Cmd::MakeReact { name } => react::make(&name),
         Cmd::MakeSchedule => schedule::make(),
         Cmd::MakeTwoFactor => two_factor::run(),
+        Cmd::MakePasskeys => passkeys::run(),
         Cmd::MakeApiTokens => api_tokens::run(),
         Cmd::MakeLang { code } => lang::run(&code),
         Cmd::MakeSeeder { name } => make::seeder(&name),

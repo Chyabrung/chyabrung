@@ -54,6 +54,10 @@ fn field_kind(ty: &str) -> Option<Kind> {
 }
 
 fn is_mismatch(field: &Field, column: &Column) -> bool {
+    // A date column can't hold days such as 2083-02-31.
+    if field.ty == "BsDate" {
+        return column_kind(&column.data_type) != Some(Kind::Text);
+    }
     let (Some(field), Some(column)) = (field_kind(&field.ty), column_kind(&column.data_type)) else { return false };
     !matches!((field, column), (Kind::Float, Kind::Integer) | (Kind::Bool, Kind::Integer)) && field != column
 }
@@ -277,6 +281,17 @@ mod tests {
     async fn finds_differences_on_mysql() {
         let Ok(url) = std::env::var("CHY_TEST_MYSQL_URL") else { return eprintln!("skipped: set CHY_TEST_MYSQL_URL") };
         verify(&problems(&Db::connect(&url).await.unwrap(), "BIGINT AUTO_INCREMENT PRIMARY KEY").await);
+    }
+
+    #[test]
+    fn a_bs_date_needs_a_text_column() {
+        let source = source::Source::parse("src/a.rs", "#[model] struct Bill { id: i64, due_on: BsDate }").unwrap();
+        let models = source::table_models(&[source]);
+        let found = |due_on: &str| {
+            let column = |name: &str, ty: &str| Column { table_name: "bills".into(), column_name: name.into(), data_type: ty.into(), nullable: 0, filled: 0 };
+            compare(&models, &[column("id", "bigint"), column("due_on", due_on)], &[]).len()
+        };
+        assert_eq!((found("character varying"), found("date")), (0, 1));
     }
 
     #[test]

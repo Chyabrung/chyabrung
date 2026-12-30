@@ -11,6 +11,7 @@
 //! - [`Roles`]: role → permission mapping with wildcards
 //! - [`policy`]: who may do what with a record (`#[policy]`)
 //! - [`totp`]: codes from authenticator apps
+//! - `Passkey`: login with a fingerprint or face (feature `passkeys`)
 //! - [`csrf()`]: CSRF protection
 //! - [`OAuth`]: Google / GitHub login
 
@@ -25,6 +26,8 @@ pub mod guard;
 pub mod identity;
 pub mod jwt;
 pub mod oauth;
+#[cfg(feature = "passkeys")]
+pub mod passkeys;
 pub mod password;
 pub mod policy;
 pub mod session;
@@ -38,5 +41,7 @@ pub use guard::{authenticate, guard, guest_only, require_any_role, require_auth,
 pub use identity::{has_permission, has_role, Auth, Identity, Roles, TokenGrant};
 pub use jwt::Jwt;
 pub use oauth::{OAuth, OAuthCallback, OAuthToken, OAuthUser};
+#[cfg(feature = "passkeys")]
+pub use passkeys::Passkey;
 pub use policy::{Access, Authorizable, AuthorizeVisitor};
 pub use session::{sessions, CookieStore, MemoryStore, Session, SessionMiddleware, SessionStore};

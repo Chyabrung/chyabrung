@@ -19,9 +19,15 @@
 //! | [`Timestamp`] | a moment, the same everywhere: `created_at`, `expires_at` |
 //! | [`Date`] | a day without a time: a birthday, a due date |
 //! | [`ZonedDateTime`] | a moment on the clocks of one timezone; what [`now`] returns |
+//! | [`BsDate`] | a day in Bikram Sambat, the calendar of Nepal: `today().to_bs()?` |
 //!
 //! [`now`] and [`today`] are in UTC and follow the test clock, so tests can
 //! `travel(31.days())`.
+
+mod bs;
+mod nepali;
+
+pub use bs::BsDate;
 
 use crate::openapi::{Components, ToSchema};
 use jiff::civil as jc;
@@ -238,6 +244,32 @@ macro_rules! shared {
             /// [`format`](Self::format) for a pattern from outside, with an error instead of a panic.
             pub fn try_format(&self, pattern: &str) -> Result<String> {
                 write_format(pattern, &self.zoned())
+            }
+            /// [`format`](Self::format) in Nepali: `format_nepali("%Y %B %-d, %A")`
+            /// gives `२०२६ अक्टोबर ५, सोमबार`. It stays an AD date.
+            ///
+            /// # Panics
+            ///
+            /// Like [`format`](Self::format).
+            #[track_caller]
+            pub fn format_nepali(&self, pattern: &str) -> String {
+                match self.try_format_nepali(pattern) {
+                    Ok(s) => s,
+                    Err(e) => panic!("{e}"),
+                }
+            }
+            /// [`format_nepali`](Self::format_nepali) for a pattern from outside, with an error instead of a panic.
+            pub fn try_format_nepali(&self, pattern: &str) -> Result<String> {
+                nepali::format(pattern, &self.zoned())
+            }
+            /// The day in words: `fifth October two thousand twenty-six`.
+            pub fn in_words(&self) -> String {
+                let z = self.zoned();
+                crate::number::day_in_words(z.year().into(), &z.strftime("%B").to_string(), z.day().into())
+            }
+            /// The day in Nepali words: `सन् दुई हजार छब्बीस अक्टोबर पाँच`.
+            pub fn in_nepali_words(&self) -> String {
+                nepali::in_words(&self.zoned())
             }
 
             /// The year.

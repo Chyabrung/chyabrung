@@ -22,6 +22,7 @@ postgres = ["db", "chyabrung-db/postgres"]
 mysql = ["db", "chyabrung-db/mysql"]
 redis = ["db", "chyabrung-db/redis", "chyabrung-jobs?/redis"]
 auth = ["dep:chyabrung-auth"]
+passkeys = ["auth", "db", "chyabrung-auth/passkeys"]
 jobs = ["dep:chyabrung-jobs"]
 jobs-db = ["jobs", "db", "chyabrung-jobs/database"]
 mail = ["dep:chyabrung-mail"]
@@ -29,7 +30,7 @@ storage = ["dep:chyabrung-storage"]
 http-client = ["chyabrung-core/http-client"]
 images = ["chyabrung-core/images"]
 tenancy = []
-full = ["macros", "sqlite", "postgres", "mysql", "redis", "auth", "jobs-db", "mail", "storage", "http-client", "images", "tenancy"]
+full = ["macros", "sqlite", "postgres", "mysql", "redis", "auth", "passkeys", "jobs-db", "mail", "storage", "http-client", "images", "tenancy"]
 
 [dependencies]
 chyabrung-macros = { workspace = true, optional = true }
@@ -52,6 +53,9 @@ chyabrung-testing = { workspace = true, features = ["db", "auth"] }
 serde_json.workspace = true
 serde.workspace = true
 trybuild = "1"
+p256.workspace = true
+sha2.workspace = true
+base64.workspace = true
 image.workspace = true
 tempfile.workspace = true
 
@@ -88,6 +92,10 @@ required-features = ["full"]
 
 [[test]]
 name = "two_factor"
+required-features = ["full"]
+
+[[test]]
+name = "passkeys"
 required-features = ["full"]
 
 [[test]]

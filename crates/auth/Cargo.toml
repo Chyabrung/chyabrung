@@ -11,6 +11,9 @@ rust-version.workspace = true
 [features]
 # `Auth<User>` and policies on models.
 db = ["dep:chyabrung-db"]
+# Login with a fingerprint or face. The state webauthn-rs calls dangerous to
+# save stays on the server, in the database.
+passkeys = ["db", "dep:webauthn-rs"]
 
 [dependencies]
 chyabrung-db = { workspace = true, optional = true }
@@ -33,4 +36,5 @@ reqwest.workspace = true
 http.workspace = true
 futures-util.workspace = true
 uuid.workspace = true
+webauthn-rs = { workspace = true, optional = true }
 percent-encoding.workspace = true

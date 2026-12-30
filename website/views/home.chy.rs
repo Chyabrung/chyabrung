@@ -23,7 +23,7 @@ chy new my-app
     <div>
       <h3>Read your data</h3>
       <p>A model is a struct. Write a handler that asks it for rows and gives them to a view.</p>
-      <p><a href="/docs/database/">Database and models</a></p>
+      <p><a href="/docs/models/">Database and models</a></p>
     </div>
     {% filter code("rust") %}
 async fn index() -> Result<View> {

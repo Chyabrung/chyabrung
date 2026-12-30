@@ -92,7 +92,7 @@ On failure they print the response body. Read the body with `.text()`,
 
 ## Fakes
 
-- Database: `test_db()` / `test_db_with(&migrator)`, plus [factories](migrations.md#factories).
+- Database: `test_db()` / `test_db_with(&migrator)`, plus [factories](factories.md).
 - Mail: `Mailer::memory(..)`, then assert on `mailer.sent()`.
 - Jobs: `Queue::memory()` (or a database queue on the test DB), then `worker.drain().await`.
 - Cache: nothing to do; `#[chyabrung::test]` gives each test an empty one.

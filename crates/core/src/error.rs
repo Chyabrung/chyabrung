@@ -9,8 +9,9 @@
 //! ```
 //!
 //! Any `std::error::Error` converts into an `Error` with `?` (as a 500).
-//! In production, messages of 5xx errors are replaced by a generic text so
-//! internals never leak; in development the full message is shown.
+//! In production, messages of 5xx errors are replaced by a generic text and
+//! their details are left out, so internals never leak; in development both
+//! are shown.
 
 use crate::body::BoxError;
 use crate::response::{IntoResponse, Response};
@@ -157,7 +158,8 @@ impl Error {
         self
     }
 
-    /// Attach structured details (included in the JSON response).
+    /// Attach structured details (included in the JSON response; for 5xx
+    /// errors only in development).
     pub fn with_details(mut self, details: serde_json::Value) -> Self {
         self.inner.details = Some(details);
         self
@@ -302,7 +304,7 @@ impl IntoResponse for Error {
 }
 
 impl Error {
-    /// 5xx path: logs the error and redacts the message outside development.
+    /// 5xx path: logs the error, and hides its message and details outside development.
     fn into_response_slow(self) -> Response {
         let report = self.report();
         let expose = !self.inner.status.is_server_error() || crate::config::is_dev();
@@ -325,7 +327,7 @@ impl Error {
             "code": self.inner.code,
             "message": message,
         });
-        if let (Some(details), Some(obj)) = (&self.inner.details, err.as_object_mut()) {
+        if let (true, Some(details), Some(obj)) = (expose, &self.inner.details, err.as_object_mut()) {
             obj.insert("details".into(), details.clone());
         }
         let body = serde_json::json!({ "error": err }).to_string();

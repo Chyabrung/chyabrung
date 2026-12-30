@@ -178,6 +178,8 @@ pub mod prelude {
     pub use crate::two_factor::TwoFactor;
     #[cfg(all(feature = "auth", feature = "db"))]
     pub use chyabrung_auth::ApiToken;
+    #[cfg(feature = "passkeys")]
+    pub use chyabrung_auth::Passkey;
 
     #[cfg(feature = "jobs")]
     pub use chyabrung_jobs::{Job, JobContext, Queue, Worker};

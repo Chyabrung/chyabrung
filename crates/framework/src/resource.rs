@@ -276,8 +276,10 @@ impl<R: JsonResource> ResourceCollection<R> {
     }
 }
 
+/// Links to the other pages, with the rest of the request's query (a search, a filter).
 fn page_links(p: &PageInfo) -> Value {
-    let link = |n: u64| Value::String(format!("?page={n}&per_page={}", p.per_page));
+    let rest = chyabrung_core::extract::query_without(&["page", "per_page"]);
+    let link = |n: u64| Value::String(format!("?page={n}&per_page={}{rest}", p.per_page));
     let last = p.last_page.max(1);
     serde_json::json!({
         "first": link(1),
@@ -456,5 +458,25 @@ mod tests {
         assert_eq!(v["data"].as_array().unwrap().len(), 2);
         assert_eq!(v["links"], json!({ "first": "?page=1&per_page=2", "last": "?page=3&per_page=2", "prev": "?page=1&per_page=2", "next": "?page=3&per_page=2" }));
         assert_eq!(v["meta"], json!({ "current_page": 2, "from": 3, "last_page": 3, "per_page": 2, "to": 4, "total": 5 }));
+    }
+
+    #[cfg(all(feature = "db", not(target_arch = "wasm32")))]
+    #[tokio::test]
+    async fn page_links_keep_the_search() {
+        use chyabrung_core::prelude::*;
+        async fn index() -> ResourceCollection<PostResource> {
+            PostResource::collection(chyabrung_db::Page { data: vec![], total: 5, per_page: 2, current_page: 2, last_page: 3 })
+        }
+        let service = App::bare().routes(|r: &mut Route| { r.get("/posts", index); }).into_service().unwrap();
+        let next = |uri: &'static str| {
+            let service = service.clone();
+            async move {
+                let req = http::Request::builder().uri(uri).body(chyabrung_core::Body::default()).unwrap();
+                body(service.call(req).await).await.1["links"]["next"].clone()
+            }
+        };
+        assert_eq!(next("/posts?q=snare+drum%26x&page=2&per_page=2&tag=a&tag=b").await, "?page=3&per_page=2&q=snare+drum%26x&tag=a&tag=b");
+        assert_eq!(next("/posts?page=2").await, "?page=3&per_page=2");
+        assert_eq!(next("/posts").await, "?page=3&per_page=2");
     }
 }

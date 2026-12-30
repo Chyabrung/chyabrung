@@ -204,3 +204,118 @@ async fn ids_as_route_parameters() {
     c.get(&format!("/t/{ulid}")).send().await.assert_ok().assert_see(&ulid.to_string());
     c.get("/u/7").send().await.assert_status(400);
 }
+
+#[model]
+pub struct Bill {
+    pub id: i64,
+    pub due_on: BsDate,
+    pub paid_on: Option<BsDate>,
+}
+
+#[chyabrung::test]
+async fn models_keep_bs_dates() {
+    let db = test_db().await;
+    let mut schema = Schema::new(db.dialect());
+    schema.create("bills", |table| {
+        table.id();
+        table.string("due_on");
+        table.string("paid_on").nullable();
+    });
+    for sql in schema.into_statements() {
+        db.execute(&sql, Vec::<Value>::new()).await.unwrap();
+    }
+    let day = |s: &str| s.parse::<BsDate>().unwrap();
+    for due_on in ["2083-02-31", "2083-10-01", "2083/6/9"] {
+        Bill::on(&db).create(&json!({ "due_on": day(due_on) })).await.unwrap();
+    }
+    let bills = Bill::on(&db).where_op("due_on", ">", day("2083-02-31")).order_by("due_on").get().await.unwrap();
+    assert_eq!(bills.iter().map(|b| b.due_on).collect::<Vec<_>>(), [day("2083-06-09"), day("2083-10-01")]);
+    assert_eq!(bills[0].paid_on, None);
+    assert_eq!(json!(bills[0])["due_on"], "2083-06-09");
+}
+
+#[derive(Debug, Deserialize, Validate)]
+struct Leave {
+    #[validate(required, today_or_after)]
+    starts_on: BsDate,
+    #[validate(after_or_equal(starts_on))]
+    ends_on: Option<BsDate>,
+    #[validate(before(starts_on))]
+    asked_on: Option<Date>,
+}
+
+#[chyabrung::test]
+async fn bs_date_rules() {
+    // Already 2083-06-20 in Nepal.
+    travel_to("2026-10-05T18:30:00Z".parse::<Timestamp>().unwrap());
+    let app = App::bare().routes(|route| {
+        route.post("/", |l: Leave| async move { l.starts_on.format("%A") });
+    });
+    let c = TestClient::new(app);
+    let with = |k: &str, v: &str| {
+        let mut b = json!({ "starts_on": "2083-06-20" });
+        b[k] = v.into();
+        b
+    };
+    for (field, good, bad, message) in [
+        ("starts_on", "2083-06-20", "2083-06-19", "The starts on field must be today or a later date."),
+        ("ends_on", "2083-06-20", "2083-06-19", "The ends on field must be a date after or equal to starts on."),
+        ("asked_on", "2026-10-05", "2026-10-06", "The asked on field must be a date before starts on."),
+    ] {
+        c.post("/").json(&with(field, good)).send().await.assert_ok().assert_see("Tuesday");
+        c.post("/").json(&with(field, bad)).send().await.assert_status(422).assert_see(message);
+    }
+    c.post("/").json(&with("starts_on", "2083-06-32")).send().await.assert_status(422).assert_see("is not a BS date (expected e.g. 2083-06-19)");
+    c.post("/").form(&[("starts_on", "soon")]).send().await.assert_status(422).assert_see("The starts on field must be a valid date.");
+}
+
+#[chyabrung::test]
+async fn bs_dates_in_views() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, html: &str| std::fs::write(dir.path().join(format!("{name}.chy.rs")), html).unwrap();
+    write(
+        "t",
+        r#"{{ t|bs_date }} | {{ day|bs_date("%Y-%m-%d") }} | {{ day|bs_date("%Y %B %-d", nepali=true) }} | {{ due|bs_format }} | {{ due|bs_format("%B %-d, %A", nepali=true) }} | {{ due }} | [{{ none|bs_date }}{{ none|bs_format }}]"#,
+    );
+    write("bad", r#"{{ t|bs_date("%H") }}"#);
+    let app = App::bare().views(Views::new(dir.path())).routes(|route| {
+        route.get("/", || async {
+            let t: Timestamp = "2026-10-05T18:30:00Z".parse().unwrap();
+            view("t", data! { t, day: t.date(), due: BsDate::new(2083, 2, 31).unwrap(), none: None::<Timestamp> })
+        });
+        route.get("/bad", || async { view("bad", data! { t: now() }) });
+    });
+    let c = TestClient::new(app);
+    c.get("/").html().send().await.assert_ok().assert_see(
+        "20 Ashwin 2083 | 2083-06-19 | २०८३ असोज १९ | 31 Jestha 2083 | जेठ ३१, आइतबार | 2083-02-31 | []",
+    );
+    c.get("/bad").html().send().await.assert_status(500);
+}
+
+#[chyabrung::test]
+async fn numbers_and_dates_in_words_in_views() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, html: &str| std::fs::write(dir.path().join(format!("{name}.chy.rs")), html).unwrap();
+    write(
+        "n",
+        r#"{{ n|comma }} | {{ n|lakh_comma }} | {{ n|lakh_comma|nepali_digits }} | {{ n|in_words }} | {{ n|in_nepali_words }} | {{ price|money("NPR") }} | {{ price|nepali_money }} | {{ price|rupees_in_words }} | {{ "12"|money("USD") }} | [{{ none|comma }}{{ none|nepali_digits }}]"#,
+    );
+    write(
+        "d",
+        r#"{{ day|date(words=true) }} | {{ day|date(words=true, nepali=true) }} | {{ day|date("%Y %B %-d", nepali=true) }} | {{ day|bs_date(words=true) }} | {{ day|bs_date(words=true, nepali=true) }}"#,
+    );
+    write("bad", r#"{{ "many"|comma }}"#);
+    let app = App::bare().views(Views::new(dir.path())).routes(|route| {
+        route.get("/n", || async { view("n", data! { n: 1250000, price: 1250.5, none: None::<i64> }) });
+        route.get("/d", || async { view("d", data! { day: civil::date(2026, 10, 5) }) });
+        route.get("/bad", || async { view("bad", data! {}) });
+    });
+    let c = TestClient::new(app);
+    c.get("/n").html().send().await.assert_ok().assert_see(
+        "1,250,000 | 12,50,000 | १२,५०,००० | one million two hundred fifty thousand | बाह्र लाख पचास हजार | Rs. 1,250.50 | रु. १,२५०.५० | one thousand two hundred fifty rupees and fifty paisa only | $12.00 | []",
+    );
+    c.get("/d").html().send().await.assert_ok().assert_see(
+        "fifth October two thousand twenty-six | सन् दुई हजार छब्बीस अक्टोबर पाँच | २०२६ अक्टोबर ५ | nineteenth Ashwin two thousand eighty-three | दुई हजार त्रियासी साल असोज उन्नाइस गते",
+    );
+    c.get("/bad").html().send().await.assert_status(500);
+}

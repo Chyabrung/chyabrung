@@ -104,14 +104,22 @@ with `#[derive(Deserialize, Validate)]` as an argument is validated first. Retur
 |---|---|
 | Routes, parameters, controllers | https://chyabrung.com/docs/routing.md |
 | Forms and rules | https://chyabrung.com/docs/validation.md |
+| Returning errors, error pages | https://chyabrung.com/docs/error-handling.md |
 | Layouts, components, forms in HTML | https://chyabrung.com/docs/views.md |
 | Buttons and inputs that call Rust without JavaScript | https://chyabrung.com/docs/live.md |
 | Charts, editors, npm packages in React | https://chyabrung.com/docs/react.md |
 | Vue, a mobile app or a separate frontend | https://chyabrung.com/docs/frontend.md |
-| Queries, relationships, saving | https://chyabrung.com/docs/database.md |
+| Models, saving | https://chyabrung.com/docs/models.md |
+| Relationships | https://chyabrung.com/docs/relationships.md |
+| Enums and JSON columns, changing values before saving | https://chyabrung.com/docs/casts.md |
+| Connections, transactions, raw SQL, search | https://chyabrung.com/docs/database.md |
+| Every query method | https://chyabrung.com/docs/query-builder.md |
+| Lists in pages | https://chyabrung.com/docs/pagination.md |
 | Tables | https://chyabrung.com/docs/migrations.md |
+| Rows to start with, fake data | https://chyabrung.com/docs/seeding.md, https://chyabrung.com/docs/factories.md |
 | Login and roles | https://chyabrung.com/docs/auth.md |
 | Work in the background, regular tasks | https://chyabrung.com/docs/jobs.md, https://chyabrung.com/docs/scheduling.md |
+| Several things at once, locks | https://chyabrung.com/docs/concurrency.md |
 | Limits on requests | https://chyabrung.com/docs/rate-limiting.md |
 | Tests | https://chyabrung.com/docs/testing.md |
 | Going live | https://chyabrung.com/docs/deployment.md |

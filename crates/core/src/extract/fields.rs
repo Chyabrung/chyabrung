@@ -66,10 +66,10 @@ impl std::error::Error for FieldError {}
 impl serde::de::Error for FieldError {
     fn custom<T: fmt::Display>(msg: T) -> Self {
         let detail = msg.to_string();
-        // The errors of `Timestamp`, `ZonedDateTime` and `Date`.
+        // The errors of `Timestamp`, `ZonedDateTime`, `Date` and `BsDate`.
         let rule = match () {
             _ if detail.contains("is not a date and time (") => "datetime",
-            _ if detail.contains("is not a date (") => "date",
+            _ if detail.contains("is not a date (") || detail.contains("is not a BS date (") => "date",
             _ => "invalid",
         };
         Self::new(rule, detail)

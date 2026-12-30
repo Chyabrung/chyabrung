@@ -32,7 +32,7 @@ characters, not bytes, so they work in every language.
 
 `slug` keeps the letters of every language: `"Café".slug()` is `café`. For
 plain letters only, use `"Café".ascii().slug()`. For a slug no other row has, use
-[`Post::unique_slug(title)`](database.md#unique-slugs).
+[`Post::unique_slug(title)`](models.md#unique-slugs).
 
 ## Plurals
 
@@ -44,7 +44,7 @@ plain letters only, use `"Café".ascii().slug()`. For a slug no other row has, u
 | `"blog_posts".singular()` | `blog_post` |
 | `"people".singular()` | `person` |
 
-These know English. The table name of a [model](database.md) follows simpler
+These know English. The table name of a [model](models.md) follows simpler
 rules (`Person` → `persons`); set it with `#[model(table = "people")]`.
 
 ## Parts of a string

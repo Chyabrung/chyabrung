@@ -32,6 +32,7 @@ pub mod maintenance;
 pub mod middleware;
 #[doc(hidden)]
 pub mod navigation;
+pub mod number;
 pub mod openapi;
 pub mod optimize;
 #[doc(hidden)]
@@ -116,6 +117,7 @@ pub mod prelude {
     pub use crate::middleware::{
         cors, logger, request_id, secure_headers, timeout, Middleware, Next,
     };
+    pub use crate::number::Num;
     pub use crate::openapi::OpenApi;
     pub use crate::request::{Request, RequestExt};
     pub use crate::response::{Created, Html, IntoResponse, Json, NoContent, Redirect, Response, ResponseExt};
@@ -123,7 +125,7 @@ pub mod prelude {
     pub use crate::router::UrlFor;
     pub use crate::sse::{Event, Sse};
     pub use crate::str::Str;
-    pub use crate::time::{civil, now, today, Date, Timestamp, ZonedDateTime};
+    pub use crate::time::{civil, now, today, BsDate, Date, Timestamp, ZonedDateTime};
     pub use crate::validation::Validate;
     pub use crate::view::{view, View, Views};
     pub use crate::data;

@@ -7,6 +7,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::broadcast;
 
+/// What `chy make:passkeys` adds to an app.
+#[path = "../../../crates/cli/assets/passkeys/passkeys.rs"]
+mod passkeys;
+
+mod passkey_tables {
+    chyabrung::auth::passkeys::tables!();
+}
+
 #[derive(Clone)]
 struct Rooms {
     todos: Arc<Mutex<HashMap<String, Vec<String>>>>,
@@ -175,7 +183,21 @@ async fn polled(Path(room): Path<String>, State(rooms): State<Rooms>) -> View {
     view("polled", data! { room, total })
 }
 
+/// The password login of a user with the name of the room.
+async fn enter(Path(room): Path<String>, session: Session) -> Result<Redirect> {
+    session.login(&Identity::new(&room).with_name(&room))?;
+    Ok(Redirect::to("/settings/passkeys"))
+}
+
+async fn who(user: Option<Auth>, session: Session) -> String {
+    let id = user.map(|u| u.id.clone()).unwrap_or_else(|| "nobody".into());
+    session.logout();
+    id
+}
+
 fn routes(route: &mut Route) {
+    route.get("/{room}/enter", enter);
+    route.get("/who", who);
     route.live("/{room}/board", Board);
     route.get("/{room}/polled", polled);
     route.get("/{room}/react", |Path(room): Path<String>, State(rooms): State<Rooms>| async move {
@@ -203,12 +225,20 @@ fn routes(route: &mut Route) {
 async fn main() {
     let key = Key::from_env().expect("a key");
     let rooms = Rooms { todos: Arc::default(), versions: Arc::default(), reload: broadcast::channel(16).0 };
+    let db = Db::memory().await.expect("a database");
+    let mut schema = Schema::new(db.dialect());
+    passkey_tables::up(&mut schema);
+    for sql in schema.statements() {
+        db.execute_script(sql).await.expect("the tables of passkeys");
+    }
     App::new()
         .state(rooms)
+        .state(db)
         .middleware(sessions(key))
         .middleware(csrf())
         .static_files("/assets", "public")
         .routes(routes)
+        .routes(passkeys::routes)
         .serve()
         .await;
 }

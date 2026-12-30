@@ -39,7 +39,7 @@ cargo tree -i chyabrung # the app, in its folder
    ```
 
    This changes the version in `Cargo.toml` and `Cargo.lock`. Your own code stays as it is.
-4. **Change what the new version asks for.** Look at [the changes below](#from-02-to-03)
+4. **Change what the new version asks for.** Look at [the changes below](#from-030-to-031)
    between your old version and the new one. The compiler names what is left.
 5. **Check that it works:**
 
@@ -65,6 +65,16 @@ Working with others? Commit `Cargo.toml` and `Cargo.lock`. Everybody else runs
 | 0.2.9 | 0.3.0 | Some code may need changes. They are listed on this page. |
 
 `chyabrung = { version = "0.3" }` in `Cargo.toml` accepts every 0.3 version and never 0.4.
+
+## From 0.3.0 to 0.3.1
+
+Most apps have nothing to change.
+
+In production, the JSON of a server error (500 and above) no longer contains the
+`details` you add with `.with_details(...)`, and your own error views do not get them
+either. They could tell visitors about the inside of your app. You still see them while
+developing, and your error reports still have them. Does a client read `error.details`?
+Send it a 4xx error, which keeps its details. See [Error handling](error-handling.md).
 
 ## From 0.2 to 0.3
 

@@ -49,7 +49,7 @@ use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
 
 /// The directives a view can use.
-const DIRECTIVES: &[&str] = &["click", "submit", "model", "loading", "poll", "confirm", "key", "ignore"];
+const DIRECTIVES: &[&str] = &["click", "submit", "model", "loading", "poll", "confirm", "passkey", "key", "ignore"];
 
 /// A page made with `#[live]`, for [`Route::live`](crate::Route::live).
 pub struct LivePage<T>(PhantomData<fn() -> T>);

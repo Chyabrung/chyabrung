@@ -71,6 +71,7 @@ A paginated collection looks like this:
 ```
 
 The `links` are relative to the current URL, so clients can follow them directly.
+They keep the rest of the query, such as `?q=drum`.
 
 ## Optional fields
 

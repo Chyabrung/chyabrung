@@ -163,13 +163,15 @@ This needs the `auth` feature with `sessions(key)` and `csrf()` on the app.
 | `theme` | `dark` or `light` when the visitor chose one |
 | `seo()` | tags for search engines and link previews ([Search engines](seo.md)) |
 | `page_url(2)` | the current address with another `page` |
-| `image("/assets/cat.jpg", alt="A cat")` | a picture in the size each screen needs ([Images](interactive.md#images)) |
+| `image("/assets/cat.jpg", alt="A cat")` | a picture in the size each screen needs ([Images](images.md#showing)) |
 | `route("posts.show", id=post.id)` | the URL of a named route |
 | `react("Chart", sales=sales)` | a [React component](react.md) |
 | `post.created_at\|date("%d %b %Y")` | a date in your format |
 | `post.created_at\|date("%H:%M", tz="Asia/Kathmandu")` | the time in a timezone |
 | `post.created_at\|for_humans` | `3 days ago` |
 | `post.created_at\|compact_for_humans` | `3d ago` |
+| `post.created_at\|bs_date("%-d %B %Y")` | a date in the [Nepali calendar](bs-date.md) |
+| `order.total\|money("NPR")` | `Rs. 1,25,000.00`, and more for [numbers](numbers.md#in-views) |
 | `data\|tojson` | JSON that is safe inside a `<script>` |
 
 Add your own for the whole app:
@@ -279,6 +281,7 @@ status. `views/errors/error.chy.rs` is used for those without their own file. Bo
 get `status`, `message` and `details`, which holds what the error says besides its
 message, such as `details.retry_after` for a `429`. Server errors never show their details in production,
 and in development they keep the page with the details. API clients get JSON as usual.
+See [Error handling](error-handling.md).
 
 ## Navigation without page reloads
 

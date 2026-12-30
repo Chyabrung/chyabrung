@@ -577,7 +577,9 @@ impl AppService {
             if translated {
                 crate::lang::start_request(lang, req.headers());
             }
-            if self.inner.has_views {
+            crate::extract::state::share_query(req.uri());
+            // Without APP_URL, development uses the address of the request.
+            if self.inner.has_views || config::is_local() {
                 crate::view::share_request(req.uri(), req.headers());
             }
             let res = match &self.inner.direct {

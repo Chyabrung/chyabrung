@@ -113,3 +113,164 @@ async fn uploads_have_a_size_limit_and_downloads_have_parts() {
     let part = c.get(&url).header("range", "bytes=3-5").send().await.assert_status(206).assert_header("content-range", "bytes 3-5/10");
     assert_eq!(part.text(), "345");
 }
+
+/// The example of `docs/images.md`.
+mod photos {
+    use super::*;
+
+    #[model]
+    pub struct Photo {
+        pub id: i64,
+        pub title: String,
+        pub path: String,
+    }
+
+    #[derive(Deserialize, Validate)]
+    struct NewPhoto {
+        #[validate(required, max = 200)]
+        title: String,
+        #[validate(required, image, max_kilobytes = 4096)]
+        image: UploadedFile,
+    }
+
+    #[derive(Deserialize, Validate)]
+    struct EditPhoto {
+        #[validate(required, max = 200)]
+        title: String,
+        #[validate(image, max_kilobytes = 4096)]
+        image: Option<UploadedFile>,
+    }
+
+    #[derive(Deserialize, Validate)]
+    struct NewAlbum {
+        #[validate(required, image, max = 10, max_kilobytes = 4096)]
+        images: Vec<UploadedFile>,
+    }
+
+    struct PhotoController;
+
+    #[controller]
+    impl PhotoController {
+        async fn index() -> Result<View> {
+            let photos = Photo::query().order_by_desc("id").paginate(1, 24).await?;
+            Ok(view("photos.index", data! { photos }))
+        }
+
+        async fn store(input: NewPhoto) -> Result<Redirect> {
+            let path = input.image.store("photos").disk("public").await?;
+            Photo::create(&json!({ "title": input.title, "path": path })).await?;
+            Ok(Redirect::to("/photos"))
+        }
+
+        async fn update(mut photo: Photo, input: EditPhoto) -> Result<Redirect> {
+            let mut old = None;
+            if let Some(image) = &input.image {
+                let path = image.store("photos").disk("public").await?;
+                old = Some(std::mem::replace(&mut photo.path, path));
+            }
+            photo.title = input.title;
+            photo.save().await?;
+            if let Some(old) = old {
+                storage::disk("public")?.delete(&old).await?;
+            }
+            Ok(Redirect::to("/photos"))
+        }
+
+        async fn destroy(photo: Photo) -> Result<Redirect> {
+            photo.delete().await?;
+            storage::disk("public")?.delete(&photo.path).await?;
+            Ok(Redirect::to("/photos"))
+        }
+
+        async fn album(input: NewAlbum) -> Result<Redirect> {
+            for image in &input.images {
+                let path = image.store("photos").disk("public").await?;
+                Photo::create(&json!({ "title": "Untitled", "path": path })).await?;
+            }
+            Ok(Redirect::to("/photos"))
+        }
+    }
+
+    async fn clean_up() -> Result<()> {
+        let disk = storage::disk("public")?;
+        let files: Vec<String> = disk.files("photos")?.try_collect().await?;
+        for path in files {
+            let old = disk.last_modified(&path).await? < now().minus(1.day());
+            if old && Photo::query().where_("path", &path).count().await? == 0 {
+                disk.delete(&path).await?;
+            }
+        }
+        Ok(())
+    }
+
+    fn picture(width: u32, height: u32) -> Vec<u8> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(width, height).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    #[chyabrung::test]
+    async fn upload_show_change_and_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let public = dir.path().join("public");
+        std::fs::create_dir_all(dir.path().join("views/photos")).unwrap();
+        std::fs::create_dir_all(&public).unwrap();
+        std::fs::write(
+            dir.path().join("views/photos/index.chy.rs"),
+            r#"{% for photo in photos.data %}{{ image("/storage/" ~ photo.path, alt=photo.title, width=400) }}{% endfor %}"#,
+        )
+        .unwrap();
+        let db = chyabrung_testing::test_db().await;
+        db.execute("CREATE TABLE photos (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, path TEXT NOT NULL)", Vec::<Value>::new()).await.unwrap();
+        let disks = Filesystems::from_env().add_disk("public", LocalDisk::new(&public).mount("/storage").public());
+        let app = App::bare()
+            .state(db.clone())
+            .storage(disks)
+            .static_files("/storage", &public)
+            .views(Views::new(dir.path().join("views")))
+            .body_limit(20 * 1024 * 1024)
+            .routes(|route| {
+                route.get("/photos", PhotoController::index);
+                route.post("/photos", PhotoController::store);
+                route.post("/photos/album", PhotoController::album);
+                route.post("/photos/{photo}", PhotoController::update);
+                route.post("/photos/{photo}/delete", PhotoController::destroy);
+                route.post("/clean", || async { clean_up().await.map(|()| "ok") });
+            });
+        let c = TestClient::new(app);
+        let stored = || std::fs::read_dir(public.join("photos")).unwrap().count();
+        let path = |id: i64| {
+            let db = db.clone();
+            async move { Photo::on(&db).find(id).await.unwrap().path }
+        };
+
+        c.post("/photos").field("title", "Cat").attach("image", TestFile::new("cat.png", "no picture")).send().await.assert_invalid("image");
+        c.post("/photos").field("title", "Cat").attach("image", TestFile::new("cat.png", picture(1000, 500))).send().await.assert_redirect("/photos");
+        let first = path(1).await;
+        c.get("/photos").html().send().await.assert_ok()
+            .assert_see(&format!("/_chy/image/640/storage/{first} 640w")).assert_see("height=\"200\"").assert_see("alt=\"Cat\"");
+        c.get(&format!("/storage/{first}")).send().await.assert_ok().assert_header("content-type", "image/png");
+        let small = c.get(&format!("/_chy/image/320/storage/{first}")).send().await.assert_ok();
+        assert_eq!(image::load_from_memory(&small.body).unwrap().height(), 160);
+
+        c.post("/photos/1").field("title", "Same cat").send().await.assert_redirect("/photos");
+        assert_eq!(path(1).await, first);
+        c.post("/photos/1").field("title", "Dog").attach("image", TestFile::new("dog.png", picture(10, 10))).send().await.assert_redirect("/photos");
+        assert!(path(1).await != first && stored() == 1);
+        c.get(&format!("/storage/{first}")).send().await.assert_not_found();
+
+        let two = || TestFile::new("a.png", picture(5, 5));
+        c.post("/photos/album").attach("images", two()).attach("images", two()).send().await.assert_redirect("/photos");
+        assert_eq!(stored(), 3);
+        c.post("/photos/1/delete").send().await.assert_redirect("/photos");
+        assert_eq!(stored(), 2);
+        c.post("/photos/1/delete").send().await.assert_not_found();
+
+        std::fs::write(public.join("photos/lost.png"), "x").unwrap();
+        c.post("/clean").send().await.assert_ok();
+        assert_eq!(stored(), 3);
+        travel(2.days());
+        c.post("/clean").send().await.assert_ok();
+        assert_eq!(stored(), 2);
+    }
+}

@@ -484,8 +484,8 @@ pub mod rules {
         }
     }
 
-    use crate::time::{Date, DateTime, Timestamp, ZonedDateTime};
-    always_present!(Date, Timestamp, ZonedDateTime, uuid::Uuid, crate::str::Ulid);
+    use crate::time::{BsDate, Date, DateTime, Timestamp, ZonedDateTime};
+    always_present!(BsDate, Date, Timestamp, ZonedDateTime, uuid::Uuid, crate::str::Ulid);
 
     /// A field read as a date.
     #[derive(Debug, Clone, Copy, PartialEq)]
@@ -496,6 +496,17 @@ pub mod rules {
         Invalid,
         /// The moment; midnight UTC for a day.
         At(Timestamp),
+        /// A day in Bikram Sambat, whose today is the day in Nepal.
+        Bs(BsDate),
+    }
+    impl DateRead {
+        fn moment(self) -> Option<Timestamp> {
+            match self {
+                DateRead::At(t) => Some(t),
+                DateRead::Bs(d) => d.to_ad().in_tz("UTC").ok().map(Into::into),
+                DateRead::Missing | DateRead::Invalid => None,
+            }
+        }
     }
 
     /// Values the date rules check: dates, and strings holding one.
@@ -510,6 +521,11 @@ pub mod rules {
     impl AsDate for Date {
         fn as_date(&self, _: Option<&str>) -> DateRead {
             self.in_tz("UTC").map_or(DateRead::Invalid, |t| DateRead::At(t.timestamp()))
+        }
+    }
+    impl AsDate for BsDate {
+        fn as_date(&self, _: Option<&str>) -> DateRead {
+            DateRead::Bs(*self)
         }
     }
     impl AsDate for Timestamp {
@@ -588,16 +604,17 @@ pub mod rules {
     pub fn compare_dates(a: DateRead, b: DateRead, ok: fn(Timestamp, Timestamp) -> bool) -> bool {
         match (a, b) {
             (DateRead::Missing, _) | (_, DateRead::Missing) => true,
-            (DateRead::At(a), DateRead::At(b)) => ok(a, b),
-            _ => false,
+            (a, b) => a.moment().zip(b.moment()).is_some_and(|(a, b)| ok(a, b)),
         }
     }
-    /// Like [`compare_dates`], with the day of `a` and today, in UTC.
+    /// Like [`compare_dates`], with the day of `a` and today, in UTC
+    /// (in Nepal for a [`BsDate`]).
     pub fn compare_with_today(a: DateRead, ok: fn(Date, Date) -> bool) -> bool {
         match a {
             DateRead::Missing => true,
             DateRead::Invalid => false,
             DateRead::At(t) => ok(t.date(), crate::time::today()),
+            DateRead::Bs(d) => ok(d.to_ad(), BsDate::today().to_ad()),
         }
     }
 

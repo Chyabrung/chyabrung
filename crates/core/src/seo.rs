@@ -34,7 +34,8 @@ use std::fmt::Write;
 const MOST_PAGES: usize = 50_000;
 
 /// Where the app is, without a `/` at the end.
-pub(crate) fn site_url() -> Option<String> {
+#[doc(hidden)]
+pub fn site_url() -> Option<String> {
     let given = env_value("APP_URL").map(|url| url.trim().trim_end_matches('/').to_string()).filter(|url| !url.is_empty());
     // Anybody can send any host, so it is not used for a real site.
     let found = given.or_else(|| config::is_local().then(|| crate::view::request_origin().unwrap_or_else(|| "http://localhost".into())));
