@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authentication and security · Chyabrung</title>
+<meta name="description" content="Enable the auth feature.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section" open><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth" class="active" aria-current="page">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Authentication and security</h1>
+      <p>Enable the <code>auth</code> feature.</p>
+<h2 id="passwords-argon2id"><a class="anchor" href="#passwords-argon2id">Passwords (Argon2id)</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> hash = password::<span class="f">hash</span>(<span class="s">&quot;correct horse battery staple&quot;</span>)?;      <span class="c">// PHC string</span>
+</span><span class="line">password::<span class="f">verify</span>(<span class="s">&quot;correct horse battery staple&quot;</span>, &amp;hash);         <span class="c">// bool</span>
+</span><span class="line"><span class="k">let</span> hash = password::<span class="f">hash_async</span>(pw).<span class="k">await</span>?;                      <span class="c">// off the async runtime</span>
+</span><span class="line">password::<span class="f">check_async</span>(pw, user.<span class="f">map</span>(|u| u.password_hash)).<span class="k">await</span>;  <span class="c">// login check, see below</span>
+</span></code></pre></div>
+<h2 id="sessions"><a class="anchor" href="#sessions">Sessions</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">middleware</span>(<span class="f">sessions</span>(<span class="t">Key</span>::<span class="f">from_env</span>()?))   <span class="c">// APP_KEY; `chy key:generate`</span>
+</span></code></pre></div>
+<p>The default store keeps data in a signed cookie, which is stateless and
+works with many instances. Data is signed, not encrypted, and must stay
+under ~4 KB. For server-side data use <code>SessionMiddleware::new(MemoryStore::new(key))</code>,
+or implement <code>SessionStore</code> (e.g. on Redis).</p>
+<blockquote>
+<p><strong>Logging out and cookie sessions.</strong> With the default cookie store nothing
+is kept on the server, so <code>logout()</code> clears the cookie in that browser but
+cannot revoke a copy someone else already has: it stays valid until the
+session <code>ttl</code> (7 days by default) runs out. If you need "log out
+everywhere" or instant revocation, use a server-side store, or set a
+shorter <code>.ttl()</code>.</p>
+</blockquote>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">cart</span>(session: <span class="t">Session</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">String</span>&gt; {
+</span><span class="line">    <span class="k">let</span> <span class="k">mut</span> items: <span class="t">Vec</span>&lt;<span class="t">String</span>&gt; = session.<span class="f">get</span>(<span class="s">&quot;cart&quot;</span>).<span class="f">unwrap_or_default</span>();
+</span><span class="line">    items.<span class="f">push</span>(<span class="s">&quot;drum&quot;</span>.<span class="f">into</span>());
+</span><span class="line">    session.<span class="f">insert</span>(<span class="s">&quot;cart&quot;</span>, &amp;items)?;
+</span><span class="line">    session.<span class="f">flash</span>(<span class="s">&quot;notice&quot;</span>, <span class="s">&quot;Added to cart&quot;</span>)?;          <span class="c">// available on the next request only</span>
+</span><span class="line">    <span class="k">Ok</span>(<span class="m">format!</span>(<span class="s">&quot;{} items&quot;</span>, items.<span class="f">len</span>()))
+</span><span class="line">}
+</span></code></pre></div>
+<p>Options: <code>.cookie_name()</code>, <code>.ttl()</code>, <code>.anonymous_ttl()</code>, <code>.secure()</code>, <code>.same_site()</code>, <code>.domain(".example.com")</code>.</p>
+<p>A session nobody is logged in to (one holding only a CSRF token or a cart)
+lasts 2 hours from its last change (<code>.anonymous_ttl()</code>); a logged-in session
+lasts <code>.ttl()</code>. <code>MemoryStore</code> keeps at most 100 000 sessions
+(<code>MemoryStore::new(key).max_sessions(n)</code>). When it is full it drops sessions
+of visitors who are not logged in first, so bots cannot use up memory or log
+real users out.</p>
+<h2 id="logging-in"><a class="anchor" href="#logging-in">Logging in</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">login</span>(session: <span class="t">Session</span>, input: <span class="t">LoginRequest</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Redirect</span>&gt; {
+</span><span class="line">    <span class="k">let</span> user: <span class="t">Option</span>&lt;<span class="t">User</span>&gt; = <span class="t">User</span>::<span class="f">query</span>().<span class="f">where_</span>(<span class="s">&quot;email&quot;</span>, input.email).<span class="f">first</span>().<span class="k">await</span>?;
+</span><span class="line">    <span class="c">// `check_async` takes as long when the email is unknown as when the password</span>
+</span><span class="line">    <span class="c">// is wrong, so attackers can't time responses to find who has an account.</span>
+</span><span class="line">    <span class="k">if</span> !password::<span class="f">check_async</span>(input.password, user.<span class="f">as_ref</span>().<span class="f">map</span>(|u| u.password_hash.<span class="f">clone</span>())).<span class="k">await</span> {
+</span><span class="line">        <span class="k">return</span> <span class="k">Err</span>(<span class="t">Error</span>::<span class="f">unauthorized</span>(<span class="s">&quot;Invalid credentials&quot;</span>));
+</span><span class="line">    }
+</span><span class="line">    <span class="k">let</span> user = user.<span class="f">ok_or_else</span>(|| <span class="t">Error</span>::<span class="f">unauthorized</span>(<span class="s">&quot;Invalid credentials&quot;</span>))?;
+</span><span class="line">    session.<span class="f">login</span>(&amp;<span class="t">Identity</span>::<span class="f">new</span>(user.id.<span class="f">to_string</span>()).<span class="f">with_name</span>(user.name).<span class="f">with_role</span>(user.role))?;  <span class="c">// regenerates the id</span>
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Redirect</span>::<span class="f">to</span>(<span class="s">&quot;/dashboard&quot;</span>))
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">logout</span>(session: <span class="t">Session</span>) -&gt; <span class="t">Redirect</span> { session.<span class="f">logout</span>(); <span class="t">Redirect</span>::<span class="f">to</span>(<span class="s">&quot;/&quot;</span>) }
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">dashboard</span>(user: <span class="t">Auth</span>) -&gt; <span class="t">String</span> { <span class="m">format!</span>(<span class="s">&quot;Hi {}&quot;</span>, user.name.<span class="f">clone</span>().<span class="f">unwrap_or_default</span>()) }
+</span></code></pre></div>
+<p><code>Auth</code> responds <code>401</code> when nobody is logged in. Use <code>Option&lt;Auth&gt;</code> for optional auth.
+<code>Auth</code> holds the <code>Identity</code> saved at login; <code>Auth&lt;User&gt;</code> loads your <code>User</code>
+model by its id, and responds <code>401</code> when that account is gone.</p>
+<p>The roles and permissions in a session are the ones saved at login. To make
+a role change or a deleted account count right away, reload the user in a
+middleware on each request.</p>
+<p>To also ask for a code from an authenticator app, see
+<a href="C:/Program%20Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a>.</p>
+<h2 id="jwt"><a class="anchor" href="#jwt">JWT</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> jwt = <span class="t">Jwt</span>::<span class="f">from_env</span>()?.<span class="f">ttl</span>(<span class="t">Duration</span>::<span class="f">from_secs</span>(<span class="n">3600</span>)).<span class="f">issuer</span>(<span class="s">&quot;my-api&quot;</span>);   <span class="c">// JWT_SECRET or APP_KEY</span>
+</span><span class="line"><span class="k">let</span> token = jwt.<span class="f">issue</span>(&amp;<span class="t">Identity</span>::<span class="f">new</span>(<span class="s">&quot;42&quot;</span>).<span class="f">with_role</span>(<span class="s">&quot;admin&quot;</span>))?;
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">state</span>(jwt.<span class="f">clone</span>())
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">authenticate</span>().<span class="f">jwt</span>(jwt))       <span class="c">// Authorization: Bearer &lt;token&gt; → Identity</span>
+</span></code></pre></div>
+<p>Tokens are HS256. <code>alg</code> is pinned, signatures are compared in constant
+time, and <code>exp</code>/<code>nbf</code>/<code>iss</code> are checked with 30 s leeway. Every token must
+have an <code>exp</code> claim (<code>issue</code> always adds one). Expired tokens return <code>401</code>
+with code <code>token_expired</code>. Without <code>JWT_SECRET</code>, a key derived from
+<code>APP_KEY</code> is used, so tokens and session cookies never share a key. Leave
+<code>JWT_SECRET</code> unset unless you need a separate secret.</p>
+<p>For tokens that users make, name and revoke themselves, see <a href="C:/Program%20Files/Git/chyabrung/docs/api-tokens">API tokens</a>.</p>
+<p><code>.jwt_cookie("token")</code> also reads the token from a cookie. A missing,
+expired or invalid cookie just leaves the visitor logged out, so public
+pages and the login page keep working; an invalid <code>Bearer</code> header still
+gets <code>401</code>.</p>
+<h2 id="guards-roles-and-permissions"><a class="anchor" href="#guards-roles-and-permissions">Guards, roles and permissions</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> roles = <span class="t">Roles</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">role</span>(<span class="s">&quot;admin&quot;</span>, &amp;[<span class="s">&quot;*&quot;</span>])
+</span><span class="line">    .<span class="f">role</span>(<span class="s">&quot;editor&quot;</span>, &amp;[<span class="s">&quot;posts.*&quot;</span>, <span class="s">&quot;comments.moderate&quot;</span>]);
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">state</span>(roles)                                   <span class="c">// sessions() and authenticate() expand role permissions</span>
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">authenticate</span>().<span class="f">jwt</span>(jwt))
+</span><span class="line">    .<span class="f">routes</span>(|route| {
+</span><span class="line">        route.<span class="f">get</span>(<span class="s">&quot;/account&quot;</span>, <span class="t">AccountController</span>::show).<span class="f">middleware</span>(<span class="f">require_auth</span>().<span class="f">redirect_to</span>(<span class="s">&quot;/login&quot;</span>));
+</span><span class="line">        route.<span class="f">prefix</span>(<span class="s">&quot;/admin&quot;</span>).<span class="f">middleware</span>(<span class="f">require_role</span>(<span class="s">&quot;admin&quot;</span>)).<span class="f">group</span>(|route| {
+</span><span class="line">            route.<span class="f">get</span>(<span class="s">&quot;/&quot;</span>, <span class="t">AdminController</span>::dashboard);
+</span><span class="line">        });
+</span><span class="line">        route.<span class="f">post</span>(<span class="s">&quot;/posts/{id}&quot;</span>, <span class="t">PostController</span>::update).<span class="f">middleware</span>(<span class="f">require_permission</span>(<span class="s">&quot;posts.edit&quot;</span>));
+</span><span class="line">    });
+</span><span class="line">
+</span><span class="line"><span class="c">// or inline:</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">publish</span>(user: <span class="t">Auth</span>, post: <span class="t">Post</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">NoContent</span>&gt; {
+</span><span class="line">    user.<span class="f">require_permission</span>(<span class="s">&quot;posts.publish&quot;</span>)?;      <span class="c">// 403 if missing</span>
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">NoContent</span>)
+</span><span class="line">}
+</span></code></pre></div>
+<p>Inside a handler, <code>user.has_permission("posts.edit")</code> answers with a <code>bool</code>.
+For rules about one record ("only the author may edit this post"), write a
+policy: see <a href="C:/Program%20Files/Git/chyabrung/docs/authorization">Authorization</a>.</p>
+<p>Also available: <code>require_any_role(&amp;[..])</code>, <code>require_login()</code> (refuses <a href="C:/Program%20Files/Git/chyabrung/docs/api-tokens">API tokens</a>), <code>guard(|id| ...)</code> for custom
+checks, and <code>guest_only("/dashboard")</code> for login pages. <code>.redirect_to(path)</code>
+sends browsers to the login page instead of returning <code>401</code>.</p>
+<h2 id="csrf"><a class="anchor" href="#csrf">CSRF</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">middleware</span>(<span class="f">sessions</span>(key)).<span class="f">middleware</span>(<span class="f">csrf</span>().<span class="f">exempt</span>(<span class="s">&quot;/webhooks&quot;</span>))
+</span></code></pre></div>
+<p>Unsafe requests (POST/PUT/PATCH/DELETE) must send the token from the
+<code>chy_csrf</code> cookie, as a <code>_token</code> form field or an <code>X-CSRF-Token</code> header;
+otherwise they get <code>419</code>. Add <code>sessions()</code> <strong>before</strong> <code>csrf()</code>: the token is
+then kept in the session, so a <code>chy_csrf</code> cookie planted by another
+subdomain is never trusted, and <code>session.login()</code> issues a fresh token. Multipart (file upload) forms can carry <code>_token</code>
+as a field too. Requests with a <code>Bearer</code> token (APIs) are exempt (they don't
+use the session login, only the token), and
+<code>.exempt("/webhooks")</code> skips <code>/webhooks</code> and everything below it.
+Read the token in handlers with the <code>CsrfToken</code> extractor (<code>token.field()</code>
+renders the hidden input), in views with <code>{{ csrf_field() }}</code> (see <a href="C:/Program%20Files/Git/chyabrung/docs/views#forms">Views</a>).
+Requests from Rust scripts in views send the header automatically.</p>
+<h2 id="oauth-google-github"><a class="anchor" href="#oauth-google-github">OAuth (Google, GitHub)</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> github = <span class="t">OAuth</span>::<span class="f">github</span>(&amp;id, &amp;secret, <span class="s">&quot;https://app.example.com/auth/github/callback&quot;</span>);
+</span><span class="line"><span class="c">// or OAuth::from_env(&quot;github&quot;) with GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET / GITHUB_REDIRECT_URL</span>
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">state</span>(github).<span class="f">routes</span>(|route| {
+</span><span class="line">    route.<span class="f">get</span>(<span class="s">&quot;/auth/github&quot;</span>, |github: <span class="t">OAuth</span>, s: <span class="t">Session</span>| <span class="k">async</span> <span class="k">move</span> { github.<span class="f">redirect</span>(&amp;s) });
+</span><span class="line">    route.<span class="f">get</span>(<span class="s">&quot;/auth/github/callback&quot;</span>, |github: <span class="t">OAuth</span>, s: <span class="t">Session</span>, <span class="t">Query</span>(cb): <span class="t">Query</span>&lt;<span class="t">OAuthCallback</span>&gt;| <span class="k">async</span> <span class="k">move</span> {
+</span><span class="line">        <span class="k">let</span> user = github.<span class="f">callback</span>(&amp;s, &amp;cb).<span class="k">await</span>?;          <span class="c">// verifies state, exchanges code (PKCE), fetches profile</span>
+</span><span class="line">        s.<span class="f">login</span>(&amp;<span class="t">Identity</span>::<span class="f">new</span>(<span class="m">format!</span>(<span class="s">&quot;github:{}&quot;</span>, user.id)).<span class="f">with_name</span>(user.name.<span class="f">unwrap_or_default</span>()))?;
+</span><span class="line">        <span class="k">Ok</span>::&lt;_, <span class="t">Error</span>&gt;(<span class="t">Redirect</span>::<span class="f">to</span>(<span class="s">&quot;/&quot;</span>))
+</span><span class="line">    });
+</span><span class="line">})
+</span></code></pre></div>
+<p><code>OAuthUser</code> has <code>id</code>, <code>email</code>, <code>name</code>, <code>avatar</code> and the <code>raw</code> profile.
+<code>email</code> is only set when the provider says the address is <strong>verified</strong>
+(Google's <code>email_verified</code>, GitHub's primary verified address), so you can
+safely match it to an existing account. Unverified addresses stay in <code>raw</code>.
+Custom providers must send <code>email_verified: true</code> for <code>email</code> to be set.
+<code>OAuth::custom(...)</code> supports any OAuth 2.0 provider.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/seo"><span>Previous</span>Search engines</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/api-tokens"><span>Next</span>API tokens</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/auth.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#passwords-argon2id">Passwords (Argon2id)</a></li><li class="l2"><a href="#sessions">Sessions</a></li><li class="l2"><a href="#logging-in">Logging in</a></li><li class="l2"><a href="#jwt">JWT</a></li><li class="l2"><a href="#guards-roles-and-permissions">Guards, roles and permissions</a></li><li class="l2"><a href="#csrf">CSRF</a></li><li class="l2"><a href="#oauth-google-github">OAuth (Google, GitHub)</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

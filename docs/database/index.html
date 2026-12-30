@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database · Chyabrung</title>
+<meta name="description" content="Chyabrung's database layer uses SQLx's native driver for each database:PostgreSQL, MySQL and SQLite. The same query-builder and modelcode runs on all three. Ena">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section" open><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database" class="active" aria-current="page">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Database</h1>
+      <p>Chyabrung's database layer uses SQLx's native driver for each database:
+<strong>PostgreSQL</strong>, <strong>MySQL</strong> and <strong>SQLite</strong>. The same query-builder and model
+code runs on all three. Enable drivers with the <code>postgres</code>, <code>mysql</code> and
+<code>sqlite</code> features. New apps use PostgreSQL.</p>
+<h2 id="connecting"><a class="anchor" href="#connecting">Connecting</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> db = <span class="t">Db</span>::<span class="f">connect_env</span>().<span class="k">await</span>;                  <span class="c">// DB_* / DATABASE_URL in .env; never panics (queries return 503 if down)</span>
+</span><span class="line"><span class="k">let</span> db = <span class="t">Db</span>::<span class="f">try_connect_env</span>().<span class="k">await</span>?;             <span class="c">// same, but returns the error</span>
+</span><span class="line"><span class="k">let</span> db = <span class="t">Db</span>::<span class="f">connect</span>(<span class="s">&quot;postgres://user:pass@localhost/app&quot;</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> db = <span class="t">Db</span>::<span class="f">connect_with</span>(url, <span class="t">DbOptions</span> { max_connections: <span class="n">20</span>, ..<span class="t">Default</span>::<span class="f">default</span>() }).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> db = <span class="t">Db</span>::<span class="f">memory</span>().<span class="k">await</span>?;                      <span class="c">// in-memory SQLite</span>
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">state</span>(db)                               <span class="c">// then State&lt;Db&gt; in handlers</span>
+</span></code></pre></div>
+<p><code>Db</code> is a cloneable handle to a connection pool. <code>sqlite://app.db</code> creates
+the file if needed. For SQLx queries the builder can't express, use the
+native pool: <code>db.pg_pool()</code>, <code>db.mysql_pool()</code> or <code>db.sqlite_pool()</code>.</p>
+<h2 id="column-types"><a class="anchor" href="#column-types">Column types</a></h2>
+<p>Every column type is readable. Values map as follows:</p>
+<div class="table"><table><thead><tr><th>database type</th><th>Rust field</th></tr></thead><tbody>
+<tr><td>integers (incl. MySQL unsigned)</td><td><code>i64</code>, <code>i32</code>, <code>u32</code>...</td></tr>
+<tr><td>floats</td><td><code>f64</code>, <code>f32</code></td></tr>
+<tr><td><code>NUMERIC</code> / <code>DECIMAL</code></td><td><code>String</code> (exact, e.g. <code>"19.99"</code>)</td></tr>
+<tr><td><code>BOOLEAN</code> / <code>TINYINT(1)</code></td><td><code>bool</code></td></tr>
+<tr><td><code>TIMESTAMPTZ</code> / MySQL <code>TIMESTAMP</code></td><td><code>String</code> in RFC 3339 (<code>2024-05-01T10:00:00Z</code>)</td></tr>
+<tr><td><code>TIMESTAMP</code> / <code>DATETIME</code>, <code>DATE</code>, <code>TIME</code></td><td><code>String</code> (ISO 8601)</td></tr>
+<tr><td><code>UUID</code></td><td><code>String</code></td></tr>
+<tr><td><code>JSON</code> / <code>JSONB</code></td><td><code>serde_json::Value</code> or any <code>Deserialize</code> struct / <code>Vec</code></td></tr>
+<tr><td>Postgres arrays (<code>TEXT[]</code>, <code>INT4[]</code>...)</td><td><code>Vec&lt;T&gt;</code></td></tr>
+<tr><td><code>BYTEA</code> / <code>BLOB</code></td><td><code>Vec&lt;u8&gt;</code></td></tr>
+</tbody></table>
+</div>
+<p>On PostgreSQL, Chyabrung reads each table's column types from
+<code>information_schema</code> and caches them. Bound parameters are then cast
+automatically, so plain strings work for <code>TIMESTAMPTZ</code>, <code>UUID</code>, <code>JSONB</code>,
+<code>NUMERIC</code>, <code>DATE</code>, enum and array columns. Call <code>db.clear_schema_cache()</code>
+after changing tables at runtime. Raw SQL is not cast; write casts yourself
+(<code>?::jsonb</code>).</p>
+<h2 id="query-builder"><a class="anchor" href="#query-builder">Query builder</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> users: <span class="t">Vec</span>&lt;<span class="t">User</span>&gt; = db.<span class="f">table</span>(<span class="s">&quot;users&quot;</span>)
+</span><span class="line">    .<span class="f">select</span>(&amp;[<span class="s">&quot;id&quot;</span>, <span class="s">&quot;name&quot;</span>, <span class="s">&quot;email&quot;</span>])
+</span><span class="line">    .<span class="f">where_</span>(<span class="s">&quot;active&quot;</span>, <span class="k">true</span>)
+</span><span class="line">    .<span class="f">where_op</span>(<span class="s">&quot;age&quot;</span>, <span class="s">&quot;&gt;=&quot;</span>, <span class="n">18</span>)
+</span><span class="line">    .<span class="f">where_group</span>(|q| q.<span class="f">where_</span>(<span class="s">&quot;role&quot;</span>, <span class="s">&quot;admin&quot;</span>).<span class="f">or_where</span>(<span class="s">&quot;role&quot;</span>, <span class="s">&quot;editor&quot;</span>))   <span class="c">// ( ... OR ... )</span>
+</span><span class="line">    .<span class="f">where_in</span>(<span class="s">&quot;team_id&quot;</span>, [<span class="n">1</span>, <span class="n">2</span>, <span class="n">3</span>])
+</span><span class="line">    .<span class="f">where_between</span>(<span class="s">&quot;score&quot;</span>, <span class="n">50</span>, <span class="n">100</span>)
+</span><span class="line">    .<span class="f">where_null</span>(<span class="s">&quot;deleted_at&quot;</span>)
+</span><span class="line">    .<span class="f">where_like</span>(<span class="s">&quot;email&quot;</span>, <span class="s">&quot;%@example.com&quot;</span>)
+</span><span class="line">    .<span class="f">where_column</span>(<span class="s">&quot;updated_at&quot;</span>, <span class="s">&quot;&gt;&quot;</span>, <span class="s">&quot;created_at&quot;</span>)
+</span><span class="line">    .<span class="f">where_raw</span>(<span class="s">&quot;score &gt; ? OR vip = ?&quot;</span>, [<span class="t">Value</span>::<span class="t">Int</span>(<span class="n">90</span>), <span class="t">Value</span>::<span class="t">Bool</span>(<span class="k">true</span>)])
+</span><span class="line">    .<span class="f">when</span>(only_recent, |q| q.<span class="f">where_op</span>(<span class="s">&quot;created_at&quot;</span>, <span class="s">&quot;&gt;&quot;</span>, since))
+</span><span class="line">    .<span class="f">join</span>(<span class="s">&quot;teams&quot;</span>, <span class="s">&quot;teams.id&quot;</span>, <span class="s">&quot;=&quot;</span>, <span class="s">&quot;users.team_id&quot;</span>)
+</span><span class="line">    .<span class="f">order_by_desc</span>(<span class="s">&quot;created_at&quot;</span>)
+</span><span class="line">    .<span class="f">limit</span>(<span class="n">20</span>)
+</span><span class="line">    .<span class="f">offset</span>(<span class="n">40</span>)
+</span><span class="line">    .<span class="f">get</span>()
+</span><span class="line">    .<span class="k">await</span>?;
+</span></code></pre></div>
+<p>In raw SQL (<code>where_raw</code>, <code>select_raw</code>, <code>order_by_raw_bind</code>...) each <code>?</code> is a
+bound value. A <code>?</code> inside a quoted string (<code>'why?'</code>) stays as it is, and
+<code>??</code> writes a literal <code>?</code>, e.g. Postgres' JSONB operator: <code>"tags ?? ?"</code>.</p>
+<p>When visitors choose the sort order (<code>?sort=-created_at</code>), use <code>sort</code>, which
+only accepts the columns you list; a leading <code>-</code> means descending:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">let</span> posts = <span class="t">Post</span>::<span class="f">query</span>().<span class="f">sort</span>(&amp;params.sort, &amp;[<span class="s">&quot;title&quot;</span>, <span class="s">&quot;created_at&quot;</span>]).<span class="f">get</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Never pass visitor input to <code>order_by</code>: sorting by any column lets someone
+work out values they cannot see (such as password hashes) from the order of
+the results.</p>
+<h3 id="subqueries-grouping-and-unions"><a class="anchor" href="#subqueries-grouping-and-unions">Subqueries, grouping and unions</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="c">// WHERE EXISTS / IN (subquery)</span>
+</span><span class="line"><span class="k">let</span> has_orders = db.<span class="f">table</span>(<span class="s">&quot;orders&quot;</span>).<span class="f">select_raw</span>(<span class="s">&quot;1&quot;</span>, []).<span class="f">where_column</span>(<span class="s">&quot;orders.user_id&quot;</span>, <span class="s">&quot;=&quot;</span>, <span class="s">&quot;users.id&quot;</span>);
+</span><span class="line"><span class="k">let</span> buyers = db.<span class="f">table</span>(<span class="s">&quot;users&quot;</span>).<span class="f">where_exists</span>(has_orders);
+</span><span class="line"><span class="k">let</span> vips = db.<span class="f">table</span>(<span class="s">&quot;users&quot;</span>).<span class="f">where_in_query</span>(<span class="s">&quot;id&quot;</span>, db.<span class="f">table</span>(<span class="s">&quot;vip_list&quot;</span>).<span class="f">select</span>(&amp;[<span class="s">&quot;user_id&quot;</span>]));
+</span><span class="line">
+</span><span class="line"><span class="c">// Computed columns</span>
+</span><span class="line"><span class="k">let</span> users = db.<span class="f">table</span>(<span class="s">&quot;users&quot;</span>)
+</span><span class="line">    .<span class="f">select_sub</span>(db.<span class="f">table</span>(<span class="s">&quot;orders&quot;</span>).<span class="f">select_raw</span>(<span class="s">&quot;COUNT(*)&quot;</span>, []).<span class="f">where_column</span>(<span class="s">&quot;orders.user_id&quot;</span>, <span class="s">&quot;=&quot;</span>, <span class="s">&quot;users.id&quot;</span>), <span class="s">&quot;orders_count&quot;</span>);
+</span><span class="line">
+</span><span class="line"><span class="c">// GROUP BY / HAVING</span>
+</span><span class="line"><span class="k">let</span> busy: <span class="t">Vec</span>&lt;(i64, i64)&gt; = db.<span class="f">table</span>(<span class="s">&quot;orders&quot;</span>)
+</span><span class="line">    .<span class="f">select_raw</span>(<span class="s">&quot;user_id, COUNT(*) AS n&quot;</span>, [])
+</span><span class="line">    .<span class="f">group_by</span>(<span class="s">&quot;user_id&quot;</span>)
+</span><span class="line">    .<span class="f">having</span>(<span class="s">&quot;COUNT(*)&quot;</span>, <span class="s">&quot;&gt;&quot;</span>, <span class="n">5</span>)
+</span><span class="line">    .<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="c">// UNION</span>
+</span><span class="line"><span class="k">let</span> ids = db.<span class="f">table</span>(<span class="s">&quot;customers&quot;</span>).<span class="f">select</span>(&amp;[<span class="s">&quot;email&quot;</span>]).<span class="f">union</span>(db.<span class="f">table</span>(<span class="s">&quot;leads&quot;</span>).<span class="f">select</span>(&amp;[<span class="s">&quot;email&quot;</span>]));
+</span></code></pre></div>
+<p><code>count()</code> stays correct with <code>GROUP BY</code>, <code>DISTINCT</code> and unions: it counts the
+rows of the whole query.</p>
+<h3 id="methods"><a class="anchor" href="#methods">Methods</a></h3>
+<div class="table"><table><thead><tr><th>method</th><th>returns</th></tr></thead><tbody>
+<tr><td><code>get::&lt;T&gt;()</code>, <code>get_json()</code></td><td><code>Vec&lt;T&gt;</code> / JSON objects</td></tr>
+<tr><td><code>first::&lt;T&gt;()</code>, <code>first_or_fail::&lt;T&gt;()</code></td><td><code>Option&lt;T&gt;</code> / <code>T</code> or 404</td></tr>
+<tr><td><code>find::&lt;T&gt;(id)</code>, <code>find_by::&lt;T&gt;(col, v)</code></td><td><code>T</code> or 404</td></tr>
+<tr><td><code>count()</code>, <code>exists()</code>, <code>doesnt_exist()</code>, <code>sum</code>, <code>avg</code>, <code>max</code>, <code>min</code></td><td>aggregates</td></tr>
+<tr><td><code>pluck::&lt;T&gt;(col)</code></td><td><code>Vec&lt;T&gt;</code></td></tr>
+<tr><td><code>paginate::&lt;T&gt;(page, per_page)</code></td><td><code>Page&lt;T&gt; { data, total, per_page, current_page, last_page }</code></td></tr>
+<tr><td><code>chunk(size, |rows| async { .. })</code></td><td>processes all rows in batches</td></tr>
+<tr><td><code>insert(&amp;data)</code>, <code>insert_many(&amp;[rows])</code></td><td>affected rows (one multi-row statement)</td></tr>
+<tr><td><code>insert_get_id(&amp;data)</code></td><td>new id (<code>RETURNING</code> on Postgres/SQLite, <code>LAST_INSERT_ID</code> on MySQL)</td></tr>
+<tr><td><code>insert_or_ignore(&amp;[rows])</code></td><td>skips rows that hit a unique constraint</td></tr>
+<tr><td><code>upsert(&amp;[rows], &amp;["unique_col"], &amp;["cols_to_update"])</code></td><td>insert or update on conflict</td></tr>
+<tr><td><code>update(&amp;data)</code>, <code>delete()</code></td><td>affected rows; <code>order_by</code> and <code>limit</code> count too</td></tr>
+<tr><td><code>increment(col, n)</code>, <code>decrement(col, n)</code></td><td>affected rows</td></tr>
+<tr><td><code>lock_for_update()</code>, <code>shared_lock()</code></td><td><code>FOR UPDATE</code> / <code>FOR SHARE</code> (use in a transaction; ignored on SQLite)</td></tr>
+<tr><td><code>to_select_sql()</code></td><td>the generated SQL and bindings</td></tr>
+</tbody></table>
+</div>
+<p><code>data</code> is any <code>Serialize</code> value: a struct or <code>json!({...})</code>. Rows map into
+any <code>Deserialize</code> type. Mapping is lenient: integers become <code>bool</code>, numeric
+text becomes numbers, and JSON text becomes nested structs or <code>Vec</code>s.</p>
+<p>Identifiers are quoted for each dialect and values are always bound, never
+interpolated. Unknown operators are rejected.</p>
+<h3 id="raw-sql"><a class="anchor" href="#raw-sql">Raw SQL</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> rows: <span class="t">Vec</span>&lt;(i64, <span class="t">String</span>)&gt; = db.<span class="f">select</span>(<span class="s">&quot;SELECT id, name FROM users WHERE id &gt; ?&quot;</span>, [<span class="n">10</span>]).<span class="k">await</span>?;
+</span><span class="line">db.<span class="f">execute</span>(<span class="s">&quot;UPDATE users SET active = ? WHERE id = ?&quot;</span>, [<span class="t">Value</span>::<span class="f">from</span>(<span class="k">false</span>), <span class="t">Value</span>::<span class="f">from</span>(<span class="n">7</span>)]).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Write <code>?</code> placeholders. They are converted to <code>$1, $2...</code> on PostgreSQL.</p>
+<h2 id="transactions-and-locking"><a class="anchor" href="#transactions-and-locking">Transactions and locking</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">db.<span class="f">transaction</span>(|tx| <span class="k">async</span> <span class="k">move</span> {
+</span><span class="line">    <span class="k">let</span> acct: <span class="t">Account</span> = <span class="t">Account</span>::<span class="f">on</span>(&amp;tx).<span class="f">where_</span>(<span class="s">&quot;id&quot;</span>, from).<span class="f">lock_for_update</span>().<span class="f">first_or_fail</span>().<span class="k">await</span>?;
+</span><span class="line">    tx.<span class="f">table</span>(<span class="s">&quot;accounts&quot;</span>).<span class="f">where_</span>(<span class="s">&quot;id&quot;</span>, from).<span class="f">decrement</span>(<span class="s">&quot;balance&quot;</span>, amount).<span class="k">await</span>?;
+</span><span class="line">    tx.<span class="f">table</span>(<span class="s">&quot;accounts&quot;</span>).<span class="f">where_</span>(<span class="s">&quot;id&quot;</span>, to).<span class="f">increment</span>(<span class="s">&quot;balance&quot;</span>, amount).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(())
+</span><span class="line">}).<span class="k">await</span>?;      <span class="c">// commits on Ok, rolls back on Err</span>
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> tx = db.<span class="f">begin</span>().<span class="k">await</span>?;   <span class="c">// manual: tx.commit().await? / tx.rollback().await?</span>
+</span></code></pre></div>
+<h2 id="models"><a class="anchor" href="#models">Models</a></h2>
+<p>A model is a struct with <code>#[model]</code> on top. Each field is a column:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="m">#[model]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">User</span> {
+</span><span class="line">    <span class="k">pub</span> id: i64,
+</span><span class="line">    <span class="k">pub</span> name: <span class="t">String</span>,
+</span><span class="line">    <span class="k">pub</span> email: <span class="t">String</span>,
+</span><span class="line">    <span class="m">#[serde(skip_serializing, default)]</span>
+</span><span class="line">    <span class="k">pub</span> password_hash: <span class="t">String</span>,
+</span><span class="line">    <span class="k">pub</span> settings: <span class="t">Option</span>&lt;serde_json::<span class="t">Value</span>&gt;,
+</span><span class="line">    <span class="k">pub</span> created_at: <span class="t">Option</span>&lt;<span class="t">Timestamp</span>&gt;,
+</span><span class="line">    <span class="k">pub</span> updated_at: <span class="t">Option</span>&lt;<span class="t">Timestamp</span>&gt;,
+</span><span class="line">    <span class="k">pub</span> deleted_at: <span class="t">Option</span>&lt;<span class="t">Timestamp</span>&gt;,
+</span><span class="line">}
+</span></code></pre></div>
+<p>That is all a model needs. <code>#[model]</code> works the rest out from the struct:</p>
+<ul>
+<li>the table is the plural of the struct name: <code>User</code> → <code>users</code>, <code>Category</code> → <code>categories</code>;</li>
+<li>the primary key is <code>id</code>;</li>
+<li><code>created_at</code> and <code>updated_at</code> fields are filled in on create and save;</li>
+<li>a <code>deleted_at</code> field turns on soft deletes;</li>
+<li><code>Debug</code>, <code>Clone</code>, <code>Serialize</code> and <code>Deserialize</code> are derived for you.</li>
+</ul>
+<p><code>Timestamp</code> is a point in time in UTC, and <code>Date</code> is a day without a time.
+They are sent as <code>2024-05-01T10:00:00Z</code> and <code>2024-05-01</code>. See
+<a href="C:/Program%20Files/Git/chyabrung/docs/time">Dates and times</a>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">if</span> <span class="k">let</span> <span class="k">Some</span>(t) = post.created_at {
+</span><span class="line">    t.<span class="f">format</span>(<span class="s">&quot;%d %b %Y&quot;</span>);              <span class="c">// &quot;01 May 2024&quot;</span>
+</span><span class="line">    t.<span class="f">for_humans</span>();                    <span class="c">// &quot;3 days ago&quot;</span>
+</span><span class="line">    t &lt; <span class="f">now</span>();                         <span class="c">// true</span>
+</span><span class="line">    t.<span class="f">plus</span>(<span class="n">1</span>.<span class="f">month</span>());                 <span class="c">// a month later</span>
+</span><span class="line">}
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> u = <span class="t">User</span>::<span class="f">create</span>(&amp;<span class="m">json!</span>({<span class="s">&quot;name&quot;</span>: <span class="s">&quot;Ann&quot;</span>, <span class="s">&quot;email&quot;</span>: <span class="s">&quot;ann@x.io&quot;</span>})).<span class="k">await</span>?;  <span class="c">// sets timestamps</span>
+</span><span class="line"><span class="k">let</span> u = <span class="t">User</span>::<span class="f">find</span>(<span class="n">1</span>).<span class="k">await</span>?;                        <span class="c">// 404: &quot;User 1 not found&quot;</span>
+</span><span class="line"><span class="k">let</span> all = <span class="t">User</span>::<span class="f">all</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> many = <span class="t">User</span>::<span class="f">query</span>().<span class="f">find_many</span>([<span class="n">1</span>, <span class="n">2</span>, <span class="n">3</span>]).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> admins = <span class="t">User</span>::<span class="f">query</span>().<span class="f">where_</span>(<span class="s">&quot;role&quot;</span>, <span class="s">&quot;admin&quot;</span>).<span class="f">latest</span>().<span class="f">paginate</span>(<span class="n">1</span>, <span class="n">20</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> <span class="k">mut</span> u = u;
+</span><span class="line">u.<span class="f">fill</span>(&amp;input)?;                                     <span class="c">// respects fillable / guarded</span>
+</span><span class="line">u.<span class="f">save</span>().<span class="k">await</span>?;
+</span><span class="line">u.<span class="f">delete</span>().<span class="k">await</span>?;                                   <span class="c">// soft delete</span>
+</span><span class="line">u.<span class="f">restore</span>().<span class="k">await</span>?;
+</span><span class="line">u.<span class="f">force_delete</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> fresh = u.<span class="f">refresh</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<h3 id="where-the-database-comes-from"><a class="anchor" href="#where-the-database-comes-from">Where the database comes from</a></h3>
+<p>Model calls don't take a <code>&amp;db</code>. They use the <strong>current database</strong>, found in
+this order:</p>
+<ol>
+<li>inside <code>db.scope(async { ... })</code>, or a <code>db.transaction(...)</code> closure: that database (or transaction);</li>
+<li>in a request: the <code>Db</code> registered with <code>App::new().state(db)</code>. Each app uses its own,
+so tests with separate databases stay isolated. With database-per-tenant
+(<code>TenantDatabases</code>), it is the tenant's database;</li>
+<li>otherwise, the global default: the first <code>Db::connect_env()</code> connection, or
+one set with <code>Db::set_global(db)</code>. This covers <code>tokio::spawn</code>ed tasks and jobs.</li>
+</ol>
+<p>Without any of these, the call fails with an error that explains the fix.</p>
+<p>To use a specific database, put <code>on(&amp;db)</code> in front, or add <code>_on</code> to the
+instance methods:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> u = <span class="t">User</span>::<span class="f">on</span>(&amp;db).<span class="f">find</span>(<span class="n">1</span>).<span class="k">await</span>?;                <span class="c">// also on(&amp;tx) in a transaction</span>
+</span><span class="line"><span class="k">let</span> u = <span class="t">User</span>::<span class="f">on</span>(&amp;db).<span class="f">create</span>(&amp;input).<span class="k">await</span>?;
+</span><span class="line">u.<span class="f">save_on</span>(&amp;db).<span class="k">await</span>?;                               <span class="c">// delete_on, force_delete_on, restore_on, refresh_on</span>
+</span></code></pre></div>
+<p>In tests, either call <code>on(&amp;db)</code> or run the code in <code>db.scope(...)</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> db = <span class="f">test_db</span>().<span class="k">await</span>;
+</span><span class="line">db.<span class="f">scope</span>(<span class="k">async</span> {
+</span><span class="line">    <span class="k">let</span> post = <span class="t">Post</span>::<span class="f">create</span>(&amp;<span class="m">json!</span>({<span class="s">&quot;title&quot;</span>: <span class="s">&quot;Hi&quot;</span>})).<span class="k">await</span>.<span class="f">unwrap</span>();
+</span><span class="line">    <span class="m">assert_eq!</span>(<span class="t">Post</span>::<span class="f">all</span>().<span class="k">await</span>.<span class="f">unwrap</span>().<span class="f">len</span>(), <span class="n">1</span>);
+</span><span class="line">}).<span class="k">await</span>;
+</span></code></pre></div>
+<p>A query picks its database <strong>when it is built</strong>, so build it inside the
+scope: <code>db.scope(async { Post::query().count().await })</code>, not
+<code>db.scope(Post::query().count())</code>.</p>
+<p>Inside a transaction, the short form joins the transaction automatically:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">db.<span class="f">transaction</span>(|_tx| <span class="k">async</span> {
+</span><span class="line">    <span class="k">let</span> order = <span class="t">Order</span>::<span class="f">create</span>(&amp;input).<span class="k">await</span>?;        <span class="c">// in the transaction</span>
+</span><span class="line">    <span class="t">Payment</span>::<span class="f">create</span>(&amp;<span class="m">json!</span>({<span class="s">&quot;order_id&quot;</span>: order.id, <span class="s">&quot;amount&quot;</span>: order.total})).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(())
+</span><span class="line">}).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Options go in <code>#[model(...)]</code>, all optional:</p>
+<div class="table"><table><thead><tr><th>option</th><th>example</th><th>meaning</th></tr></thead><tbody>
+<tr><td><code>table</code></td><td><code>table = "people"</code></td><td>another table name</td></tr>
+<tr><td><code>primary_key</code></td><td><code>primary_key = "uuid"</code></td><td>another key column (or <code>#[primary_key]</code> on the field)</td></tr>
+<tr><td><code>fillable</code></td><td><code>fillable = ["name", "email"]</code></td><td>the only columns <code>create</code>/<code>fill</code> take from input</td></tr>
+<tr><td><code>guarded</code></td><td><code>guarded = ["role"]</code></td><td>columns <code>create</code>/<code>fill</code> never take from input</td></tr>
+<tr><td><code>searchable</code></td><td><code>searchable = ["title", "body"]</code></td><td>columns for <a href="#full-text-search">full-text search</a></td></tr>
+<tr><td><code>morph_name</code></td><td><code>morph_name = "post"</code></td><td>the value stored in polymorphic <code>*_type</code> columns</td></tr>
+<tr><td><code>hooks</code></td><td><code>hooks</code></td><td>you implement <code>ModelHooks</code> (see <a href="#hooks">Hooks</a>)</td></tr>
+<tr><td><code>no_schema</code></td><td><code>no_schema</code></td><td>leave the model out of the OpenAPI schemas</td></tr>
+</tbody></table>
+</div>
+<p>A field that is not a column of the table gets <code>#[not_column]</code>.</p>
+<ul>
+<li><strong>Mass assignment:</strong> <code>create</code> and <code>fill</code> keep only <code>fillable</code> columns
+(when set) and always drop <code>guarded</code> ones. They never take <code>created_at</code>,
+<code>updated_at</code> or <code>deleted_at</code> from the data. <code>force_create</code> bypasses all of
+this, for trusted data. Guard columns a visitor must not choose:
+<code>#[model(guarded = ["role"])]</code>. <code>chy doctor</code> warns about models where a
+column like <code>role</code> or <code>is_admin</code> is open.</li>
+<li><strong>Soft deletes:</strong> <code>delete()</code> sets <code>deleted_at</code>. Queries and eager loads
+hide deleted rows unless you call <code>with_trashed()</code> or <code>only_trashed()</code>.</li>
+</ul>
+<h3 id="relations"><a class="anchor" href="#relations">Relations</a></h3>
+<p>A relation is a field with the relation's name on top. Use <code>Vec&lt;...&gt;</code> for
+many and <code>Option&lt;...&gt;</code> for one:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[model]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">User</span> {
+</span><span class="line">    <span class="k">pub</span> id: i64,
+</span><span class="line">    <span class="k">pub</span> name: <span class="t">String</span>,
+</span><span class="line">
+</span><span class="line">    <span class="m">#[has_many]</span>
+</span><span class="line">    <span class="k">pub</span> posts: <span class="t">Vec</span>&lt;<span class="t">Post</span>&gt;,
+</span><span class="line">    <span class="m">#[has_one]</span>
+</span><span class="line">    <span class="k">pub</span> profile: <span class="t">Option</span>&lt;<span class="t">Profile</span>&gt;,
+</span><span class="line">    <span class="m">#[belongs_to_many]</span>
+</span><span class="line">    <span class="k">pub</span> roles: <span class="t">Vec</span>&lt;<span class="t">Role</span>&gt;,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="m">#[model]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">Post</span> {
+</span><span class="line">    <span class="k">pub</span> id: i64,
+</span><span class="line">    <span class="k">pub</span> user_id: i64,
+</span><span class="line">    <span class="k">pub</span> title: <span class="t">String</span>,
+</span><span class="line">
+</span><span class="line">    <span class="m">#[belongs_to]</span>
+</span><span class="line">    <span class="k">pub</span> author: <span class="t">Option</span>&lt;<span class="t">User</span>&gt;,
+</span><span class="line">    <span class="m">#[morph_many(name = &quot;commentable&quot;)]</span>
+</span><span class="line">    <span class="k">pub</span> comments: <span class="t">Vec</span>&lt;<span class="t">Comment</span>&gt;,
+</span><span class="line">}
+</span></code></pre></div>
+<p>Each relation can be used two ways.</p>
+<p><strong>As a method</strong>, it is a query you can keep building on:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> posts = user.<span class="f">posts</span>().<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> drafts = user.<span class="f">posts</span>().<span class="f">where_</span>(<span class="s">&quot;published&quot;</span>, <span class="k">false</span>).<span class="f">latest</span>().<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> author = post.<span class="f">author</span>().<span class="f">first</span>().<span class="k">await</span>?;              <span class="c">// Option&lt;User&gt;</span>
+</span><span class="line"><span class="k">let</span> roles = user.<span class="f">roles</span>().<span class="f">count</span>().<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> comment = post.<span class="f">comments</span>().<span class="f">create</span>(&amp;<span class="m">json!</span>({ <span class="s">&quot;body&quot;</span>: <span class="s">&quot;Nice!&quot;</span> })).<span class="k">await</span>?;   <span class="c">// fills commentable_type / _id</span>
+</span><span class="line"><span class="k">let</span> post = user.<span class="f">posts</span>().<span class="f">create</span>(&amp;input).<span class="k">await</span>?;          <span class="c">// fills user_id</span>
+</span></code></pre></div>
+<p><strong>As a field</strong>, it is filled when you ask for it with <code>with</code>. Every relation
+is loaded with one query, however many rows there are:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> posts = <span class="t">Post</span>::<span class="f">with</span>(&amp;[<span class="s">&quot;author&quot;</span>, <span class="s">&quot;comments&quot;</span>]).<span class="f">latest</span>().<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">for</span> post <span class="k">in</span> &amp;posts {
+</span><span class="line">    <span class="m">println!</span>(<span class="s">&quot;{} by {:?}&quot;</span>, post.title, post.author.<span class="f">as_ref</span>().<span class="f">map</span>(|u| &amp;u.name));
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> users = <span class="t">User</span>::<span class="f">with</span>(&amp;[<span class="s">&quot;posts.comments&quot;</span>, <span class="s">&quot;roles&quot;</span>]).<span class="f">get</span>().<span class="k">await</span>?;    <span class="c">// nested: posts and their comments</span>
+</span><span class="line"><span class="k">let</span> user = <span class="t">User</span>::<span class="f">with</span>(&amp;[<span class="s">&quot;profile&quot;</span>]).<span class="f">find</span>(<span class="n">1</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Fields that were not loaded stay empty (<code>Vec::new()</code> or <code>None</code>). To load
+them on a model you already have, use <code>load</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> <span class="k">mut</span> post = <span class="t">Post</span>::<span class="f">find</span>(<span class="n">1</span>).<span class="k">await</span>?;
+</span><span class="line">post.<span class="f">load</span>(&amp;[<span class="s">&quot;author&quot;</span>, <span class="s">&quot;comments.author&quot;</span>]).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>A relation name with a typo fails with a hint: <code>"`posts` has no relation `auther`; did you mean `author`?"</code>.</p>
+<p>Many-to-many relations link and unlink rows in the pivot table:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">user.<span class="f">roles</span>().<span class="f">attach</span>(editor.id).<span class="k">await</span>?;        <span class="c">// add a role_user row (once)</span>
+</span><span class="line">user.<span class="f">roles</span>().<span class="f">detach</span>(editor.id).<span class="k">await</span>?;        <span class="c">// remove it; the role stays</span>
+</span><span class="line">user.<span class="f">roles</span>().<span class="f">sync</span>([<span class="n">1</span>, <span class="n">2</span>]).<span class="k">await</span>?;             <span class="c">// exactly roles 1 and 2</span>
+</span><span class="line">user.<span class="f">roles</span>().<span class="f">detach_all</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<p>The column names follow from the names in the struct:</p>
+<div class="table"><table><thead><tr><th>relation</th><th>the columns it uses</th><th>change them with</th></tr></thead><tbody>
+<tr><td><code>#[has_many]</code>, <code>#[has_one]</code> on <code>User</code></td><td><code>posts.user_id</code> → <code>users.id</code></td><td><code>foreign_key</code>, <code>local_key</code></td></tr>
+<tr><td><code>#[belongs_to] author: Option&lt;User&gt;</code></td><td><code>posts.author_id</code>, or else <code>posts.user_id</code> → <code>users.id</code></td><td><code>foreign_key</code>, <code>owner_key</code></td></tr>
+<tr><td><code>#[belongs_to_many] roles: Vec&lt;Role&gt;</code> on <code>User</code></td><td>pivot table <code>role_user</code> with <code>user_id</code> and <code>role_id</code></td><td><code>pivot</code>, <code>foreign_pivot_key</code>, <code>related_pivot_key</code>, <code>local_key</code></td></tr>
+<tr><td><code>#[morph_many(name = "commentable")]</code></td><td><code>comments.commentable_id</code> and <code>comments.commentable_type</code></td><td><code>name</code>, <code>local_key</code></td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[has_many(foreign_key = &quot;writer_id&quot;)]</span>
+</span><span class="line"><span class="k">pub</span> posts: <span class="t">Vec</span>&lt;<span class="t">Post</span>&gt;,
+</span><span class="line">
+</span><span class="line"><span class="m">#[belongs_to_many(pivot = &quot;memberships&quot;)]</span>
+</span><span class="line"><span class="k">pub</span> teams: <span class="t">Vec</span>&lt;<span class="t">Team</span>&gt;,
+</span></code></pre></div>
+<p>Counting and filtering by relations:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">User</span> {
+</span><span class="line">    <span class="c">// ...</span>
+</span><span class="line">    <span class="m">#[has_many]</span>
+</span><span class="line">    <span class="k">pub</span> posts: <span class="t">Vec</span>&lt;<span class="t">Post</span>&gt;,
+</span><span class="line">    <span class="k">pub</span> posts_count: <span class="t">Option</span>&lt;i64&gt;,     <span class="c">// filled by with_count, not a column</span>
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> users = <span class="t">User</span>::<span class="f">query</span>().<span class="f">with_count</span>(&amp;[<span class="s">&quot;posts&quot;</span>]).<span class="f">get</span>().<span class="k">await</span>?;       <span class="c">// users[0].posts_count</span>
+</span><span class="line"><span class="k">let</span> authors = <span class="t">User</span>::<span class="f">query</span>().<span class="f">where_has</span>(<span class="s">&quot;posts&quot;</span>, |q| q.<span class="f">where_</span>(<span class="s">&quot;published&quot;</span>, <span class="k">true</span>)).<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> lurkers = <span class="t">User</span>::<span class="f">query</span>().<span class="f">doesnt_have</span>(<span class="s">&quot;posts&quot;</span>).<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> with_roles = <span class="t">User</span>::<span class="f">query</span>().<span class="f">has</span>(<span class="s">&quot;roles&quot;</span>).<span class="f">count</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<p>From a polymorphic child back to its parent, put <code>#[morph_to]</code> on the
+<code>&lt;name&gt;_type</code> field:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[model]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">Comment</span> {
+</span><span class="line">    <span class="k">pub</span> id: i64,
+</span><span class="line">    <span class="m">#[morph_to]</span>
+</span><span class="line">    <span class="k">pub</span> commentable_type: <span class="t">String</span>,
+</span><span class="line">    <span class="k">pub</span> commentable_id: i64,
+</span><span class="line">    <span class="k">pub</span> body: <span class="t">String</span>,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> post: <span class="t">Option</span>&lt;<span class="t">Post</span>&gt; = comment.commentable::&lt;<span class="t">Post</span>&gt;().<span class="k">await</span>?;   <span class="c">// None when it belongs to something else</span>
+</span></code></pre></div>
+<p>Polymorphic <code>*_type</code> columns store the model's <code>MORPH_NAME</code>, which is its
+table name unless you set <code>morph_name</code>.</p>
+<h3 id="scopes"><a class="anchor" href="#scopes">Scopes</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">fn</span> <span class="f">published</span>(q: <span class="t">ModelQuery</span>&lt;<span class="t">Post</span>&gt;) -&gt; <span class="t">ModelQuery</span>&lt;<span class="t">Post</span>&gt; { q.<span class="f">where_</span>(<span class="s">&quot;published&quot;</span>, <span class="k">true</span>) }
+</span><span class="line"><span class="k">fn</span> <span class="f">by</span>(user: i64) -&gt; <span class="k">impl</span> <span class="t">FnOnce</span>(<span class="t">ModelQuery</span>&lt;<span class="t">Post</span>&gt;) -&gt; <span class="t">ModelQuery</span>&lt;<span class="t">Post</span>&gt; { <span class="k">move</span> |q| q.<span class="f">where_</span>(<span class="s">&quot;user_id&quot;</span>, user) }
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> posts = <span class="t">Post</span>::<span class="f">query</span>().<span class="f">scope</span>(published).<span class="f">scope</span>(<span class="f">by</span>(<span class="n">7</span>)).<span class="f">latest</span>().<span class="f">get</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Use <code>where_always</code> for a condition that must hold whatever comes later. A plain
+<code>where_</code> can be widened by <code>or_where</code>; this can't:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> mine = <span class="t">Post</span>::<span class="f">query</span>().<span class="f">where_always</span>(|q| q.<span class="f">where_</span>(<span class="s">&quot;user_id&quot;</span>, me));
+</span><span class="line"><span class="k">let</span> posts = mine.<span class="f">where_</span>(<span class="s">&quot;pinned&quot;</span>, <span class="k">true</span>).<span class="f">or_where</span>(<span class="s">&quot;title&quot;</span>, <span class="s">&quot;News&quot;</span>).<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="c">// WHERE (user_id = ?) AND (pinned = ? OR title = ?)</span>
+</span></code></pre></div>
+<p>A <strong>global scope</strong> applies to every query of a model. Skip it with
+<code>without_global_scope()</code>.</p>
+<h3 id="unique-slugs"><a class="anchor" href="#unique-slugs">Unique slugs</a></h3>
+<p><code>unique_slug</code> turns a title into a slug no other row has:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> slug = <span class="t">Post</span>::<span class="f">unique_slug</span>(<span class="s">&quot;Hello World&quot;</span>).<span class="k">await</span>?;   <span class="c">// &quot;hello-world&quot;, then &quot;hello-world-2&quot;, ...</span>
+</span><span class="line"><span class="t">Post</span>::<span class="f">create</span>(&amp;<span class="m">json!</span>({ <span class="s">&quot;slug&quot;</span>: slug, <span class="s">&quot;title&quot;</span>: <span class="s">&quot;Hello World&quot;</span> })).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>It looks in the <code>slug</code> column and counts soft-deleted rows too. A query limits
+where it looks: <code>Post::query().where_("blog_id", 1).unique_slug(title)</code>. Keep the
+column <code>.unique()</code> in the migration: when two people save the same title at
+the same moment, the second one gets a <code>409</code> instead of a double slug.</p>
+<h3 id="hooks"><a class="anchor" href="#hooks">Hooks</a></h3>
+<p>Add <code>#[model(hooks)]</code> and implement <code>ModelHooks</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[model(hooks)]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">Post</span> { <span class="k">pub</span> id: i64, <span class="k">pub</span> title: <span class="t">String</span>, <span class="k">pub</span> slug: <span class="t">String</span>, <span class="k">pub</span> published: bool }
+</span><span class="line">
+</span><span class="line"><span class="k">impl</span> <span class="t">ModelHooks</span> <span class="k">for</span> <span class="t">Post</span> {
+</span><span class="line">    <span class="k">fn</span> <span class="f">global_scope</span>(q: <span class="t">QueryBuilder</span>) -&gt; <span class="t">QueryBuilder</span> { q.<span class="f">where_</span>(<span class="s">&quot;published&quot;</span>, <span class="k">true</span>) }
+</span><span class="line">
+</span><span class="line">    <span class="k">async</span> <span class="k">fn</span> <span class="f">creating</span>(data: &amp;<span class="k">mut</span> serde_json::<span class="t">Value</span>, db: &amp;<span class="t">Db</span>) -&gt; <span class="t">Result</span>&lt;()&gt; {
+</span><span class="line">        <span class="k">let</span> title = data[<span class="s">&quot;title&quot;</span>].<span class="f">as_str</span>().<span class="f">unwrap_or_default</span>().<span class="f">to_string</span>();
+</span><span class="line">        data[<span class="s">&quot;slug&quot;</span>] = <span class="t">Post</span>::<span class="f">on</span>(db).<span class="f">unique_slug</span>(&amp;title).<span class="k">await</span>?.<span class="f">into</span>();
+</span><span class="line">        <span class="k">Ok</span>(())
+</span><span class="line">    }
+</span><span class="line">    <span class="k">async</span> <span class="k">fn</span> <span class="f">created</span>(&amp;<span class="k">self</span>, db: &amp;<span class="t">Db</span>) -&gt; <span class="t">Result</span>&lt;()&gt; { <span class="c">/* e.g. dispatch a job */</span> <span class="k">Ok</span>(()) }
+</span><span class="line">}
+</span></code></pre></div>
+<p>Available hooks: <code>creating(&amp;mut data)</code>, <code>created</code>, <code>updating(&amp;mut data)</code>,
+<code>updated</code>, <code>deleting</code> and <code>deleted</code>. Returning <code>Err</code> from a <code>*ing</code> hook
+cancels the operation. Hooks run for <code>create</code>, <code>save</code> and <code>delete</code> on a
+model, not for bulk <code>query().update()</code> / <code>query().delete()</code>.</p>
+<h3 id="full-text-search"><a class="anchor" href="#full-text-search">Full-text search</a></h3>
+<p>Mark the columns to search, create the index once in a migration, then call
+<code>search</code>. It uses each database's own search engine, not <code>LIKE</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[model(searchable = [&quot;title&quot;, &quot;body&quot;])]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Post</span> { id: i64, title: <span class="t">String</span>, body: <span class="t">String</span>, published: bool }
+</span><span class="line">
+</span><span class="line"><span class="c">// migration</span>
+</span><span class="line">schema.<span class="f">search_index</span>(<span class="s">&quot;posts&quot;</span>, &amp;[<span class="s">&quot;title&quot;</span>, <span class="s">&quot;body&quot;</span>]);   <span class="c">// down: schema.drop_search_index(&quot;posts&quot;)</span>
+</span><span class="line">
+</span><span class="line"><span class="c">// query: best matches first, chains like any other query</span>
+</span><span class="line"><span class="k">let</span> hits = <span class="t">Post</span>::<span class="f">search</span>(<span class="s">&quot;drum&quot;</span>).<span class="f">where_</span>(<span class="s">&quot;published&quot;</span>, <span class="k">true</span>).<span class="f">paginate</span>(page, <span class="n">20</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> rows: <span class="t">Vec</span>&lt;serde_json::<span class="t">Value</span>&gt; = db.<span class="f">table</span>(<span class="s">&quot;posts&quot;</span>).<span class="f">search</span>(&amp;[<span class="s">&quot;title&quot;</span>, <span class="s">&quot;body&quot;</span>], <span class="s">&quot;drum&quot;</span>).<span class="f">get</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>database</th><th>how it searches</th><th>what <code>search_index</code> creates</th></tr></thead><tbody>
+<tr><td>PostgreSQL</td><td><code>to_tsvector('english', …) @@ websearch_to_tsquery('english', ?)</code>, ranked by <code>ts_rank</code></td><td>a GIN index on the same expression</td></tr>
+<tr><td>MySQL</td><td><code>MATCH (…) AGAINST (? IN NATURAL LANGUAGE MODE)</code>, ranked by its score</td><td>a <code>FULLTEXT</code> index</td></tr>
+<tr><td>SQLite</td><td>FTS5 <code>MATCH</code>, ranked by <code>bm25</code></td><td>a <code>posts_fts</code> FTS5 table (porter stemming) plus triggers that keep it in sync; existing rows are indexed</td></tr>
+</tbody></table>
+</div>
+<ul>
+<li>The search term is always a bound parameter. On SQLite, every word is
+quoted so FTS5 operators typed by users (<code>AND</code>, <code>*</code>, <code>"</code>) are plain text,
+and all words must match. PostgreSQL accepts web-style syntax:
+<code>"snare drum"</code>, <code>drum or tabla</code>, <code>drum -snare</code>.</li>
+<li>PostgreSQL and SQLite match word stems (<code>drums</code> finds <code>drum</code>). MySQL matches
+whole words and ignores words shorter than <code>innodb_ft_min_token_size</code> (3).</li>
+<li>An empty or blank term leaves the query unchanged (all rows).</li>
+<li>Soft-deleted rows stay hidden, as in every other query.</li>
+<li>Call <code>.reorder()</code> to drop the relevance order, e.g. for <code>latest()</code>.</li>
+<li>On SQLite the FTS table is keyed by the integer primary key. Use
+<code>search_index_by_key</code> and <code>search_by_key</code> if it isn't <code>id</code>.</li>
+<li>If you write the migration in SQL, <code>chyabrung_db::search::index_statements</code>
+returns the exact statements for a dialect.</li>
+</ul>
+<h3 id="chunking"><a class="anchor" href="#chunking">Chunking</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">User</span>::<span class="f">query</span>().<span class="f">where_</span>(<span class="s">&quot;active&quot;</span>, <span class="k">true</span>).<span class="f">chunk</span>(<span class="n">500</span>, |users| <span class="k">async</span> <span class="k">move</span> {
+</span><span class="line">    <span class="k">for</span> u <span class="k">in</span> users { <span class="c">/* ... */</span> }
+</span><span class="line">    <span class="k">Ok</span>(())
+</span><span class="line">}).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Model chunks page by primary key (<code>WHERE id &gt; last ORDER BY id</code>), so they
+stay fast on large tables and don't skip rows when you update as you go.</p>
+<h2 id="query-log"><a class="anchor" href="#query-log">Query log</a></h2>
+<p>In development, requests record every SQL statement they run. When a page
+fails, the error page lists the queries and their timings, and queries that
+repeat or are slow are shown in the terminal (<a href="C:/Program%20Files/Git/chyabrung/docs/performance">Performance</a>).
+Statements are also logged at <code>debug</code> level under the <code>chyabrung::sql</code>
+target (<code>RUST_LOG=chyabrung::sql=debug</code>).</p>
+<h2 id="testing-against-real-databases"><a class="anchor" href="#testing-against-real-databases">Testing against real databases</a></h2>
+<p>The ORM and search test suites (<code>crates/framework/tests/orm.rs</code>, <code>search.rs</code>) always run on SQLite.
+They also run on real servers when these variables are set:</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">CHY_TEST_POSTGRES_URL=postgres://user:pass@localhost/chyabrung_test <span class="k">cargo</span> test -p chyabrung --features full --test orm --test search
+</span><span class="line">CHY_TEST_MYSQL_URL=mysql://user:pass@localhost/chyabrung_test       <span class="k">cargo</span> test -p chyabrung --features full --test orm --test search
+</span></code></pre></div>
+<p>Use a dedicated database: the tests drop and recreate their tables. CI runs
+them against PostgreSQL and MySQL service containers (<code>.github/workflows/ci.yml</code>).</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/two-factor"><span>Previous</span>Two-factor authentication</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/migrations"><span>Next</span>Migrations, seeders and factories</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/database.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#connecting">Connecting</a></li><li class="l2"><a href="#column-types">Column types</a></li><li class="l2"><a href="#query-builder">Query builder</a></li><li class="l3"><a href="#subqueries-grouping-and-unions">Subqueries, grouping and unions</a></li><li class="l3"><a href="#methods">Methods</a></li><li class="l3"><a href="#raw-sql">Raw SQL</a></li><li class="l2"><a href="#transactions-and-locking">Transactions and locking</a></li><li class="l2"><a href="#models">Models</a></li><li class="l3"><a href="#where-the-database-comes-from">Where the database comes from</a></li><li class="l3"><a href="#relations">Relations</a></li><li class="l3"><a href="#scopes">Scopes</a></li><li class="l3"><a href="#unique-slugs">Unique slugs</a></li><li class="l3"><a href="#hooks">Hooks</a></li><li class="l3"><a href="#full-text-search">Full-text search</a></li><li class="l3"><a href="#chunking">Chunking</a></li><li class="l2"><a href="#query-log">Query log</a></li><li class="l2"><a href="#testing-against-real-databases">Testing against real databases</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

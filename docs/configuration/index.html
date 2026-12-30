@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration, errors and logging · Chyabrung</title>
+<meta name="description" content="APP_ENV (or CHY_ENV) selects the environment: development, testing,production, or any custom name such as staging. Without it, debug builds(cargo run, chy dev) ">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section" open><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration" class="active" aria-current="page">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Configuration, errors and logging</h1>
+      <h2 id="environments"><a class="anchor" href="#environments">Environments</a></h2>
+<p><code>APP_ENV</code> (or <code>CHY_ENV</code>) selects the environment: <code>development</code>, <code>testing</code>,
+<code>production</code>, or any custom name such as <code>staging</code>. Without it, debug builds
+(<code>cargo run</code>, <code>chy dev</code>) run as <code>development</code> and release builds
+(<code>cargo build --release</code>) as <code>production</code>, so a server started without
+settings never shows development error pages.</p>
+<div class="table"><table><thead><tr><th></th><th>development / testing</th><th>production, staging and other names</th></tr></thead><tbody>
+<tr><td>5xx error messages</td><td>shown</td><td>replaced by a generic text</td></tr>
+<tr><td>HTML error pages</td><td>detailed (status, message, cause chain, hints)</td><td>minimal</td></tr>
+<tr><td>logs</td><td>compact, human-readable</td><td>JSON lines (production)</td></tr>
+<tr><td>session/CSRF cookies</td><td>not <code>Secure</code></td><td><code>Secure</code></td></tr>
+<tr><td>missing <code>APP_KEY</code></td><td>random key, with a warning</td><td>error</td></tr>
+<tr><td><code>/docs</code> and <code>/openapi.json</code></td><td>served</td><td>off (see <code>OpenApi::public</code>)</td></tr>
+</tbody></table>
+</div>
+<p><code>APP_KEY</code> must be at least 32 bytes; <code>chy key:generate</code> makes one.</p>
+<h2 id="env-files"><a class="anchor" href="#env-files"><code>.env</code> files</a></h2>
+<p><code>App::new()</code> loads <code>.env.&lt;APP_ENV&gt;</code> and <code>.env</code>. Variables already set in the
+process environment always win.</p>
+<p>New projects get two files with the same settings:</p>
+<ul>
+<li><code>.env</code>: this machine's settings, with a freshly generated <code>APP_KEY</code>. It is
+in <code>.gitignore</code>; never commit it.</li>
+<li><code>.env.example</code>: the same list with an empty <code>APP_KEY</code>, committed so others
+know which settings exist. After cloning, run <code>cp .env.example .env</code> and
+<code>chy key:generate</code>.</li>
+</ul>
+<p>The <code>.env</code> looks like this:</p>
+<div class="code"><span class="lang">dotenv</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">APP_NAME=<span class="s">&quot;shop&quot;</span>
+</span><span class="line">APP_ENV=development
+</span><span class="line">APP_KEY=base64:...            <span class="c"># chy key:generate</span>
+</span><span class="line">APP_HOST=<span class="n">127.0.0.1</span>
+</span><span class="line">APP_PORT=<span class="n">2007</span>
+</span><span class="line">APP_URL=                        <span class="c"># https://shop.example.com, for full file URLs</span>
+</span><span class="line">
+</span><span class="line">DB_CONNECTION=pgsql
+</span><span class="line">DB_HOST=<span class="n">127.0.0.1</span>
+</span><span class="line">DB_PORT=<span class="n">5432</span>
+</span><span class="line">DB_DATABASE=shop
+</span><span class="line">DB_USERNAME=postgres
+</span><span class="line">DB_PASSWORD=
+</span><span class="line">
+</span><span class="line">MAIL_MAILER=log
+</span><span class="line">MAIL_SCHEME=null
+</span><span class="line">MAIL_HOST=<span class="n">127.0.0.1</span>
+</span><span class="line">MAIL_PORT=<span class="n">2525</span>
+</span><span class="line">MAIL_USERNAME=null
+</span><span class="line">MAIL_PASSWORD=null
+</span><span class="line">MAIL_FROM_ADDRESS=<span class="s">&quot;hello@example.com&quot;</span>
+</span><span class="line">MAIL_FROM_NAME=<span class="s">&quot;${APP_NAME}&quot;</span>
+</span><span class="line">
+</span><span class="line">FILESYSTEM_DISK=local
+</span><span class="line">AWS_ACCESS_KEY_ID=
+</span><span class="line">AWS_SECRET_ACCESS_KEY=
+</span><span class="line">AWS_DEFAULT_REGION=auto
+</span><span class="line">AWS_BUCKET=
+</span><span class="line">AWS_ENDPOINT=
+</span><span class="line">AWS_URL=
+</span><span class="line">AWS_PREFIX=
+</span><span class="line">AWS_USE_PATH_STYLE_ENDPOINT=<span class="k">true</span>
+</span><span class="line">
+</span><span class="line">RUST_LOG=info
+</span></code></pre></div>
+<p>Empty values and <code>null</code> count as unset, and <code>${VAR}</code> refers to another variable.</p>
+<p>Settings you add when you need them:</p>
+<div class="table"><table><thead><tr><th>Setting</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>APP_LOCALE</code>, <code>APP_FALLBACK_LOCALE</code></td><td>the default language, and the one for missing texts (<a href="C:/Program%20Files/Git/chyabrung/docs/localization">Localization</a>)</td></tr>
+<tr><td><code>LIVE_CONNECTION</code></td><td><code>redis</code> or <code>pgsql</code>: live updates reach the visitors of every server (<a href="C:/Program%20Files/Git/chyabrung/docs/interactive#several-servers">Live updates</a>)</td></tr>
+</tbody></table>
+</div><h3 id="database-settings"><a class="anchor" href="#database-settings">Database settings</a></h3>
+<p>The app, <code>chy db:migrate</code> and the other commands find the database the same way
+(first match wins):</p>
+<ol>
+<li>
+<p><code>DATABASE_URL</code>, a full URL such as <code>postgres://user:pass@host:5432/shop</code>
+(Docker and most hosting providers set this);</p>
+</li>
+<li>
+<p><code>DB_CONNECTION</code> with the <code>DB_*</code> settings:</p>
+<div class="table"><table><thead><tr><th><code>DB_CONNECTION</code></th><th>Uses</th><th>Defaults</th></tr></thead><tbody>
+<tr><td><code>pgsql</code> (or <code>postgres</code>)</td><td><code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_DATABASE</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code></td><td><code>127.0.0.1</code>, <code>5432</code></td></tr>
+<tr><td><code>mysql</code> (or <code>mariadb</code>)</td><td>the same</td><td><code>127.0.0.1</code>, <code>3306</code></td></tr>
+<tr><td><code>sqlite</code></td><td><code>DB_DATABASE</code>: the file</td><td><code>database/database.sqlite</code> (the folder is created)</td></tr>
+</tbody></table>
+</div>
+<p>Passwords with special characters need no escaping. Without <code>DB_CONNECTION</code> it is <code>pgsql</code>.</p>
+</li>
+</ol>
+<p>New apps use PostgreSQL. In development, the app creates the database
+<code>DB_DATABASE</code> when your local PostgreSQL server does not have it yet, so
+<code>DB_USERNAME</code> and <code>DB_PASSWORD</code> are all you fill in. In production, create it yourself.</p>
+<p>For a database without a server, run <code>chy add sqlite</code> and set <code>DB_CONNECTION=sqlite</code>
+without the other <code>DB_*</code> settings.</p>
+<p>To use MySQL, enable the driver with <code>chy add mysql</code>, then set:</p>
+<div class="code"><span class="lang">dotenv</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">DB_CONNECTION=mysql
+</span><span class="line">DB_HOST=<span class="n">127.0.0.1</span>
+</span><span class="line">DB_PORT=<span class="n">3306</span>
+</span><span class="line">DB_DATABASE=shop
+</span><span class="line">DB_USERNAME=root
+</span><span class="line">DB_PASSWORD=secret
+</span></code></pre></div>
+<h2 id="chyabrungtoml"><a class="anchor" href="#chyabrungtoml"><code>chyabrung.toml</code></a></h2>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[app]
+</span><span class="line">name = <span class="s">&quot;shop&quot;</span>
+</span><span class="line">port = <span class="n">2007</span>
+</span><span class="line">
+</span><span class="line">[mail]
+</span><span class="line">from = <span class="s">&quot;Shop &lt;hello@shop.test&gt;&quot;</span>
+</span><span class="line">
+</span><span class="line">[environments.production.app]
+</span><span class="line">port = <span class="n">8080</span>
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> cfg = <span class="t">Config</span>::<span class="f">load</span>()?;
+</span><span class="line"><span class="k">let</span> port: u16 = cfg.<span class="f">get_or</span>(<span class="s">&quot;app.port&quot;</span>, <span class="n">2007</span>);
+</span><span class="line"><span class="k">let</span> from: <span class="t">String</span> = cfg.<span class="f">require</span>(<span class="s">&quot;mail.from&quot;</span>)?;      <span class="c">// helpful error if missing</span>
+</span><span class="line"><span class="m">#[derive(Deserialize)]</span> <span class="k">struct</span> <span class="t">Mail</span> { from: <span class="t">String</span> }
+</span><span class="line"><span class="k">let</span> mail: <span class="t">Mail</span> = cfg.<span class="f">section</span>(<span class="s">&quot;mail&quot;</span>)?;
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">config</span>(cfg);                             <span class="c">// then State&lt;Config&gt; in handlers</span>
+</span></code></pre></div>
+<p>Lookup order for <code>cfg.get("app.port")</code>:</p>
+<ol>
+<li>the environment variable <code>APP_PORT</code> (dots become underscores, upper-cased),</li>
+<li><code>[environments.&lt;env&gt;.app] port</code>,</li>
+<li><code>[app] port</code>.</li>
+</ol>
+<p><code>${VAR}</code> and <code>${VAR:-default}</code> are expanded in strings.</p>
+<h2 id="errors"><a class="anchor" href="#errors">Errors</a></h2>
+<p>Return <code>Result&lt;T&gt;</code> (that is, <code>Result&lt;T, chyabrung::Error&gt;</code>) from handlers.
+<code>?</code> converts any <code>std::error::Error</code> into a 500. Use the constructors for
+specific statuses:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">Err</span>(<span class="t">Error</span>::<span class="f">not_found</span>(<span class="s">&quot;No such order&quot;</span>))
+</span><span class="line"><span class="k">Err</span>(<span class="t">Error</span>::<span class="f">forbidden</span>(<span class="s">&quot;Only owners can do that&quot;</span>))
+</span><span class="line"><span class="k">Err</span>(<span class="t">Error</span>::<span class="f">unprocessable</span>(<span class="s">&quot;Coupon expired&quot;</span>).<span class="f">with_code</span>(<span class="s">&quot;coupon_expired&quot;</span>))
+</span><span class="line"><span class="k">Err</span>(<span class="t">Error</span>::<span class="f">bad_request</span>(<span class="s">&quot;Invalid&quot;</span>).<span class="f">with_details</span>(<span class="m">json!</span>({<span class="s">&quot;field&quot;</span>: <span class="s">&quot;sku&quot;</span>})))
+</span></code></pre></div>
+<p>Every error renders as:</p>
+<div class="code"><span class="lang">json</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">{<span class="s">&quot;error&quot;</span>: {<span class="s">&quot;status&quot;</span>: <span class="n">404</span>, <span class="s">&quot;code&quot;</span>: <span class="s">&quot;not_found&quot;</span>, <span class="s">&quot;message&quot;</span>: <span class="s">&quot;No such order&quot;</span>}}
+</span></code></pre></div>
+<p>Validation errors include <code>details.fields</code>. Browsers (<code>Accept: text/html</code>)
+get an HTML page instead: a detailed one in development, a minimal one in
+production.</p>
+<p>Database errors map automatically: missing rows → 404, unique violations →
+409, pool timeouts → 503.</p>
+<h2 id="logging-and-tracing"><a class="anchor" href="#logging-and-tracing">Logging and tracing</a></h2>
+<p>Chyabrung uses <a href="https://docs.rs/tracing"><code>tracing</code></a>. <code>App::new()</code> installs a
+subscriber filtered by <code>RUST_LOG</code> (default <code>info</code>):</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">tracing::<span class="m">info!</span>(order_id = <span class="n">42</span>, <span class="s">&quot;order shipped&quot;</span>);
+</span></code></pre></div>
+<ul>
+<li><code>logger()</code> emits one event per request inside an <code>http</code> span with method,
+path and request id.</li>
+<li>SQL statements are logged at <code>debug</code> level under <code>chyabrung::sql</code>.</li>
+<li>In production, logs are JSON lines, ready for Loki, Datadog or CloudWatch.</li>
+</ul>
+<p>To use your own subscriber (e.g. OpenTelemetry), install it before <code>App::new()</code>.
+Chyabrung only installs one if none is set.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/getting-started"><span>Previous</span>Getting started</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/cli"><span>Next</span>The chy CLI</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/configuration.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#environments">Environments</a></li><li class="l2"><a href="#env-files">.env files</a></li><li class="l3"><a href="#database-settings">Database settings</a></li><li class="l2"><a href="#chyabrungtoml">chyabrung.toml</a></li><li class="l2"><a href="#errors">Errors</a></li><li class="l2"><a href="#logging-and-tracing">Logging and tracing</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

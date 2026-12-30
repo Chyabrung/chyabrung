@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Background jobs and scheduling · Chyabrung</title>
+<meta name="description" content="Enable jobs (memory queue) or jobs-db (database queue). Add redis forthe Redis queue.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section" open><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs" class="active" aria-current="page">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Background jobs and scheduling</h1>
+      <p>Enable <code>jobs</code> (memory queue) or <code>jobs-db</code> (database queue). Add <code>redis</code> for
+the Redis queue.</p>
+<h2 id="defining-a-job"><a class="anchor" href="#defining-a-job">Defining a job</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> make:job SendInvoice
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Serialize, Deserialize)]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">SendInvoice</span> { <span class="k">pub</span> order_id: i64 }
+</span><span class="line">
+</span><span class="line"><span class="m">#[async_trait]</span>
+</span><span class="line"><span class="k">impl</span> <span class="t">Job</span> <span class="k">for</span> <span class="t">SendInvoice</span> {
+</span><span class="line">    <span class="k">const</span> <span class="t">NAME</span>: &amp;'<span class="k">static</span> str = <span class="s">&quot;send_invoice&quot;</span>;
+</span><span class="line">
+</span><span class="line">    <span class="k">fn</span> <span class="f">max_attempts</span>(&amp;<span class="k">self</span>) -&gt; u32 { <span class="n">5</span> }                           <span class="c">// default 3</span>
+</span><span class="line">    <span class="k">fn</span> <span class="f">backoff</span>(attempt: u32) -&gt; <span class="t">Duration</span> { (<span class="n">10</span> * attempt).<span class="f">seconds</span>() }   <span class="c">// default 2^n s</span>
+</span><span class="line">
+</span><span class="line">    <span class="k">async</span> <span class="k">fn</span> <span class="f">handle</span>(&amp;<span class="k">self</span>, ctx: &amp;<span class="t">JobContext</span>) -&gt; <span class="t">Result</span>&lt;()&gt; {
+</span><span class="line">        <span class="k">let</span> db: <span class="t">Db</span> = ctx.<span class="f">state</span>()?;
+</span><span class="line">        <span class="k">let</span> mailer: <span class="t">Mailer</span> = ctx.<span class="f">state</span>()?;
+</span><span class="line">        <span class="c">// ... returning Err retries with backoff; after max_attempts the job is marked failed</span>
+</span><span class="line">        <span class="k">Ok</span>(())
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="dispatching"><a class="anchor" href="#dispatching">Dispatching</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> queue = <span class="t">Queue</span>::<span class="f">database</span>(db.<span class="f">clone</span>()).<span class="k">await</span>?;     <span class="c">// or Queue::memory(), Queue::redis(url).await?</span>
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">state</span>(queue.<span class="f">clone</span>());
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">checkout</span>(queue: <span class="t">Queue</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">StatusCode</span>&gt; {
+</span><span class="line">    queue.<span class="f">dispatch</span>(<span class="t">SendInvoice</span> { order_id: <span class="n">7</span> }).<span class="k">await</span>?;
+</span><span class="line">    queue.<span class="f">on</span>(<span class="s">&quot;emails&quot;</span>).<span class="f">dispatch_later</span>(<span class="t">SendReminder</span> { id: <span class="n">7</span> }, <span class="n">1</span>.<span class="f">hour</span>()).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">StatusCode</span>::<span class="t">ACCEPTED</span>)
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="running-workers"><a class="anchor" href="#running-workers">Running workers</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> worker = <span class="t">Worker</span>::<span class="f">new</span>(queue.<span class="f">clone</span>())
+</span><span class="line">    .register::&lt;<span class="t">SendInvoice</span>&gt;()
+</span><span class="line">    .register::&lt;<span class="t">SendReminder</span>&gt;()
+</span><span class="line">    .<span class="f">queues</span>(&amp;[<span class="s">&quot;default&quot;</span>, <span class="s">&quot;emails&quot;</span>])      <span class="c">// checked in priority order</span>
+</span><span class="line">    .<span class="f">concurrency</span>(<span class="n">8</span>)
+</span><span class="line">    .<span class="f">state</span>(db.<span class="f">clone</span>())
+</span><span class="line">    .<span class="f">state</span>(mailer);
+</span><span class="line">
+</span><span class="line">tokio::<span class="f">spawn</span>(worker.<span class="f">run_until</span>(chyabrung::<span class="f">shutdown_signal</span>()));   <span class="c">// finishes running jobs on shutdown</span>
+</span></code></pre></div>
+<p>Run workers in the web process (as above) or in a separate binary. In tests,
+<code>worker.drain().await?</code> processes everything that is ready.</p>
+<p>A running job stays reserved for as long as it takes. If its worker crashes,
+another worker starts the job again after 2 minutes (change it with
+<code>.recover_after(5.minutes())</code>, the same on every worker). The crashed attempt
+counts, so a job that keeps crashing its worker ends up in the failed jobs.
+A job can therefore run more than once: make it safe to repeat.</p>
+<div class="table"><table><thead><tr><th>backend</th><th>delivery</th><th>notes</th></tr></thead><tbody>
+<tr><td>memory</td><td>in-process</td><td>lost on restart; great for tests</td></tr>
+<tr><td>database</td><td>at-least-once</td><td><code>chy_jobs</code> / <code>chy_failed_jobs</code> tables, created automatically</td></tr>
+<tr><td>Redis</td><td>at-least-once</td><td>keys starting with <code>chy:</code>; turn on persistence in Redis to keep jobs when Redis itself restarts</td></tr>
+</tbody></table>
+</div><h2 id="failed-jobs"><a class="anchor" href="#failed-jobs">Failed jobs</a></h2>
+<p>A stored job that can't be read is moved here too, so it doesn't block the
+others.</p>
+<p>A job that ran out of attempts is kept with its last error until you retry or
+delete it:</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> queue:failed            <span class="c"># list them, with their ids</span>
+</span><span class="line"><span class="k">chy</span> queue:retry &lt;id&gt;        <span class="c"># put one back on its queue, with all its attempts</span>
+</span><span class="line"><span class="k">chy</span> queue:retry all
+</span><span class="line"><span class="k">chy</span> queue:forget &lt;id&gt;       <span class="c"># delete one</span>
+</span><span class="line"><span class="k">chy</span> queue:flush             <span class="c"># delete them all</span>
+</span></code></pre></div>
+<p>The commands use the database queue. Add <code>--redis</code> if the app uses
+<code>Queue::redis</code> (they read <code>REDIS_URL</code>). The memory queue lives inside the
+running app, so only code can reach it:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">for</span> job <span class="k">in</span> queue.<span class="f">failed</span>().<span class="k">await</span>? {
+</span><span class="line">    <span class="m">println!</span>(<span class="s">&quot;{} {}: {:?}&quot;</span>, job.id, job.name, job.last_error);
+</span><span class="line">}
+</span><span class="line">queue.<span class="f">retry_failed</span>(&amp;id).<span class="k">await</span>?;      <span class="c">// false if there is no such job</span>
+</span><span class="line">queue.<span class="f">retry_all_failed</span>().<span class="k">await</span>?;
+</span><span class="line">queue.<span class="f">forget_failed</span>(&amp;id).<span class="k">await</span>?;
+</span><span class="line">queue.<span class="f">flush_failed</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<h2 id="scheduler"><a class="anchor" href="#scheduler">Scheduler</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">Scheduler</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">cron</span>(<span class="s">&quot;0 3 * * *&quot;</span>, <span class="s">&quot;nightly-cleanup&quot;</span>, || <span class="k">async</span> { <span class="c">/* ... */</span> <span class="k">Ok</span>(()) })?   <span class="c">// 5-field cron (UTC)</span>
+</span><span class="line">    .<span class="f">cron</span>(<span class="s">&quot;*/30 * * * * *&quot;</span>, <span class="s">&quot;every-30s&quot;</span>, || <span class="k">async</span> { <span class="k">Ok</span>(()) })?             <span class="c">// 6-field with seconds</span>
+</span><span class="line">    .<span class="f">every</span>(<span class="n">1</span>.<span class="f">minute</span>(), <span class="s">&quot;heartbeat&quot;</span>, <span class="k">move</span> || {
+</span><span class="line">        <span class="k">let</span> queue = queue.<span class="f">clone</span>();
+</span><span class="line">        <span class="k">async</span> <span class="k">move</span> { queue.<span class="f">dispatch</span>(<span class="t">Heartbeat</span>).<span class="k">await</span>.<span class="f">map</span>(|_| ()) }       <span class="c">// schedule queued jobs</span>
+</span><span class="line">    })
+</span><span class="line">    .<span class="f">run_until</span>(chyabrung::<span class="f">shutdown_signal</span>())
+</span><span class="line">    .<span class="k">await</span>;
+</span></code></pre></div>
+<p>Each run is spawned, so a slow task never delays the others. Errors are logged.</p>
+<h3 id="several-servers"><a class="anchor" href="#several-servers">Several servers</a></h3>
+<p>Every server that runs the scheduler runs every task. To run each task on one
+of them only, give the scheduler the queue they share (database or Redis):</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">Scheduler</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">on_one_server</span>(&amp;queue)
+</span><span class="line">    .<span class="f">cron</span>(<span class="s">&quot;0 3 * * *&quot;</span>, <span class="s">&quot;nightly-report&quot;</span>, || <span class="k">async</span> { <span class="c">/* ... */</span> <span class="k">Ok</span>(()) })?
+</span></code></pre></div>
+<ul>
+<li>Give every task its own name: the servers use it to agree who runs it.</li>
+<li><code>.every(1.hour())</code> then runs on the hour (UTC), not an hour after the app started.</li>
+<li>A run is skipped if the queue is unreachable, and it is not repeated if its
+server crashes. For work that must finish, dispatch a job from the task.</li>
+<li>Put tasks that each server must run itself in a second <code>Scheduler</code>.</li>
+</ul>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/http-client"><span>Previous</span>HTTP client</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/mail"><span>Next</span>Mail</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/jobs.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#defining-a-job">Defining a job</a></li><li class="l2"><a href="#dispatching">Dispatching</a></li><li class="l2"><a href="#running-workers">Running workers</a></li><li class="l2"><a href="#failed-jobs">Failed jobs</a></li><li class="l2"><a href="#scheduler">Scheduler</a></li><li class="l3"><a href="#several-servers">Several servers</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API resources · Chyabrung</title>
+<meta name="description" content="A resource decides exactly how a model looks in your API's JSON output. Thedatabase can change without breaking clients, computed fields have a home,and private">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section" open><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources" class="active" aria-current="page">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>API resources</h1>
+      <p>A resource decides exactly how a model looks in your API's JSON output. The
+database can change without breaking clients, computed fields have a home,
+and private columns (like a password hash) are never sent by accident.</p>
+<p>Resources live in <code>src/responses/</code>, next to <code>src/requests/</code>: requests describe
+what comes <strong>in</strong>, responses what goes <strong>out</strong>.</p>
+<h2 id="defining-a-resource"><a class="anchor" href="#defining-a-resource">Defining a resource</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="c">// src/responses/post_resource.rs</span>
+</span><span class="line"><span class="k">use</span> <span class="k">super</span>::<span class="t">UserResource</span>;
+</span><span class="line"><span class="k">use</span> <span class="k">crate</span>::models::<span class="t">Post</span>;
+</span><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="m">#[resource(Post)]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">PostResource</span>;
+</span><span class="line">
+</span><span class="line"><span class="k">impl</span> <span class="t">JsonResource</span> <span class="k">for</span> <span class="t">PostResource</span> {
+</span><span class="line">    <span class="k">fn</span> <span class="f">to_array</span>(&amp;<span class="k">self</span>) -&gt; <span class="t">JsonValue</span> {
+</span><span class="line">        <span class="m">json!</span>({
+</span><span class="line">            <span class="s">&quot;id&quot;</span>: <span class="k">self</span>.id,                                      <span class="c">// `self` reads the Post's fields</span>
+</span><span class="line">            <span class="s">&quot;title&quot;</span>: <span class="k">self</span>.title,
+</span><span class="line">            <span class="s">&quot;excerpt&quot;</span>: <span class="k">self</span>.body.<span class="f">limit</span>(<span class="n">120</span>),                    <span class="c">// computed, not a column</span>
+</span><span class="line">            <span class="s">&quot;author&quot;</span>: <span class="t">UserResource</span>::<span class="f">when_loaded</span>(&amp;<span class="k">self</span>.author),  <span class="c">// left out unless loaded</span>
+</span><span class="line">            <span class="s">&quot;body&quot;</span>: <span class="f">when</span>(<span class="k">self</span>.published, &amp;<span class="k">self</span>.body),           <span class="c">// left out unless published</span>
+</span><span class="line">        })
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>#[resource(Post)]</code> connects the resource to its model, and <code>to_array</code>
+returns the JSON for one item. Create one with <code>chy make:response Post</code>.</p>
+<h2 id="returning-resources"><a class="anchor" href="#returning-resources">Returning resources</a></h2>
+<div class="table"><table><thead><tr><th>In a handler</th><th>Response</th></tr></thead><tbody>
+<tr><td><code>PostResource::make(post)</code></td><td><code>200</code> <code>{"data": {...}}</code></td></tr>
+<tr><td><code>PostResource::make(post).created()</code></td><td><code>201</code> <code>{"data": {...}}</code></td></tr>
+<tr><td><code>PostResource::collection(posts)</code> (a <code>Vec</code>)</td><td><code>200</code> <code>{"data": [...]}</code></td></tr>
+<tr><td><code>PostResource::collection(page)</code> (from <code>.paginate()</code>)</td><td><code>200</code> <code>{"data": [...], "links": {...}, "meta": {...}}</code></td></tr>
+<tr><td><code>.additional(json!({ "meta": { "version": 2 } }))</code></td><td>extra top-level fields next to <code>data</code></td></tr>
+<tr><td><code>.status(StatusCode::ACCEPTED)</code></td><td>any status</td></tr>
+<tr><td><code>.without_wrapping()</code></td><td>the JSON without the <code>data</code> wrapper</td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[controller]</span>
+</span><span class="line"><span class="k">impl</span> <span class="t">PostController</span> {
+</span><span class="line">    <span class="k">async</span> <span class="k">fn</span> <span class="f">index</span>(input: <span class="t">PageQuery</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">ResourceCollection</span>&lt;<span class="t">PostResource</span>&gt;&gt; {
+</span><span class="line">        <span class="k">let</span> page = <span class="t">Post</span>::<span class="f">query</span>().<span class="f">with</span>(&amp;[<span class="s">&quot;author&quot;</span>]).<span class="f">latest</span>().<span class="f">paginate</span>(input.page.<span class="f">unwrap_or</span>(<span class="n">1</span>), <span class="n">10</span>).<span class="k">await</span>?;
+</span><span class="line">        <span class="k">Ok</span>(<span class="t">PostResource</span>::<span class="f">collection</span>(page))
+</span><span class="line">    }
+</span><span class="line">
+</span><span class="line">    <span class="k">async</span> <span class="k">fn</span> <span class="f">show</span>(post: <span class="t">Post</span>) -&gt; <span class="t">Resource</span>&lt;<span class="t">PostResource</span>&gt; {
+</span><span class="line">        <span class="t">PostResource</span>::<span class="f">make</span>(post)
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<p>A paginated collection looks like this:</p>
+<div class="code"><span class="lang">json</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">{
+</span><span class="line">  <span class="s">&quot;data&quot;</span>: [{ <span class="s">&quot;id&quot;</span>: <span class="n">1</span>, <span class="s">&quot;title&quot;</span>: <span class="s">&quot;Hello world&quot;</span>, <span class="s">&quot;author&quot;</span>: { <span class="s">&quot;id&quot;</span>: <span class="n">1</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Ann&quot;</span> } }],
+</span><span class="line">  <span class="s">&quot;links&quot;</span>: { <span class="s">&quot;first&quot;</span>: <span class="s">&quot;?page=1&amp;per_page=10&quot;</span>, <span class="s">&quot;last&quot;</span>: <span class="s">&quot;?page=3&amp;per_page=10&quot;</span>, <span class="s">&quot;prev&quot;</span>: <span class="k">null</span>, <span class="s">&quot;next&quot;</span>: <span class="s">&quot;?page=2&amp;per_page=10&quot;</span> },
+</span><span class="line">  <span class="s">&quot;meta&quot;</span>: { <span class="s">&quot;current_page&quot;</span>: <span class="n">1</span>, <span class="s">&quot;from&quot;</span>: <span class="n">1</span>, <span class="s">&quot;last_page&quot;</span>: <span class="n">3</span>, <span class="s">&quot;per_page&quot;</span>: <span class="n">10</span>, <span class="s">&quot;to&quot;</span>: <span class="n">10</span>, <span class="s">&quot;total&quot;</span>: <span class="n">25</span> }
+</span><span class="line">}
+</span></code></pre></div>
+<p>The <code>links</code> are relative to the current URL, so clients can follow them directly.</p>
+<h2 id="optional-fields"><a class="anchor" href="#optional-fields">Optional fields</a></h2>
+<div class="table"><table><thead><tr><th>Helper</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>when(condition, value)</code></td><td>the field only when <code>condition</code> is true</td></tr>
+<tr><td><code>merge_when(condition, json!({ ... }))</code></td><td>several fields at once when <code>condition</code> is true (the key you put it under is ignored)</td></tr>
+<tr><td><code>merge(json!({ ... }))</code></td><td>several fields, always</td></tr>
+<tr><td><code>OtherResource::when_loaded(&amp;self.relation)</code></td><td>a related model only when it was eager-loaded with <code>.with(&amp;["relation"])</code></td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">json!</span>({
+</span><span class="line">    <span class="s">&quot;id&quot;</span>: <span class="k">self</span>.id,
+</span><span class="line">    <span class="s">&quot;name&quot;</span>: <span class="k">self</span>.name,
+</span><span class="line">    <span class="s">&quot;_private&quot;</span>: <span class="f">merge_when</span>(<span class="k">self</span>.<span class="f">is_admin</span>(), <span class="m">json!</span>({ <span class="s">&quot;email&quot;</span>: <span class="k">self</span>.email, <span class="s">&quot;last_login&quot;</span>: <span class="k">self</span>.last_login })),
+</span><span class="line">})
+</span></code></pre></div>
+<h2 id="nesting"><a class="anchor" href="#nesting">Nesting</a></h2>
+<p>Resources nest inside each other's <code>json!</code>: a single related model with
+<code>UserResource::make(user)</code> or <code>when_loaded(&amp;self.author)</code>, and a list with
+<code>CommentResource::collection(self.comments.clone())</code>. Nested resources are
+never wrapped in <code>data</code>; only the top-level response is.</p>
+<h2 id="api-docs"><a class="anchor" href="#api-docs">API docs</a></h2>
+<p>Handlers that return resources show up in <code>/docs</code> with the <code>data</code> (and, for
+collections, <code>links</code> and <code>meta</code>) structure. To document every field of an
+item, override <code>schema</code> in the <code>impl JsonResource</code> block.</p>
+<h2 id="errors"><a class="anchor" href="#errors">Errors</a></h2>
+<p>Errors keep their own format (<code>{"error": {"status": 404, ...}}</code>), so you never
+need a resource for them.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/localization"><span>Previous</span>Localization</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/openapi"><span>Next</span>API docs (OpenAPI / Swagger)</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/resources.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#defining-a-resource">Defining a resource</a></li><li class="l2"><a href="#returning-resources">Returning resources</a></li><li class="l2"><a href="#optional-fields">Optional fields</a></li><li class="l2"><a href="#nesting">Nesting</a></li><li class="l2"><a href="#api-docs">API docs</a></li><li class="l2"><a href="#errors">Errors</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

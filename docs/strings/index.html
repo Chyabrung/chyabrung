@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strings · Chyabrung</title>
+<meta name="description" content="The prelude adds methods to every string:">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section" open><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings" class="active" aria-current="page">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Strings</h1>
+      <p>The prelude adds methods to every string:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="s">&quot;Hello World!&quot;</span>.<span class="f">slug</span>();                  <span class="c">// &quot;hello-world&quot;</span>
+</span><span class="line"><span class="s">&quot;BlogPost&quot;</span>.<span class="f">snake</span>().<span class="f">plural</span>();            <span class="c">// &quot;blog_posts&quot;</span>
+</span><span class="line">post.body.<span class="f">limit</span>(<span class="n">120</span>);                   <span class="c">// the first 120 characters, then &quot;...&quot;</span>
+</span></code></pre></div>
+<p>Without the prelude: <code>use chyabrung::str::Str;</code>. Lengths and positions count
+characters, not bytes, so they work in every language.</p>
+<h2 id="case"><a class="anchor" href="#case">Case</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Gives</th></tr></thead><tbody>
+<tr><td><code>"BlogPost".snake()</code></td><td><code>blog_post</code></td></tr>
+<tr><td><code>"BlogPost".kebab()</code></td><td><code>blog-post</code></td></tr>
+<tr><td><code>"blog_post".studly()</code></td><td><code>BlogPost</code></td></tr>
+<tr><td><code>"blog_post".camel()</code></td><td><code>blogPost</code></td></tr>
+<tr><td><code>"a nice title".title()</code></td><td><code>A Nice Title</code></td></tr>
+<tr><td><code>"EmailNotificationSent".headline()</code></td><td><code>Email Notification Sent</code></td></tr>
+<tr><td><code>"ann lee".upper_first()</code></td><td><code>Ann lee</code></td></tr>
+<tr><td><code>"Ann".lower_first()</code></td><td><code>ann</code></td></tr>
+<tr><td><code>"blogPost".split_upper()</code></td><td><code>["blog", "Post"]</code></td></tr>
+<tr><td><code>"Hello World!".slug()</code></td><td><code>hello-world</code></td></tr>
+<tr><td><code>"Hello World!".slug_with("_")</code></td><td><code>hello_world</code></td></tr>
+<tr><td><code>"Ünïcödé".ascii()</code></td><td><code>Unicode</code></td></tr>
+</tbody></table>
+</div>
+<p><code>slug</code> keeps the letters of every language: <code>"Café".slug()</code> is <code>café</code>. For
+plain letters only, use <code>"Café".ascii().slug()</code>. For a slug no other row has, use
+<a href="C:/Program%20Files/Git/chyabrung/docs/database#unique-slugs"><code>Post::unique_slug(title)</code></a>.</p>
+<h2 id="plurals"><a class="anchor" href="#plurals">Plurals</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Gives</th></tr></thead><tbody>
+<tr><td><code>"category".plural()</code></td><td><code>categories</code></td></tr>
+<tr><td><code>"child".plural()</code></td><td><code>children</code></td></tr>
+<tr><td><code>"BlogPost".plural()</code></td><td><code>BlogPosts</code></td></tr>
+<tr><td><code>"blog_posts".singular()</code></td><td><code>blog_post</code></td></tr>
+<tr><td><code>"people".singular()</code></td><td><code>person</code></td></tr>
+</tbody></table>
+</div>
+<p>These know English. The table name of a <a href="C:/Program%20Files/Git/chyabrung/docs/database">model</a> follows simpler
+rules (<code>Person</code> → <code>persons</code>); set it with <code>#[model(table = "people")]</code>.</p>
+<h2 id="parts-of-a-string"><a class="anchor" href="#parts-of-a-string">Parts of a string</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Gives</th></tr></thead><tbody>
+<tr><td><code>"app/Http/Kernel".after("/")</code></td><td><code>Http/Kernel</code></td></tr>
+<tr><td><code>"app/Http/Kernel".after_last("/")</code></td><td><code>Kernel</code></td></tr>
+<tr><td><code>"app/Http/Kernel".before("/")</code></td><td><code>app</code></td></tr>
+<tr><td><code>"app/Http/Kernel".before_last("/")</code></td><td><code>app/Http</code></td></tr>
+<tr><td><code>"[a] and [b]".between("[", "]")</code></td><td><code>a] and [b</code></td></tr>
+<tr><td><code>"[a] and [b]".between_first("[", "]")</code></td><td><code>a</code></td></tr>
+<tr><td><code>"https://a.com".chop_start("https://")</code></td><td><code>a.com</code></td></tr>
+<tr><td><code>"photo.png".chop_end(".png")</code></td><td><code>photo</code></td></tr>
+<tr><td><code>"Build something".take(5)</code></td><td><code>Build</code></td></tr>
+</tbody></table>
+</div>
+<p>If the text to look for isn't there, you get the whole string.</p>
+<h2 id="replacing"><a class="anchor" href="#replacing">Replacing</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Gives</th></tr></thead><tbody>
+<tr><td><code>"docs/api".start("/")</code></td><td><code>/docs/api</code> (added only if missing)</td></tr>
+<tr><td><code>"docs/api".finish("/")</code></td><td><code>docs/api/</code> (added only if missing)</td></tr>
+<tr><td><code>"the fox the dog".replace_last("the", "a")</code></td><td><code>the fox a dog</code></td></tr>
+<tr><td><code>"Hello World".replace_start("Hello", "Bye")</code></td><td><code>Bye World</code></td></tr>
+<tr><td><code>"Hello World".replace_end("World", "Ann")</code></td><td><code>Hello Ann</code></td></tr>
+<tr><td><code>"Tacos are great".swap(&amp;[("Tacos", "Burritos"), ("great", "fantastic")])</code></td><td><code>Burritos are fantastic</code></td></tr>
+</tbody></table>
+</div>
+<p>Rust's own <code>replace</code> replaces every match, and <code>replacen(from, to, 1)</code> the first one.</p>
+<h2 id="shortening"><a class="anchor" href="#shortening">Shortening</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Gives</th></tr></thead><tbody>
+<tr><td><code>"The quick brown fox".limit(9)</code></td><td><code>The quick...</code></td></tr>
+<tr><td><code>"The quick brown fox".limit_with(9, " →")</code></td><td><code>The quick →</code></td></tr>
+<tr><td><code>"The quick brown fox".words(2)</code></td><td><code>The quick...</code></td></tr>
+<tr><td><code>"The quick brown fox".words_with(2, " &gt;")</code></td><td><code>The quick &gt;</code></td></tr>
+<tr><td><code>"This is my name".excerpt("my", 3)</code></td><td><code>Some("...is my na...")</code>, or <code>None</code> if it isn't there</td></tr>
+<tr><td><code>"The quick brown fox".word_wrap(10)</code></td><td><code>The quick</code> and <code>brown fox</code> on two lines</td></tr>
+<tr><td><code>"Hello   world".word_count()</code></td><td><code>2</code></td></tr>
+</tbody></table>
+</div><h2 id="filling-hiding-and-cleaning"><a class="anchor" href="#filling-hiding-and-cleaning">Filling, hiding and cleaning</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Gives</th></tr></thead><tbody>
+<tr><td><code>"42".pad_start(5, '0')</code></td><td><code>00042</code></td></tr>
+<tr><td><code>"James".pad_end(8, '-')</code></td><td><code>James---</code></td></tr>
+<tr><td><code>"James".pad_both(10, '_')</code></td><td><code>__James___</code></td></tr>
+<tr><td><code>"ann@example.com".mask('*', 3..)</code></td><td><code>ann************</code></td></tr>
+<tr><td><code>"4242424242424242".mask('*', ..12)</code></td><td><code>************4242</code></td></tr>
+<tr><td><code>"  too   many  spaces ".squish()</code></td><td><code>too many spaces</code></td></tr>
+<tr><td><code>"/docs//api".deduplicate('/')</code></td><td><code>/docs/api</code></td></tr>
+<tr><td><code>"(555) 123-4567".digits()</code></td><td><code>5551234567</code></td></tr>
+</tbody></table>
+</div><h2 id="matching"><a class="anchor" href="#matching">Matching</a></h2>
+<p><code>*</code> stands for anything, and the whole string has to fit:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="s">&quot;posts/1/edit&quot;</span>.<span class="f">resembles</span>(<span class="s">&quot;posts/*&quot;</span>);    <span class="c">// true</span>
+</span><span class="line"><span class="s">&quot;posts&quot;</span>.<span class="f">resembles</span>(<span class="s">&quot;posts/*&quot;</span>);           <span class="c">// false</span>
+</span></code></pre></div>
+<h2 id="random-strings-and-ids"><a class="anchor" href="#random-strings-and-ids">Random strings and ids</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::str;
+</span><span class="line">
+</span><span class="line">str::<span class="f">random</span>(<span class="n">40</span>);                        <span class="c">// letters and digits, safe as a secret token</span>
+</span><span class="line">str::<span class="f">password</span>(<span class="n">16</span>);                      <span class="c">// letters, digits and symbols</span>
+</span><span class="line">str::<span class="f">uuid</span>();                            <span class="c">// a random UUID</span>
+</span><span class="line">str::<span class="f">uuid7</span>();                           <span class="c">// a UUID that sorts by time</span>
+</span><span class="line">str::<span class="f">ulid</span>();                            <span class="c">// 01K7XRWX0E4CMFRGZ8F5T0XFJN, sorts by time</span>
+</span></code></pre></div>
+<p>The ids have the types <code>str::Uuid</code> and <code>str::Ulid</code>. Both work as fields of
+models and requests, in queries and as route parameters. Use
+<code>table.uuid("code")</code> for a UUID and <code>table.string("ticket")</code> for a ULID.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/time"><span>Previous</span>Dates and times</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/http-client"><span>Next</span>HTTP client</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/strings.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#case">Case</a></li><li class="l2"><a href="#plurals">Plurals</a></li><li class="l2"><a href="#parts-of-a-string">Parts of a string</a></li><li class="l2"><a href="#replacing">Replacing</a></li><li class="l2"><a href="#shortening">Shortening</a></li><li class="l2"><a href="#filling-hiding-and-cleaning">Filling, hiding and cleaning</a></li><li class="l2"><a href="#matching">Matching</a></li><li class="l2"><a href="#random-strings-and-ids">Random strings and ids</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

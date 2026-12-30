@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File storage · Chyabrung</title>
+<meta name="description" content="Save and read files the same way whether they are on your machine or in thecloud: Amazon S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, MinIO.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section" open><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage" class="active" aria-current="page">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>File storage</h1>
+      <p>Save and read files the same way whether they are on your machine or in the
+cloud: Amazon S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, MinIO.</p>
+<p>Turn it on with <code>chy add storage</code>.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">report</span>() -&gt; <span class="t">Result</span>&lt;<span class="t">Redirect</span>&gt; {
+</span><span class="line">    storage::<span class="f">put</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>, <span class="s">&quot;name,total\nAnn,42\n&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Redirect</span>::<span class="f">to</span>(<span class="s">&quot;/reports&quot;</span>))
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>storage</code> comes with the prelude. Its functions work anywhere: handlers, jobs
+and scripts.</p>
+<h2 id="disks"><a class="anchor" href="#disks">Disks</a></h2>
+<p>A disk is a place for files. There are three to start with:</p>
+<div class="table"><table><thead><tr><th>Disk</th><th>Files are in</th><th>Who can read them</th></tr></thead><tbody>
+<tr><td><code>local</code> (default)</td><td><code>storage/app/private</code></td><td>your code, and people with a <a href="#temporary-urls">temporary URL</a></td></tr>
+<tr><td><code>public</code></td><td><code>storage/app/public</code></td><td>everyone, at <code>/storage/...</code></td></tr>
+<tr><td><code>s3</code></td><td>the bucket in your <code>AWS_*</code> settings</td><td>as your bucket's policy says</td></tr>
+</tbody></table>
+</div>
+<p><code>storage::put(..)</code> and the other functions use the default disk, which
+<code>FILESYSTEM_DISK</code> in <code>.env</code> names. Pick another one with <code>storage::disk</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">storage::<span class="f">disk</span>(<span class="s">&quot;s3&quot;</span>)?.<span class="f">put</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>, report).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Paths start from the disk's folder. A path that starts with <code>/</code> or contains
+<code>..</code> is refused with a <code>storage::InvalidPath</code> error (<code>400</code>).</p>
+<h3 id="adding-disks"><a class="anchor" href="#adding-disks">Adding disks</a></h3>
+<p>List your disks in <code>src/config/filesystems.rs</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::storage::{<span class="t">Filesystems</span>, <span class="t">LocalDisk</span>};
+</span><span class="line">
+</span><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">filesystems</span>() -&gt; <span class="t">Filesystems</span> {
+</span><span class="line">    <span class="t">Filesystems</span>::<span class="f">from_env</span>()
+</span><span class="line">        .<span class="f">add_disk</span>(<span class="s">&quot;documents&quot;</span>, <span class="t">LocalDisk</span>::<span class="f">new</span>(<span class="s">&quot;storage/app/documents&quot;</span>))
+</span><span class="line">}
+</span></code></pre></div>
+<p>Give them to the app in <code>src/lib.rs</code>. This also serves the files of disks
+that have URLs, so it is needed for <code>/storage/...</code> to work:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">storage</span>(config::filesystems::<span class="f">filesystems</span>())
+</span></code></pre></div>
+<p>And in <code>src/main.rs</code>, so that background jobs use them too:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">config::filesystems::<span class="f">filesystems</span>().<span class="f">install</span>();
+</span></code></pre></div>
+<p><code>chy add storage</code> creates <code>src/config/filesystems.rs</code>. A disk with a built-in name (<code>local</code>,
+<code>public</code>, <code>s3</code>) replaces that one, and <code>.with_default("documents")</code> changes
+the default.</p>
+<h3 id="local-disks-with-urls"><a class="anchor" href="#local-disks-with-urls">Local disks with URLs</a></h3>
+<p>A disk you add has no URLs until you give it a path with <code>mount</code>. People then
+need a <a href="#temporary-urls">temporary URL</a> for each file. Add <code>.public()</code> to let
+everyone download the files:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">Filesystems</span>::<span class="f">from_env</span>()
+</span><span class="line">    .<span class="f">add_disk</span>(<span class="s">&quot;images&quot;</span>, <span class="t">LocalDisk</span>::<span class="f">new</span>(<span class="s">&quot;storage/app/images&quot;</span>).<span class="f">mount</span>(<span class="s">&quot;/images&quot;</span>).<span class="f">public</span>())
+</span><span class="line">    .<span class="f">add_disk</span>(<span class="s">&quot;documents&quot;</span>, <span class="t">LocalDisk</span>::<span class="f">new</span>(<span class="s">&quot;storage/app/documents&quot;</span>).<span class="f">mount</span>(<span class="s">&quot;/documents&quot;</span>))
+</span></code></pre></div>
+<p><code>banners/hero.png</code> on the <code>images</code> disk is now at <code>/images/banners/hero.png</code>.
+A route of your own at the same path goes first.</p>
+<p>Set <code>APP_URL=https://example.com</code> in <code>.env</code> to get full URLs from
+<code>storage::url</code>; without it they start with <code>/</code>.</p>
+<h3 id="s3-and-compatible-services"><a class="anchor" href="#s3-and-compatible-services">S3 and compatible services</a></h3>
+<div class="code"><span class="lang">dotenv</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">FILESYSTEM_DISK=s3
+</span><span class="line">AWS_ACCESS_KEY_ID=your-key
+</span><span class="line">AWS_SECRET_ACCESS_KEY=your-secret
+</span><span class="line">AWS_DEFAULT_REGION=us-east-<span class="n">1</span>
+</span><span class="line">AWS_BUCKET=your-bucket
+</span><span class="line">AWS_USE_PATH_STYLE_ENDPOINT=<span class="k">false</span>
+</span></code></pre></div>
+<p>For a service other than Amazon, set its address too. Cloudflare R2:</p>
+<div class="code"><span class="lang">dotenv</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">AWS_DEFAULT_REGION=auto
+</span><span class="line">AWS_ENDPOINT=https://&lt;account&gt;.r2.cloudflarestorage.com
+</span><span class="line">AWS_USE_PATH_STYLE_ENDPOINT=<span class="k">true</span>
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Setting</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>AWS_URL</code></td><td>the address in public URLs, like a CDN</td></tr>
+<tr><td><code>AWS_PREFIX</code></td><td>keep every file under this folder of the bucket</td></tr>
+<tr><td><code>AWS_USE_PATH_STYLE_ENDPOINT</code></td><td><code>true</code> puts the bucket in the path instead of the host name; MinIO needs it</td></tr>
+</tbody></table>
+</div>
+<p>Without a key and secret, they are looked up in <code>~/.aws/credentials</code>, then in
+the role of the ECS task or EC2 machine.</p>
+<p>More buckets:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::storage::<span class="t">S3Disk</span>;
+</span><span class="line">
+</span><span class="line"><span class="t">Filesystems</span>::<span class="f">from_env</span>()
+</span><span class="line">    .<span class="f">add_disk</span>(<span class="s">&quot;photos&quot;</span>, <span class="t">S3Disk</span>::<span class="f">r2</span>(<span class="s">&quot;photos&quot;</span>, <span class="s">&quot;account-id&quot;</span>).<span class="f">credentials</span>(key, secret))
+</span><span class="line">    .<span class="f">add_disk</span>(
+</span><span class="line">        <span class="s">&quot;documents&quot;</span>,
+</span><span class="line">        <span class="t">S3Disk</span>::<span class="f">new</span>(<span class="s">&quot;acme-documents&quot;</span>, <span class="s">&quot;eu-west-1&quot;</span>)
+</span><span class="line">            .<span class="f">prefix</span>(<span class="s">&quot;team&quot;</span>)
+</span><span class="line">            .<span class="f">credentials</span>(key, secret)
+</span><span class="line">            .<span class="f">endpoint</span>(<span class="s">&quot;https://objects.example.com&quot;</span>)
+</span><span class="line">            .<span class="f">path_style</span>()
+</span><span class="line">            .<span class="f">public_url</span>(<span class="s">&quot;https://documents.example.com&quot;</span>),
+</span><span class="line">    )
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Method</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>connect_timeout(5.seconds())</code></td><td>the longest to wait for a connection (3.1 seconds by default)</td></tr>
+<tr><td><code>timeout(30.seconds())</code></td><td>the longest one request may take, with the time to send the file (no limit by default)</td></tr>
+<tr><td><code>server_side_encryption("aws:kms")</code></td><td>encrypt every file; <code>"AES256"</code> uses keys managed by S3</td></tr>
+<tr><td><code>kms_key_id("alias/uploads")</code></td><td>the KMS key to encrypt with</td></tr>
+<tr><td><code>bucket_key_enabled()</code></td><td>make fewer requests to KMS, which lowers its cost</td></tr>
+<tr><td><code>storage_class("STANDARD_IA")</code></td><td>a cheaper class for files you rarely read</td></tr>
+</tbody></table>
+</div>
+<p>A request that fails because the service is busy or can't be reached is tried
+up to three times.</p>
+<p>For anything a disk has no method for, send your own signed request:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> uploads = storage::<span class="f">disk</span>(<span class="s">&quot;uploads&quot;</span>)?.<span class="f">s3_bucket</span>()?;
+</span><span class="line"><span class="k">let</span> key = uploads.<span class="f">key</span>(<span class="s">&quot;photos/hero.jpg&quot;</span>)?;
+</span><span class="line">
+</span><span class="line">uploads
+</span><span class="line">    .<span class="f">put</span>(&amp;key)
+</span><span class="line">    .<span class="f">header</span>(<span class="s">&quot;x-amz-copy-source&quot;</span>, <span class="m">format!</span>(<span class="s">&quot;/{}/{key}&quot;</span>, uploads.bucket))
+</span><span class="line">    .<span class="f">header</span>(<span class="s">&quot;x-amz-metadata-directive&quot;</span>, <span class="s">&quot;REPLACE&quot;</span>)
+</span><span class="line">    .<span class="f">header</span>(<span class="s">&quot;cache-control&quot;</span>, <span class="s">&quot;max-age=31536000&quot;</span>)
+</span><span class="line">    .<span class="f">header</span>(<span class="s">&quot;content-type&quot;</span>, <span class="s">&quot;image/jpeg&quot;</span>)
+</span><span class="line">    .<span class="f">send</span>()
+</span><span class="line">    .<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Such a request doesn't include the disk's encryption and storage class.</p>
+<h3 id="moving-to-another-disk"><a class="anchor" href="#moving-to-another-disk">Moving to another disk</a></h3>
+<p>A read-through disk lets you change disks while the app runs. New files go to
+the first disk. Files are read from the first disk, and from the second when
+they aren't there yet:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::storage::<span class="t">ReadThroughDisk</span>;
+</span><span class="line">
+</span><span class="line"><span class="t">Filesystems</span>::<span class="f">from_env</span>().<span class="f">add_disk</span>(<span class="s">&quot;uploads&quot;</span>, <span class="t">ReadThroughDisk</span>::<span class="f">new</span>(<span class="s">&quot;s3&quot;</span>, <span class="s">&quot;local&quot;</span>))
+</span></code></pre></div>
+<p>A file found on the second disk is copied to the first. If that copy fails, the
+read still works and a warning is logged; <code>.throw_on_promotion_failure()</code>
+makes it an error, and <code>.without_promotion()</code> turns copying off. Deleting a
+file removes it from both disks.</p>
+<h3 id="a-disk-made-on-the-spot"><a class="anchor" href="#a-disk-made-on-the-spot">A disk made on the spot</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::storage::<span class="t">LocalDisk</span>;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> imports = storage::<span class="f">build</span>(<span class="t">LocalDisk</span>::<span class="f">new</span>(<span class="s">&quot;/var/imports&quot;</span>))?;
+</span><span class="line"><span class="k">let</span> orders = imports.<span class="f">get</span>(<span class="s">&quot;orders.csv&quot;</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>A local disk made this way has no URLs.</p>
+<h2 id="reading-files"><a class="anchor" href="#reading-files">Reading files</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> bytes = storage::<span class="f">get</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> text = storage::<span class="f">get_string</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> settings: <span class="t">Settings</span> = storage::<span class="f">json</span>(<span class="s">&quot;settings.json&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">if</span> storage::<span class="f">exists</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>).<span class="k">await</span>? { ... }
+</span><span class="line"><span class="k">if</span> storage::<span class="f">missing</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>).<span class="k">await</span>? { ... }
+</span></code></pre></div>
+<p>These read the whole file into memory, so files over 8 MiB are refused with a
+<code>storage::TooLarge</code> error. Raise the limit, or read the file in chunks:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> bytes = storage::<span class="f">get_with_limit</span>(<span class="s">&quot;exports/orders.csv&quot;</span>, <span class="n">32</span> * <span class="n">1024</span> * <span class="n">1024</span>).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> <span class="k">mut</span> file = storage::<span class="f">read_stream</span>(<span class="s">&quot;exports/orders.csv&quot;</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">while</span> <span class="k">let</span> <span class="k">Some</span>(chunk) = file.stream.<span class="f">try_next</span>().<span class="k">await</span>? {
+</span><span class="line">    <span class="c">// a piece of the file</span>
+</span><span class="line">}
+</span></code></pre></div>
+<p>A missing file is a <code>storage::NotFound</code> error, which becomes a <code>500</code> response,
+because a file your app expects should be there. When the name comes from the
+visitor, make it a <code>404</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::storage::<span class="t">NotFound</span>;
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">show</span>(<span class="t">Path</span>(name): <span class="t">Path</span>&lt;<span class="t">String</span>&gt;) -&gt; <span class="t">Result</span>&lt;<span class="t">String</span>&gt; {
+</span><span class="line">    <span class="k">match</span> storage::<span class="f">get_string</span>(&amp;<span class="m">format!</span>(<span class="s">&quot;reports/{name}&quot;</span>)).<span class="k">await</span> {
+</span><span class="line">        <span class="k">Err</span>(e) <span class="k">if</span> e.is::&lt;<span class="t">NotFound</span>&gt;() =&gt; <span class="k">Err</span>(<span class="t">Error</span>::<span class="f">not_found</span>(<span class="s">&quot;No such report&quot;</span>)),
+</span><span class="line">        found =&gt; found,
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<h3 id="downloads"><a class="anchor" href="#downloads">Downloads</a></h3>
+<p>Return <code>storage::download</code> from a handler to have the browser save the file, or
+<code>storage::response</code> to show it (a PDF, an image). Both give a <code>404</code> if the file
+is missing:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::storage::<span class="t">FileResponse</span>;
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">invoice</span>(user: <span class="t">Auth</span>&lt;<span class="t">User</span>&gt;, invoice: <span class="t">Invoice</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">FileResponse</span>&gt; {
+</span><span class="line">    user.<span class="f">authorize</span>(<span class="t">InvoicePolicy</span>::view, &amp;invoice).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(storage::<span class="f">download</span>(&amp;<span class="m">format!</span>(<span class="s">&quot;invoices/{}.pdf&quot;</span>, invoice.id))?.<span class="f">name</span>(<span class="s">&quot;Invoice.pdf&quot;</span>))
+</span><span class="line">}
+</span></code></pre></div>
+<p>Every download goes through your handler, so you decide who gets the file.</p>
+<h3 id="public-urls"><a class="anchor" href="#public-urls">Public URLs</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">let</span> url = storage::<span class="f">disk</span>(<span class="s">&quot;public&quot;</span>)?.<span class="f">url</span>(<span class="s">&quot;avatars/1.png&quot;</span>).<span class="k">await</span>?;   <span class="c">// /storage/avatars/1.png</span>
+</span></code></pre></div>
+<p>This works on <code>public</code>, on your own disks with <code>.public()</code>, and on S3. A private
+local disk returns an error.</p>
+<h3 id="temporary-urls"><a class="anchor" href="#temporary-urls">Temporary URLs</a></h3>
+<p>Give someone a private file for a while:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> url = storage::<span class="f">temporary_url</span>(<span class="s">&quot;invoices/1.pdf&quot;</span>, <span class="n">5</span>.<span class="f">minutes</span>()).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> url = storage::<span class="f">download</span>(<span class="s">&quot;invoices/1.pdf&quot;</span>)?
+</span><span class="line">    .<span class="f">name</span>(<span class="s">&quot;Invoice.pdf&quot;</span>)
+</span><span class="line">    .<span class="f">content_type</span>(<span class="s">&quot;application/pdf&quot;</span>)
+</span><span class="line">    .<span class="f">temporary_url</span>(<span class="n">5</span>.<span class="f">minutes</span>())
+</span><span class="line">    .<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Local disks sign the URL with <code>APP_KEY</code>. On S3 it leads straight to the bucket
+and can live for up to 7 days.</p>
+<p>A browser can also upload straight to a disk. On S3 the file then doesn't pass
+through your app, which is good for videos:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::storage::<span class="t">TemporaryUpload</span>;
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">start_upload</span>(_user: <span class="t">Auth</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Json</span>&lt;<span class="t">TemporaryUpload</span>&gt;&gt; {
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Json</span>(storage::<span class="f">temporary_upload_url</span>(<span class="s">&quot;incoming/video.mp4&quot;</span>, <span class="n">5</span>.<span class="f">minutes</span>()).<span class="k">await</span>?))
+</span><span class="line">}
+</span></code></pre></div>
+<div class="code"><span class="lang">js</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">const upload = await (await fetch(<span class="s">&quot;/uploads&quot;</span>, { method: <span class="s">&quot;POST&quot;</span> })).json();
+</span><span class="line">await fetch(upload.url, { method: upload.method, headers: upload.headers, body: file });
+</span></code></pre></div>
+<p><code>temporary_upload_url_with_type(path, 5.minutes(), "video/mp4")</code> accepts only
+uploads that say they are <code>video/mp4</code>. They may still hold something else, so
+check the file before you use it. The URL works until it expires, also more than
+once. <code>App::body_limit</code> does not apply to these uploads: a local disk takes
+files up to 100 MiB, or what you set with <code>.max_upload(bytes)</code>.</p>
+<h3 id="paths-on-your-machine"><a class="anchor" href="#paths-on-your-machine">Paths on your machine</a></h3>
+<p>Some programs need a real file. <code>path</code> tells where it is, or <code>None</code> when the
+disk isn't local:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">if</span> <span class="k">let</span> <span class="k">Some</span>(path) = storage::<span class="f">disk</span>(<span class="s">&quot;local&quot;</span>)?.<span class="f">path</span>(<span class="s">&quot;imports/orders.csv&quot;</span>)? {
+</span><span class="line">    <span class="c">// give `path` to the program</span>
+</span><span class="line">}
+</span></code></pre></div>
+<h3 id="size-time-and-type"><a class="anchor" href="#size-time-and-type">Size, time and type</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> bytes = storage::<span class="f">size</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> changed = storage::<span class="f">last_modified</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> mime = storage::<span class="f">mime_type</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> file = storage::<span class="f">metadata</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>).<span class="k">await</span>?;   <span class="c">// .size, .last_modified, .content_type</span>
+</span></code></pre></div>
+<p>The type comes from the file's name, not its contents. Don't use it for security.</p>
+<h2 id="writing-files"><a class="anchor" href="#writing-files">Writing files</a></h2>
+<p><code>put</code> takes text or bytes and replaces any old file:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">storage::<span class="f">put</span>(<span class="s">&quot;reports/monthly.csv&quot;</span>, <span class="s">&quot;name,total\n&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">storage::<span class="f">put</span>(<span class="s">&quot;avatars/1.png&quot;</span>, bytes).<span class="k">await</span>?;
+</span></code></pre></div>
+<p><code>put</code> holds the file in memory. For large files, <code>write_stream</code> takes a stream
+and stores the pieces as they come. If the stream breaks off, no half file is
+left and the old one stays:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> file = storage::<span class="f">disk</span>(<span class="s">&quot;local&quot;</span>)?.<span class="f">read_stream</span>(<span class="s">&quot;exports/orders.csv&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">storage::<span class="f">disk</span>(<span class="s">&quot;s3&quot;</span>)?.<span class="f">write_stream</span>(<span class="s">&quot;exports/orders.csv&quot;</span>, file.stream).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>A download from another service, with the <a href="C:/Program%20Files/Git/chyabrung/docs/http-client">HTTP client</a>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> export = client::<span class="f">get</span>(<span class="s">&quot;https://partner.example.com/orders.csv&quot;</span>).<span class="f">stream</span>().<span class="k">await</span>?;
+</span><span class="line">storage::<span class="f">write_stream</span>(<span class="s">&quot;exports/orders.csv&quot;</span>, export.<span class="f">chunks</span>()).<span class="k">await</span>?;
+</span></code></pre></div>
+<h3 id="copying-and-moving"><a class="anchor" href="#copying-and-moving">Copying and moving</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">storage::<span class="f">copy</span>(<span class="s">&quot;reports/annual.pdf&quot;</span>, <span class="s">&quot;archive/annual.pdf&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">storage::<span class="f">move_to</span>(<span class="s">&quot;reports/annual.pdf&quot;</span>, <span class="s">&quot;archive/annual.pdf&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> local = storage::<span class="f">disk</span>(<span class="s">&quot;local&quot;</span>)?;
+</span><span class="line"><span class="k">let</span> s3 = storage::<span class="f">disk</span>(<span class="s">&quot;s3&quot;</span>)?;
+</span><span class="line">local.<span class="f">copy_to_disk</span>(&amp;s3, <span class="s">&quot;reports/annual.pdf&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">local.<span class="f">move_to_disk_as</span>(&amp;s3, <span class="s">&quot;reports/annual.pdf&quot;</span>, <span class="s">&quot;archive/annual.pdf&quot;</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Moving to another disk deletes the original only after the copy is complete.
+There are also <code>copy_to_disk_as</code> and <code>move_to_disk</code>.</p>
+<h3 id="file-uploads"><a class="anchor" href="#file-uploads">File uploads</a></h3>
+<p>Put an <code>UploadedFile</code> in an input type, and save it with <code>store</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">UpdateAvatar</span> {
+</span><span class="line">    <span class="m">#[validate(required, image, max_kilobytes = 2048)]</span>
+</span><span class="line">    avatar: <span class="t">UploadedFile</span>,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">update</span>(_user: <span class="t">Auth</span>, form: <span class="t">UpdateAvatar</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Redirect</span>&gt; {
+</span><span class="line">    <span class="k">let</span> path = form.avatar.<span class="f">store</span>(<span class="s">&quot;avatars&quot;</span>).<span class="f">disk</span>(<span class="s">&quot;public&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">    <span class="c">// keep `path` in your database</span>
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Redirect</span>::<span class="f">to</span>(<span class="s">&quot;/profile&quot;</span>))
+</span><span class="line">}
+</span></code></pre></div>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;form method=<span class="s">&quot;post&quot;</span> action=<span class="s">&quot;/avatar&quot;</span> enctype=<span class="s">&quot;multipart/form-data&quot;</span>&gt;
+</span><span class="line">  &lt;input type=<span class="s">&quot;file&quot;</span> name=<span class="s">&quot;avatar&quot;</span>&gt;
+</span><span class="line">  &lt;button&gt;Save&lt;/button&gt;
+</span><span class="line">&lt;/form&gt;
+</span></code></pre></div>
+<p><code>store</code> makes up a random name with the extension that fits the file's
+contents, and gives you the path. Without <code>.disk(..)</code> the default disk is used.
+Choose the name yourself with <code>store_as</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> extension = form.avatar.<span class="f">extension</span>().<span class="f">unwrap_or</span>(<span class="s">&quot;png&quot;</span>);
+</span><span class="line">form.avatar.<span class="f">store_as</span>(<span class="s">&quot;avatars&quot;</span>, <span class="m">format!</span>(<span class="s">&quot;{}.{extension}&quot;</span>, user.id)).<span class="f">disk</span>(<span class="s">&quot;public&quot;</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p><code>extension()</code> looks at the contents, not at the name the visitor sent. Never
+use <code>client_name()</code> as the file's name: visitors choose it and could replace
+each other's files.</p>
+<p>The rules for files are in <a href="C:/Program%20Files/Git/chyabrung/docs/validation#files">Validation</a>. The whole form
+must fit in <code>App::body_limit</code> (2 MiB unless you change it).</p>
+<h2 id="deleting-files"><a class="anchor" href="#deleting-files">Deleting files</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">storage::<span class="f">delete</span>(<span class="s">&quot;avatars/1.png&quot;</span>).<span class="k">await</span>?;                         <span class="c">// fine if it isn't there</span>
+</span><span class="line">storage::<span class="f">delete_many</span>([<span class="s">&quot;reports/january.csv&quot;</span>, <span class="s">&quot;reports/february.csv&quot;</span>]).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>If some files can't be deleted, <code>delete_many</code> still deletes the others. The
+error lists the ones that are left:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::storage::<span class="t">DeleteFailed</span>;
+</span><span class="line">
+</span><span class="line"><span class="k">if</span> <span class="k">let</span> <span class="k">Err</span>(e) = storage::<span class="f">delete_many</span>(&amp;paths).<span class="k">await</span> {
+</span><span class="line">    <span class="k">let</span> <span class="k">Some</span>(failed) = e.downcast_ref::&lt;<span class="t">DeleteFailed</span>&gt;() <span class="k">else</span> { <span class="k">return</span> <span class="k">Err</span>(e) };
+</span><span class="line">    <span class="k">for</span> (path, reason) <span class="k">in</span> failed.<span class="f">failures</span>() {
+</span><span class="line">        tracing::<span class="m">warn!</span>(<span class="s">&quot;{path} is still there: {reason}&quot;</span>);
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="directories"><a class="anchor" href="#directories">Directories</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">let</span> reports: <span class="t">Vec</span>&lt;<span class="t">String</span>&gt; = storage::<span class="f">files</span>(<span class="s">&quot;reports&quot;</span>)?.<span class="f">try_collect</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Function</th><th>What it lists</th></tr></thead><tbody>
+<tr><td><code>files(dir)</code></td><td>files in the directory</td></tr>
+<tr><td><code>all_files(dir)</code></td><td>files in it and in all its subdirectories</td></tr>
+<tr><td><code>directories(dir)</code></td><td>subdirectories</td></tr>
+<tr><td><code>all_directories(dir)</code></td><td>subdirectories, and theirs</td></tr>
+</tbody></table>
+</div>
+<p>An empty path lists the whole disk. For very long lists, take the paths one by
+one with <code>while let Some(path) = files.try_next().await?</code>.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">storage::<span class="f">make_directory</span>(<span class="s">&quot;reports/2026&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">storage::<span class="f">delete_directory</span>(<span class="s">&quot;reports/2025&quot;</span>).<span class="k">await</span>?;   <span class="c">// with everything in it</span>
+</span></code></pre></div>
+<h2 id="testing"><a class="anchor" href="#testing">Testing</a></h2>
+<p><code>storage::fake</code> replaces a disk, <code>s3</code> too, with an empty temporary folder until
+the test ends. Other tests are not affected:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung_testing::{<span class="t">TestClient</span>, <span class="t">TestFile</span>};
+</span><span class="line">
+</span><span class="line"><span class="m">#[chyabrung::test]</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">users_can_upload_an_avatar</span>() {
+</span><span class="line">    <span class="k">let</span> disk = storage::<span class="f">fake</span>(<span class="s">&quot;public&quot;</span>).<span class="f">unwrap</span>();
+</span><span class="line">    <span class="k">let</span> c = <span class="t">TestClient</span>::<span class="f">new</span>(<span class="f">app</span>());
+</span><span class="line">
+</span><span class="line">    c.<span class="f">post</span>(<span class="s">&quot;/avatar&quot;</span>).<span class="f">attach</span>(<span class="s">&quot;avatar&quot;</span>, <span class="t">TestFile</span>::<span class="f">image</span>(<span class="s">&quot;me.png&quot;</span>)).<span class="f">send</span>().<span class="k">await</span>.<span class="f">assert_redirect</span>(<span class="s">&quot;/profile&quot;</span>);
+</span><span class="line">
+</span><span class="line">    disk.<span class="f">assert_exists</span>(<span class="s">&quot;avatars/1.png&quot;</span>).<span class="k">await</span>;
+</span><span class="line">}
+</span></code></pre></div>
+<p>There are also <code>assert_missing(path)</code> and <code>assert_contents(path, "...")</code>, and
+the fake has all methods of a disk.</p>
+<h2 id="your-own-kind-of-disk"><a class="anchor" href="#your-own-kind-of-disk">Your own kind of disk</a></h2>
+<p>Implement <code>storage::Driver</code> and add it with
+<code>.add_disk("ftp", Disk::custom(FtpDriver::new()))</code>.</p>
+<h2 id="safety"><a class="anchor" href="#safety">Safety</a></h2>
+<ul>
+<li>Files on a local disk that a browser would run as a page (HTML, SVG) are
+sent with a <code>sandbox</code> policy, so an uploaded one can't run scripts on your site.</li>
+<li>Hidden files (names starting with <code>.</code>) are never served from public disks.</li>
+<li>Links that lead out of a disk's folder are refused.</li>
+</ul>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/mail"><span>Previous</span>Mail</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/tenancy"><span>Next</span>Multi-tenancy</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/storage.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#disks">Disks</a></li><li class="l3"><a href="#adding-disks">Adding disks</a></li><li class="l3"><a href="#local-disks-with-urls">Local disks with URLs</a></li><li class="l3"><a href="#s3-and-compatible-services">S3 and compatible services</a></li><li class="l3"><a href="#moving-to-another-disk">Moving to another disk</a></li><li class="l3"><a href="#a-disk-made-on-the-spot">A disk made on the spot</a></li><li class="l2"><a href="#reading-files">Reading files</a></li><li class="l3"><a href="#downloads">Downloads</a></li><li class="l3"><a href="#public-urls">Public URLs</a></li><li class="l3"><a href="#temporary-urls">Temporary URLs</a></li><li class="l3"><a href="#paths-on-your-machine">Paths on your machine</a></li><li class="l3"><a href="#size-time-and-type">Size, time and type</a></li><li class="l2"><a href="#writing-files">Writing files</a></li><li class="l3"><a href="#copying-and-moving">Copying and moving</a></li><li class="l3"><a href="#file-uploads">File uploads</a></li><li class="l2"><a href="#deleting-files">Deleting files</a></li><li class="l2"><a href="#directories">Directories</a></li><li class="l2"><a href="#testing">Testing</a></li><li class="l2"><a href="#your-own-kind-of-disk">Your own kind of disk</a></li><li class="l2"><a href="#safety">Safety</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-tenancy · Chyabrung</title>
+<meta name="description" content="Enable the tenancy feature. Tenants are resolved from subdomains:acme.example.com → tenant acme.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section" open><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy" class="active" aria-current="page">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Multi-tenancy</h1>
+      <p>Enable the <code>tenancy</code> feature. Tenants are resolved from subdomains:
+<code>acme.example.com</code> → tenant <code>acme</code>.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::tenancy::*;
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">state</span>(db.<span class="f">clone</span>())
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">tenancy</span>(<span class="s">&quot;example.com&quot;</span>, <span class="t">DbResolver</span>::<span class="f">new</span>(db.<span class="f">clone</span>())))   <span class="c">// `tenants` table: id, slug, name[, database_url]</span>
+</span><span class="line">    .<span class="f">routes</span>(|route| {
+</span><span class="line">        route.<span class="f">get</span>(<span class="s">&quot;/&quot;</span>, |t: <span class="t">Tenant</span>| <span class="k">async</span> <span class="k">move</span> { <span class="m">format!</span>(<span class="s">&quot;Welcome to {}&quot;</span>, t.name) });
+</span><span class="line">    })
+</span></code></pre></div>
+<ul>
+<li>Unknown tenants → <code>404</code>. Requests without a subdomain → <code>404</code>, unless you
+call <code>.optional()</code> (e.g. for a marketing site and signup on the apex domain).</li>
+<li><code>acme.localhost:2007</code> works outside production (it is ignored when <code>APP_ENV=production</code>).</li>
+<li><code>.header("x-tenant")</code> also accepts the slug from a header (APIs, tests).</li>
+<li><code>.trust_forwarded_host(true)</code> reads <code>X-Forwarded-Host</code> behind a proxy.</li>
+<li><code>www</code>, <code>app</code> and <code>api</code> are reserved by default (<code>.reserved(&amp;[...])</code>).</li>
+<li>Resolvers: <code>StaticResolver</code> (fixed list), <code>DbResolver</code>, or implement <code>TenantResolver</code>.</li>
+</ul>
+<h2 id="per-tenant-data"><a class="anchor" href="#per-tenant-data">Per-tenant data</a></h2>
+<p><strong>Shared database, <code>tenant_id</code> column</strong> (default):</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">projects</span>(db: <span class="t">TenantDb</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Json</span>&lt;<span class="t">Vec</span>&lt;<span class="t">Project</span>&gt;&gt;&gt; {
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Json</span>(db.<span class="f">table</span>(<span class="s">&quot;projects&quot;</span>).<span class="f">get</span>().<span class="k">await</span>?))          <span class="c">// WHERE tenant_id = &lt;current tenant&gt;</span>
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">create</span>(db: <span class="t">TenantDb</span>, input: <span class="t">NewProject</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">StatusCode</span>&gt; {
+</span><span class="line">    db.<span class="f">insert</span>(<span class="s">&quot;projects&quot;</span>, &amp;input).<span class="k">await</span>?;                 <span class="c">// sets tenant_id</span>
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">StatusCode</span>::<span class="t">CREATED</span>)
+</span><span class="line">}
+</span></code></pre></div>
+<p>The tenant always holds: <code>or_where</code> can't reach another tenant's rows, and
+inserts through <code>db.table(..)</code> get the <code>tenant_id</code> too. <code>upsert</code> needs
+<code>tenant_id</code> among its unique columns.</p>
+<p><strong>Database per tenant:</strong></p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">state</span>(<span class="t">TenantDatabases</span>::<span class="f">new</span>(<span class="s">&quot;sqlite://data/{tenant}.db&quot;</span>))   <span class="c">// or Tenant::database_url</span>
+</span></code></pre></div>
+<p><code>TenantDb</code> then connects to (and caches) the tenant's own pool, with no
+column filter. <code>db.unscoped()</code> gives you the raw handle.</p>
+<h2 id="sessions-and-tenants"><a class="anchor" href="#sessions-and-tenants">Sessions and tenants</a></h2>
+<p>Put the tenant on the identity at login (<code>Identity::with_tenant(slug)</code>) and
+add <code>tenant_guard()</code> <strong>after</strong> your session (or JWT) middleware. It returns
+<code>403</code> when a signed-in identity belongs to another tenant, so a session
+cookie from one workspace is useless on another:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">App</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">tenancy</span>(<span class="s">&quot;example.com&quot;</span>, <span class="t">DbResolver</span>::<span class="f">new</span>(db.<span class="f">clone</span>())))
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">sessions</span>(key))
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">tenant_guard</span>())
+</span></code></pre></div>
+<p>For production, point a wildcard DNS record (<code>*.example.com</code>) at your server
+and issue a wildcard certificate (DNS challenge), or terminate TLS at a CDN.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/storage"><span>Previous</span>File storage</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/testing"><span>Next</span>Testing</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/tenancy.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#per-tenant-data">Per-tenant data</a></li><li class="l2"><a href="#sessions-and-tenants">Sessions and tenants</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

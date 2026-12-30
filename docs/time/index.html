@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dates and times · Chyabrung</title>
+<meta name="description" content="now() is the current time and today() is today's date, both in UTC.Always use them instead of SystemTime::now(), so tests canmove the clock.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section" open><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time" class="active" aria-current="page">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Dates and times</h1>
+      <div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> trial_ends = <span class="f">now</span>().<span class="f">plus</span>(<span class="n">2</span>.<span class="f">weeks</span>());
+</span><span class="line">
+</span><span class="line">trial_ends.<span class="f">is_future</span>();                 <span class="c">// true</span>
+</span><span class="line">trial_ends.<span class="f">for_humans</span>();                <span class="c">// &quot;in 2 weeks&quot;</span>
+</span><span class="line">trial_ends.<span class="f">format</span>(<span class="s">&quot;%B %-d, %Y&quot;</span>);        <span class="c">// &quot;October 19, 2026&quot;</span>
+</span></code></pre></div>
+<p><code>now()</code> is the current time and <code>today()</code> is today's date, both in UTC.
+Always use them instead of <code>SystemTime::now()</code>, so tests can
+<a href="#testing">move the clock</a>.</p>
+<p>There are three types, all in the prelude:</p>
+<div class="table"><table><thead><tr><th>Type</th><th>For</th><th>Example</th></tr></thead><tbody>
+<tr><td><code>Timestamp</code></td><td>a moment, the same everywhere</td><td><code>created_at</code>, <code>expires_at</code></td></tr>
+<tr><td><code>Date</code></td><td>a day without a time</td><td>a birthday, a due date</td></tr>
+<tr><td><code>ZonedDateTime</code></td><td>a moment on the clocks of one timezone</td><td>what <code>now()</code> returns</td></tr>
+</tbody></table>
+</div>
+<p>Use <code>Timestamp</code> and <code>Date</code> for the fields of models and requests. The three
+share the methods below.</p>
+<h2 id="formatting"><a class="anchor" href="#formatting">Formatting</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> t = <span class="f">now</span>();
+</span><span class="line">
+</span><span class="line">t.<span class="f">format</span>(<span class="s">&quot;%d %b %Y&quot;</span>);                   <span class="c">// &quot;05 Oct 2026&quot;</span>
+</span><span class="line">t.<span class="f">format</span>(<span class="s">&quot;%A at %H:%M&quot;</span>);                <span class="c">// &quot;Monday at 14:30&quot;</span>
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Write</th><th>Gives</th></tr></thead><tbody>
+<tr><td><code>%Y</code>, <code>%m</code>, <code>%d</code></td><td>year, month, day: <code>2026</code>, <code>10</code>, <code>05</code></td></tr>
+<tr><td><code>%-m</code>, <code>%-d</code></td><td>without the zero: <code>10</code>, <code>5</code></td></tr>
+<tr><td><code>%b</code>, <code>%B</code></td><td>month name: <code>Oct</code>, <code>October</code></td></tr>
+<tr><td><code>%a</code>, <code>%A</code></td><td>weekday: <code>Mon</code>, <code>Monday</code></td></tr>
+<tr><td><code>%H:%M:%S</code></td><td>time: <code>14:30:00</code></td></tr>
+<tr><td><code>%I:%M %p</code></td><td>time: <code>02:30 PM</code></td></tr>
+<tr><td><code>%Z</code></td><td>timezone: <code>UTC</code>, <code>CDT</code></td></tr>
+</tbody></table>
+</div>
+<p><code>format</code> panics if a directive doesn't exist. For a format that comes from
+outside, <code>try_format</code> returns an error instead.</p>
+<p>In <a href="C:/Program%20Files/Git/chyabrung/docs/views">views</a>:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">{{ post.created_at|date }}                                   <span class="n">05</span> Oct <span class="n">2026</span>
+</span><span class="line">{{ post.created_at|date(<span class="s">&quot;%b %-d, %H:%M&quot;</span>) }}                  Oct <span class="n">5</span>, <span class="n">14</span>:<span class="n">30</span>
+</span><span class="line">{{ post.created_at|date(<span class="s">&quot;%H:%M&quot;</span>, tz=<span class="s">&quot;Asia/Kathmandu&quot;</span>) }}     <span class="n">20</span>:<span class="n">15</span>
+</span><span class="line">{{ post.created_at|for_humans }}                             <span class="n">3</span> minutes ago
+</span></code></pre></div>
+<h2 id="in-words"><a class="anchor" href="#in-words">In words</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">t.<span class="f">for_humans</span>();                         <span class="c">// &quot;just now&quot;, &quot;3 minutes ago&quot;, &quot;in 4 weeks&quot;</span>
+</span><span class="line">t.<span class="f">compact_for_humans</span>();                 <span class="c">// &quot;now&quot;, &quot;3m ago&quot;, &quot;in 4w&quot;</span>
+</span><span class="line">due_on.<span class="f">for_humans</span>();                    <span class="c">// a Date: &quot;today&quot;, &quot;tomorrow&quot;, &quot;3 days ago&quot;</span>
+</span></code></pre></div>
+<h2 id="timezones"><a class="anchor" href="#timezones">Timezones</a></h2>
+<p>Everything is stored and compared in UTC. Convert when you show a time to someone:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> local = post_time.<span class="f">in_tz</span>(<span class="s">&quot;Asia/Kathmandu&quot;</span>)?;
+</span><span class="line">local.<span class="f">format</span>(<span class="s">&quot;%H:%M&quot;</span>);
+</span></code></pre></div>
+<p><code>in_tz</code> returns an error for a name that doesn't exist. Check names that
+users pick with the <code>timezone</code> <a href="C:/Program%20Files/Git/chyabrung/docs/validation#dates">validation rule</a>.</p>
+<p>For someone's own day, convert first: <code>now().in_tz(&amp;user.timezone)?.date()</code>.</p>
+<h2 id="adding-and-subtracting"><a class="anchor" href="#adding-and-subtracting">Adding and subtracting</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="f">now</span>().<span class="f">plus</span>(<span class="n">1</span>.<span class="f">week</span>());
+</span><span class="line"><span class="f">now</span>().<span class="f">minus</span>(<span class="n">3</span>.<span class="f">days</span>());
+</span><span class="line"><span class="f">now</span>().<span class="f">plus</span>(<span class="n">2</span>.<span class="f">hours</span>().<span class="f">minutes</span>(<span class="n">30</span>));
+</span><span class="line"><span class="f">now</span>().<span class="f">plus</span>(<span class="n">1</span>.<span class="f">month</span>());                  <span class="c">// January 31 → February 28</span>
+</span><span class="line"><span class="f">today</span>().<span class="f">plus</span>(<span class="n">1</span>.<span class="f">year</span>());
+</span></code></pre></div>
+<p>Every unit from <code>seconds</code> to <code>years</code> works, in singular and plural.</p>
+<p>In a timezone, days, weeks, months and years keep the time on the clock, also
+when daylight saving time starts or ends in between. A whole number of days
+counts as days, so <code>24.hours()</code> is the same as <code>1.day()</code>.</p>
+<p><code>plus</code> and <code>minus</code> panic if the result is outside the years -9999 to 9999.
+For a length of time that a user typed, use <code>checked_add</code> and <code>checked_sub</code>,
+which return an error.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="f">now</span>().<span class="f">start_of_day</span>()?;
+</span><span class="line"><span class="f">now</span>().<span class="f">end_of_day</span>()?;
+</span><span class="line"><span class="f">now</span>().<span class="f">first_of_month</span>()?;                <span class="c">// same time, first day</span>
+</span><span class="line"><span class="f">now</span>().<span class="f">last_of_month</span>()?;
+</span><span class="line"><span class="f">now</span>().<span class="f">round</span>(<span class="t">Unit</span>::<span class="t">Minute</span>)?;             <span class="c">// use chyabrung::time::Unit;</span>
+</span></code></pre></div>
+<h2 id="comparing"><a class="anchor" href="#comparing">Comparing</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">post.published_at &lt; <span class="f">now</span>()               <span class="c">// &lt;, &gt;, == work between Timestamp and ZonedDateTime</span>
+</span><span class="line">
+</span><span class="line">t.<span class="f">is_past</span>();      t.<span class="f">is_future</span>();
+</span><span class="line">t.<span class="f">is_today</span>();     t.<span class="f">is_tomorrow</span>();     t.<span class="f">is_yesterday</span>();
+</span><span class="line">t.<span class="f">is_weekend</span>();   t.<span class="f">is_weekday</span>();
+</span><span class="line">
+</span><span class="line">t.<span class="f">is_same_day</span>(&amp;other);
+</span><span class="line">t.<span class="f">is_between</span>(&amp;start, &amp;end);             <span class="c">// both ends included</span>
+</span></code></pre></div>
+<h2 id="differences"><a class="anchor" href="#differences">Differences</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="f">now</span>().<span class="f">diff_in_days</span>(&amp;trial_ends_at);     <span class="c">// 14, or -14 if it has passed</span>
+</span><span class="line">birthday.<span class="f">diff_in_years</span>(<span class="f">today</span>());        <span class="c">// an age</span>
+</span></code></pre></div>
+<p>There are <code>diff_in_years</code>, <code>_months</code>, <code>_days</code>, <code>_hours</code>, <code>_minutes</code> and
+<code>_seconds</code>. They count whole units. For a countdown:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> left = <span class="f">now</span>().<span class="f">until</span>(&amp;sale_ends_at);
+</span><span class="line"><span class="m">format!</span>(<span class="s">&quot;{} days, {} hours, {} minutes&quot;</span>, left.<span class="f">get_days</span>(), left.<span class="f">get_hours</span>(), left.<span class="f">get_minutes</span>());
+</span></code></pre></div>
+<h2 id="making-dates"><a class="anchor" href="#making-dates">Making dates</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> birthday = civil::<span class="f">date</span>(<span class="n">2000</span>, <span class="n">6</span>, <span class="n">15</span>);
+</span><span class="line"><span class="k">let</span> meeting = civil::<span class="f">date</span>(<span class="n">2026</span>, <span class="n">10</span>, <span class="n">5</span>).<span class="f">at</span>(<span class="n">14</span>, <span class="n">30</span>, <span class="n">0</span>, <span class="n">0</span>).<span class="f">in_tz</span>(<span class="s">&quot;America/Chicago&quot;</span>)?;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> day: <span class="t">Date</span> = <span class="s">&quot;2026-10-05&quot;</span>.<span class="f">parse</span>()?;
+</span><span class="line"><span class="k">let</span> time: <span class="t">Timestamp</span> = <span class="s">&quot;2026-10-05T19:30:00Z&quot;</span>.<span class="f">parse</span>()?;
+</span><span class="line"><span class="k">let</span> typed = <span class="t">Date</span>::<span class="f">strptime</span>(<span class="s">&quot;%d/%m/%Y&quot;</span>, <span class="s">&quot;05/10/2026&quot;</span>)?;
+</span></code></pre></div>
+<p><code>civil::date</code> panics if there is no such day. For numbers from outside use
+<code>Date::new(year, month, day)?</code>.</p>
+<h2 id="in-models-requests-and-json"><a class="anchor" href="#in-models-requests-and-json">In models, requests and JSON</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[model]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">Invoice</span> {
+</span><span class="line">    <span class="k">pub</span> id: i64,
+</span><span class="line">    <span class="k">pub</span> due_on: <span class="t">Date</span>,
+</span><span class="line">    <span class="k">pub</span> paid_at: <span class="t">Option</span>&lt;<span class="t">Timestamp</span>&gt;,
+</span><span class="line">    <span class="k">pub</span> created_at: <span class="t">Option</span>&lt;<span class="t">Timestamp</span>&gt;,
+</span><span class="line">    <span class="k">pub</span> updated_at: <span class="t">Option</span>&lt;<span class="t">Timestamp</span>&gt;,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> late = <span class="t">Invoice</span>::<span class="f">query</span>().<span class="f">where_op</span>(<span class="s">&quot;due_on&quot;</span>, <span class="s">&quot;&lt;&quot;</span>, <span class="f">today</span>()).<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> recent = <span class="t">Invoice</span>::<span class="f">query</span>().<span class="f">where_op</span>(<span class="s">&quot;created_at&quot;</span>, <span class="s">&quot;&gt;&quot;</span>, <span class="f">now</span>().<span class="f">minus</span>(<span class="n">7</span>.<span class="f">days</span>())).<span class="f">get</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<p>A <code>Date</code> fits a <code>table.date(...)</code> column and a <code>Timestamp</code> fits
+<code>table.timestamp(...)</code>. In JSON they are <code>"2026-10-05"</code> and
+<code>"2026-10-05T14:30:00Z"</code>. A <code>Timestamp</code> is stored and sent to the second.</p>
+<p><code>chy make:resource Invoice --fields "due_on:date,paid_at:timestamp?"</code> writes
+all of it for you. To check dates in a request, see
+<a href="C:/Program%20Files/Git/chyabrung/docs/validation#dates">date rules</a>.</p>
+<h2 id="how-long-to-keep-or-wait"><a class="anchor" href="#how-long-to-keep-or-wait">How long to keep or wait</a></h2>
+<p>The <a href="C:/Program%20Files/Git/chyabrung/docs/cache">cache</a>, <a href="C:/Program%20Files/Git/chyabrung/docs/jobs">jobs</a> and <a href="C:/Program%20Files/Git/chyabrung/docs/storage">temporary file links</a>
+take a length of time or the moment it ends:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">Cache</span>::<span class="f">put</span>(<span class="s">&quot;report&quot;</span>, &amp;report, <span class="n">10</span>.<span class="f">minutes</span>()).<span class="k">await</span>?;
+</span><span class="line"><span class="t">Cache</span>::<span class="f">put</span>(<span class="s">&quot;report&quot;</span>, &amp;report, <span class="f">now</span>().<span class="f">end_of_day</span>()?).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line">queue.<span class="f">dispatch_later</span>(<span class="t">SendReminder</span> { id: <span class="n">7</span> }, <span class="n">1</span>.<span class="f">month</span>()).<span class="k">await</span>?;
+</span></code></pre></div>
+<h2 id="testing"><a class="anchor" href="#testing">Testing</a></h2>
+<p>In a <code>#[chyabrung::test]</code> you control the clock:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung_testing::travel;
+</span><span class="line">
+</span><span class="line"><span class="m">#[chyabrung::test]</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">trials_end</span>() {
+</span><span class="line">    <span class="k">let</span> trial_ends = <span class="f">now</span>().<span class="f">plus</span>(<span class="n">30</span>.<span class="f">days</span>());
+</span><span class="line">    <span class="f">travel</span>(<span class="n">31</span>.<span class="f">days</span>());
+</span><span class="line">    <span class="m">assert!</span>(trial_ends.<span class="f">is_past</span>());
+</span><span class="line">}
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Call</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>travel(31.days())</code></td><td>moves the clock forward</td></tr>
+<tr><td><code>travel_to(time)</code></td><td>moves it to a <code>Timestamp</code> or <code>ZonedDateTime</code></td></tr>
+<tr><td><code>freeze_time()</code></td><td>stops it</td></tr>
+<tr><td><code>freeze_second()</code></td><td>stops it at a whole second, so a stored time equals <code>now()</code></td></tr>
+<tr><td><code>travel_back()</code></td><td>returns to the present</td></tr>
+</tbody></table>
+</div>
+<p>After <code>travel</code>, <code>travel_to</code> and the freezes, time stands still until
+<code>travel_back()</code>. Models, the cache, rate limits, sessions, JWTs, jobs and
+temporary links all follow this clock. Each test has its own.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/cache"><span>Previous</span>Cache</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/strings"><span>Next</span>Strings</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/time.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#formatting">Formatting</a></li><li class="l2"><a href="#in-words">In words</a></li><li class="l2"><a href="#timezones">Timezones</a></li><li class="l2"><a href="#adding-and-subtracting">Adding and subtracting</a></li><li class="l2"><a href="#comparing">Comparing</a></li><li class="l2"><a href="#differences">Differences</a></li><li class="l2"><a href="#making-dates">Making dates</a></li><li class="l2"><a href="#in-models-requests-and-json">In models, requests and JSON</a></li><li class="l2"><a href="#how-long-to-keep-or-wait">How long to keep or wait</a></li><li class="l2"><a href="#testing">Testing</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

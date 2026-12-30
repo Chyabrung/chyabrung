@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive pages · Chyabrung</title>
+<meta name="description" content="Add an attribute to your HTML, and a link or form changes a part of the pageinstead of all of it. There is no JavaScript to write, and your handlers staythe sam">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section" open><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive" class="active" aria-current="page">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Interactive pages</h1>
+      <p>Add an attribute to your HTML, and a link or form changes a part of the page
+instead of all of it. There is no JavaScript to write, and your handlers stay
+the same: they answer with a page, and the browser takes the part it needs.</p>
+<h2 id="changing-a-part-of-a-page"><a class="anchor" href="#changing-a-part-of-a-page">Changing a part of a page</a></h2>
+<p><code>data-update</code> says which element to replace, by CSS selector:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;div id=<span class="s">&quot;comments&quot;</span>&gt;
+</span><span class="line">    {% for comment in comments %}&lt;p&gt;{{ comment.body }}&lt;/p&gt;{% endfor %}
+</span><span class="line">
+</span><span class="line">    &lt;form method=<span class="s">&quot;post&quot;</span> action=<span class="s">&quot;/comments&quot;</span> data-update=<span class="s">&quot;#comments&quot;</span>&gt;
+</span><span class="line">        {{ csrf_field() }}
+</span><span class="line">        &lt;input name=<span class="s">&quot;body&quot;</span> value=<span class="s">&quot;{{ old(&quot;</span>body<span class="s">&quot;) }}&quot;</span>&gt;
+</span><span class="line">        &lt;p&gt;{{ error(<span class="s">&quot;body&quot;</span>) }}&lt;/p&gt;
+</span><span class="line">        &lt;button&gt;Send&lt;/button&gt;
+</span><span class="line">    &lt;/form&gt;
+</span><span class="line">&lt;/div&gt;
+</span></code></pre></div>
+<p>The handler saves the comment and redirects to the page, as usual. Only
+<code>#comments</code> changes; the rest of the page keeps its scroll position and state.</p>
+<ul>
+<li>Several elements: <code>data-update="#comments, #count"</code>.</li>
+<li>On an area, it counts for every link in it: <code>&lt;nav data-update="#posts"&gt;</code>.</li>
+<li>A link also changes the address, so reloading and the back button work.</li>
+<li>A form outside of the element is emptied after it was sent, and shows its messages
+when the input is wrong. A <code>&lt;dialog&gt;</code> around it closes when all is well.</li>
+<li>When the answer does not have the element, e.g. a login page, the whole page is shown.</li>
+<li>A handler can also answer with only the part: a view without a <code>&lt;body&gt;</code>.</li>
+</ul>
+<p>A Rust script inside the element runs again with the new content, so keep a script
+next to the elements it uses, and timers (<code>every</code>) outside.</p>
+<h2 id="search-as-you-type"><a class="anchor" href="#search-as-you-type">Search as you type</a></h2>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;input type=<span class="s">&quot;search&quot;</span> name=<span class="s">&quot;q&quot;</span> value=<span class="s">&quot;{{ q }}&quot;</span> data-search=<span class="s">&quot;#posts&quot;</span>&gt;
+</span><span class="line">&lt;div id=<span class="s">&quot;posts&quot;</span>&gt;…&lt;/div&gt;
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Search</span> { <span class="m">#[serde(default)]</span> q: <span class="t">String</span> }
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">index</span>(<span class="t">Query</span>(search): <span class="t">Query</span>&lt;<span class="t">Search</span>&gt;) -&gt; <span class="t">Result</span>&lt;<span class="t">View</span>&gt; {
+</span><span class="line">    <span class="k">let</span> q = search.q;
+</span><span class="line">    <span class="k">let</span> posts = <span class="t">Post</span>::<span class="f">query</span>().<span class="f">where_like</span>(<span class="s">&quot;title&quot;</span>, <span class="m">format!</span>(<span class="s">&quot;%{q}%&quot;</span>)).<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(<span class="f">view</span>(<span class="s">&quot;posts.index&quot;</span>, <span class="m">data!</span> { posts, q }))
+</span><span class="line">}
+</span></code></pre></div>
+<p>It works on <code>&lt;select&gt;</code> and checkboxes too. Inside a <code>method="get"</code> form, all fields
+of the form are sent.</p>
+<h2 id="infinite-scroll"><a class="anchor" href="#infinite-scroll">Infinite scroll</a></h2>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;ul id=<span class="s">&quot;posts&quot;</span>&gt;{% for post in posts.data %}&lt;li&gt;{{ post.title }}&lt;/li&gt;{% endfor %}&lt;/ul&gt;
+</span><span class="line">
+</span><span class="line">{% if posts.current_page &lt; posts.last_page %}
+</span><span class="line">    &lt;a href=<span class="s">&quot;{{ page_url(posts.current_page + 1) }}&quot;</span> data-append=<span class="s">&quot;#posts&quot;</span> data-load&gt;Load more&lt;/a&gt;
+</span><span class="line">{% endif %}
+</span></code></pre></div>
+<p><code>data-append</code> adds the items of the next page to the list, and the link becomes the
+link of that page. With <code>data-load</code> it happens when the link scrolls into view;
+without it, on a click. <code>posts</code> comes from <code>Post::query().paginate(page, 20)</code>.</p>
+<h2 id="slow-parts"><a class="anchor" href="#slow-parts">Slow parts</a></h2>
+<p>Show the page at once and fetch the slow part after it:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">&lt;div data-load=<span class="s">&quot;/dashboard/stats&quot;</span>&gt;Loading…&lt;/div&gt;
+</span></code></pre></div>
+<p><code>/dashboard/stats</code> answers with a view without a <code>&lt;body&gt;</code>, which takes the place of
+the element when it scrolls into view.</p>
+<p>When the part is always needed, send it in the same answer instead, with no second
+route:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;!-- views/dashboard.chy.rs --&gt;
+</span><span class="line">&lt;h1&gt;Dashboard&lt;/h1&gt;
+</span><span class="line">&lt;div data-later=<span class="s">&quot;stats&quot;</span>&gt;Loading…&lt;/div&gt;
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">dashboard</span>() -&gt; <span class="t">View</span> {
+</span><span class="line">    <span class="f">view</span>(<span class="s">&quot;dashboard&quot;</span>, ()).<span class="f">later</span>(<span class="s">&quot;stats&quot;</span>, <span class="k">async</span> {
+</span><span class="line">        <span class="k">let</span> stats = <span class="f">slow_report</span>().<span class="k">await</span>?;
+</span><span class="line">        <span class="k">Ok</span>(<span class="f">view</span>(<span class="s">&quot;dashboard.stats&quot;</span>, <span class="m">data!</span> { stats }))
+</span><span class="line">    })
+</span><span class="line">}
+</span></code></pre></div>
+<p>The visitor sees the page at once, and <code>views/dashboard/stats.chy.rs</code> takes the place
+of the element when it is ready. Several parts run at the same time.</p>
+<ul>
+<li>When a part fails, its element stays and gets the attribute <code>data-failed-load</code>. In
+development it shows the error.</li>
+<li>The page is already on its way, so a part cannot redirect, set cookies or change the session.</li>
+<li>Without JavaScript the visitor keeps seeing "Loading…".</li>
+</ul>
+<h2 id="live-updates"><a class="anchor" href="#live-updates">Live updates</a></h2>
+<p>Every open browser can follow what happens on the server:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;ul id=<span class="s">&quot;orders&quot;</span> data-live=<span class="s">&quot;/live/orders&quot;</span>&gt;
+</span><span class="line">    {% for order in orders %}&lt;li&gt;{{ order.title }}&lt;/li&gt;{% endfor %}
+</span><span class="line">&lt;/ul&gt;
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">route.<span class="f">get</span>(<span class="s">&quot;/live/orders&quot;</span>, || <span class="k">async</span> { live::<span class="f">listen</span>(<span class="s">&quot;orders&quot;</span>) });
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">store</span>(input: <span class="t">NewOrder</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Redirect</span>&gt; {
+</span><span class="line">    <span class="t">Order</span>::<span class="f">create</span>(&amp;<span class="m">json!</span>({ <span class="s">&quot;title&quot;</span>: input.title })).<span class="k">await</span>?;
+</span><span class="line">    live::<span class="f">refresh</span>(<span class="s">&quot;orders&quot;</span>);
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Redirect</span>::<span class="f">to</span>(<span class="s">&quot;/orders&quot;</span>))
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>live::refresh</code> makes each browser fetch its own page again and change only that
+element, so everybody sees what they are allowed to see.</p>
+<div class="table"><table><thead><tr><th>Write</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>live::refresh("orders")</code></td><td>the element is fetched again; it needs an <code>id</code></td></tr>
+<tr><td><code>live::append("orders", view("orders.row", data! { order }))?</code></td><td>adds HTML to its end</td></tr>
+<tr><td><code>live::prepend(…)?</code>, <code>live::replace(…)?</code></td><td>adds to its start, or replaces its content</td></tr>
+<tr><td><code>live::toast("orders", "New order")</code></td><td>shows a short message</td></tr>
+</tbody></table>
+</div>
+<p>Everybody who listens gets the HTML of <code>append</code>, <code>prepend</code> and <code>replace</code>, so put
+nothing private in it. Protect a private stream like any other route, e.g. with
+<code>require_auth()</code>.</p>
+<h3 id="several-servers"><a class="anchor" href="#several-servers">Several servers</a></h3>
+<p>With several servers, or a queue worker that runs on its own, set one line in
+<code>.env</code>. The code stays the same:</p>
+<div class="code"><span class="lang">env</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">LIVE_CONNECTION=redis
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th><code>LIVE_CONNECTION</code></th><th>Uses</th></tr></thead><tbody>
+<tr><td>not set</td><td>nothing: each server reaches only its own visitors</td></tr>
+<tr><td><code>redis</code></td><td>the server of <code>REDIS_URL</code>; needs <code>chy add redis</code></td></tr>
+<tr><td><code>pgsql</code></td><td>the app's PostgreSQL database, with two more connections per server</td></tr>
+</tbody></table>
+</div>
+<p>All servers need the same <code>CACHE_PREFIX</code> (or <code>APP_NAME</code>) with Redis, and the same
+database with <code>pgsql</code>. PostgreSQL must be reached directly, or through a pooler in
+session mode: transaction mode does not pass notifications on.</p>
+<p>When the connection breaks, the app logs it, connects again, and lets every page
+fetch its elements again, so nothing that was missed stays hidden.</p>
+<h2 id="toasts"><a class="anchor" href="#toasts">Toasts</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">session.<span class="f">toast</span>(<span class="s">&quot;Saved!&quot;</span>)?;
+</span><span class="line">session.<span class="f">toast_error</span>(<span class="s">&quot;The card was declined&quot;</span>)?;
+</span></code></pre></div>
+<p>The next page shows the message in the corner, with nothing to add to your layout.
+Style them with <code>#chy-toasts &gt; [data-toast]</code>. In a Rust script, use <code>toast("Saved!")</code>.</p>
+<h2 id="components"><a class="anchor" href="#components">Components</a></h2>
+<p><code>chy add ui</code> puts components into <code>views/components/ui.chy.rs</code>; new
+apps have them. The file is yours: change it as you like. The
+components are styled with Tailwind CSS.</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">{% import <span class="s">&quot;components.ui&quot;</span> as ui %}
+</span><span class="line">
+</span><span class="line">{{ ui.button(<span class="s">&quot;New post&quot;</span>, open=<span class="s">&quot;#new-post&quot;</span>) }}
+</span><span class="line">
+</span><span class="line">{% call ui.modal(<span class="s">&quot;new-post&quot;</span>, <span class="s">&quot;New post&quot;</span>) %}
+</span><span class="line">    &lt;form method=<span class="s">&quot;post&quot;</span> action=<span class="s">&quot;/posts&quot;</span> data-update=<span class="s">&quot;#posts&quot;</span> class=<span class="s">&quot;space-y-4&quot;</span>&gt;
+</span><span class="line">        {{ csrf_field() }}
+</span><span class="line">        {{ ui.field(<span class="s">&quot;title&quot;</span>, <span class="s">&quot;Title&quot;</span>) }}
+</span><span class="line">        {{ ui.textarea(<span class="s">&quot;body&quot;</span>, <span class="s">&quot;Text&quot;</span>) }}
+</span><span class="line">        {{ ui.button(<span class="s">&quot;Publish&quot;</span>) }}
+</span><span class="line">    &lt;/form&gt;
+</span><span class="line">{% endcall %}
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Component</th><th></th></tr></thead><tbody>
+<tr><td><code>button(label, look, open)</code>, <code>link_button(label, href, look)</code></td><td>looks: <code>primary</code>, <code>secondary</code>, <code>danger</code>, <code>ghost</code></td></tr>
+<tr><td><code>field(name, label, type, value)</code>, <code>textarea(name, label, value)</code>, <code>select(name, label, options, value)</code></td><td>with typed values and messages</td></tr>
+<tr><td><code>search(target)</code>, <code>pagination(page, update)</code>, <code>load_more(page, target)</code></td><td>for lists</td></tr>
+<tr><td><code>modal(id, title)</code>, <code>dropdown(label)</code>, <code>card(title)</code>, <code>table(headings)</code></td><td>with <code>call</code> … <code>endcall</code></td></tr>
+<tr><td><code>menu_link(label, href)</code>, <code>tabs([["#one", "One"], …])</code></td><td>for menus and tabs</td></tr>
+<tr><td><code>badge(label, color)</code>, <code>alert(message, color)</code>, <code>skeleton(lines)</code>, <code>theme_toggle()</code></td><td></td></tr>
+</tbody></table>
+</div>
+<p>What they do comes from attributes you can use in your own HTML: <code>data-open="#id"</code> and
+<code>data-close</code> for a <code>&lt;dialog&gt;</code>, <code>data-menu</code> on <code>&lt;details&gt;</code>, <code>data-tabs</code> with <code>data-tab="#id"</code>.</p>
+<h2 id="dark-mode"><a class="anchor" href="#dark-mode">Dark mode</a></h2>
+<p><code>chy add ui</code> sets up Tailwind's <code>dark:</code> classes: <code>class="bg-white dark:bg-stone-900"</code>.
+They follow the visitor's system until a button with <code>data-theme-toggle</code> is used. The
+choice is a cookie, and <code>&lt;html data-theme="{{ theme }}"&gt;</code> in the layout uses it, so a
+dark page never flashes white.</p>
+<h2 id="images"><a class="anchor" href="#images">Images</a></h2>
+<p>Turn it on with <code>chy add images</code>, then:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">{{ image(<span class="s">&quot;/assets/cat.jpg&quot;</span>, alt=<span class="s">&quot;A cat&quot;</span>, width=<span class="n">400</span>) }}
+</span></code></pre></div>
+<p>Phones get a small file and large screens a sharp one. Images load when they come into
+view, and the page does not jump. The smaller files are made on the first request and
+kept in <code>storage/cache/images</code>.</p>
+<ul>
+<li>The file must be in a folder served with <code>.static_files(…)</code>. JPEG, PNG and WebP get
+several sizes; other files are shown as they are.</li>
+<li><code>alt</code> is needed: it is read to people who cannot see the image. Use <code>alt=""</code> for decoration.</li>
+<li><code>class</code>, <code>sizes</code> and <code>eager=true</code> (for the image at the top of the page) are optional.</li>
+</ul>
+<h2 id="installable-apps"><a class="anchor" href="#installable-apps">Installable apps</a></h2>
+<p><code>chy add pwa</code> adds <code>public/manifest.webmanifest</code>, an icon and <code>views/offline.chy.rs</code>,
+and links them in your layout. Phones and computers can then install the app, and
+show the offline page when there is no connection. Put your own icon in
+<code>public/icon.svg</code>. Browsers need HTTPS for this, except on <code>localhost</code>.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/views"><span>Previous</span>Views</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/seo"><span>Next</span>Search engines</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/interactive.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#changing-a-part-of-a-page">Changing a part of a page</a></li><li class="l2"><a href="#search-as-you-type">Search as you type</a></li><li class="l2"><a href="#infinite-scroll">Infinite scroll</a></li><li class="l2"><a href="#slow-parts">Slow parts</a></li><li class="l2"><a href="#live-updates">Live updates</a></li><li class="l3"><a href="#several-servers">Several servers</a></li><li class="l2"><a href="#toasts">Toasts</a></li><li class="l2"><a href="#components">Components</a></li><li class="l2"><a href="#dark-mode">Dark mode</a></li><li class="l2"><a href="#images">Images</a></li><li class="l2"><a href="#installable-apps">Installable apps</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

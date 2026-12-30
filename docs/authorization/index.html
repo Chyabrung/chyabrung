@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authorization · Chyabrung</title>
+<meta name="description" content="Authentication tells you who the user is. Authorization decideswhat they may do: only the author may edit a post, only paying teams may adda project. In Chyabru">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section" open><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization" class="active" aria-current="page">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Authorization</h1>
+      <p><a href="C:/Program%20Files/Git/chyabrung/docs/auth">Authentication</a> tells you who the user is. Authorization decides
+what they may do: only the author may edit a post, only paying teams may add
+a project. In Chyabrung these rules live in <strong>policies</strong>. Enable the <code>auth</code>
+feature, and a database for policies on models.</p>
+<h2 id="writing-a-policy"><a class="anchor" href="#writing-a-policy">Writing a policy</a></h2>
+<p>A policy is a struct named after a model. Each function answers one question:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> <span class="k">crate</span>::models::{<span class="t">Post</span>, <span class="t">User</span>};
+</span><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">PostPolicy</span>;
+</span><span class="line">
+</span><span class="line"><span class="m">#[policy]</span>
+</span><span class="line"><span class="k">impl</span> <span class="t">PostPolicy</span> {
+</span><span class="line">    <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span>(user: &amp;<span class="t">User</span>) -&gt; bool {
+</span><span class="line">        user.role != <span class="s">&quot;guest&quot;</span>
+</span><span class="line">    }
+</span><span class="line">
+</span><span class="line">    <span class="k">pub</span> <span class="k">fn</span> <span class="f">update</span>(user: &amp;<span class="t">User</span>, post: &amp;<span class="t">Post</span>) -&gt; bool {
+</span><span class="line">        user.id == post.user_id
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<p>The first argument is the user, then the records the rule is about. Name the
+functions as you like; <code>view_any</code>, <code>view</code>, <code>create</code>, <code>update</code> and <code>delete</code>
+are common.</p>
+<p><code>chy make:policy Post</code> writes this file to <code>src/policies/post.rs</code>. When the
+model has a <code>user_id: i64</code> column, <code>update</code> and <code>delete</code> allow its owner;
+otherwise they deny everyone until you write the rule.</p>
+<p>Every function in the <code>#[policy]</code> block is a rule. Put helpers in a second,
+plain <code>impl PostPolicy { ... }</code> block.</p>
+<h2 id="checking"><a class="anchor" href="#checking">Checking</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">update</span>(user: <span class="t">Auth</span>&lt;<span class="t">User</span>&gt;, <span class="k">mut</span> post: <span class="t">Post</span>, input: <span class="t">PostRequest</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Post</span>&gt; {
+</span><span class="line">    user.<span class="f">authorize</span>(<span class="t">PostPolicy</span>::update, &amp;post).<span class="k">await</span>?;      <span class="c">// stops here with 403 when denied</span>
+</span><span class="line">    post.title = input.title;
+</span><span class="line">    post.<span class="f">save</span>().<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(post)
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">if</span> user.<span class="f">can</span>(<span class="t">PostPolicy</span>::create, ()).<span class="k">await</span>? { <span class="c">/* ... */</span> }   <span class="c">// true or false</span>
+</span></code></pre></div>
+<p><code>Auth&lt;User&gt;</code> is the logged-in user, loaded as your <code>User</code> model. Nobody
+logged in, or a deleted account, gets <code>401</code>.</p>
+<p>Pass <code>()</code> when the rule needs no record, and a tuple when it needs several:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">move_to</span>(user: &amp;<span class="t">User</span>, post: &amp;<span class="t">Post</span>, category: &amp;<span class="t">Category</span>) -&gt; bool { ... }
+</span><span class="line">
+</span><span class="line">user.<span class="f">authorize</span>(<span class="t">PostPolicy</span>::move_to, (&amp;post, &amp;category)).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>A misspelled function or the wrong kind of record does not compile.</p>
+<h2 id="messages-and-other-statuses"><a class="anchor" href="#messages-and-other-statuses">Messages and other statuses</a></h2>
+<p>Return <code>Access</code> instead of <code>bool</code> to say more:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">update</span>(user: &amp;<span class="t">User</span>, post: &amp;<span class="t">Post</span>) -&gt; <span class="t">Access</span> {
+</span><span class="line">    <span class="k">if</span> user.id == post.user_id {
+</span><span class="line">        <span class="t">Access</span>::<span class="f">allow</span>()
+</span><span class="line">    } <span class="k">else</span> {
+</span><span class="line">        <span class="t">Access</span>::<span class="f">deny</span>(<span class="s">&quot;You do not own this post.&quot;</span>)
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>answer</th><th>response</th></tr></thead><tbody>
+<tr><td><code>true</code>, <code>Access::allow()</code></td><td>continues</td></tr>
+<tr><td><code>false</code></td><td><code>403</code> "This action is unauthorized."</td></tr>
+<tr><td><code>Access::deny("...")</code></td><td><code>403</code> with your message</td></tr>
+<tr><td><code>Access::deny_as_not_found()</code></td><td><code>404</code>, so nobody learns the record exists</td></tr>
+<tr><td><code>Access::deny_with_status(402)</code></td><td>that status</td></tr>
+</tbody></table>
+</div><h2 id="guests"><a class="anchor" href="#guests">Guests</a></h2>
+<p>A rule with <code>user: &amp;User</code> denies visitors who are not logged in. To answer for
+them too, take <code>Option&lt;&amp;User&gt;</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">view</span>(user: <span class="t">Option</span>&lt;&amp;<span class="t">User</span>&gt;, post: &amp;<span class="t">Post</span>) -&gt; bool {
+</span><span class="line">    post.published || user.<span class="f">is_some_and</span>(|user| user.id == post.user_id)
+</span><span class="line">}
+</span></code></pre></div>
+<p>In handlers that guests can open, take <code>Option&lt;Auth&lt;User&gt;&gt;</code>. It has the same
+<code>authorize</code> and <code>can</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">show</span>(user: <span class="t">Option</span>&lt;<span class="t">Auth</span>&lt;<span class="t">User</span>&gt;&gt;, post: <span class="t">Post</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Post</span>&gt; {
+</span><span class="line">    user.<span class="f">authorize</span>(<span class="t">PostPolicy</span>::view, &amp;post).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(post)
+</span><span class="line">}
+</span></code></pre></div>
+<p>A denied guest gets <code>403</code>. Middleware can ask the request itself:
+<code>req.authorize(PostPolicy::create, ()).await</code>.</p>
+<h2 id="letting-admins-do-everything"><a class="anchor" href="#letting-admins-do-everything">Letting admins do everything</a></h2>
+<p><code>before</code> runs ahead of every rule in the policy:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">fn</span> <span class="f">before</span>(user: &amp;<span class="t">User</span>) -&gt; <span class="t">Option</span>&lt;bool&gt; {
+</span><span class="line">    (user.role == <span class="s">&quot;admin&quot;</span>).<span class="f">then_some</span>(<span class="k">true</span>)
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>Some(true)</code> allows, <code>Some(false)</code> denies, and <code>None</code> asks the rule. Add
+<code>ability: &amp;str</code> to make exceptions:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">fn</span> <span class="f">before</span>(user: &amp;<span class="t">User</span>, ability: &amp;str) -&gt; <span class="t">Option</span>&lt;bool&gt; {
+</span><span class="line">    (user.role == <span class="s">&quot;admin&quot;</span> &amp;&amp; ability != <span class="s">&quot;force_delete&quot;</span>).<span class="f">then_some</span>(<span class="k">true</span>)
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>before</code> is skipped for guests.</p>
+<h2 id="rules-that-use-the-database"><a class="anchor" href="#rules-that-use-the-database">Rules that use the database</a></h2>
+<p>Rules can be <code>async</code> and return a <code>Result</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">pub</span> <span class="k">async</span> <span class="k">fn</span> <span class="f">delete</span>(user: &amp;<span class="t">User</span>, post: &amp;<span class="t">Post</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Access</span>&gt; {
+</span><span class="line">    <span class="k">if</span> post.<span class="f">comments</span>().<span class="f">exists</span>().<span class="k">await</span>? {
+</span><span class="line">        <span class="k">return</span> <span class="k">Ok</span>(<span class="t">Access</span>::<span class="f">deny</span>(<span class="s">&quot;Posts with comments cannot be deleted.&quot;</span>));
+</span><span class="line">    }
+</span><span class="line">    <span class="k">Ok</span>((user.id == post.user_id).<span class="f">into</span>())
+</span><span class="line">}
+</span></code></pre></div>
+<p>An <code>Err</code> is a failed check, not a denial: the request ends with that error.</p>
+<h2 id="authorizing-an-input-type"><a class="anchor" href="#authorizing-an-input-type">Authorizing an input type</a></h2>
+<p>An input type can check a policy itself:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="m">#[validate(authorize(PostPolicy::update, route(&quot;post&quot;)))]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">UpdatePost</span> {
+</span><span class="line">    <span class="m">#[validate(required)]</span>
+</span><span class="line">    <span class="k">pub</span> title: <span class="t">String</span>,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line">route.<span class="f">put</span>(<span class="s">&quot;/posts/{post}&quot;</span>, <span class="t">PostController</span>::update);
+</span></code></pre></div>
+<p><code>route("post")</code> is the record named by <code>{post}</code> in the URL. Plain <code>route</code>
+finds it like a <code>post: Post</code> argument does (<code>{post}</code>, else <code>{id}</code>). List
+several in the order the rule takes them, or none for rules without a record:
+<code>#[validate(authorize(PostPolicy::create))]</code>.</p>
+<p>The check runs before validation, so someone who may not edit the post gets
+the <code>403</code> and never sees the validation messages. It runs when the type is a
+handler argument, not when you call <code>input.validate()</code> yourself.</p>
+<h2 id="roles-and-permissions-in-policies"><a class="anchor" href="#roles-and-permissions-in-policies">Roles and permissions in policies</a></h2>
+<p>A policy can also check the <code>Identity</code> instead of a model. It holds the
+<a href="C:/Program%20Files/Git/chyabrung/docs/auth#guards-roles-and-permissions">roles and permissions</a> and needs no
+query. Take plain <code>Auth</code> in the handler:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[policy]</span>
+</span><span class="line"><span class="k">impl</span> <span class="t">PostPolicy</span> {
+</span><span class="line">    <span class="k">pub</span> <span class="k">fn</span> <span class="f">update</span>(user: &amp;<span class="t">Identity</span>, post: &amp;<span class="t">Post</span>) -&gt; bool {
+</span><span class="line">        user.id == post.user_id.<span class="f">to_string</span>() || user.<span class="f">has_permission</span>(<span class="s">&quot;posts.update&quot;</span>)
+</span><span class="line">    }
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">update</span>(user: <span class="t">Auth</span>, post: <span class="t">Post</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Post</span>&gt; {
+</span><span class="line">    user.<span class="f">authorize</span>(<span class="t">PostPolicy</span>::update, &amp;post).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(post)
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="checking-something-other-than-a-user"><a class="anchor" href="#checking-something-other-than-a-user">Checking something other than a user</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">impl</span> <span class="t">Authorizable</span> <span class="k">for</span> <span class="t">Team</span> {}      <span class="c">// not needed when Team is a #[model]</span>
+</span><span class="line">
+</span><span class="line"><span class="m">#[policy]</span>
+</span><span class="line"><span class="k">impl</span> <span class="t">ProjectPolicy</span> {
+</span><span class="line">    <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span>(team: &amp;<span class="t">Team</span>) -&gt; bool {
+</span><span class="line">        team.projects &lt; team.limit
+</span><span class="line">    }
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line">team.<span class="f">authorize</span>(<span class="t">ProjectPolicy</span>::create, ()).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>All functions of one policy check the same type.</p>
+<h2 id="in-views"><a class="anchor" href="#in-views">In views</a></h2>
+<p>Ask in the handler, then show only what the visitor may use:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">show</span>(user: <span class="t">Option</span>&lt;<span class="t">Auth</span>&lt;<span class="t">User</span>&gt;&gt;, post: <span class="t">Post</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">View</span>&gt; {
+</span><span class="line">    user.<span class="f">authorize</span>(<span class="t">PostPolicy</span>::view, &amp;post).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">let</span> can_edit = user.<span class="f">can</span>(<span class="t">PostPolicy</span>::update, &amp;post).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(<span class="f">view</span>(<span class="s">&quot;posts.show&quot;</span>, <span class="m">data!</span> { post, can_edit }))
+</span><span class="line">}
+</span></code></pre></div>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">{% if can_edit %}&lt;a href=<span class="s">&quot;/posts/{{ post.id }}/edit&quot;</span>&gt;Edit&lt;/a&gt;{% endif %}
+</span></code></pre></div>
+<p>Hiding a button protects nothing: the handler behind it must call
+<code>authorize</code> too.</p>
+<h2 id="testing"><a class="anchor" href="#testing">Testing</a></h2>
+<p>Policy functions are plain functions, and <code>before</code> runs here as well:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">assert!</span>(<span class="t">PostPolicy</span>::<span class="f">update</span>(&amp;author, &amp;post));
+</span><span class="line"><span class="m">assert!</span>(!<span class="t">PostPolicy</span>::<span class="f">update</span>(&amp;stranger, &amp;post));
+</span></code></pre></div>
+<p>Or test the whole request:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">c.<span class="f">put</span>(<span class="s">&quot;/posts/1&quot;</span>)
+</span><span class="line">    .<span class="f">acting_as</span>(<span class="t">Identity</span>::<span class="f">new</span>(stranger.id.<span class="f">to_string</span>()))
+</span><span class="line">    .<span class="f">json</span>(&amp;<span class="m">json!</span>({ <span class="s">&quot;title&quot;</span>: <span class="s">&quot;Mine now&quot;</span> }))
+</span><span class="line">    .<span class="f">send</span>()
+</span><span class="line">    .<span class="k">await</span>
+</span><span class="line">    .<span class="f">assert_forbidden</span>()
+</span><span class="line">    .<span class="f">assert_json_path</span>(<span class="s">&quot;error.message&quot;</span>, <span class="s">&quot;You do not own this post.&quot;</span>);
+</span></code></pre></div>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/api-tokens"><span>Previous</span>API tokens</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/two-factor"><span>Next</span>Two-factor authentication</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/authorization.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#writing-a-policy">Writing a policy</a></li><li class="l2"><a href="#checking">Checking</a></li><li class="l2"><a href="#messages-and-other-statuses">Messages and other statuses</a></li><li class="l2"><a href="#guests">Guests</a></li><li class="l2"><a href="#letting-admins-do-everything">Letting admins do everything</a></li><li class="l2"><a href="#rules-that-use-the-database">Rules that use the database</a></li><li class="l2"><a href="#authorizing-an-input-type">Authorizing an input type</a></li><li class="l2"><a href="#roles-and-permissions-in-policies">Roles and permissions in policies</a></li><li class="l2"><a href="#checking-something-other-than-a-user">Checking something other than a user</a></li><li class="l2"><a href="#in-views">In views</a></li><li class="l2"><a href="#testing">Testing</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing · Chyabrung</title>
+<meta name="description" content="Add chyabrung-testing as a dev-dependency (features db, auth).">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section" open><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing" class="active" aria-current="page">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Testing</h1>
+      <p>Add <code>chyabrung-testing</code> as a dev-dependency (features <code>db</code>, <code>auth</code>).</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line"><span class="k">use</span> chyabrung_testing::{test_db_with, <span class="t">TestClient</span>};
+</span><span class="line">
+</span><span class="line"><span class="m">#[chyabrung::test]</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">creating_a_post</span>() {
+</span><span class="line">    <span class="k">let</span> db = <span class="f">test_db_with</span>(&amp;my_app::<span class="f">migrator</span>()).<span class="k">await</span>;     <span class="c">// fresh in-memory SQLite, migrated</span>
+</span><span class="line">    <span class="k">let</span> c = <span class="t">TestClient</span>::<span class="f">new</span>(my_app::<span class="f">app</span>(db));
+</span><span class="line">
+</span><span class="line">    c.<span class="f">post</span>(<span class="s">&quot;/api/posts&quot;</span>)
+</span><span class="line">        .<span class="f">bearer</span>(&amp;token)
+</span><span class="line">        .<span class="f">json</span>(&amp;<span class="m">json!</span>({ <span class="s">&quot;title&quot;</span>: <span class="s">&quot;Hello&quot;</span>, <span class="s">&quot;body&quot;</span>: <span class="s">&quot;World&quot;</span> }))
+</span><span class="line">        .<span class="f">send</span>()
+</span><span class="line">        .<span class="k">await</span>
+</span><span class="line">        .<span class="f">assert_status</span>(<span class="n">201</span>)
+</span><span class="line">        .<span class="f">assert_json_path</span>(<span class="s">&quot;title&quot;</span>, <span class="s">&quot;Hello&quot;</span>);
+</span><span class="line">
+</span><span class="line">    c.<span class="f">post</span>(<span class="s">&quot;/api/posts&quot;</span>).<span class="f">json</span>(&amp;<span class="m">json!</span>({ <span class="s">&quot;title&quot;</span>: <span class="s">&quot;&quot;</span> })).<span class="f">send</span>().<span class="k">await</span>
+</span><span class="line">        .<span class="f">assert_invalid</span>(<span class="s">&quot;title&quot;</span>);                       <span class="c">// 422 with a field error</span>
+</span><span class="line">
+</span><span class="line">    c.<span class="f">get</span>(<span class="s">&quot;/&quot;</span>).<span class="f">html</span>().<span class="f">send</span>().<span class="k">await</span>.<span class="f">assert_ok</span>().<span class="f">assert_see</span>(<span class="s">&quot;Hello&quot;</span>);
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="running-tests"><a class="anchor" href="#running-tests">Running tests</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> test                     <span class="c"># every test</span>
+</span><span class="line"><span class="k">chy</span> test posts               <span class="c"># tests whose name contains &quot;posts&quot;</span>
+</span><span class="line"><span class="k">chy</span> test -- --nocapture      <span class="c"># also show what the tests print</span>
+</span><span class="line"><span class="k">chy</span> test --coverage          <span class="c"># how much of the code the tests cover</span>
+</span></code></pre></div>
+<p>Coverage needs two tools, installed once:</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">rustup</span> component add llvm-tools
+</span><span class="line"><span class="k">cargo</span> install cargo-llvm-cov
+</span></code></pre></div>
+<h2 id="requests"><a class="anchor" href="#requests">Requests</a></h2>
+<p>Requests run <strong>in-process</strong>: no ports and no network, so they take microseconds.</p>
+<p><code>#[chyabrung::test]</code> works like <code>#[tokio::test]</code>, and it also gives each test:</p>
+<ul>
+<li>its own empty memory cache, whatever <code>CACHE_STORE</code> says;</li>
+<li>its own clock. Move it forward with <code>travel</code> instead of sleeping:</li>
+</ul>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung_testing::travel;
+</span><span class="line">
+</span><span class="line"><span class="m">#[chyabrung::test]</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">reports_expire</span>() {
+</span><span class="line">    <span class="t">Cache</span>::<span class="f">put</span>(<span class="s">&quot;report&quot;</span>, <span class="n">1</span>, <span class="n">10</span>.<span class="f">minutes</span>()).<span class="k">await</span>.<span class="f">unwrap</span>();
+</span><span class="line">    <span class="f">travel</span>(<span class="n">11</span>.<span class="f">minutes</span>());
+</span><span class="line">    <span class="m">assert!</span>(<span class="t">Cache</span>::<span class="f">missing</span>(<span class="s">&quot;report&quot;</span>).<span class="k">await</span>.<span class="f">unwrap</span>());
+</span><span class="line">}
+</span></code></pre></div>
+<p>Time stands still after <code>travel</code>, until <code>travel_back()</code>. There are also
+<code>travel_to(time)</code>, <code>freeze_time()</code> and <code>freeze_second()</code>: see
+<a href="C:/Program%20Files/Git/chyabrung/docs/time#testing">Dates and times</a>.</p>
+<p>Arguments go to <code>tokio::test</code>: <code>#[chyabrung::test(flavor = "multi_thread")]</code>.</p>
+<h2 id="request-builder"><a class="anchor" href="#request-builder">Request builder</a></h2>
+<p><code>get</code>, <code>post</code>, <code>put</code>, <code>patch</code>, <code>delete</code>, then <code>.header(k, v)</code>, <code>.bearer(token)</code>,
+<code>.json(&amp;v)</code>, <code>.form(&amp;v)</code>, <code>.body(bytes)</code>, <code>.html()</code> (browser <code>Accept</code>),
+<code>.host("acme.example.com")</code> (tenancy), <code>.extension(value)</code>, and
+<code>.acting_as(identity)</code> (skip auth; for <code>Auth&lt;User&gt;</code> pass <code>Identity::new(user.id.to_string())</code>). Finish with <code>.send().await</code>.</p>
+<p>The client keeps a <strong>cookie jar</strong>, so sessions, flash messages and CSRF
+cookies carry across requests just like in a browser.</p>
+<h2 id="assertions"><a class="anchor" href="#assertions">Assertions</a></h2>
+<p><code>assert_status(code)</code>, <code>assert_ok()</code>, <code>assert_not_found()</code>, <code>assert_unauthorized()</code>,
+<code>assert_forbidden()</code>, <code>assert_see(text)</code>, <code>assert_dont_see(text)</code>,
+<code>assert_header(name, value)</code>, <code>assert_redirect(location)</code>, <code>assert_json(value)</code>,
+<code>assert_json_path("data.0.name", value)</code>, <code>assert_invalid(field)</code>,
+<code>assert_max_queries(n)</code> and <code>assert_no_repeated_queries()</code> (<a href="C:/Program%20Files/Git/chyabrung/docs/performance#in-tests">Performance</a>).
+On failure they print the response body. Read the body with <code>.text()</code>,
+<code>.json::&lt;T&gt;()</code> or <code>.header(name)</code>.</p>
+<h2 id="fakes"><a class="anchor" href="#fakes">Fakes</a></h2>
+<ul>
+<li>Database: <code>test_db()</code> / <code>test_db_with(&amp;migrator)</code>, plus <a href="C:/Program%20Files/Git/chyabrung/docs/migrations#factories">factories</a>.</li>
+<li>Mail: <code>Mailer::memory(..)</code>, then assert on <code>mailer.sent()</code>.</li>
+<li>Jobs: <code>Queue::memory()</code> (or a database queue on the test DB), then <code>worker.drain().await</code>.</li>
+<li>Cache: nothing to do; <code>#[chyabrung::test]</code> gives each test an empty one.</li>
+<li>Requests to other services: <code>client::fake()</code>, then <code>http.assert_sent(..)</code> (<a href="C:/Program%20Files/Git/chyabrung/docs/http-client#testing">HTTP client</a>).</li>
+<li>Storage: <code>storage::fake("public")</code>, then <code>disk.assert_exists(path).await</code> (<a href="C:/Program%20Files/Git/chyabrung/docs/storage#testing">File storage</a>).</li>
+<li>File uploads: <code>.attach("avatar", TestFile::image("me.png"))</code> and <code>.field("title", "Hi")</code> on a request.</li>
+<li>Time-sensitive JWTs: <code>Jwt::new(secret)?.ttl(..)</code>.</li>
+</ul>
+<h2 id="real-servers"><a class="anchor" href="#real-servers">Real servers</a></h2>
+<p>For protocol-level tests (WebSockets, HTTP/2), serve on an ephemeral port:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> listener = tokio::net::<span class="t">TcpListener</span>::<span class="f">bind</span>(<span class="s">&quot;127.0.0.1:0&quot;</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> addr = listener.<span class="f">local_addr</span>()?;
+</span><span class="line">tokio::<span class="f">spawn</span>(chyabrung::<span class="f">serve</span>(listener, app.<span class="f">into_service</span>()?, shutdown_future));
+</span></code></pre></div>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/tenancy"><span>Previous</span>Multi-tenancy</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/benchmarks"><span>Next</span>Benchmarks</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/testing.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#running-tests">Running tests</a></li><li class="l2"><a href="#requests">Requests</a></li><li class="l2"><a href="#request-builder">Request builder</a></li><li class="l2"><a href="#assertions">Assertions</a></li><li class="l2"><a href="#fakes">Fakes</a></li><li class="l2"><a href="#real-servers">Real servers</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

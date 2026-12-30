@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deployment · Chyabrung</title>
+<meta name="description" content="Every target does the same things in the same order:">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section" open><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment" class="active" aria-current="page">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Deployment</h1>
+      <div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> deploy                        <span class="c"># the target in chyabrung.toml, or docker</span>
+</span><span class="line"><span class="k">chy</span> deploy --target <span class="k">docker</span>        <span class="c"># containers on this machine, or an image for a registry</span>
+</span><span class="line"><span class="k">chy</span> deploy --target vps           <span class="c"># your own server: systemd, Nginx, HTTPS</span>
+</span><span class="line"><span class="k">chy</span> deploy --target aws           <span class="c"># Amazon ECS: load balancer, HTTPS, auto scaling</span>
+</span><span class="line"><span class="k">chy</span> deploy --target cloudflare    <span class="c"># Cloudflare Containers behind a Worker</span>
+</span><span class="line">
+</span><span class="line"><span class="k">chy</span> deploy --dry-run              <span class="c"># show the commands and files, change nothing</span>
+</span><span class="line"><span class="k">chy</span> deploy:releases               <span class="c"># list the releases you can go back to</span>
+</span><span class="line"><span class="k">chy</span> deploy:rollback               <span class="c"># go back to the one before</span>
+</span></code></pre></div>
+<p>Every target does the same things in the same order:</p>
+<ol>
+<li><strong>Check the settings</strong> in <code>.env.production</code>. Nothing is deployed while
+something in it cannot work.</li>
+<li><strong>Build for production</strong>: optimized across crates (<code>lto</code>, one codegen
+unit), without debug symbols, with minified CSS and compiled Rust scripts.
+A <code>[profile.release]</code> in your <code>Cargo.toml</code> replaces these settings.</li>
+<li><strong>Run the new migrations</strong>, once, with the new version.</li>
+<li><strong>Start the new version</strong> next to the old one and wait for its
+<a href="#health-check">health check</a>. (Docker on this machine replaces the
+container instead, so it is away for a moment.)</li>
+<li><strong>Switch visitors over</strong>, then stop the old version once its requests are
+done. If the new version is not healthy, the old one stays or comes back.</li>
+</ol>
+<p>Each deploy is a <em>release</em> named after its time, such as <code>20261229101500</code>.
+The last five are kept.</p>
+<p>To choose the target once, put it in <code>chyabrung.toml</code>:</p>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[deploy]
+</span><span class="line">target = <span class="s">&quot;vps&quot;</span>
+</span><span class="line">env_file = <span class="s">&quot;.env.production&quot;</span>     <span class="c"># default</span>
+</span><span class="line">keep = <span class="n">5</span>                         <span class="c"># releases kept for a rollback</span>
+</span></code></pre></div>
+<h2 id="production-settings"><a class="anchor" href="#production-settings">Production settings</a></h2>
+<p>The first deploy creates <code>.env.production</code> from your <code>.env.example</code>, with a
+new <code>APP_KEY</code>, and adds it to <code>.gitignore</code>. Fill in your mail server, API keys
+and so on, and keep a copy in a password manager: without the <code>APP_KEY</code>,
+users are logged out and encrypted values are lost.</p>
+<p><code>chy deploy</code> stops when:</p>
+<ul>
+<li><code>APP_ENV</code> is not <code>production</code>, or <code>APP_KEY</code> is missing or too short;</li>
+<li>the database can't work: a driver the app is built without, an SQLite file
+on a target that wipes its disk (AWS, Cloudflare), or <code>localhost</code> where
+that means the container itself.</li>
+</ul>
+<p>It warns when a setting of <code>.env.example</code> is missing, when emails only go to
+the log, and when uploads or the cache are on a disk that is wiped.
+<code>APP_HOST</code> and <code>APP_PORT</code> are set by the target.</p>
+<h2 id="docker"><a class="anchor" href="#docker">Docker</a></h2>
+<p>Needs <a href="https://docs.docker.com/get-docker/">Docker</a> with Compose 2.24 or newer.</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> deploy --target <span class="k">docker</span>
+</span></code></pre></div>
+<p>Writes the <code>Dockerfile</code>, <code>.dockerignore</code> and <code>docker-compose.yml</code> if they are
+missing (as <a href="C:/Program%20Files/Git/chyabrung/docs/cli#docker"><code>chy docker</code></a> does), builds the image, and starts
+it with the services your app uses: PostgreSQL with the <code>postgres</code> feature,
+Redis with the <code>redis</code> feature, otherwise an SQLite file in a volume. Set
+<code>DATABASE_URL</code> (or <code>DB_HOST</code>) to use a database elsewhere. Then open <a href="http://localhost:8000">http://localhost:8000</a>
+(<code>PORT</code> in <code>.env.production</code> changes the port).</p>
+<p>To build an image for Kubernetes or another host, name a registry you are
+logged in to. The image is pushed instead of started:</p>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[deploy.docker]
+</span><span class="line">registry = <span class="s">&quot;ghcr.io/me/shop&quot;</span>
+</span></code></pre></div>
+<h2 id="your-own-server"><a class="anchor" href="#your-own-server">Your own server</a></h2>
+<p>Needs an Ubuntu or Debian server you can reach with an SSH key. For HTTPS,
+first point your domain at it.</p>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[deploy.vps]
+</span><span class="line">host = <span class="s">&quot;203.0.113.10&quot;</span>
+</span><span class="line">domain = <span class="s">&quot;shop.example.com&quot;</span>      <span class="c"># HTTPS needs the domain</span>
+</span><span class="line">email = <span class="s">&quot;you@example.com&quot;</span>        <span class="c"># for Let's Encrypt</span>
+</span></code></pre></div>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> deploy --target vps
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Setting</th><th>Default</th><th></th></tr></thead><tbody>
+<tr><td><code>user</code></td><td><code>root</code></td><td>or a user who can run <code>sudo</code> without a password</td></tr>
+<tr><td><code>path</code></td><td><code>/opt/&lt;app&gt;</code></td><td></td></tr>
+<tr><td><code>port</code></td><td><code>8000</code></td><td>the app uses this port and the next one, behind Nginx</td></tr>
+<tr><td><code>build</code></td><td><code>remote</code></td><td><code>local</code> compiles on your computer instead</td></tr>
+<tr><td><code>triple</code></td><td></td><td>cross-compile target of local builds, e.g. <code>x86_64-unknown-linux-gnu</code></td></tr>
+</tbody></table>
+</div>
+<p>The first deploy installs what is missing (Nginx, Certbot, Rust, a C
+compiler). The app runs as its own system user, never as root, and can write
+only <code>storage/</code> and <code>database/</code>, which are shared by all releases. Files
+written anywhere else are gone after the next deploy.</p>
+<p>The new version starts on the second port, and Nginx switches when it is
+healthy, so no visitor sees an error. Both versions run for a moment, so
+migrations should not break the old one (see <a href="#migrations">Migrations</a>).</p>
+<p>Look at the logs with <code>journalctl -u 'shop@*' -f</code> on the server.</p>
+<p>Without an <code>.env.production</code> on your computer, the server keeps the settings
+it has.</p>
+<h2 id="aws"><a class="anchor" href="#aws">AWS</a></h2>
+<p>Needs Docker and the <a href="https://aws.amazon.com/cli/">AWS command line tool</a>,
+logged in, and a PostgreSQL or MySQL database the app can reach (for example
+Amazon RDS).</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> deploy --target aws
+</span></code></pre></div>
+<p>This uses Amazon ECS Express Mode. The first deploy creates an ECR repository,
+two IAM roles, a log group and the service, and AWS adds the load balancer
+and an HTTPS address. <strong>These cost money while they exist.</strong> Your settings are
+stored encrypted in SSM Parameter Store under <code>/chyabrung/&lt;app&gt;/</code>.</p>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[deploy.aws]                     <span class="c"># everything is optional</span>
+</span><span class="line">region = <span class="s">&quot;eu-west-1&quot;</span>             <span class="c"># default: the region of the `aws` tool</span>
+</span><span class="line">cpu = <span class="s">&quot;256&quot;</span>                      <span class="c"># 1024 is one CPU</span>
+</span><span class="line">memory = <span class="s">&quot;512&quot;</span>                   <span class="c"># MB</span>
+</span><span class="line">min = <span class="n">1</span>                          <span class="c"># instances</span>
+</span><span class="line">max = <span class="n">3</span>
+</span><span class="line">subnets = [<span class="s">&quot;subnet-...&quot;</span>]         <span class="c"># default: the default network</span>
+</span><span class="line">security_groups = [<span class="s">&quot;sg-...&quot;</span>]
+</span><span class="line">task_role = <span class="s">&quot;arn:aws:iam::...:role/shop&quot;</span>   <span class="c"># what the app may use, e.g. S3</span>
+</span></code></pre></div>
+<p><code>cpu</code>, <code>memory</code>, <code>min</code>, <code>max</code>, the network and the role apply when the service
+is created. Migrations run as a separate task in the same network as the app.
+The disk is wiped on every deploy: keep uploads on <a href="C:/Program%20Files/Git/chyabrung/docs/storage">S3</a>.</p>
+<p>To remove everything: <code>aws ecs delete-express-gateway-service</code>, then delete
+the ECR repository, the parameters and the roles.</p>
+<h2 id="cloudflare"><a class="anchor" href="#cloudflare">Cloudflare</a></h2>
+<p>Needs Docker, <a href="https://nodejs.org">Node.js</a>, a Cloudflare plan with
+Containers (<code>npx wrangler login</code> once), and a database that is reachable from
+the internet.</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> deploy --target cloudflare
+</span></code></pre></div>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[deploy.cloudflare]              <span class="c"># everything is optional</span>
+</span><span class="line">domain = <span class="s">&quot;shop.example.com&quot;</span>      <span class="c"># default: a workers.dev address</span>
+</span><span class="line">instance = <span class="s">&quot;basic&quot;</span>               <span class="c"># lite, basic, standard-1 to standard-4</span>
+</span><span class="line">instances = <span class="n">1</span>
+</span><span class="line">sleep_after = <span class="n">10</span>                 <span class="c"># minutes without a request</span>
+</span><span class="line">account_id = <span class="s">&quot;...&quot;</span>               <span class="c"># needed with several accounts</span>
+</span></code></pre></div>
+<p>The first deploy writes <code>deploy/cloudflare/worker.js</code>, which starts the
+container and passes requests on, and <code>wrangler.json</code>, which remembers the
+releases. Commit both; you may edit them. Settings are uploaded as encrypted
+Worker secrets.</p>
+<ul>
+<li>A container sleeps when nobody visits, and the next visitor waits while it
+starts. Background jobs and schedules stop too, so run those elsewhere.</li>
+<li>Migrations run in Docker on your computer.</li>
+<li>The disk is wiped on every start: keep uploads on S3 or R2.</li>
+</ul>
+<h2 id="health-check"><a class="anchor" href="#health-check">Health check</a></h2>
+<p>Every app answers <code>GET /_chy/health</code>:</p>
+<div class="code"><span class="lang">json</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">{ <span class="s">&quot;status&quot;</span>: <span class="s">&quot;ok&quot;</span>, <span class="s">&quot;checks&quot;</span>: { <span class="s">&quot;database&quot;</span>: <span class="s">&quot;ok&quot;</span> } }
+</span></code></pre></div>
+<p>The status is <code>200</code> when all checks pass and <code>503</code> when one fails. The
+database from <code>Db::connect_env()</code> is checked without any setup. Add your own
+checks for what the app cannot work without:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">search</span>() -&gt; <span class="t">Result</span>&lt;()&gt; {
+</span><span class="line">    client::<span class="f">get</span>(<span class="s">&quot;http://search:7700/health&quot;</span>).<span class="f">send</span>().<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(())
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">health_check</span>(<span class="s">&quot;search&quot;</span>, search)
+</span></code></pre></div>
+<p>A check that takes more than 3 seconds has failed, and results are reused for
+a second. Reasons go to the log, never into the response. The health check is
+answered before middleware and during <code>chy down</code>. On AWS, the load balancer
+also uses it while the app runs and replaces instances that fail it, so don't
+add checks for things the app can do without.</p>
+<h2 id="migrations"><a class="anchor" href="#migrations">Migrations</a></h2>
+<p>A deploy runs pending migrations before the new version starts. If one fails,
+the deploy stops and the old version stays live.</p>
+<p>The old version keeps running while the database already has the new tables.
+Add columns and tables first, and drop old ones in a later deploy, when no
+running version uses them.</p>
+<h2 id="rollback"><a class="anchor" href="#rollback">Rollback</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> deploy:rollback                         <span class="c"># the release before the live one</span>
+</span><span class="line"><span class="k">chy</span> deploy:rollback --to <span class="n">20261229101500</span>
+</span><span class="line"><span class="k">chy</span> deploy:rollback --migrations <span class="n">1</span>          <span class="c"># also undo the last batch of migrations</span>
+</span></code></pre></div>
+<p>A rollback starts the older release, waits until it is healthy, and removes
+the release it replaces, so the next rollback never lands on it. The database
+is left alone unless you pass <code>--migrations</code>: one batch is what one deploy
+migrated. Undoing a migration can delete data.</p>
+<p>With <code>[deploy.docker] registry</code>, start an older tag where the image runs.</p>
+<h2 id="graceful-shutdown"><a class="anchor" href="#graceful-shutdown">Graceful shutdown</a></h2>
+<p>On <code>SIGTERM</code> or Ctrl-C the app takes no new connections and finishes the
+requests it has, for up to 30 seconds (<code>App::shutdown_timeout</code>). Your server
+and Docker wait 35 seconds before they force it to stop. Job workers finish
+the jobs they are running when <code>main</code> waits for them:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> worker = tokio::<span class="f">spawn</span>(<span class="f">worker</span>(queue).<span class="f">run_until</span>(chyabrung::<span class="f">shutdown_signal</span>()));
+</span><span class="line">app.<span class="f">serve</span>().<span class="k">await</span>;
+</span><span class="line"><span class="k">let</span> _ = worker.<span class="k">await</span>;
+</span></code></pre></div>
+<h2 id="production-checklist"><a class="anchor" href="#production-checklist">Production checklist</a></h2>
+<ul>
+<li><code>secure_headers().hsts(31_536_000)</code> once HTTPS works.</li>
+<li><code>TRUST_PROXY</code> tells rate limits where to find a visitor's address. <code>chy deploy</code>
+sets it for the <code>vps</code>, <code>cloudflare</code> and <code>aws</code> targets. Behind a proxy of your
+own, set it to the header that proxy always writes: <code>x-real-ip</code> or
+<code>x-forwarded-for</code>. Leave it out when visitors reach the app directly, or they
+can fake their address.</li>
+<li>JWTs use a key derived from <code>APP_KEY</code>; set <code>JWT_SECRET</code> only for a separate secret.</li>
+<li>Use PostgreSQL or MySQL with more than one instance; SQLite is fine on a single server.</li>
+<li>Logs are JSON in production, on standard output.</li>
+</ul>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/cli"><span>Previous</span>The chy CLI</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/performance"><span>Next</span>Performance</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/deployment.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#production-settings">Production settings</a></li><li class="l2"><a href="#docker">Docker</a></li><li class="l2"><a href="#your-own-server">Your own server</a></li><li class="l2"><a href="#aws">AWS</a></li><li class="l2"><a href="#cloudflare">Cloudflare</a></li><li class="l2"><a href="#health-check">Health check</a></li><li class="l2"><a href="#migrations">Migrations</a></li><li class="l2"><a href="#rollback">Rollback</a></li><li class="l2"><a href="#graceful-shutdown">Graceful shutdown</a></li><li class="l2"><a href="#production-checklist">Production checklist</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

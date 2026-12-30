@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API tokens · Chyabrung</title>
+<meta name="description" content="Users make a token for each script or app that acts for them, give it a name,and revoke it when they no longer need it. Revoking works at once, unlike aJWT, whi">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section" open><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens" class="active" aria-current="page">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>API tokens</h1>
+      <p>Users make a token for each script or app that acts for them, give it a name,
+and revoke it when they no longer need it. Revoking works at once, unlike a
+<a href="C:/Program%20Files/Git/chyabrung/docs/auth#jwt">JWT</a>, which stays valid until it expires.</p>
+<h2 id="add-it-to-your-app"><a class="anchor" href="#add-it-to-your-app">Add it to your app</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> make:api-tokens
+</span><span class="line"><span class="k">chy</span> db:migrate
+</span></code></pre></div>
+<p>This needs the <code>auth</code> feature and a database. Apps with pages get
+<code>/settings/api-tokens</code>; apps with only controllers get an <code>ApiTokenController</code>.
+The command prints the lines it could not add itself.</p>
+<p>Your app accepts the tokens with one line. The function turns your user into an
+<code>Identity</code>, the same one you use at login:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">middleware</span>(<span class="f">authenticate</span>().<span class="f">jwt</span>(jwt).<span class="f">api_tokens</span>(<span class="t">User</span>::identity))
+</span></code></pre></div>
+<p>Without JWTs, leave out <code>.jwt(jwt)</code>. Clients send the token as a header:</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">curl</span> -H <span class="s">&quot;Authorization: Bearer chy_...&quot;</span> https://example.com/api/me
+</span></code></pre></div>
+<p><code>user: Auth</code>, <code>Auth&lt;User&gt;</code>, guards and policies work as they do after a login.
+The user is loaded for each request, so a changed role or a deleted account
+counts right away.</p>
+<h2 id="making-and-revoking"><a class="anchor" href="#making-and-revoking">Making and revoking</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> new = <span class="t">ApiToken</span>::<span class="f">create</span>(user.id, <span class="s">&quot;My laptop&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">new.token                                        <span class="c">// &quot;chy_...&quot;: show it now, it cannot be read again</span>
+</span><span class="line">
+</span><span class="line"><span class="t">ApiToken</span>::<span class="f">create</span>(user.id, <span class="s">&quot;Backups&quot;</span>)
+</span><span class="line">    .<span class="f">permissions</span>([<span class="s">&quot;posts.read&quot;</span>])
+</span><span class="line">    .<span class="f">expires_in</span>(<span class="n">90</span>.<span class="f">days</span>())
+</span><span class="line">    .<span class="k">await</span>?;
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Method</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>ApiToken::create(user_id, name)</code></td><td>makes a token</td></tr>
+<tr><td><code>ApiToken::list(user_id)</code></td><td>the user's tokens: <code>id</code>, <code>name</code>, <code>permissions</code>, <code>last_used_at</code>, <code>expires_at</code>, <code>created_at</code></td></tr>
+<tr><td><code>ApiToken::revoke(user_id, id)</code></td><td>revokes one; <code>404</code> when it is not this user's</td></tr>
+<tr><td><code>ApiToken::revoke_all(user_id)</code></td><td>revokes all, e.g. after a password change</td></tr>
+</tbody></table>
+</div><h2 id="permissions"><a class="anchor" href="#permissions">Permissions</a></h2>
+<p>A token without <code>permissions</code> may do everything its owner may. A limited token
+passes <code>require_permission("posts.read")</code> and <code>user.has_permission("posts.read")</code>
+only when the token <strong>and</strong> its owner have the permission. <code>posts.*</code> works too.</p>
+<p>A limited token has no roles, so <code>require_role("admin")</code> refuses it. Two checks
+do not look at the token's permissions: <code>require_auth()</code>, and
+<a href="C:/Program%20Files/Git/chyabrung/docs/authorization">policies</a>, which only see your <code>User</code>. Add
+<code>require_permission(...)</code> to the routes that a limited token must not reach.</p>
+<p><code>require_login()</code> refuses every API token. Use it for routes that change the
+account, such as the ones that make tokens; the generated routes have it.</p>
+<p>In a handler, <code>user.token</code> is <code>Some</code> when the request came with an API token.</p>
+<h2 id="security"><a class="anchor" href="#security">Security</a></h2>
+<ul>
+<li>Only a hash of each token is stored.</li>
+<li>An unknown or revoked token gets <code>401</code> with the code <code>invalid_token</code>, an
+expired one <code>token_expired</code>.</li>
+<li>Every token starts with <code>chy_</code>, so tools that look for leaked secrets can find it.</li>
+</ul>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/auth"><span>Previous</span>Authentication and security</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/authorization"><span>Next</span>Authorization</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/api-tokens.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#add-it-to-your-app">Add it to your app</a></li><li class="l2"><a href="#making-and-revoking">Making and revoking</a></li><li class="l2"><a href="#permissions">Permissions</a></li><li class="l2"><a href="#security">Security</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

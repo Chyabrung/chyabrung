@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requests and extractors · Chyabrung</title>
+<meta name="description" content="Handler arguments are extractors. All but the last implementFromRequestParts; the last may consume the body (FromRequest).">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section" open><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors" class="active" aria-current="page">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Requests and extractors</h1>
+      <p>Handler arguments are extractors. All but the last implement
+<code>FromRequestParts</code>; the last may consume the body (<code>FromRequest</code>).</p>
+<div class="table"><table><thead><tr><th>extractor</th><th>gives you</th><th>failure</th></tr></thead><tbody>
+<tr><td><code>Path&lt;T&gt;</code></td><td>typed path params</td><td>400</td></tr>
+<tr><td><code>Query&lt;T&gt;</code></td><td>typed query string; blank values are <code>None</code></td><td>400</td></tr>
+<tr><td><code>Json&lt;T&gt;</code></td><td>JSON body (<code>Content-Type: application/json</code>)</td><td>415 / 400 (syntax) / 422 (shape) / 413</td></tr>
+<tr><td><code>Form&lt;T&gt;</code></td><td>URL-encoded body (or query for GET); blank values are <code>None</code>, a ticked checkbox is <code>true</code></td><td>415 / 422</td></tr>
+<tr><td><code>Multipart</code></td><td><code>multipart/form-data</code> fields and files</td><td>400 / 413</td></tr>
+<tr><td><code>State&lt;T&gt;</code></td><td>app state from <code>App::state(value)</code></td><td>500 (not registered)</td></tr>
+<tr><td><code>Extension&lt;T&gt;</code></td><td>values inserted by middleware</td><td>500</td></tr>
+<tr><td><code>Headers</code> / <code>HeaderMap</code></td><td>request headers</td><td>—</td></tr>
+<tr><td><code>Cookies</code></td><td>request cookies</td><td>—</td></tr>
+<tr><td><code>Method</code>, <code>Uri</code>, <code>MatchedPath</code>, <code>ConnectInfo</code></td><td>request metadata</td><td>—</td></tr>
+<tr><td><code>UrlFor</code></td><td>URL generation for named routes</td><td>—</td></tr>
+<tr><td><code>String</code>, <code>Bytes</code>, <code>Body</code>, <code>Request</code></td><td>raw body / request</td><td>413</td></tr>
+<tr><td>a <code>#[derive(Validate)]</code> type, e.g. <code>input: PostRequest</code></td><td>the request input (query for <code>GET</code>, JSON or form body otherwise), validated; may hold an <code>UploadedFile</code></td><td>422</td></tr>
+<tr><td>a <code>#[model]</code> type, e.g. <code>post: Post</code></td><td>the row named by <code>{post}</code> or <code>{id}</code> in the URL</td><td>404</td></tr>
+<tr><td><code>Db</code>, <code>Jwt</code>, <code>Mailer</code>, <code>Queue</code>, <code>OAuth</code></td><td>the one registered with <code>.state(...)</code></td><td>500</td></tr>
+<tr><td><code>Option&lt;T&gt;</code></td><td><code>None</code> instead of an error</td><td>—</td></tr>
+<tr><td><code>Result&lt;T&gt;</code></td><td>the error, to handle yourself</td><td>—</td></tr>
+<tr><td><code>Auth&lt;User&gt;</code> (auth, db)</td><td>the logged-in user as your model</td><td>401</td></tr>
+<tr><td><code>Auth</code>, <code>Session</code>, <code>CsrfToken</code> (auth)</td><td>identity, session, CSRF token</td><td>401 / 500</td></tr>
+<tr><td><code>Tenant</code>, <code>TenantDb</code> (tenancy)</td><td>current tenant, scoped DB</td><td>404</td></tr>
+<tr><td><code>WebSocketUpgrade</code></td><td>WebSocket handshake</td><td>400</td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Search</span> { q: <span class="t">String</span>, page: <span class="t">Option</span>&lt;u32&gt; }
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">search</span>(db: <span class="t">Db</span>, headers: <span class="t">Headers</span>, <span class="t">Query</span>(s): <span class="t">Query</span>&lt;<span class="t">Search</span>&gt;) -&gt; <span class="t">Result</span>&lt;<span class="t">Json</span>&lt;<span class="t">Vec</span>&lt;<span class="t">Post</span>&gt;&gt;&gt; {
+</span><span class="line">    <span class="k">let</span> ua = headers.<span class="f">get</span>(<span class="s">&quot;user-agent&quot;</span>).<span class="f">unwrap_or</span>(<span class="s">&quot;?&quot;</span>);
+</span><span class="line">    tracing::<span class="m">info!</span>(%ua, <span class="s">&quot;search&quot;</span>);
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Json</span>(<span class="t">Post</span>::<span class="f">query</span>().<span class="f">where_like</span>(<span class="s">&quot;title&quot;</span>, <span class="m">format!</span>(<span class="s">&quot;%{}%&quot;</span>, s.q)).<span class="f">get</span>().<span class="k">await</span>?))
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="body-limits"><a class="anchor" href="#body-limits">Body limits</a></h2>
+<p>Buffering extractors read at most 2 MiB by default; larger bodies get <code>413</code>.
+Change it with <code>App::body_limit(10 * 1024 * 1024)</code>.</p>
+<h2 id="file-uploads"><a class="anchor" href="#file-uploads">File uploads</a></h2>
+<p>Put an <code>UploadedFile</code> in an input type. The form is sent as
+<code>multipart/form-data</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">NewPost</span> {
+</span><span class="line">    <span class="m">#[validate(required)]</span>
+</span><span class="line">    title: <span class="t">String</span>,
+</span><span class="line">    <span class="m">#[validate(image, max_kilobytes = 2048)]</span>
+</span><span class="line">    cover: <span class="t">Option</span>&lt;<span class="t">UploadedFile</span>&gt;,
+</span><span class="line">    <span class="m">#[serde(default)]</span>
+</span><span class="line">    photos: <span class="t">Vec</span>&lt;<span class="t">UploadedFile</span>&gt;,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">store</span>(input: <span class="t">NewPost</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Redirect</span>&gt; {
+</span><span class="line">    <span class="k">if</span> <span class="k">let</span> <span class="k">Some</span>(cover) = &amp;input.cover {
+</span><span class="line">        cover.<span class="f">store</span>(<span class="s">&quot;covers&quot;</span>).<span class="f">disk</span>(<span class="s">&quot;public&quot;</span>).<span class="k">await</span>?;     <span class="c">// needs the `storage` feature</span>
+</span><span class="line">    }
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Redirect</span>::<span class="f">to</span>(<span class="s">&quot;/posts&quot;</span>))
+</span><span class="line">}
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Method</th><th>Gives you</th></tr></thead><tbody>
+<tr><td><code>size()</code>, <code>bytes()</code></td><td>the size in bytes, the contents</td></tr>
+<tr><td><code>extension()</code>, <code>mime_type()</code>, <code>is_image()</code></td><td>what the file is, told by its contents</td></tr>
+<tr><td><code>client_name()</code>, <code>client_mime_type()</code></td><td>what the visitor's browser says; don't trust it</td></tr>
+</tbody></table>
+</div>
+<p>See <a href="C:/Program%20Files/Git/chyabrung/docs/storage#file-uploads">File storage</a> for saving files. The whole form is
+held in memory and must fit in the body limit. For large files, take <code>Multipart</code>
+and stream them:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">upload</span>(<span class="k">mut</span> form: <span class="t">Multipart</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">String</span>&gt; {
+</span><span class="line">    <span class="k">while</span> <span class="k">let</span> <span class="k">Some</span>(field) = form.<span class="f">next_field</span>().<span class="k">await</span>? {
+</span><span class="line">        <span class="k">if</span> field.<span class="f">file_name</span>().<span class="f">is_some</span>() {
+</span><span class="line">            storage::<span class="f">write_stream</span>(<span class="s">&quot;videos/1.mp4&quot;</span>, field).<span class="k">await</span>?;
+</span><span class="line">            <span class="k">return</span> <span class="k">Ok</span>(<span class="s">&quot;saved&quot;</span>.<span class="f">into</span>());
+</span><span class="line">        }
+</span><span class="line">        <span class="k">let</span> _text = field.<span class="f">text</span>().<span class="k">await</span>?;          <span class="c">// a normal form field</span>
+</span><span class="line">    }
+</span><span class="line">    <span class="k">Err</span>(<span class="t">Error</span>::<span class="f">bad_request</span>(<span class="s">&quot;no file&quot;</span>))
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="cookies"><a class="anchor" href="#cookies">Cookies</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">prefs</span>(cookies: <span class="t">Cookies</span>) -&gt; (<span class="t">Cookie</span>, <span class="t">String</span>) {
+</span><span class="line">    <span class="k">let</span> theme = cookies.<span class="f">get</span>(<span class="s">&quot;theme&quot;</span>).<span class="f">unwrap_or</span>(<span class="s">&quot;light&quot;</span>).<span class="f">to_string</span>();
+</span><span class="line">    (<span class="t">Cookie</span>::<span class="f">new</span>(<span class="s">&quot;seen&quot;</span>, <span class="s">&quot;1&quot;</span>).<span class="f">http_only</span>(<span class="k">true</span>).<span class="f">max_age</span>(<span class="t">Duration</span>::<span class="f">from_secs</span>(<span class="n">86400</span>)), theme)
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>Cookie::removal("name")</code> deletes a cookie. Signed, server-verified data
+belongs in the <a href="C:/Program%20Files/Git/chyabrung/docs/auth">session</a>.</p>
+<h2 id="writing-your-own-extractor"><a class="anchor" href="#writing-your-own-extractor">Writing your own extractor</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">struct</span> <span class="t">ApiVersion</span>(u8);
+</span><span class="line">
+</span><span class="line"><span class="k">impl</span> <span class="t">FromRequestParts</span> <span class="k">for</span> <span class="t">ApiVersion</span> {
+</span><span class="line">    <span class="k">async</span> <span class="k">fn</span> <span class="f">from_request_parts</span>(parts: &amp;<span class="k">mut</span> http::request::<span class="t">Parts</span>) -&gt; <span class="t">Result</span>&lt;<span class="k">Self</span>&gt; {
+</span><span class="line">        <span class="k">let</span> v = parts.headers.<span class="f">get</span>(<span class="s">&quot;x-api-version&quot;</span>).<span class="f">and_then</span>(|v| v.<span class="f">to_str</span>().<span class="f">ok</span>()).<span class="f">unwrap_or</span>(<span class="s">&quot;1&quot;</span>);
+</span><span class="line">        v.<span class="f">parse</span>().<span class="f">map</span>(<span class="t">ApiVersion</span>).<span class="f">map_err</span>(|_| <span class="t">Error</span>::<span class="f">bad_request</span>(<span class="s">&quot;bad X-Api-Version&quot;</span>))
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/middleware"><span>Previous</span>Middleware</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/validation"><span>Next</span>Validation</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/extractors.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#body-limits">Body limits</a></li><li class="l2"><a href="#file-uploads">File uploads</a></li><li class="l2"><a href="#cookies">Cookies</a></li><li class="l2"><a href="#writing-your-own-extractor">Writing your own extractor</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

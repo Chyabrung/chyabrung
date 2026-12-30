@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migrations, seeders and factories · Chyabrung</title>
+<meta name="description" content="A migration is one file in migrations/ with two functions: up makes achange to the database and down undoes it.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section" open><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations" class="active" aria-current="page">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Migrations, seeders and factories</h1>
+      <h2 id="migrations"><a class="anchor" href="#migrations">Migrations</a></h2>
+<p>A migration is one file in <code>migrations/</code> with two functions: <code>up</code> makes a
+change to the database and <code>down</code> undoes it.</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> make:migration create_posts_table
+</span><span class="line"><span class="c"># migrations/20261128103000_create_posts_table.rs</span>
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::db::<span class="t">Schema</span>;
+</span><span class="line">
+</span><span class="line"><span class="c">/// Run the migration: create the `posts` table.</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">up</span>(schema: &amp;<span class="k">mut</span> <span class="t">Schema</span>) {
+</span><span class="line">    schema.<span class="f">create</span>(<span class="s">&quot;posts&quot;</span>, |table| {
+</span><span class="line">        table.<span class="f">id</span>();                                                       <span class="c">// auto-increment primary key</span>
+</span><span class="line">        table.<span class="f">foreign_id</span>(<span class="s">&quot;user_id&quot;</span>).<span class="f">constrained</span>().<span class="f">cascade_on_delete</span>();    <span class="c">// users.id</span>
+</span><span class="line">        table.<span class="f">string</span>(<span class="s">&quot;title&quot;</span>);
+</span><span class="line">        table.<span class="f">string_len</span>(<span class="s">&quot;slug&quot;</span>, <span class="n">120</span>).<span class="f">unique</span>();
+</span><span class="line">        table.<span class="f">text</span>(<span class="s">&quot;body&quot;</span>);
+</span><span class="line">        table.<span class="f">boolean</span>(<span class="s">&quot;published&quot;</span>).<span class="f">default</span>(<span class="k">false</span>);
+</span><span class="line">        table.<span class="f">integer</span>(<span class="s">&quot;views&quot;</span>).<span class="f">default</span>(<span class="n">0</span>);
+</span><span class="line">        table.<span class="f">json</span>(<span class="s">&quot;meta&quot;</span>).<span class="f">nullable</span>();
+</span><span class="line">        table.<span class="f">timestamps</span>();                                               <span class="c">// created_at, updated_at</span>
+</span><span class="line">        table.<span class="f">soft_deletes</span>();                                             <span class="c">// deleted_at</span>
+</span><span class="line">        table.<span class="f">unique_on</span>(&amp;[<span class="s">&quot;user_id&quot;</span>, <span class="s">&quot;slug&quot;</span>]);
+</span><span class="line">    });
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="c">/// Reverse the migration.</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">down</span>(schema: &amp;<span class="k">mut</span> <span class="t">Schema</span>) {
+</span><span class="line">    schema.<span class="f">drop_if_exists</span>(<span class="s">&quot;posts&quot;</span>);
+</span><span class="line">}
+</span></code></pre></div>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> db:migrate            <span class="c"># apply pending migrations (one batch)</span>
+</span><span class="line"><span class="k">chy</span> db:status             <span class="c"># applied and pending, with batch numbers</span>
+</span><span class="line"><span class="k">chy</span> db:rollback           <span class="c"># undo the last batch: runs `down` (--step 2 for more)</span>
+</span><span class="line"><span class="k">chy</span> db:refresh            <span class="c"># roll back everything with `down`, migrate again</span>
+</span><span class="line"><span class="k">chy</span> db:fresh              <span class="c"># drop every table, migrate again</span>
+</span></code></pre></div>
+<p><code>db:refresh</code> and <code>db:fresh</code> delete all data. When <code>APP_ENV</code> is <code>production</code> they
+stop unless you add <code>--force</code>. <code>db:fresh</code> also drops tables that no migration
+made, and works when a <code>down</code> is missing or broken.</p>
+<p>The app also applies pending migrations when it starts, so <code>chy dev</code> keeps
+the database up to date.</p>
+<p>The schema builder writes the right SQL for the database in <code>.env</code>
+(<code>DB_CONNECTION</code>), so the same migrations run on PostgreSQL, MySQL and SQLite.</p>
+<h3 id="generating-migrations"><a class="anchor" href="#generating-migrations">Generating migrations</a></h3>
+<div class="table"><table><thead><tr><th>Command</th><th>Writes</th></tr></thead><tbody>
+<tr><td><code>chy make:migration create_posts_table</code></td><td><code>schema.create("posts", ...)</code> with <code>id</code>, <code>name</code> and timestamps</td></tr>
+<tr><td><code>chy make:migration add_bio_to_users_table</code></td><td><code>schema.alter("users", ...)</code> adding <code>bio</code>, and <code>drop_column</code> in <code>down</code></td></tr>
+<tr><td><code>chy make:migration anything_else</code></td><td>empty <code>up</code> / <code>down</code></td></tr>
+<tr><td><code>chy make:model Post -m</code></td><td>the model and its <code>create_posts_table</code> migration</td></tr>
+<tr><td><code>chy make:resource Post --fields "title:string,body:text"</code></td><td>the migration with those columns (and model, controller...)</td></tr>
+</tbody></table>
+</div><h3 id="changing-a-table"><a class="anchor" href="#changing-a-table">Changing a table</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">up</span>(schema: &amp;<span class="k">mut</span> <span class="t">Schema</span>) {
+</span><span class="line">    schema.<span class="f">alter</span>(<span class="s">&quot;users&quot;</span>, |table| {
+</span><span class="line">        table.<span class="f">string</span>(<span class="s">&quot;bio&quot;</span>).<span class="f">nullable</span>();
+</span><span class="line">        table.<span class="f">drop_column</span>(<span class="s">&quot;nickname&quot;</span>);
+</span><span class="line">    });
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">down</span>(schema: &amp;<span class="k">mut</span> <span class="t">Schema</span>) {
+</span><span class="line">    schema.<span class="f">alter</span>(<span class="s">&quot;users&quot;</span>, |table| {
+</span><span class="line">        table.<span class="f">drop_column</span>(<span class="s">&quot;bio&quot;</span>);
+</span><span class="line">        table.<span class="f">string</span>(<span class="s">&quot;nickname&quot;</span>).<span class="f">nullable</span>();
+</span><span class="line">    });
+</span><span class="line">}
+</span></code></pre></div>
+<p>Other operations: <code>schema.rename("old", "new")</code>, <code>schema.drop("table")</code>,
+<code>schema.raw("CREATE VIEW ...")</code> for SQL the builder doesn't cover.</p>
+<h3 id="columns-and-modifiers"><a class="anchor" href="#columns-and-modifiers">Columns and modifiers</a></h3>
+<div class="table"><table><thead><tr><th>Columns</th><th></th></tr></thead><tbody>
+<tr><td><code>id()</code></td><td>auto-increment primary key</td></tr>
+<tr><td><code>string(name)</code>, <code>string_len(name, n)</code></td><td><code>VARCHAR(255)</code> / <code>VARCHAR(n)</code></td></tr>
+<tr><td><code>text(name)</code></td><td>long text</td></tr>
+<tr><td><code>integer</code>, <code>big_integer</code>, <code>float</code>, <code>decimal(name, p, s)</code></td><td>numbers</td></tr>
+<tr><td><code>boolean(name)</code></td><td>true / false</td></tr>
+<tr><td><code>json</code>, <code>timestamp</code>, <code>date</code>, <code>uuid</code>, <code>binary</code></td><td></td></tr>
+<tr><td><code>foreign_id(name)</code></td><td>a <code>BIGINT</code> that points at another table's <code>id</code></td></tr>
+<tr><td><code>timestamps()</code></td><td><code>created_at</code>, <code>updated_at</code></td></tr>
+<tr><td><code>soft_deletes()</code></td><td><code>deleted_at</code></td></tr>
+<tr><td><code>index_on(&amp;[..])</code>, <code>unique_on(&amp;[..])</code></td><td>indexes over several columns</td></tr>
+</tbody></table>
+</div><div class="table"><table><thead><tr><th>Modifiers</th><th></th></tr></thead><tbody>
+<tr><td><code>.nullable()</code></td><td>allow <code>NULL</code></td></tr>
+<tr><td><code>.default(value)</code></td><td>default value</td></tr>
+<tr><td><code>.unique()</code>, <code>.index()</code></td><td>unique constraint / index</td></tr>
+<tr><td><code>.constrained()</code></td><td>foreign key to the table named after the column: <code>user_id</code> → <code>users (id)</code>, <code>category_id</code> → <code>categories (id)</code></td></tr>
+<tr><td><code>.constrained_to("users")</code></td><td>foreign key to a table with another name</td></tr>
+<tr><td><code>.cascade_on_delete()</code>, <code>.null_on_delete()</code>, <code>.restrict_on_delete()</code></td><td>what happens when the referenced row is deleted</td></tr>
+</tbody></table>
+</div><h3 id="when-a-model-and-its-table-differ"><a class="anchor" href="#when-a-model-and-its-table-differ">When a model and its table differ</a></h3>
+<p><code>chy dev</code> compares your <code>#[model]</code> structs with the real tables each time the app
+has started, and shows what does not match and how to fix it:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">! Post.subtitle (src/models/post.rs:<span class="n">4</span>) — the table `posts` has no such column: run `chy make:migration add_subtitle_to_posts_table`, or mark the field #[not_column]
+</span></code></pre></div>
+<p>It finds missing tables and columns, fields of another type than their column, columns
+that can be NULL without an <code>Option</code> field, required columns the model does not have, and
+migrations that were changed after they had run. <code>chy doctor</code> makes the same check.
+Models of apps with one database for each tenant are left out.</p>
+<h3 id="how-it-works"><a class="anchor" href="#how-it-works">How it works</a></h3>
+<p><code>migrator()</code> in <code>src/lib.rs</code> is <code>Ok(chyabrung::db::migrations!())</code>. The macro
+collects every file in <code>migrations/</code> when the app compiles, so migrations
+are part of the app and nothing is read from disk at runtime. Files run in
+name order (the timestamp prefix keeps that chronological), and the ones
+already applied are recorded in the <code>chy_migrations</code> table with a batch number.</p>
+<p>Because migrations are compiled into the app, <code>chy db:migrate</code> builds the app
+and runs it in a migration mode: <code>migrator().run(&amp;db)</code> in <code>src/main.rs</code>
+performs the command and exits before the server starts. New projects
+include a <code>build.rs</code> so that a migration file you add by hand is picked up
+on the next build. <code>chy make:migration</code> takes care of that itself.</p>
+<p>Each migration runs in a transaction on PostgreSQL and SQLite: if a step
+fails, none of it is applied. MySQL commits table changes immediately, so
+a failed migration can stay half done.</p>
+<p>Several servers can migrate at the same time, for example when they start
+together: one runs each migration while the others wait.</p>
+<h2 id="seeders"><a class="anchor" href="#seeders">Seeders</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> make:seeder users        <span class="c"># database/seeds/users.sql</span>
+</span><span class="line"><span class="k">chy</span> db:seed                  <span class="c"># runs database/seeds/*.sql in order, then src/bin/seed.rs if present</span>
+</span></code></pre></div>
+<p>In Rust:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">struct</span> <span class="t">DemoSeeder</span>;
+</span><span class="line">
+</span><span class="line"><span class="m">#[async_trait]</span>
+</span><span class="line"><span class="k">impl</span> <span class="t">Seeder</span> <span class="k">for</span> <span class="t">DemoSeeder</span> {
+</span><span class="line">    <span class="k">async</span> <span class="k">fn</span> <span class="f">run</span>(&amp;<span class="k">self</span>, db: &amp;<span class="t">Db</span>) -&gt; <span class="t">Result</span>&lt;()&gt; {
+</span><span class="line">        <span class="t">User</span>::<span class="f">factory</span>().<span class="f">count</span>(<span class="n">10</span>).<span class="f">create</span>(db).<span class="k">await</span>?;
+</span><span class="line">        <span class="k">Ok</span>(())
+</span><span class="line">    }
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line">chyabrung::db::<span class="f">run_seeders</span>(&amp;db, &amp;[&amp;<span class="t">DemoSeeder</span>]).<span class="k">await</span>?;
+</span></code></pre></div>
+<h2 id="factories"><a class="anchor" href="#factories">Factories</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">impl</span> <span class="t">Factory</span> <span class="k">for</span> <span class="t">User</span> {
+</span><span class="line">    <span class="k">fn</span> <span class="f">definition</span>(f: &amp;<span class="k">mut</span> <span class="t">Faker</span>) -&gt; <span class="k">Self</span> {
+</span><span class="line">        <span class="t">User</span> { id: <span class="n">0</span>, name: f.<span class="f">name</span>(), email: f.<span class="f">email</span>(), active: <span class="k">true</span>, created_at: <span class="k">None</span>, updated_at: <span class="k">None</span> }
+</span><span class="line">    }
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> users = <span class="t">User</span>::<span class="f">factory</span>().<span class="f">count</span>(<span class="n">5</span>).<span class="f">create</span>(&amp;db).<span class="k">await</span>?;                <span class="c">// persisted</span>
+</span><span class="line"><span class="k">let</span> admins = <span class="t">User</span>::<span class="f">factory</span>().<span class="f">count</span>(<span class="n">2</span>).<span class="f">state</span>(|u| u.role = <span class="s">&quot;admin&quot;</span>.<span class="f">into</span>()).<span class="f">create</span>(&amp;db).<span class="k">await</span>?;
+</span><span class="line"><span class="k">let</span> drafts: <span class="t">Vec</span>&lt;<span class="t">User</span>&gt; = <span class="t">User</span>::<span class="f">factory</span>().<span class="f">count</span>(<span class="n">3</span>).<span class="f">seed</span>(<span class="n">42</span>).<span class="f">make</span>();       <span class="c">// not persisted, deterministic</span>
+</span></code></pre></div>
+<p><code>Faker</code> provides <code>name</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code> (unique),
+<code>word</code>, <code>sentence(n)</code>, <code>paragraph(n)</code>, <code>number(min, max)</code>, <code>boolean</code> and <code>slug</code>.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/database"><span>Previous</span>Database</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/cache"><span>Next</span>Cache</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/migrations.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#migrations">Migrations</a></li><li class="l3"><a href="#generating-migrations">Generating migrations</a></li><li class="l3"><a href="#changing-a-table">Changing a table</a></li><li class="l3"><a href="#columns-and-modifiers">Columns and modifiers</a></li><li class="l3"><a href="#when-a-model-and-its-table-differ">When a model and its table differ</a></li><li class="l3"><a href="#how-it-works">How it works</a></li><li class="l2"><a href="#seeders">Seeders</a></li><li class="l2"><a href="#factories">Factories</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

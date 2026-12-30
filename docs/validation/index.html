@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validation · Chyabrung</title>
+<meta name="description" content="Validation checks what a user sends before your code uses it. You write the rulesabove each field, and wrong input never reaches your handler.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section" open><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation" class="active" aria-current="page">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Validation</h1>
+      <p>Validation checks what a user sends before your code uses it. You write the rules
+above each field, and wrong input never reaches your handler.</p>
+<ul>
+<li><a href="#your-first-form">Your first form</a></li>
+<li><a href="#how-rules-work">How rules work</a></li>
+<li><a href="#all-rules">All rules</a></li>
+<li><a href="#your-own-messages">Your own messages</a></li>
+<li><a href="#your-own-rules">Your own rules</a></li>
+<li><a href="#lists-and-nested-types">Lists and nested types</a></li>
+<li><a href="#checking-by-hand">Checking by hand</a></li>
+<li><a href="#common-problems">Common problems</a></li>
+</ul>
+<h2 id="your-first-form"><a class="anchor" href="#your-first-form">Your first form</a></h2>
+<p><strong>1. Describe the input.</strong> Each field has a type and its rules:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">SignUp</span> {
+</span><span class="line">    <span class="m">#[validate(required, min = 2, max = 50)]</span>
+</span><span class="line">    <span class="k">pub</span> name: <span class="t">String</span>,
+</span><span class="line">    <span class="m">#[validate(required, email, unique(&quot;users&quot;, &quot;email&quot;))]</span>
+</span><span class="line">    <span class="k">pub</span> email: <span class="t">String</span>,
+</span><span class="line">    <span class="m">#[validate(required, password(min = 8, numbers), confirmed)]</span>
+</span><span class="line">    <span class="k">pub</span> password: <span class="t">String</span>,
+</span><span class="line">    <span class="k">pub</span> password_confirmation: <span class="t">String</span>,
+</span><span class="line">    <span class="m">#[validate(accepted)]</span>
+</span><span class="line">    <span class="k">pub</span> terms: bool,
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>chy make:request SignUp --fields "name,email"</code> writes such a file to <code>src/requests/</code>.</p>
+<p><strong>2. Take it as the last argument of the handler.</strong> When the handler runs, every
+rule has passed:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">sign_up</span>(input: <span class="t">SignUp</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Redirect</span>&gt; {
+</span><span class="line">    <span class="c">// save input.name, input.email ...</span>
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Redirect</span>::<span class="f">to</span>(<span class="s">&quot;/welcome&quot;</span>))
+</span><span class="line">}
+</span></code></pre></div>
+<p><strong>3. Show the messages in the view.</strong> <code>old</code> puts back what the user typed:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;form method=<span class="s">&quot;post&quot;</span> action=<span class="s">&quot;/sign-up&quot;</span>&gt;
+</span><span class="line">    {{ csrf_field() }}
+</span><span class="line">
+</span><span class="line">    &lt;input name=<span class="s">&quot;email&quot;</span> value=<span class="s">&quot;{{ old(&quot;</span>email<span class="s">&quot;) }}&quot;</span>&gt;
+</span><span class="line">    &lt;p&gt;{{ error(<span class="s">&quot;email&quot;</span>) }}&lt;/p&gt;
+</span><span class="line">
+</span><span class="line">    &lt;input name=<span class="s">&quot;password&quot;</span> type=<span class="s">&quot;password&quot;</span>&gt;
+</span><span class="line">    &lt;input name=<span class="s">&quot;password_confirmation&quot;</span> type=<span class="s">&quot;password&quot;</span>&gt;
+</span><span class="line">    &lt;p&gt;{{ error(<span class="s">&quot;password&quot;</span>) }}&lt;/p&gt;
+</span><span class="line">
+</span><span class="line">    &lt;label&gt;&lt;input name=<span class="s">&quot;terms&quot;</span> type=<span class="s">&quot;checkbox&quot;</span>&gt; I agree to the terms&lt;/label&gt;
+</span><span class="line">    &lt;p&gt;{{ error(<span class="s">&quot;terms&quot;</span>) }}&lt;/p&gt;
+</span><span class="line">
+</span><span class="line">    &lt;button&gt;Sign up&lt;/button&gt;
+</span><span class="line">&lt;/form&gt;
+</span></code></pre></div>
+<p>Wrong input sends the browser back to the form. This needs sessions, see
+<a href="C:/Program%20Files/Git/chyabrung/docs/views#forms">Forms</a>.</p>
+<p>An API client gets the same messages as JSON, with the status <code>422</code>:</p>
+<div class="code"><span class="lang">json</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">{<span class="s">&quot;error&quot;</span>:{<span class="s">&quot;status&quot;</span>:<span class="n">422</span>,<span class="s">&quot;code&quot;</span>:<span class="s">&quot;validation_failed&quot;</span>,<span class="s">&quot;message&quot;</span>:<span class="s">&quot;The given data was invalid.&quot;</span>,
+</span><span class="line">  <span class="s">&quot;details&quot;</span>:{<span class="s">&quot;fields&quot;</span>:{<span class="s">&quot;email&quot;</span>:[<span class="s">&quot;The email field must be a valid email address.&quot;</span>],
+</span><span class="line">                       <span class="s">&quot;name&quot;</span>:[<span class="s">&quot;The name field must be at least 2 characters.&quot;</span>]}}}}
+</span></code></pre></div>
+<p><code>GET</code>, <code>HEAD</code> and <code>DELETE</code> requests are read from the query string. The others are
+read from the body: JSON or an HTML form.</p>
+<h2 id="how-rules-work"><a class="anchor" href="#how-rules-work">How rules work</a></h2>
+<p><strong>Separate rules with commas.</strong> All of them must pass:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[validate(required, min = 3, max = 20)]</span>
+</span><span class="line">username: <span class="t">String</span>,
+</span></code></pre></div>
+<p><strong>The type is a rule too.</strong> <code>age: u32</code> only takes whole numbers from 0 up,
+<code>starts_on: Date</code> only real dates, and <code>id: Uuid</code> only UUIDs. When a form sends
+<code>abc</code> for the age, <code>error("age")</code> says "The age field must be a whole number."</p>
+<p><strong>An empty field passes, unless you say <code>required</code>.</strong> An empty field is <code>None</code>, a
+blank text or an empty list. So this website may be left out, but when it is there,
+it must be a web address:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[validate(url)]</span>
+</span><span class="line">website: <span class="t">Option</span>&lt;<span class="t">String</span>&gt;,
+</span></code></pre></div>
+<p>Three kinds of rules look at blank text as well:</p>
+<ul>
+<li><code>required...</code> and <code>accepted...</code>, which ask for a value;</li>
+<li><code>same</code> and <code>confirmed</code>, which compare it with the other field;</li>
+<li><code>min</code>, <code>length</code> and <code>size</code>, because a blank text has 0 characters.</li>
+</ul>
+<p><strong>Use <code>Option</code> for fields that may be empty.</strong> An input left blank in a form is
+<code>None</code>, also for numbers and dates. Without <code>Option</code>, a missing field is reported
+like a failed <code>required</code>. In a form, two types are never missing: a <code>bool</code> is
+<code>false</code>, and a <code>Vec</code> is empty.</p>
+<h2 id="all-rules"><a class="anchor" href="#all-rules">All rules</a></h2>
+<p>Looking for one? Search this page for its name.</p>
+<h3 id="must-be-filled-in"><a class="anchor" href="#must-be-filled-in">Must be filled in</a></h3>
+<div class="table"><table><thead><tr><th>Rule</th><th>The field must be</th></tr></thead><tbody>
+<tr><td><code>required</code></td><td>filled in</td></tr>
+<tr><td><code>required_if(plan, "pro")</code></td><td>filled in when <code>plan</code> is <code>pro</code>; several values work too: <code>required_if(plan, "pro", "team")</code></td></tr>
+<tr><td><code>required_unless(plan, "free")</code></td><td>filled in, except when <code>plan</code> is <code>free</code></td></tr>
+<tr><td><code>required_with(city, zip)</code></td><td>filled in when <code>city</code> <strong>or</strong> <code>zip</code> is filled in</td></tr>
+<tr><td><code>required_with_all(city, zip)</code></td><td>filled in when <code>city</code> <strong>and</strong> <code>zip</code> are filled in</td></tr>
+<tr><td><code>required_without(email)</code></td><td>filled in when <code>email</code> is empty; with several fields, when <strong>any</strong> of them is empty</td></tr>
+<tr><td><code>required_without_all(email, phone)</code></td><td>filled in when <strong>all</strong> of these are empty</td></tr>
+<tr><td><code>prohibited</code></td><td>left empty</td></tr>
+<tr><td><code>prohibited_if(plan, "free")</code></td><td>left empty when <code>plan</code> is <code>free</code></td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Contact</span> {
+</span><span class="line">    <span class="m">#[validate(required_without(phone), email)]</span>
+</span><span class="line">    email: <span class="t">Option</span>&lt;<span class="t">String</span>&gt;,
+</span><span class="line">    <span class="m">#[validate(required_without(email))]</span>
+</span><span class="line">    phone: <span class="t">Option</span>&lt;<span class="t">String</span>&gt;,
+</span><span class="line">}
+</span></code></pre></div>
+<p>Here the user gives an email address, a phone number, or both.</p>
+<p>Use <code>Option</code> with these rules for numbers, dates and <code>bool</code>: a plain <code>u32</code> always
+has a value, so it is never empty.</p>
+<h3 id="yes-and-no"><a class="anchor" href="#yes-and-no">Yes and no</a></h3>
+<div class="table"><table><thead><tr><th>Rule</th><th>The field must be</th></tr></thead><tbody>
+<tr><td><code>accepted</code></td><td><code>true</code>, <code>1</code>, <code>on</code> or <code>yes</code>: a ticked "I agree" box</td></tr>
+<tr><td><code>accepted_if(kind, "member")</code></td><td>the same, when <code>kind</code> is <code>member</code></td></tr>
+<tr><td><code>declined</code></td><td><code>false</code>, <code>0</code>, <code>off</code> or <code>no</code></td></tr>
+</tbody></table>
+</div>
+<p>A checkbox fits a <code>bool</code>: <code>true</code> when it is ticked and <code>false</code> when it isn't. It
+needs no rule unless the user must tick it.</p>
+<h3 id="comparing-two-fields"><a class="anchor" href="#comparing-two-fields">Comparing two fields</a></h3>
+<div class="table"><table><thead><tr><th>Rule</th><th>The field must</th></tr></thead><tbody>
+<tr><td><code>confirmed</code></td><td>be the same as the field with <code>_confirmation</code> behind its name</td></tr>
+<tr><td><code>same(email)</code></td><td>be the same as <code>email</code></td></tr>
+<tr><td><code>different(old_password)</code></td><td>not be the same as <code>old_password</code></td></tr>
+</tbody></table>
+</div>
+<p><code>confirmed</code> on <code>password</code> needs a field <code>password_confirmation</code> in the same struct.
+To compare numbers see <a href="#numbers">Numbers</a>, and for dates see <a href="#dates">Dates</a>.</p>
+<h3 id="allowed-values"><a class="anchor" href="#allowed-values">Allowed values</a></h3>
+<div class="table"><table><thead><tr><th>Rule</th><th>The value must</th></tr></thead><tbody>
+<tr><td><code>one_of("draft", "published")</code></td><td>be one of these; numbers work too: <code>one_of(1, 2, 3)</code></td></tr>
+<tr><td><code>not_one_of("admin", "root")</code></td><td>be none of these</td></tr>
+</tbody></table>
+</div><h3 id="text"><a class="anchor" href="#text">Text</a></h3>
+<div class="table"><table><thead><tr><th>Rule</th><th>The text must</th><th>Passes</th></tr></thead><tbody>
+<tr><td><code>email</code></td><td>be an email address</td><td><code>ann@example.com</code></td></tr>
+<tr><td><code>url</code></td><td>be a web address with <code>http://</code> or <code>https://</code></td><td><code>https://example.com</code></td></tr>
+<tr><td><code>alpha</code></td><td>have only letters, of any language</td><td><code>Zoë</code>, <code>प्रकाश</code></td></tr>
+<tr><td><code>alpha_num</code></td><td>have only letters and digits</td><td><code>Ann1</code></td></tr>
+<tr><td><code>alpha_dash</code></td><td>have only letters, digits, <code>-</code> and <code>_</code></td><td><code>my-post_1</code></td></tr>
+<tr><td><code>ascii</code></td><td>have only English letters, digits and signs</td><td><code>Hello!</code></td></tr>
+<tr><td><code>lowercase</code></td><td>have no capital letters</td><td><code>ann-1</code></td></tr>
+<tr><td><code>uppercase</code></td><td>have no small letters</td><td><code>NPR</code></td></tr>
+<tr><td><code>starts_with("+977", "+91")</code></td><td>start with one of these</td><td><code>+9779800000000</code></td></tr>
+<tr><td><code>ends_with("@acme.com")</code></td><td>end with one of these</td><td><code>ann@acme.com</code></td></tr>
+<tr><td><code>doesnt_start_with("www.")</code></td><td>start with none of these</td><td><code>example.com</code></td></tr>
+<tr><td><code>doesnt_end_with(".exe")</code></td><td>end with none of these</td><td><code>photo.png</code></td></tr>
+<tr><td><code>digits = 6</code></td><td>have exactly 6 digits and nothing else</td><td><code>012345</code></td></tr>
+<tr><td><code>digits(min = 4, max = 6)</code></td><td>have 4 to 6 digits</td><td><code>1234</code></td></tr>
+<tr><td><code>regex = "^[a-z]+$"</code></td><td>match this pattern</td><td><code>abc</code></td></tr>
+<tr><td><code>not_regex = "[&lt;&gt;]"</code></td><td>not match this pattern</td><td><code>Hi there</code></td></tr>
+<tr><td><code>timezone</code></td><td>be a timezone</td><td><code>Asia/Kathmandu</code></td></tr>
+<tr><td><code>uuid</code></td><td>be a UUID</td><td><code>0190a5d2-7b3c-7def-8a1b-2c3d4e5f6071</code></td></tr>
+<tr><td><code>ulid</code></td><td>be a ULID</td><td><code>01ARZ3NDEKTSV4RRFFQ69G5FAV</code></td></tr>
+<tr><td><code>json</code></td><td>be valid JSON</td><td><code>{"a": 1}</code></td></tr>
+<tr><td><code>ip</code>, <code>ipv4</code>, <code>ipv6</code></td><td>be an IP address</td><td><code>192.168.1.1</code>, <code>2001:db8::1</code></td></tr>
+<tr><td><code>mac_address</code></td><td>be a MAC address</td><td><code>00:1a:2b:3c:4d:5e</code></td></tr>
+<tr><td><code>hex_color</code></td><td>be a color code</td><td><code>#fff</code>, <code>#1a2b3c</code></td></tr>
+</tbody></table>
+</div>
+<p>Keep codes and phone numbers in a <code>String</code>: a number loses the zeros in front.</p>
+<p><code>regex</code> finds the pattern anywhere in the text. Put <code>^</code> in front and <code>$</code> behind it
+to check the whole text.</p>
+<h3 id="length-and-size"><a class="anchor" href="#length-and-size">Length and size</a></h3>
+<p>These rules count something different for each type:</p>
+<div class="table"><table><thead><tr><th>Rule</th><th>Number</th><th>Text</th><th>List</th></tr></thead><tbody>
+<tr><td><code>min = 2</code></td><td>2 or more</td><td>at least 2 characters</td><td>at least 2 items</td></tr>
+<tr><td><code>max = 5</code></td><td>5 or less</td><td>at most 5 characters</td><td>at most 5 items</td></tr>
+<tr><td><code>length(min = 2, max = 5)</code></td><td>from 2 to 5</td><td>2 to 5 characters</td><td>2 to 5 items</td></tr>
+<tr><td><code>size = 3</code></td><td>exactly 3</td><td>exactly 3 characters</td><td>exactly 3 items</td></tr>
+</tbody></table>
+</div><h3 id="numbers"><a class="anchor" href="#numbers">Numbers</a></h3>
+<div class="table"><table><thead><tr><th>Rule</th><th>The number must be</th></tr></thead><tbody>
+<tr><td><code>gt(0)</code>, <code>gt(price)</code></td><td>greater than 0, or than the field <code>price</code></td></tr>
+<tr><td><code>gte(0)</code>, <code>gte(price)</code></td><td>greater or the same</td></tr>
+<tr><td><code>lt(100)</code>, <code>lt(price)</code></td><td>less</td></tr>
+<tr><td><code>lte(100)</code>, <code>lte(stock)</code></td><td>less or the same</td></tr>
+<tr><td><code>multiple_of = 5</code></td><td>5, 10, 15 and so on; <code>multiple_of = 0.5</code> works too</td></tr>
+<tr><td><code>max_decimals = 2</code></td><td>a number with 2 decimals or fewer, like <code>9.99</code></td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">StoreProduct</span> {
+</span><span class="line">    <span class="m">#[validate(gt(0), max_decimals = 2)]</span>
+</span><span class="line">    price: f64,
+</span><span class="line">    <span class="m">#[validate(lt(price), label = &quot;sale price&quot;)]</span>
+</span><span class="line">    sale_price: <span class="t">Option</span>&lt;f64&gt;,
+</span><span class="line">}
+</span></code></pre></div>
+<h3 id="passwords"><a class="anchor" href="#passwords">Passwords</a></h3>
+<div class="table"><table><thead><tr><th>Rule</th><th>The password must</th></tr></thead><tbody>
+<tr><td><code>password</code></td><td>have at least 8 characters</td></tr>
+<tr><td><code>password(min = 10, letters, mixed_case, numbers, symbols)</code></td><td>have at least 10 characters, a letter, both a capital and a small letter, a number, and a symbol</td></tr>
+<tr><td><code>current_password</code></td><td>be the password of the logged-in user</td></tr>
+</tbody></table>
+</div>
+<p>Name only the parts you want: <code>password(numbers)</code> asks for 8 characters and a number.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">ChangePassword</span> {
+</span><span class="line">    <span class="m">#[validate(required, current_password)]</span>
+</span><span class="line">    current: <span class="t">String</span>,
+</span><span class="line">    <span class="m">#[validate(required, password(min = 10, numbers), confirmed, different(current))]</span>
+</span><span class="line">    password: <span class="t">String</span>,
+</span><span class="line">    password_confirmation: <span class="t">String</span>,
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>current_password</code> reads the column <code>password_hash</code> of the table <code>users</code>. For
+another table, write <code>current_password("admins", "password")</code>. The route needs a
+login; without one, the rule fails.</p>
+<h3 id="database"><a class="anchor" href="#database">Database</a></h3>
+<div class="table"><table><thead><tr><th>Rule</th><th>The value must</th></tr></thead><tbody>
+<tr><td><code>unique("users", "email")</code></td><td>not be in this table and column yet</td></tr>
+<tr><td><code>exists("teams", "id")</code></td><td>be in this table and column; for a list, every item</td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">UpdateUser</span> {
+</span><span class="line">    <span class="m">#[validate(required, email, unique(&quot;users&quot;, &quot;email&quot;, ignore(route), ignore_case))]</span>
+</span><span class="line">    email: <span class="t">String</span>,
+</span><span class="line">    <span class="m">#[validate(exists(&quot;teams&quot;, &quot;id&quot;))]</span>
+</span><span class="line">    team_id: i64,
+</span><span class="line">}
+</span></code></pre></div>
+<p>When someone edits their profile without changing the email, <code>unique</code> finds their
+own row. <code>ignore</code> leaves that row out:</p>
+<div class="table"><table><thead><tr><th>Option of <code>unique</code></th><th>Does</th></tr></thead><tbody>
+<tr><td><code>ignore(route)</code></td><td>leaves out the record in the URL: <code>{user}</code> for the table <code>users</code>, or <code>{id}</code></td></tr>
+<tr><td><code>ignore(route("member"))</code></td><td>the same, when the parameter has another name</td></tr>
+<tr><td><code>ignore(auth)</code></td><td>leaves out the logged-in user</td></tr>
+<tr><td><code>ignore_case</code></td><td>treats <code>Ann@example.com</code> and <code>ann@example.com</code> as the same</td></tr>
+</tbody></table>
+</div>
+<p>Two requests can arrive at the same moment, so also make the column <code>unique()</code> in
+the <a href="C:/Program%20Files/Git/chyabrung/docs/migrations">migration</a>.</p>
+<h3 id="dates"><a class="anchor" href="#dates">Dates</a></h3>
+<p>Declare the field as <a href="C:/Program%20Files/Git/chyabrung/docs/time"><code>Date</code> or <code>Timestamp</code></a> and you get a real date.</p>
+<div class="table"><table><thead><tr><th>Rule</th><th>The date must be</th></tr></thead><tbody>
+<tr><td><code>after(starts_on)</code>, <code>after_or_equal(starts_on)</code></td><td>later than the field <code>starts_on</code> (or the same)</td></tr>
+<tr><td><code>before(ends_on)</code>, <code>before_or_equal(ends_on)</code></td><td>earlier than the field <code>ends_on</code> (or the same)</td></tr>
+<tr><td><code>date_equals(starts_on)</code></td><td>the same as the field <code>starts_on</code></td></tr>
+<tr><td><code>after_today</code>, <code>today_or_after</code></td><td>in the future (or today)</td></tr>
+<tr><td><code>before_today</code>, <code>today_or_before</code></td><td>in the past (or today)</td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">StoreBooking</span> {
+</span><span class="line">    <span class="m">#[validate(required, today_or_after, label = &quot;arrival date&quot;)]</span>
+</span><span class="line">    starts_on: <span class="t">Date</span>,
+</span><span class="line">    <span class="m">#[validate(required, after(starts_on), label = &quot;departure date&quot;)]</span>
+</span><span class="line">    ends_on: <span class="t">Date</span>,
+</span><span class="line">}
+</span></code></pre></div>
+<p>"Today" is the day in UTC.</p>
+<p>For a date you keep as a <code>String</code>:</p>
+<div class="table"><table><thead><tr><th>Rule</th><th>The text must be</th></tr></thead><tbody>
+<tr><td><code>date</code></td><td>a date like <code>2026-10-05</code></td></tr>
+<tr><td><code>datetime</code></td><td>a date and time like <code>2026-10-05T14:30:00Z</code></td></tr>
+<tr><td><code>date_format("%d/%m/%Y")</code></td><td>written exactly like this: <code>05/10/2026</code></td></tr>
+</tbody></table>
+</div>
+<p>Read a field with a <code>date_format</code> with <code>Date::strptime("%d/%m/%Y", &amp;input.birthday)?</code>.</p>
+<h3 id="files"><a class="anchor" href="#files">Files</a></h3>
+<p>The field is an <code>UploadedFile</code>, an <code>Option&lt;UploadedFile&gt;</code> or a <code>Vec&lt;UploadedFile&gt;</code>,
+and the form needs <code>enctype="multipart/form-data"</code>.</p>
+<div class="table"><table><thead><tr><th>Rule</th><th>The file must</th></tr></thead><tbody>
+<tr><td><code>image</code></td><td>be a JPEG, PNG, GIF, WebP, AVIF or BMP image</td></tr>
+<tr><td><code>extensions = "pdf, docx"</code></td><td>be one of these kinds</td></tr>
+<tr><td><code>max_kilobytes = 2048</code></td><td>be at most this big (1024 is 1 MB)</td></tr>
+<tr><td><code>min_kilobytes = 10</code></td><td>be at least this big</td></tr>
+<tr><td><code>dimensions(min_width = 200, ratio = "1/1")</code></td><td>be an image of this size in pixels</td></tr>
+</tbody></table>
+</div>
+<p><code>dimensions</code> takes <code>width</code>, <code>height</code>, <code>min_width</code>, <code>min_height</code>, <code>max_width</code>,
+<code>max_height</code> and <code>ratio</code>.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Application</span> {
+</span><span class="line">    <span class="m">#[validate(required, max_kilobytes = 2048, dimensions(min_width = 200, ratio = &quot;1/1&quot;))]</span>
+</span><span class="line">    photo: <span class="t">UploadedFile</span>,
+</span><span class="line">    <span class="m">#[validate(required, extensions = &quot;pdf, docx&quot;)]</span>
+</span><span class="line">    letter: <span class="t">UploadedFile</span>,
+</span><span class="line">}
+</span></code></pre></div>
+<p>These rules look at the file's contents, not at its name. See
+<a href="C:/Program%20Files/Git/chyabrung/docs/storage#file-uploads">File storage</a> for saving the file.</p>
+<h2 id="your-own-messages"><a class="anchor" href="#your-own-messages">Your own messages</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>label = "arrival date"</code></td><td>changes the field's name in the messages: "The arrival date field is required."</td></tr>
+<tr><td><code>message = "You must be an adult."</code></td><td>replaces the message of every rule on this field</td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[validate(min = 18, message = &quot;You must be an adult.&quot;)]</span>
+</span><span class="line">age: u32,
+</span></code></pre></div>
+<p>To translate the messages, or change one for the whole app, see
+<a href="C:/Program%20Files/Git/chyabrung/docs/localization#validation-messages">Localization</a>.</p>
+<h2 id="your-own-rules"><a class="anchor" href="#your-own-rules">Your own rules</a></h2>
+<p>Write a function that takes the field and returns <code>Ok(())</code> or the message:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">fn</span> <span class="f">no_spaces</span>(name: &amp;<span class="t">String</span>) -&gt; <span class="t">Result</span>&lt;(), <span class="t">String</span>&gt; {
+</span><span class="line">    <span class="k">if</span> name.<span class="f">contains</span>(' ') { <span class="k">Err</span>(<span class="s">&quot;Spaces are not allowed.&quot;</span>.<span class="f">into</span>()) } <span class="k">else</span> { <span class="k">Ok</span>(()) }
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Rename</span> {
+</span><span class="line">    <span class="m">#[validate(required, custom = &quot;no_spaces&quot;)]</span>
+</span><span class="line">    username: <span class="t">String</span>,
+</span><span class="line">}
+</span></code></pre></div>
+<p>For a function in another file, write its path: <code>custom = "crate::rules::no_spaces"</code>.</p>
+<h2 id="lists-and-nested-types"><a class="anchor" href="#lists-and-nested-types">Lists and nested types</a></h2>
+<div class="table"><table><thead><tr><th>Rule</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>each(alpha_dash, max = 20)</code></td><td>checks every item with these rules</td></tr>
+<tr><td><code>distinct</code></td><td>refuses a list with the same item twice</td></tr>
+<tr><td><code>nested</code></td><td>checks the rules of the struct inside</td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">StorePost</span> {
+</span><span class="line">    <span class="m">#[validate(required, max = 5, distinct, each(alpha_dash, max = 20))]</span>
+</span><span class="line">    tags: <span class="t">Vec</span>&lt;<span class="t">String</span>&gt;,
+</span><span class="line">    <span class="m">#[validate(nested)]</span>
+</span><span class="line">    author: <span class="t">Author</span>,
+</span><span class="line">    <span class="m">#[validate(nested)]</span>
+</span><span class="line">    links: <span class="t">Vec</span>&lt;<span class="t">Link</span>&gt;,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Author</span> {
+</span><span class="line">    <span class="m">#[validate(required)]</span>
+</span><span class="line">    name: <span class="t">String</span>,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Link</span> {
+</span><span class="line">    <span class="m">#[validate(required, url)]</span>
+</span><span class="line">    address: <span class="t">String</span>,
+</span><span class="line">}
+</span></code></pre></div>
+<p>Outside <code>each</code>, <code>max = 5</code> counts the tags. Inside it, <code>max = 20</code> counts the
+characters of a tag.</p>
+<p>The errors say which item is wrong, counting from 0: <code>tags.1</code>, <code>author.name</code>,
+<code>links.0.address</code>.</p>
+<h2 id="checking-by-hand"><a class="anchor" href="#checking-by-hand">Checking by hand</a></h2>
+<p>Handler arguments are checked for you. For a value you made yourself:</p>
+<div class="table"><table><thead><tr><th>Write</th><th>Checks</th></tr></thead><tbody>
+<tr><td><code>validation::check(&amp;input).await?</code></td><td>every rule</td></tr>
+<tr><td><code>input.validate()?</code></td><td>every rule except <code>unique</code>, <code>exists</code> and <code>current_password</code>, which need the database</td></tr>
+</tbody></table>
+</div>
+<p>Add <code>use chyabrung::validation;</code> for the first one. <code>ignore(route)</code>, <code>ignore(auth)</code>
+and <code>current_password</code> need a request, so they only work in a handler argument.</p>
+<p>To check a <a href="C:/Program%20Files/Git/chyabrung/docs/authorization#authorizing-an-input-type">policy</a> before the input is
+read, add <code>#[validate(authorize(PostPolicy::update, route))]</code> to the struct.</p>
+<h2 id="common-problems"><a class="anchor" href="#common-problems">Common problems</a></h2>
+<p><strong>A blank text fails <code>min</code>.</strong> A <code>String</code> left blank has 0 characters. When the field
+may be empty, make it an <code>Option&lt;String&gt;</code>: then a blank input is <code>None</code>, and <code>min</code>
+skips it.</p>
+<p><strong>Only one wrong type is reported at a time.</strong> The rules run after every field has
+its type, so with <code>abc</code> in a number box the user sees that message first and the
+others after fixing it. <code>&lt;input type="number"&gt;</code> stops most of these in the browser.</p>
+<p><strong>A JSON error names no field.</strong> In JSON, a value of the wrong type (<code>"abc"</code> for a
+number) is a <code>422</code> whose message says what was expected and where. A <code>bool</code> and a
+<code>Vec</code> must be sent in JSON; add <code>#[serde(default)]</code> when they may be left out.</p>
+<p><strong>A list has only one item.</strong> Give the inputs the same name, <code>tags</code> or <code>tags[]</code>, and
+the field the type <code>Vec&lt;String&gt;</code>.</p>
+<p><strong>A rule does not compile.</strong> The rule and the type don't fit, such as <code>gt</code> on a
+<code>String</code>. The compiler message says what the rule needs.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/extractors"><span>Previous</span>Requests and extractors</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/localization"><span>Next</span>Localization</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/validation.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#your-first-form">Your first form</a></li><li class="l2"><a href="#how-rules-work">How rules work</a></li><li class="l2"><a href="#all-rules">All rules</a></li><li class="l3"><a href="#must-be-filled-in">Must be filled in</a></li><li class="l3"><a href="#yes-and-no">Yes and no</a></li><li class="l3"><a href="#comparing-two-fields">Comparing two fields</a></li><li class="l3"><a href="#allowed-values">Allowed values</a></li><li class="l3"><a href="#text">Text</a></li><li class="l3"><a href="#length-and-size">Length and size</a></li><li class="l3"><a href="#numbers">Numbers</a></li><li class="l3"><a href="#passwords">Passwords</a></li><li class="l3"><a href="#database">Database</a></li><li class="l3"><a href="#dates">Dates</a></li><li class="l3"><a href="#files">Files</a></li><li class="l2"><a href="#your-own-messages">Your own messages</a></li><li class="l2"><a href="#your-own-rules">Your own rules</a></li><li class="l2"><a href="#lists-and-nested-types">Lists and nested types</a></li><li class="l2"><a href="#checking-by-hand">Checking by hand</a></li><li class="l2"><a href="#common-problems">Common problems</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

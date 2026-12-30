@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Middleware · Chyabrung</title>
+<meta name="description" content="A middleware is an async fn(Request, Next) -&gt; impl IntoResponse. Callnext(req).await to run the rest of the chain:">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section" open><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware" class="active" aria-current="page">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Middleware</h1>
+      <p>A middleware is an <code>async fn(Request, Next) -&gt; impl IntoResponse</code>. Call
+<code>next(req).await</code> to run the rest of the chain:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">timing</span>(req: <span class="t">Request</span>, next: <span class="t">Next</span>) -&gt; <span class="t">Response</span> {
+</span><span class="line">    <span class="k">let</span> start = std::time::<span class="t">Instant</span>::<span class="f">now</span>();
+</span><span class="line">    <span class="k">let</span> <span class="k">mut</span> res = <span class="f">next</span>(req).<span class="k">await</span>;
+</span><span class="line">    <span class="k">let</span> ms = start.<span class="f">elapsed</span>().<span class="f">as_millis</span>().<span class="f">to_string</span>();
+</span><span class="line">    res.<span class="f">headers_mut</span>().<span class="f">insert</span>(<span class="s">&quot;server-timing&quot;</span>, <span class="m">format!</span>(<span class="s">&quot;app;dur={ms}&quot;</span>).<span class="f">parse</span>().<span class="f">unwrap_or</span>(http::<span class="t">HeaderValue</span>::<span class="f">from_static</span>(<span class="s">&quot;&quot;</span>)));
+</span><span class="line">    res
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">middleware</span>(timing);
+</span></code></pre></div>
+<p>Short-circuit by returning without calling <code>next</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">maintenance</span>(req: <span class="t">Request</span>, next: <span class="t">Next</span>) -&gt; <span class="t">Response</span> {
+</span><span class="line">    <span class="k">if</span> std::env::<span class="f">var</span>(<span class="s">&quot;MAINTENANCE&quot;</span>).<span class="f">is_ok</span>() {
+</span><span class="line">        <span class="k">return</span> <span class="t">Error</span>::<span class="f">unavailable</span>(<span class="s">&quot;Back soon&quot;</span>).<span class="f">into_response</span>();
+</span><span class="line">    }
+</span><span class="line">    <span class="f">next</span>(req).<span class="k">await</span>
+</span><span class="line">}
+</span></code></pre></div>
+<ul>
+<li><code>App::middleware</code> adds <strong>global</strong> middleware. It runs for every request,
+including 404s. The first one added is the outermost.</li>
+<li><code>route.middleware(m).group(|route| ...)</code> runs only for that group's routes,
+and <code>route.get(...).middleware(m)</code> only for that route.</li>
+<li>Closures capturing state work too: <code>.middleware(move |req, next| { ... })</code>.</li>
+<li>Implement the <code>Middleware</code> trait for configurable structs.</li>
+</ul>
+<h2 id="built-in-middleware"><a class="anchor" href="#built-in-middleware">Built-in middleware</a></h2>
+<div class="table"><table><thead><tr><th>middleware</th><th>what it does</th></tr></thead><tbody>
+<tr><td><code>logger()</code></td><td>one structured log line per request (method, path, status, latency, request id)</td></tr>
+<tr><td><code>request_id()</code></td><td>reads or creates <code>X-Request-Id</code>, echoes it, extractable as <code>RequestId</code></td></tr>
+<tr><td><code>cors()</code></td><td>CORS + preflight. <code>.allow_origin("https://app.example")</code>, <code>.allow_credentials(true)</code> (requires explicit origins), <code>.allow_methods(..)</code>, <code>.max_age(..)</code></td></tr>
+<tr><td><code>rate_limit(max, window)</code></td><td>fixed window per client IP (IPv6 per /64 network). <code>.trust_proxy(true)</code>, `.key_by(</td></tr>
+<tr><td><code>timeout(duration)</code></td><td>aborts slow handlers with <code>408</code></td></tr>
+<tr><td><code>secure_headers()</code></td><td><code>nosniff</code>, <code>X-Frame-Options</code>, referrer policy, COOP, permissions policy; <code>.hsts(secs)</code>, <code>.csp(policy)</code></td></tr>
+<tr><td><code>sessions(key)</code></td><td>cookie sessions (auth)</td></tr>
+<tr><td><code>csrf()</code></td><td>CSRF protection (auth)</td></tr>
+<tr><td><code>authenticate()</code></td><td>JWT bearer / session identity (auth)</td></tr>
+<tr><td><code>require_auth()</code>, <code>require_role(..)</code>, <code>require_permission(..)</code></td><td>guards (auth)</td></tr>
+<tr><td><code>tenancy(domain, resolver)</code></td><td>subdomain tenants (tenancy)</td></tr>
+</tbody></table>
+</div>
+<p>Responses are <a href="C:/Program%20Files/Git/chyabrung/docs/performance">compressed</a> without middleware.</p>
+<p>A typical production stack:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">App</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">request_id</span>())
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">logger</span>())
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">secure_headers</span>().<span class="f">hsts</span>(<span class="n">31_536_000</span>))
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">cors</span>().<span class="f">allow_origin</span>(<span class="s">&quot;https://app.example.com&quot;</span>))
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">timeout</span>(<span class="t">Duration</span>::<span class="f">from_secs</span>(<span class="n">30</span>)))
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">rate_limit</span>(<span class="n">300</span>, <span class="t">Duration</span>::<span class="f">from_secs</span>(<span class="n">60</span>)))
+</span></code></pre></div>
+<p>Behind a proxy, set <code>TRUST_PROXY</code> to the header it always writes, <code>x-real-ip</code> or
+<code>x-forwarded-for</code>, so visitors are counted by their own address and not the
+proxy's. <code>chy deploy</code> does this for you. <code>.trust_proxy(true)</code> and
+<code>.trust_proxy(false)</code> override the setting for one limit.</p>
+<p>The rate limiter keeps its counters in memory. When several servers run the
+app, keep them in a shared <a href="C:/Program%20Files/Git/chyabrung/docs/cache">cache store</a> so the servers count
+together:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">.<span class="f">middleware</span>(<span class="f">rate_limit</span>(<span class="n">300</span>, <span class="n">1</span>.<span class="f">minutes</span>()).<span class="f">store</span>(<span class="t">Cache</span>::<span class="f">store</span>(<span class="s">&quot;redis&quot;</span>)?))
+</span></code></pre></div>
+<p>If the store fails, requests are let through and the error is logged.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/routing"><span>Previous</span>Routing</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/extractors"><span>Next</span>Requests and extractors</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/middleware.md" rel="noopener">Edit this page</a></p>
+    </article>
+    
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance · Chyabrung</title>
+<meta name="description" content="Every app is fast without setup: responses are compressed, browsers keep whatthey already have, and chy dev tells you when a page asks the database toomuch.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section" open><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance" class="active" aria-current="page">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Performance</h1>
+      <p>Every app is fast without setup: responses are compressed, browsers keep what
+they already have, and <code>chy dev</code> tells you when a page asks the database too
+much.</p>
+<h2 id="what-happens-by-itself"><a class="anchor" href="#what-happens-by-itself">What happens by itself</a></h2>
+<div class="table"><table><thead><tr><th>What</th><th>How</th></tr></thead><tbody>
+<tr><td>Compression</td><td>text, JSON, JavaScript, SVG and WebAssembly from 860 bytes, with Brotli or gzip</td></tr>
+<tr><td>Unchanged pages</td><td><code>GET</code> responses get an <code>ETag</code>; a browser that has the page receives an empty <code>304</code></td></tr>
+<tr><td>Files</td><td>links to stylesheets, scripts and images in views get a version, so browsers keep the file for a year and still load a new one at once</td></tr>
+<tr><td><code>chy build</code></td><td>compresses <code>public/</code> and the Rust scripts once, as small as possible, into <code>dist/compressed/</code></td></tr>
+</tbody></table>
+</div>
+<p>You write <code>&lt;link rel="stylesheet" href="/assets/app.css"&gt;</code>, and the page has
+<code>/assets/app.css?v=1f0c52a9b7d3e846</code>. When the file changes, so does the
+address. Fonts and files named inside a stylesheet keep their plain address
+and are cached for an hour.</p>
+<p>A page with an <code>ETag</code> is sent with <code>Cache-Control: private, no-cache</code>: only
+the visitor's own browser keeps it, and it asks the server every time. The
+handler still runs; what is saved is sending the page again. To skip the work
+too, keep results in the <a href="C:/Program%20Files/Git/chyabrung/docs/cache">cache</a>.</p>
+<h3 id="turning-it-off"><a class="anchor" href="#turning-it-off">Turning it off</a></h3>
+<p>For one response, set its <code>Cache-Control</code> header:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">([(<span class="s">&quot;cache-control&quot;</span>, <span class="s">&quot;no-transform&quot;</span>)], body)     <span class="c">// not compressed</span>
+</span><span class="line">([(<span class="s">&quot;cache-control&quot;</span>, <span class="s">&quot;no-store&quot;</span>)], body)         <span class="c">// no ETag, never kept</span>
+</span></code></pre></div>
+<p>For the whole app:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">App</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">without_compression</span>()      <span class="c">// a proxy in front of the app compresses</span>
+</span><span class="line">    .<span class="f">without_etags</span>()
+</span></code></pre></div>
+<h2 id="slow-and-repeated-queries"><a class="anchor" href="#slow-and-repeated-queries">Slow and repeated queries</a></h2>
+<p>This page runs one query for the posts and one more for every author:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> posts = <span class="t">Post</span>::<span class="f">query</span>().<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line"><span class="k">for</span> post <span class="k">in</span> &amp;posts {
+</span><span class="line">    <span class="k">let</span> author = post.<span class="f">author</span>().<span class="f">first</span>().<span class="k">await</span>?;
+</span><span class="line">}
+</span></code></pre></div>
+<p>Open it under <code>chy dev</code> and the terminal says so, with your line and the fix:</p>
+<div class="code"><span class="lang">text</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">WARN GET /posts: the same query on `users` ran <span class="n">50</span> times, once per row
+</span><span class="line">  sql: SELECT * FROM <span class="s">&quot;users&quot;</span> WHERE <span class="s">&quot;users&quot;</span>.<span class="s">&quot;id&quot;</span> = ? LIMIT <span class="n">1</span>
+</span><span class="line">  at:  src/controllers/post_controller.rs:<span class="n">14</span>
+</span><span class="line">  fix: load `author` together with the list: Post::with(&amp;[<span class="s">&quot;author&quot;</span>]), then read `.author`
+</span></code></pre></div>
+<p>It also reports the same query with the same values, rows inserted one by
+one, queries slower than 200 ms and lists of 1000 rows or more. Each query is
+reported once. Nothing is recorded in production.</p>
+<h3 id="in-tests"><a class="anchor" href="#in-tests">In tests</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">c.<span class="f">get</span>(<span class="s">&quot;/posts&quot;</span>).<span class="f">send</span>().<span class="k">await</span>
+</span><span class="line">    .<span class="f">assert_ok</span>()
+</span><span class="line">    .<span class="f">assert_no_repeated_queries</span>()
+</span><span class="line">    .<span class="f">assert_max_queries</span>(<span class="n">3</span>);
+</span></code></pre></div>
+<p>A query for every row shows from 5 rows on, so create at least that many.
+<code>.queries()</code> returns the SQL of the request.</p>
+<h2 id="chy-optimize"><a class="anchor" href="#chy-optimize">chy optimize</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> optimize
+</span></code></pre></div>
+<p>Reads your source and lists what could be better. It changes nothing.</p>
+<ul>
+<li><strong>Queries</strong> in <code>for</code> loops, and what <code>chy dev</code> noticed since the last rebuild</li>
+<li><strong>Indexes</strong> missing on the columns your relations search</li>
+<li><strong>Handlers</strong> in <code>src/controllers/</code> without a route</li>
+<li><strong>Dependencies</strong> and <code>chyabrung</code> features the app does not use</li>
+<li><strong>Files</strong>: large pictures in <code>public/</code></li>
+</ul>
+<p>It reads code without running it, so treat the list as advice: a crate that
+only a macro uses can be reported although it is needed. It cannot know
+whether visitors ever open a route.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/deployment"><span>Previous</span>Deployment</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/routing"><span>Next</span>Routing</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/performance.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#what-happens-by-itself">What happens by itself</a></li><li class="l3"><a href="#turning-it-off">Turning it off</a></li><li class="l2"><a href="#slow-and-repeated-queries">Slow and repeated queries</a></li><li class="l3"><a href="#in-tests">In tests</a></li><li class="l2"><a href="#chy-optimize">chy optimize</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

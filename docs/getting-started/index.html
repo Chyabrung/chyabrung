@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started · Chyabrung</title>
+<meta name="description" content="This tutorial takes you from an empty folder to a deployed app with adatabase, authentication and server-rendered pages.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section" open><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started" class="active" aria-current="page">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Getting started</h1>
+      <p>This tutorial takes you from an empty folder to a deployed app with a
+database, authentication and server-rendered pages.</p>
+<h2 id="1-install"><a class="anchor" href="#1-install">1. Install</a></h2>
+<p>You need Rust (stable, 1.94+) and a running <a href="https://www.postgresql.org/download/">PostgreSQL</a> server.</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">cargo</span> install chyabrung-cli      <span class="c"># installs the `chy` command</span>
+</span></code></pre></div>
+<p>To add Chyabrung to an existing project instead, add it to <code>Cargo.toml</code> and enable the
+features you need:</p>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[dependencies]
+</span><span class="line">chyabrung = { version = <span class="s">&quot;0.2&quot;</span>, features = [<span class="s">&quot;postgres&quot;</span>, <span class="s">&quot;auth&quot;</span>] }
+</span><span class="line">tokio = { version = <span class="s">&quot;1&quot;</span>, features = [<span class="s">&quot;full&quot;</span>] }
+</span></code></pre></div>
+<p>Optional tools, used automatically when present:</p>
+<div class="table"><table><thead><tr><th>tool</th><th>used for</th><th>install</th></tr></thead><tbody>
+<tr><td>Tailwind standalone CLI</td><td><code>style/app.css</code> → <code>public/app.css</code></td><td>download into <code>./bin/tailwindcss</code></td></tr>
+<tr><td><code>wasm32-unknown-unknown</code> target</td><td>Rust scripts in views</td><td><code>rustup target add wasm32-unknown-unknown</code></td></tr>
+<tr><td><code>oha</code></td><td>load-testing benchmarks</td><td><code>cargo install oha</code></td></tr>
+</tbody></table>
+</div><h2 id="2-create-an-app"><a class="anchor" href="#2-create-an-app">2. Create an app</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> new hello-app
+</span><span class="line"><span class="k">cd</span> hello-app
+</span><span class="line"><span class="c"># set DB_USERNAME and DB_PASSWORD in .env</span>
+</span><span class="line"><span class="k">chy</span> db:migrate                         <span class="c"># creates the database and its tables</span>
+</span><span class="line"><span class="k">chy</span> dev                                <span class="c"># http://127.0.0.1:2007</span>
+</span></code></pre></div>
+<p>New apps use PostgreSQL; <a href="C:/Program%20Files/Git/chyabrung/docs/configuration#database-settings">other databases</a> work too.</p>
+<p><code>chy dev</code> builds the app, runs it, watches <code>src/</code>, <code>views/</code> and
+<code>migrations/</code>, rebuilds on save and updates the page in your browser, keeping
+what you typed.</p>
+<h2 id="3-your-first-route"><a class="anchor" href="#3-your-first-route">3. Your first route</a></h2>
+<p><code>src/lib.rs</code> builds the <a href="C:/Program%20Files/Git/chyabrung/docs/routing"><code>App</code></a>. Add a JSON endpoint:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="m">#[derive(Serialize)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Health</span> { ok: bool, version: &amp;'<span class="k">static</span> str }
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">health</span>() -&gt; <span class="t">Json</span>&lt;<span class="t">Health</span>&gt; {
+</span><span class="line">    <span class="t">Json</span>(<span class="t">Health</span> { ok: <span class="k">true</span>, version: <span class="m">env!</span>(<span class="s">&quot;CARGO_PKG_VERSION&quot;</span>) })
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="c">// in src/routes/web.rs:</span>
+</span><span class="line">route.<span class="f">get</span>(<span class="s">&quot;/health&quot;</span>, health);
+</span></code></pre></div>
+<p>Handlers are plain <code>async fn</code>s. Arguments are <a href="C:/Program%20Files/Git/chyabrung/docs/extractors">extractors</a>
+(<code>Path</code>, <code>Query</code>, <code>Json</code>, <code>State</code>, <code>Session</code>, ...) and the return type is
+anything that implements <code>IntoResponse</code>.</p>
+<h2 id="4-talk-to-the-database"><a class="anchor" href="#4-talk-to-the-database">4. Talk to the database</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[model]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">Post</span> { <span class="k">pub</span> id: i64, <span class="k">pub</span> slug: <span class="t">String</span>, <span class="k">pub</span> title: <span class="t">String</span>, <span class="k">pub</span> body: <span class="t">String</span> }
+</span><span class="line">
+</span><span class="line"><span class="c">// GET /posts/{id}: the post is loaded from the URL, or the client gets a 404.</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">show</span>(post: <span class="t">Post</span>) -&gt; <span class="t">Post</span> {
+</span><span class="line">    post
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="c">// GET /posts/by-slug/{slug}</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">by_slug</span>(<span class="t">Path</span>(slug): <span class="t">Path</span>&lt;<span class="t">String</span>&gt;) -&gt; <span class="t">Result</span>&lt;<span class="t">Post</span>&gt; {
+</span><span class="line">    <span class="t">Post</span>::<span class="f">query</span>().<span class="f">where_</span>(<span class="s">&quot;slug&quot;</span>, slug).<span class="f">first_or_fail</span>().<span class="k">await</span>   <span class="c">// 404 if missing</span>
+</span><span class="line">}
+</span></code></pre></div>
+<p>Create a migration and run it:</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> make:migration create_comments_table
+</span><span class="line"><span class="k">chy</span> db:migrate
+</span></code></pre></div>
+<p>See <a href="C:/Program%20Files/Git/chyabrung/docs/database">Database</a> and <a href="C:/Program%20Files/Git/chyabrung/docs/migrations">Migrations</a>.</p>
+<h2 id="5-validate-input"><a class="anchor" href="#5-validate-input">5. Validate input</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">NewComment</span> {
+</span><span class="line">    <span class="m">#[validate(required, max = 2000)]</span>
+</span><span class="line">    body: <span class="t">String</span>,
+</span><span class="line">    <span class="m">#[validate(required, email)]</span>
+</span><span class="line">    email: <span class="t">String</span>,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="c">// Invalid input never reaches this function: the client already got a 422</span>
+</span><span class="line"><span class="c">// with a message for every field.</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">create</span>(input: <span class="t">NewComment</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Created</span>&lt;<span class="t">Comment</span>&gt;&gt; {
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Created</span>(<span class="t">Comment</span>::<span class="f">create</span>(&amp;input).<span class="k">await</span>?))
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="6-add-authentication"><a class="anchor" href="#6-add-authentication">6. Add authentication</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">App</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">sessions</span>(<span class="t">Key</span>::<span class="f">from_env</span>()?))        <span class="c">// cookie sessions (APP_KEY)</span>
+</span><span class="line">    .<span class="f">middleware</span>(<span class="f">csrf</span>())                            <span class="c">// CSRF for forms</span>
+</span><span class="line">    .<span class="f">routes</span>(|route| {
+</span><span class="line">        route.<span class="f">post</span>(<span class="s">&quot;/login&quot;</span>, login);
+</span><span class="line">        route.<span class="f">get</span>(<span class="s">&quot;/admin&quot;</span>, dashboard).<span class="f">middleware</span>(<span class="f">require_role</span>(<span class="s">&quot;admin&quot;</span>));
+</span><span class="line">    })
+</span></code></pre></div>
+<p>Hash passwords with <code>password::hash</code>, verify with <code>password::verify</code>, log in
+with <code>session.login(&amp;Identity::new(user.id.to_string()).with_role("admin"))</code>.
+See <a href="C:/Program%20Files/Git/chyabrung/docs/auth">Authentication</a>.</p>
+<h2 id="7-pages"><a class="anchor" href="#7-pages">7. Pages</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> make:view about
+</span></code></pre></div>
+<p>This creates <code>views/about.chy.rs</code>:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">{% extends <span class="s">&quot;layouts.app&quot;</span> %}
+</span><span class="line">
+</span><span class="line">{% block content %}
+</span><span class="line">    &lt;h1&gt;About {{ name }}&lt;/h1&gt;
+</span><span class="line">{% endblock %}
+</span></code></pre></div>
+<p>Show it from a handler:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">about</span>() -&gt; <span class="t">View</span> {
+</span><span class="line">    <span class="f">view</span>(<span class="s">&quot;about&quot;</span>, <span class="m">data!</span> { name: <span class="s">&quot;us&quot;</span> })
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line">route.<span class="f">get</span>(<span class="s">&quot;/about&quot;</span>, about);
+</span></code></pre></div>
+<p>See <a href="C:/Program%20Files/Git/chyabrung/docs/views">Views</a> for loops, layouts and forms.</p>
+<h2 id="8-test"><a class="anchor" href="#8-test">8. Test</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[chyabrung::test]</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">health_works</span>() {
+</span><span class="line">    <span class="k">let</span> c = <span class="t">TestClient</span>::<span class="f">new</span>(<span class="f">app</span>(<span class="f">test_db</span>().<span class="k">await</span>, <span class="t">Key</span>::<span class="f">generate</span>()));
+</span><span class="line">    c.<span class="f">get</span>(<span class="s">&quot;/health&quot;</span>).<span class="f">send</span>().<span class="k">await</span>.<span class="f">assert_ok</span>().<span class="f">assert_json_path</span>(<span class="s">&quot;ok&quot;</span>, <span class="k">true</span>);
+</span><span class="line">}
+</span></code></pre></div>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> test
+</span></code></pre></div>
+<p>See <a href="C:/Program%20Files/Git/chyabrung/docs/testing">Testing</a>.</p>
+<h2 id="9-deploy"><a class="anchor" href="#9-deploy">9. Deploy</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> deploy --dry-run   <span class="c"># see what would happen</span>
+</span><span class="line"><span class="k">chy</span> deploy
+</span></code></pre></div>
+<p>This builds the app for production and runs it in Docker on your machine, at
+<a href="http://localhost:8000">http://localhost:8000</a>. To deploy to your own server, add it to
+<code>chyabrung.toml</code>:</p>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[deploy]
+</span><span class="line">target = <span class="s">&quot;vps&quot;</span>
+</span><span class="line">
+</span><span class="line">[deploy.vps]
+</span><span class="line">host = <span class="s">&quot;203.0.113.10&quot;</span>
+</span><span class="line">domain = <span class="s">&quot;shop.example.com&quot;</span>
+</span><span class="line">email = <span class="s">&quot;you@example.com&quot;</span>
+</span></code></pre></div>
+<p>Now <code>chy deploy</code> builds the app there, sets up Nginx and HTTPS, runs your
+migrations, and switches to the new version once it is healthy.
+<code>chy deploy:rollback</code> goes back. AWS and Cloudflare work the same way: see
+<a href="C:/Program%20Files/Git/chyabrung/docs/deployment">Deployment</a>.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/contributing"><span>Previous</span>Contributing</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/configuration"><span>Next</span>Configuration, errors and logging</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/getting-started.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#1-install">1. Install</a></li><li class="l2"><a href="#2-create-an-app">2. Create an app</a></li><li class="l2"><a href="#3-your-first-route">3. Your first route</a></li><li class="l2"><a href="#4-talk-to-the-database">4. Talk to the database</a></li><li class="l2"><a href="#5-validate-input">5. Validate input</a></li><li class="l2"><a href="#6-add-authentication">6. Add authentication</a></li><li class="l2"><a href="#7-pages">7. Pages</a></li><li class="l2"><a href="#8-test">8. Test</a></li><li class="l2"><a href="#9-deploy">9. Deploy</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

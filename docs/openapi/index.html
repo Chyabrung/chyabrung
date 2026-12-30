@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API docs (OpenAPI / Swagger) · Chyabrung</title>
+<meta name="description" content="Chyabrung generates an OpenAPI 3.1 specfrom your routes and serves it with Swagger UI, so frontend and mobiledevelopers get up-to-date docs without extra work.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section" open><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi" class="active" aria-current="page">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>API docs (OpenAPI / Swagger)</h1>
+      <p>Chyabrung generates an <a href="https://spec.openapis.org/oas/v3.1.0">OpenAPI 3.1</a> spec
+from your routes and serves it with Swagger UI, so frontend and mobile
+developers get up-to-date docs without extra work.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">App</span>::<span class="f">new</span>()
+</span><span class="line">    .<span class="f">routes</span>(|route| {
+</span><span class="line">        route.<span class="f">resource</span>(<span class="s">&quot;/posts&quot;</span>, <span class="t">PostController</span>);
+</span><span class="line">    })
+</span><span class="line">    .<span class="f">openapi</span>(<span class="t">OpenApi</span>::<span class="f">new</span>(<span class="s">&quot;Blog API&quot;</span>, <span class="m">env!</span>(<span class="s">&quot;CARGO_PKG_VERSION&quot;</span>)));
+</span></code></pre></div>
+<ul>
+<li><code>GET /docs</code>: Swagger UI (try requests from the browser, with a token).</li>
+<li><code>GET /openapi.json</code>: the spec, for code generators and API clients.</li>
+</ul>
+<p>The spec is built once, when the app starts, from every route registered by then.</p>
+<h2 id="what-gets-documented"><a class="anchor" href="#what-gets-documented">What gets documented</a></h2>
+<p>Every route appears with its method, path and path parameters. Methods of a
+<a href="C:/Program%20Files/Git/chyabrung/docs/routing#controllers"><code>#[controller]</code></a> are documented from the handler itself:</p>
+<div class="table"><table><thead><tr><th>In the handler</th><th>In the spec</th></tr></thead><tbody>
+<tr><td>doc comment</td><td>summary (first line) and description (the rest)</td></tr>
+<tr><td>request type (<code>input: PostRequest</code>)</td><td>the request body (<code>POST</code>, <code>PUT</code>, <code>PATCH</code>) or query parameters (<code>GET</code>), and a <code>422</code> response</td></tr>
+<tr><td>model (<code>post: Post</code>)</td><td>its path parameter, typed like the primary key</td></tr>
+<tr><td><code>Json&lt;T&gt;</code> / <code>Form&lt;T&gt;</code> / <code>Multipart</code> argument</td><td>request body</td></tr>
+<tr><td><code>Query&lt;T&gt;</code></td><td>one query parameter per field</td></tr>
+<tr><td><code>Path&lt;i64&gt;</code>, <code>Path&lt;(String, i64)&gt;</code></td><td>typed path parameters</td></tr>
+<tr><td><code>user: Auth</code>, <code>user: Auth&lt;User&gt;</code></td><td>bearer-token security and a <code>401</code> response</td></tr>
+<tr><td><code>-&gt; Post</code>, <code>-&gt; Vec&lt;Post&gt;</code>, <code>-&gt; Page&lt;Post&gt;</code>, <code>-&gt; Json&lt;T&gt;</code> (or a <code>Result</code> of one)</td><td>the <code>200</code> response body</td></tr>
+<tr><td><code>-&gt; Created&lt;T&gt;</code></td><td>a <code>201</code> response with that body</td></tr>
+<tr><td><code>-&gt; NoContent</code></td><td>a <code>204</code> response</td></tr>
+<tr><td><code>-&gt; StatusCode</code> on a <code>DELETE</code></td><td>a <code>204</code> response</td></tr>
+<tr><td><code>{id}</code> in the path</td><td>a <code>404</code> response</td></tr>
+<tr><td>controller name</td><td>the tag (section): <code>PostController</code> → <code>Post</code></td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="c">/// Create a post.</span>
+</span><span class="line"><span class="c">///</span>
+</span><span class="line"><span class="c">/// The author is the logged-in user.</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">store</span>(user: <span class="t">Auth</span>, input: <span class="t">PostRequest</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Created</span>&lt;<span class="t">Post</span>&gt;&gt; { ... }
+</span></code></pre></div>
+<h2 id="schemas"><a class="anchor" href="#schemas">Schemas</a></h2>
+<p>Types describe themselves with the <code>ToSchema</code> trait:</p>
+<ul>
+<li><code>#[derive(Validate)]</code> request types implement it, and their rules become
+constraints: <code>min</code>/<code>max</code> → <code>minLength</code>/<code>maxLength</code> (or <code>minimum</code>/<code>maximum</code>,
+<code>minItems</code>/<code>maxItems</code>), <code>email</code> → <code>format: email</code>, <code>url</code> → <code>format: uri</code>,
+<code>regex</code> → <code>pattern</code>.</li>
+<li><code>#[model]</code> models implement it (<code>#[model(no_schema)]</code> turns that off).</li>
+<li>Other types: <code>#[derive(ToSchema)]</code>. Unit-only enums become string enums.
+Don't add it next to <code>Validate</code> or <code>Model</code>, which already provide it.</li>
+<li>Doc comments become descriptions. <code>#[serde(rename, rename_all, skip, default)]</code>
+are respected, and <code>#[serde(skip_serializing)]</code> fields (like a password hash)
+are hidden from response schemas.</li>
+<li>A type without a schema shows up as "any JSON". Nothing fails to compile.</li>
+</ul>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Serialize, ToSchema)]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">TokenResponse</span> {
+</span><span class="line">    <span class="c">/// Send as `Authorization: Bearer &lt;token&gt;`.</span>
+</span><span class="line">    <span class="k">pub</span> token: <span class="t">String</span>,
+</span><span class="line">    <span class="k">pub</span> user: <span class="t">User</span>,
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="hand-written-routes"><a class="anchor" href="#hand-written-routes">Hand-written routes</a></h2>
+<p>Closures and plain functions can be described with <code>.doc(...)</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">route.<span class="f">get</span>(<span class="s">&quot;/health&quot;</span>, || <span class="k">async</span> { <span class="s">&quot;ok&quot;</span> }).<span class="f">doc</span>(|d| d.<span class="f">summary</span>(<span class="s">&quot;Health check&quot;</span>).<span class="f">tag</span>(<span class="s">&quot;System&quot;</span>));
+</span><span class="line">route.<span class="f">post</span>(<span class="s">&quot;/import&quot;</span>, import).<span class="f">doc</span>(|d| d.<span class="f">json_body</span>(|c| <span class="t">ImportRequest</span>::<span class="f">schema</span>(c)).<span class="f">auth</span>());
+</span><span class="line">route.<span class="f">get</span>(<span class="s">&quot;/internal&quot;</span>, internal).<span class="f">doc</span>(|d| d.<span class="f">hidden</span>()); <span class="c">// leave it out of the spec</span>
+</span></code></pre></div>
+<p>Static files and <code>/docs</code> itself are never listed.</p>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">OpenApi</span>::<span class="f">new</span>(<span class="s">&quot;Blog API&quot;</span>, <span class="s">&quot;1.0.0&quot;</span>)
+</span><span class="line">    .<span class="f">description</span>(<span class="s">&quot;Markdown shown at the top of the docs.&quot;</span>)
+</span><span class="line">    .<span class="f">server</span>(<span class="s">&quot;https://api.example.com&quot;</span>)
+</span><span class="line">    .<span class="f">docs_path</span>(<span class="s">&quot;/api/docs&quot;</span>)          <span class="c">// default /docs</span>
+</span><span class="line">    .<span class="f">spec_path</span>(<span class="s">&quot;/api/openapi.json&quot;</span>)  <span class="c">// default /openapi.json</span>
+</span></code></pre></div>
+<p><code>app.openapi_spec(&amp;config)</code> returns the spec as JSON without serving it, for
+example to write it to a file in CI.</p>
+<p>The spec and the docs page are served in development and testing only: they
+list every route of your API. To publish them in production too, use
+<code>OpenApi::new(..).public(true)</code>.</p>
+<p>The docs page loads one exact version of Swagger UI from the jsDelivr CDN with
+integrity hashes, so the browser refuses the files if the CDN ever serves
+something else. If you set a Content-Security-Policy, allow
+<code>cdn.jsdelivr.net</code> for <code>/docs</code>.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/resources"><span>Previous</span>API resources</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/realtime"><span>Next</span>WebSockets, Server-Sent Events and static files</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/openapi.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#what-gets-documented">What gets documented</a></li><li class="l2"><a href="#schemas">Schemas</a></li><li class="l2"><a href="#hand-written-routes">Hand-written routes</a></li><li class="l2"><a href="#options">Options</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

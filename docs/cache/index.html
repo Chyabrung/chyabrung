@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cache · Chyabrung</title>
+<meta name="description" content="The cache keeps a value for a while so your app doesn't compute or fetch itagain. Use Cache from anywhere: a handler, a job or a test. There is nothingto regist">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section" open><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache" class="active" aria-current="page">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Cache</h1>
+      <p>The cache keeps a value for a while so your app doesn't compute or fetch it
+again. Use <code>Cache</code> from anywhere: a handler, a job or a test. There is nothing
+to register.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="t">Cache</span>::<span class="f">put</span>(<span class="s">&quot;user:42:name&quot;</span>, <span class="s">&quot;Ann&quot;</span>, <span class="n">10</span>.<span class="f">minutes</span>()).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> name: <span class="t">Option</span>&lt;<span class="t">String</span>&gt; = <span class="t">Cache</span>::<span class="f">get</span>(<span class="s">&quot;user:42:name&quot;</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Every value has a lifetime: <code>30.seconds()</code>, <code>10.minutes()</code>, <code>2.hours()</code>,
+<code>7.days()</code>, <code>1.month()</code>, or the moment it ends: <code>now().end_of_day()?</code>. Values are stored as JSON, so
+anything with <code>Serialize</code> and <code>Deserialize</code> can be cached: numbers, strings,
+vectors, your own structs.</p>
+<h2 id="choosing-a-store"><a class="anchor" href="#choosing-a-store">Choosing a store</a></h2>
+<p>Set <code>CACHE_STORE</code> in <code>.env</code>.</p>
+<div class="table"><table><thead><tr><th><code>CACHE_STORE</code></th><th>Values live in</th></tr></thead><tbody>
+<tr><td><code>memory</code> (default)</td><td>this process's memory, gone on restart</td></tr>
+<tr><td><code>file</code></td><td>files on disk</td></tr>
+<tr><td><code>database</code></td><td>the <code>cache</code> and <code>cache_locks</code> tables</td></tr>
+<tr><td><code>redis</code></td><td>a Redis or Valkey server</td></tr>
+<tr><td><code>memcached</code></td><td>a Memcached server</td></tr>
+<tr><td><code>failover</code></td><td>the first store in a list that works</td></tr>
+<tr><td><code>null</code></td><td>nowhere: every read misses</td></tr>
+</tbody></table>
+</div><div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">CACHE_STORE=redis
+</span><span class="line">REDIS_URL=redis://<span class="n">127.0.0.1</span>:<span class="n">6379</span>
+</span></code></pre></div>
+<p>Redis needs the <code>redis</code> feature: <code>chy add redis</code>. Every other store works out
+of the box.</p>
+<p>Redis and Memcached keys start with <code>CACHE_PREFIX</code> so several apps can share
+one server. By default the prefix is made from <code>APP_NAME</code>, like
+<code>my_app_cache:</code>.</p>
+<h3 id="memory"><a class="anchor" href="#memory">Memory</a></h3>
+<p>Fast, and nothing to set up. Each process has its own copy, and it's empty
+after a restart.</p>
+<h3 id="file"><a class="anchor" href="#file">File</a></h3>
+<p>Values are files under <code>CACHE_PATH</code> (default <code>storage/cache</code>). They are kept
+across restarts and shared by processes on the same machine.</p>
+<h3 id="database"><a class="anchor" href="#database">Database</a></h3>
+<p>Values go in a <code>cache</code> table and locks in a <code>cache_locks</code> table. Add
+a migration for them:</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">chy</span> make:migration create_cache_table   <span class="c"># a file holding chyabrung::db::cache::tables!();</span>
+</span><span class="line"><span class="k">chy</span> db:migrate
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Setting</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>DB_CACHE_CONNECTION</code></td><td>the app's database. Set a database URL to keep the cache elsewhere</td></tr>
+<tr><td><code>DB_CACHE_TABLE</code></td><td><code>cache</code></td></tr>
+<tr><td><code>DB_CACHE_LOCK_CONNECTION</code></td><td>the same database as the values</td></tr>
+<tr><td><code>DB_CACHE_LOCK_TABLE</code></td><td><code>cache_locks</code></td></tr>
+</tbody></table>
+</div>
+<p>Expired rows are removed about once an hour. <code>chy cache:prune</code> removes them
+now.</p>
+<p>By default, cache writes made inside <code>Db::transaction</code> are part of the
+transaction: if it rolls back, they roll back too. To keep the cache outside
+your transactions, give it its own <code>DB_CACHE_CONNECTION</code>.</p>
+<p><code>flush</code> empties the whole table, including rows written by other apps that
+share it.</p>
+<h3 id="redis"><a class="anchor" href="#redis">Redis</a></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>REDIS_URL</code></td><td><code>redis://127.0.0.1:6379</code>, or built from <code>REDIS_HOST</code>, <code>REDIS_PORT</code>, <code>REDIS_PASSWORD</code></td></tr>
+<tr><td><code>REDIS_CACHE_CONNECTION</code></td><td><code>REDIS_URL</code>. A Redis URL for values, for example <code>redis://127.0.0.1:6379/1</code> for database 1</td></tr>
+<tr><td><code>REDIS_CACHE_LOCK_CONNECTION</code></td><td>the same as the values</td></tr>
+</tbody></table>
+</div>
+<p>Keys expire on their own. <code>flush</code> removes only keys that start with this
+app's prefix.</p>
+<h3 id="memcached"><a class="anchor" href="#memcached">Memcached</a></h3>
+<p><code>MEMCACHED_HOST</code> (default <code>127.0.0.1</code>) and <code>MEMCACHED_PORT</code> (default
+<code>11211</code>). Keys can't contain spaces, and with the prefix they can be at most
+250 characters long. Lifetimes are rounded up to whole seconds. Counters
+can't go below zero. <code>flush</code> empties the whole server.</p>
+<h3 id="failover"><a class="anchor" href="#failover">Failover</a></h3>
+<p><code>CACHE_FAILOVER</code> lists stores to try in order (default <code>database,memory</code>).
+When one fails (for example, its server is down), the next one answers.
+Values are not copied between them. Locks always use the first store and
+never fail over.</p>
+<h3 id="null"><a class="anchor" href="#null">Null</a></h3>
+<p>Keeps nothing: every read misses, and every lock is granted. Use it to turn
+caching off.</p>
+<h2 id="reading"><a class="anchor" href="#reading">Reading</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> name: <span class="t">Option</span>&lt;<span class="t">String</span>&gt; = <span class="t">Cache</span>::<span class="f">get</span>(<span class="s">&quot;user:42:name&quot;</span>).<span class="k">await</span>?;   <span class="c">// None if missing or expired</span>
+</span><span class="line"><span class="k">let</span> theme: <span class="t">String</span> = <span class="t">Cache</span>::<span class="f">get_or</span>(<span class="s">&quot;theme&quot;</span>, <span class="s">&quot;light&quot;</span>.<span class="f">to_string</span>()).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">if</span> <span class="t">Cache</span>::<span class="f">has</span>(<span class="s">&quot;user:42:name&quot;</span>).<span class="k">await</span>? { <span class="c">/* ... */</span> }
+</span><span class="line"><span class="k">if</span> <span class="t">Cache</span>::<span class="f">missing</span>(<span class="s">&quot;report&quot;</span>).<span class="k">await</span>? { <span class="c">/* ... */</span> }
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> token: <span class="t">Option</span>&lt;<span class="t">String</span>&gt; = <span class="t">Cache</span>::<span class="f">pull</span>(<span class="s">&quot;invite:42&quot;</span>).<span class="k">await</span>?;     <span class="c">// read, then remove</span>
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> names: <span class="t">Vec</span>&lt;<span class="t">Option</span>&lt;<span class="t">String</span>&gt;&gt; = <span class="t">Cache</span>::<span class="f">many</span>([<span class="s">&quot;user:1:name&quot;</span>, <span class="s">&quot;user:2:name&quot;</span>]).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>If a value doesn't fit the type you ask for, you get a clear error instead
+of a wrong value.</p>
+<h2 id="remember-get-it-or-compute-it-once"><a class="anchor" href="#remember-get-it-or-compute-it-once">Remember: get it, or compute it once</a></h2>
+<p><code>remember</code> is the one you'll use most. It returns the cached value. If the
+value is missing, it runs your code, keeps the result and returns it:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> stats = <span class="t">Cache</span>::<span class="f">remember</span>(<span class="s">&quot;stats&quot;</span>, <span class="n">5</span>.<span class="f">minutes</span>(), || <span class="k">async</span> {
+</span><span class="line">    <span class="k">Ok</span>(<span class="m">json!</span>({ <span class="s">&quot;users&quot;</span>: <span class="t">User</span>::<span class="f">query</span>().<span class="f">count</span>().<span class="k">await</span>? }))
+</span><span class="line">})
+</span><span class="line">.<span class="k">await</span>?;
+</span></code></pre></div>
+<p>If your code returns an error, the error is passed on and nothing is cached.</p>
+<p><code>remember_forever</code> keeps the result until you <code>forget</code> it.</p>
+<p><code>flexible</code> never makes a visitor wait for a refresh. The value is fresh for
+the first lifetime. After that, until the second lifetime, visitors get the
+old value at once while a new one is computed in the background. After the
+second lifetime, it is computed while the visitor waits:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> count: i64 = <span class="t">Cache</span>::<span class="f">flexible</span>(<span class="s">&quot;posts:count&quot;</span>, <span class="n">5</span>.<span class="f">minutes</span>(), <span class="n">10</span>.<span class="f">minutes</span>(), || <span class="k">async</span> {
+</span><span class="line">    <span class="t">Post</span>::<span class="f">query</span>().<span class="f">count</span>().<span class="k">await</span>
+</span><span class="line">})
+</span><span class="line">.<span class="k">await</span>?;
+</span></code></pre></div>
+<h2 id="writing"><a class="anchor" href="#writing">Writing</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">Cache</span>::<span class="f">put</span>(<span class="s">&quot;user:42:name&quot;</span>, <span class="s">&quot;Ann&quot;</span>, <span class="n">10</span>.<span class="f">minutes</span>()).<span class="k">await</span>?;
+</span><span class="line"><span class="t">Cache</span>::<span class="f">forever</span>(<span class="s">&quot;settings&quot;</span>, &amp;settings).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="k">if</span> <span class="t">Cache</span>::<span class="f">add</span>(<span class="s">&quot;report:started&quot;</span>, <span class="k">true</span>, <span class="n">10</span>.<span class="f">minutes</span>()).<span class="k">await</span>? {
+</span><span class="line">    <span class="c">// only one request gets here: `add` stores only when the key is missing</span>
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="t">Cache</span>::<span class="f">put_many</span>([(<span class="s">&quot;user:1:name&quot;</span>, <span class="s">&quot;Ann&quot;</span>), (<span class="s">&quot;user:2:name&quot;</span>, <span class="s">&quot;Ben&quot;</span>)], <span class="n">10</span>.<span class="f">minutes</span>()).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="t">Cache</span>::<span class="f">touch</span>(<span class="s">&quot;report&quot;</span>, <span class="n">30</span>.<span class="f">minutes</span>()).<span class="k">await</span>?;   <span class="c">// new lifetime, same value</span>
+</span><span class="line">
+</span><span class="line"><span class="c">// store only if the value is still what you read</span>
+</span><span class="line"><span class="k">let</span> swapped = <span class="t">Cache</span>::<span class="f">compare_and_swap</span>(<span class="s">&quot;plan&quot;</span>, <span class="k">Some</span>(<span class="s">&quot;free&quot;</span>), <span class="s">&quot;pro&quot;</span>, <span class="n">1</span>.<span class="f">days</span>()).<span class="k">await</span>?;
+</span></code></pre></div>
+<h2 id="counters"><a class="anchor" href="#counters">Counters</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> hits = <span class="t">Cache</span>::<span class="f">increment_or_add</span>(&amp;<span class="m">format!</span>(<span class="s">&quot;hits:{ip}&quot;</span>), <span class="n">1</span>, <span class="n">1</span>.<span class="f">minutes</span>()).<span class="k">await</span>?;
+</span><span class="line"><span class="k">if</span> hits &gt; <span class="n">60</span> {
+</span><span class="line">    <span class="k">return</span> <span class="k">Err</span>(<span class="t">Error</span>::<span class="f">too_many_requests</span>(<span class="s">&quot;Slow down&quot;</span>));
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> visits: <span class="t">Option</span>&lt;i64&gt; = <span class="t">Cache</span>::<span class="f">increment</span>(<span class="s">&quot;visits&quot;</span>, <span class="n">1</span>).<span class="k">await</span>?;   <span class="c">// None if there is no counter yet</span>
+</span><span class="line"><span class="k">let</span> stock: <span class="t">Option</span>&lt;i64&gt; = <span class="t">Cache</span>::<span class="f">decrement</span>(<span class="s">&quot;stock:7&quot;</span>, <span class="n">1</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p><code>increment_or_add</code> starts the counter if it is missing. <code>increment</code> and
+<code>decrement</code> only change a counter that already exists, and keep its
+lifetime.</p>
+<h2 id="removing"><a class="anchor" href="#removing">Removing</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">Cache</span>::<span class="f">forget</span>(<span class="s">&quot;user:42:name&quot;</span>).<span class="k">await</span>?;
+</span><span class="line"><span class="t">Cache</span>::<span class="f">flush</span>().<span class="k">await</span>?;   <span class="c">// everything in the store</span>
+</span></code></pre></div>
+<p>From the terminal, <code>chy cache:clear</code> empties the store set by <code>CACHE_STORE</code>,
+and <code>chy cache:clear redis</code> empties a store by name. <code>chy cache:prune</code>
+removes expired values now. A <code>memory</code> store lives inside the running app,
+so restart the app to clear it.</p>
+<h2 id="remembering-reads-for-one-request"><a class="anchor" href="#remembering-reads-for-one-request">Remembering reads for one request</a></h2>
+<p>When one request reads the same key many times, <code>memo</code> asks the store once
+and remembers the answer until the request ends:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">let</span> settings: <span class="t">Option</span>&lt;<span class="t">Settings</span>&gt; = <span class="t">Cache</span>::<span class="f">memo</span>()?.<span class="f">get</span>(<span class="s">&quot;settings&quot;</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Writes and forgets through it update what it remembers. Use
+<code>Cache::store("redis")?.memo()</code> for another store.</p>
+<h2 id="locks"><a class="anchor" href="#locks">Locks</a></h2>
+<p>A lock lets only one request or job at a time do something, across every
+server that shares the store:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> built = <span class="t">Cache</span>::<span class="f">lock</span>(<span class="s">&quot;reports:monthly&quot;</span>, <span class="n">10</span>.<span class="f">minutes</span>())?
+</span><span class="line">    .<span class="f">get</span>(|| <span class="k">async</span> {
+</span><span class="line">        <span class="f">build_monthly_report</span>().<span class="k">await</span>
+</span><span class="line">    })
+</span><span class="line">    .<span class="k">await</span>?;
+</span><span class="line"><span class="c">// Some(result) if this call got the lock, None if someone else holds it</span>
+</span></code></pre></div>
+<p><code>block</code> waits for the lock instead of giving up:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">Cache</span>::<span class="f">lock</span>(<span class="s">&quot;invoice:7&quot;</span>, <span class="n">30</span>.<span class="f">seconds</span>())?
+</span><span class="line">    .<span class="f">block</span>(<span class="n">5</span>.<span class="f">seconds</span>(), || <span class="k">async</span> { <span class="f">charge</span>(<span class="n">7</span>).<span class="k">await</span> })
+</span><span class="line">    .<span class="k">await</span>?;
+</span></code></pre></div>
+<p>If the lock is still taken when the wait ends, <code>block</code> returns a
+<code>423 Locked</code> error. To handle that case yourself:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::db::cache::<span class="t">LockTimeout</span>;
+</span><span class="line">
+</span><span class="line"><span class="k">match</span> <span class="t">Cache</span>::<span class="f">lock</span>(<span class="s">&quot;invoice:7&quot;</span>, <span class="n">30</span>.<span class="f">seconds</span>())?.<span class="f">block</span>(<span class="n">5</span>.<span class="f">seconds</span>(), || <span class="k">async</span> { <span class="f">charge</span>(<span class="n">7</span>).<span class="k">await</span> }).<span class="k">await</span> {
+</span><span class="line">    <span class="k">Err</span>(error) <span class="k">if</span> error.is::&lt;<span class="t">LockTimeout</span>&gt;() =&gt; { <span class="c">/* busy: try again later */</span> }
+</span><span class="line">    other =&gt; other?,
+</span><span class="line">}
+</span></code></pre></div>
+<p><code>get</code> and <code>block</code> release the lock for you, even when your code fails or
+the request is cancelled. To manage a lock by hand:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> lock = <span class="t">Cache</span>::<span class="f">lock</span>(<span class="s">&quot;import&quot;</span>, <span class="n">2</span>.<span class="f">minutes</span>())?;
+</span><span class="line"><span class="k">if</span> lock.<span class="f">acquire</span>().<span class="k">await</span>? {
+</span><span class="line">    <span class="c">// ...</span>
+</span><span class="line">    lock.<span class="f">refresh</span>().<span class="k">await</span>?;   <span class="c">// hold it for another 2 minutes from now</span>
+</span><span class="line">    <span class="c">// ...</span>
+</span><span class="line">    lock.<span class="f">release</span>().<span class="k">await</span>?;
+</span><span class="line">}
+</span></code></pre></div>
+<p>The lifetime is a safety net. A lock that is never released frees itself
+when its lifetime ends. Dropping a <code>Lock</code> does not release it.</p>
+<p>To release a lock in another place, such as a background job, pass along its
+owner token:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> owner = lock.<span class="f">owner</span>().<span class="f">to_string</span>();
+</span><span class="line"><span class="c">// later, in the job:</span>
+</span><span class="line"><span class="k">let</span> lock = <span class="t">Cache</span>::<span class="f">restore_lock</span>(<span class="s">&quot;import&quot;</span>, &amp;owner)?;
+</span><span class="line">lock.<span class="f">refresh_for</span>(<span class="n">1</span>.<span class="f">minutes</span>()).<span class="k">await</span>?;
+</span><span class="line">lock.<span class="f">release</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<p><code>force_release()</code> frees a lock whoever holds it.</p>
+<h2 id="background-tasks"><a class="anchor" href="#background-tasks">Background tasks</a></h2>
+<p>A task started with <code>tokio::spawn</code> doesn't know which app started it, so
+<code>Cache</code> and models inside it may use another store or database.
+<code>chyabrung::task::spawn</code> carries them along:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">chyabrung::task::<span class="f">spawn</span>(<span class="k">async</span> <span class="k">move</span> {
+</span><span class="line">    <span class="k">let</span> _ = <span class="t">Cache</span>::<span class="f">forget</span>(<span class="s">&quot;stats&quot;</span>).<span class="k">await</span>;
+</span><span class="line">});
+</span></code></pre></div>
+<h2 id="more-stores"><a class="anchor" href="#more-stores">More stores</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">Cache</span>::<span class="f">store</span>(<span class="s">&quot;redis&quot;</span>)?.<span class="f">put</span>(<span class="s">&quot;visits&quot;</span>, <span class="n">1</span>, <span class="n">1</span>.<span class="f">days</span>()).<span class="k">await</span>?;
+</span><span class="line"><span class="t">Cache</span>::<span class="f">store</span>(<span class="s">&quot;file&quot;</span>)?.get::&lt;<span class="t">Vec</span>&lt;<span class="t">String</span>&gt;&gt;(<span class="s">&quot;report&quot;</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>The names are the <code>CACHE_STORE</code> values above. To add your own, edit
+<code>src/config/cache.rs</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::db::cache::{<span class="t">CacheConfig</span>, <span class="t">DatabaseStore</span>, <span class="t">StoreConfig</span>};
+</span><span class="line">
+</span><span class="line"><span class="k">pub</span> <span class="k">fn</span> <span class="f">cache</span>() -&gt; <span class="t">CacheConfig</span> {
+</span><span class="line">    <span class="t">CacheConfig</span>::<span class="f">from_env</span>()
+</span><span class="line">        .<span class="f">add_store</span>(<span class="s">&quot;reports&quot;</span>, <span class="t">DatabaseStore</span>::<span class="f">new</span>().<span class="f">connection</span>(<span class="s">&quot;postgres://localhost/reports&quot;</span>).<span class="f">table</span>(<span class="s">&quot;report_cache&quot;</span>))
+</span><span class="line">        .<span class="f">add_store</span>(<span class="s">&quot;fast&quot;</span>, <span class="t">StoreConfig</span>::<span class="f">failover</span>([<span class="s">&quot;redis&quot;</span>, <span class="s">&quot;database&quot;</span>]))
+</span><span class="line">}
+</span></code></pre></div>
+<p>Put this in <code>src/config/cache.rs</code>. Register it in <code>src/lib.rs</code> with
+<code>.state(config::cache::cache())</code> and in <code>src/main.rs</code> with
+<code>config::cache::cache().install()</code>, so background jobs use it too. Then
+<code>Cache::store("reports")</code> finds the store. <code>.with_default("fast")</code> changes
+the store <code>Cache</code> uses when none is named.</p>
+<p>Stores you can add:</p>
+<div class="table"><table><thead><tr><th>Store</th><th>Made with</th></tr></thead><tbody>
+<tr><td>memory</td><td><code>CacheStore::memory()</code></td></tr>
+<tr><td>file</td><td><code>CacheStore::file("storage/reports")</code></td></tr>
+<tr><td>database</td><td><code>DatabaseStore::new()</code> with <code>.connection(url)</code>, <code>.on(&amp;db)</code>, <code>.table(..)</code>, <code>.lock_connection(url)</code>, <code>.lock_on(&amp;db)</code>, <code>.lock_table(..)</code></td></tr>
+<tr><td>Redis</td><td><code>RedisStore::new()</code> with <code>.connection(url)</code>, <code>.lock_connection(url)</code>, <code>.prefix(..)</code></td></tr>
+<tr><td>Memcached</td><td><code>CacheStore::memcached("127.0.0.1:11211")</code></td></tr>
+<tr><td>failover</td><td><code>StoreConfig::failover(["redis", "database"])</code></td></tr>
+<tr><td>null</td><td><code>CacheStore::null()</code></td></tr>
+</tbody></table>
+</div>
+<p>You can also use a store directly, without naming it:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> reports = <span class="t">CacheStore</span>::<span class="f">file</span>(<span class="s">&quot;storage/reports&quot;</span>);
+</span><span class="line">reports.<span class="f">put</span>(<span class="s">&quot;monthly&quot;</span>, &amp;report, <span class="n">1</span>.<span class="f">days</span>()).<span class="k">await</span>?;
+</span></code></pre></div>
+<h2 id="your-own-kind-of-store"><a class="anchor" href="#your-own-kind-of-store">Your own kind of store</a></h2>
+<p>Implement <code>CacheDriver</code>. It needs <code>get</code>, <code>put</code>, <code>add</code>, <code>increment</code>, <code>touch</code>,
+<code>forget</code> and <code>flush</code>, all working on JSON text. Add it to your config with
+<code>extend</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">CacheConfig</span>::<span class="f">from_env</span>()
+</span><span class="line">    .<span class="f">extend</span>(<span class="s">&quot;dynamo&quot;</span>, |_name| <span class="k">Ok</span>(<span class="t">CacheStore</span>::<span class="f">custom</span>(<span class="t">DynamoDriver</span>::<span class="f">new</span>())))
+</span><span class="line">    .<span class="f">add_store</span>(<span class="s">&quot;sessions&quot;</span>, <span class="t">StoreConfig</span>::<span class="f">custom</span>(<span class="s">&quot;dynamo&quot;</span>))
+</span></code></pre></div>
+<p>Setting <code>CACHE_STORE=dynamo</code> also works.</p>
+<p><code>add</code> must be atomic. The lock methods (<code>acquire_lock</code>, <code>release_lock</code>,
+<code>force_release_lock</code>, <code>refresh_lock</code>, <code>lock_owner</code>) have default versions
+built on the others. Override them if your storage can do each one in a
+single atomic step. Shared rate limits use <code>add</code> and <code>increment</code>, so make
+<code>increment</code> atomic too. <code>compare_and_swap</code> has no default.</p>
+<h2 id="shared-rate-limits"><a class="anchor" href="#shared-rate-limits">Shared rate limits</a></h2>
+<p>The rate limiter counts in memory by default. Give it a cache store so all
+your servers count together:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">.<span class="f">middleware</span>(<span class="f">rate_limit</span>(<span class="n">60</span>, <span class="n">1</span>.<span class="f">minutes</span>()).<span class="f">store</span>(<span class="t">Cache</span>::<span class="f">store</span>(<span class="s">&quot;redis&quot;</span>)?))
+</span></code></pre></div>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<p><code>#[chyabrung::test]</code> gives every test its own empty memory cache, whatever
+<code>CACHE_STORE</code> says. Lifetimes follow the app clock, so move the clock
+instead of sleeping:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung_testing::travel;
+</span><span class="line">
+</span><span class="line"><span class="m">#[chyabrung::test]</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">reports_expire</span>() {
+</span><span class="line">    <span class="t">Cache</span>::<span class="f">put</span>(<span class="s">&quot;report&quot;</span>, <span class="n">1</span>, <span class="n">10</span>.<span class="f">minutes</span>()).<span class="k">await</span>.<span class="f">unwrap</span>();
+</span><span class="line">    <span class="f">travel</span>(<span class="n">11</span>.<span class="f">minutes</span>());
+</span><span class="line">    <span class="m">assert!</span>(<span class="t">Cache</span>::<span class="f">missing</span>(<span class="s">&quot;report&quot;</span>).<span class="k">await</span>.<span class="f">unwrap</span>());
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="logs"><a class="anchor" href="#logs">Logs</a></h2>
+<p>Hits, misses, writes, forgets and flushes are logged at debug level under
+<code>chyabrung::cache</code>:</p>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">RUST_LOG=info,chyabrung::cache=debug
+</span></code></pre></div>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/migrations"><span>Previous</span>Migrations, seeders and factories</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/time"><span>Next</span>Dates and times</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/cache.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#choosing-a-store">Choosing a store</a></li><li class="l3"><a href="#memory">Memory</a></li><li class="l3"><a href="#file">File</a></li><li class="l3"><a href="#database">Database</a></li><li class="l3"><a href="#redis">Redis</a></li><li class="l3"><a href="#memcached">Memcached</a></li><li class="l3"><a href="#failover">Failover</a></li><li class="l3"><a href="#null">Null</a></li><li class="l2"><a href="#reading">Reading</a></li><li class="l2"><a href="#remember-get-it-or-compute-it-once">Remember: get it, or compute it once</a></li><li class="l2"><a href="#writing">Writing</a></li><li class="l2"><a href="#counters">Counters</a></li><li class="l2"><a href="#removing">Removing</a></li><li class="l2"><a href="#remembering-reads-for-one-request">Remembering reads for one request</a></li><li class="l2"><a href="#locks">Locks</a></li><li class="l2"><a href="#background-tasks">Background tasks</a></li><li class="l2"><a href="#more-stores">More stores</a></li><li class="l2"><a href="#your-own-kind-of-store">Your own kind of store</a></li><li class="l2"><a href="#shared-rate-limits">Shared rate limits</a></li><li class="l2"><a href="#tests">Tests</a></li><li class="l2"><a href="#logs">Logs</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail · Chyabrung</title>
+<meta name="description" content="Each kind of email is a struct in src/mail/, and its design is an HTMLfile in templates/mail/. Send it from anywhere with one line:">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section" open><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail" class="active" aria-current="page">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Mail</h1>
+      <p>Each kind of email is a struct in <code>src/mail/</code>, and its design is an HTML
+file in <code>templates/mail/</code>. Send it from anywhere with one line:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="t">Mail</span>::<span class="f">to</span>(&amp;user.email).<span class="f">send</span>(<span class="t">OrderShipped</span> { name: user.name.<span class="f">clone</span>(), order_id: order.id }).<span class="k">await</span>?;
+</span></code></pre></div>
+<h2 id="setup"><a class="anchor" href="#setup">Setup</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> add mail
+</span></code></pre></div>
+<p>This turns on the <code>mail</code> feature and creates what mail needs (anything that
+already exists is left alone):</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">src/mail/mod.rs                your emails, one file each
+</span><span class="line">templates/mail/layout.html     the frame around every email: logo, colors, footer
+</span><span class="line">.env, .env.example             the MAIL_* settings
+</span></code></pre></div>
+<h2 id="make-an-email"><a class="anchor" href="#make-an-email">Make an email</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> make:mail OrderShipped
+</span></code></pre></div>
+<p>creates two files:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="c">// src/mail/order_shipped.rs</span>
+</span><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="m">#[derive(Serialize)]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">OrderShipped</span> {
+</span><span class="line">    <span class="k">pub</span> name: <span class="t">String</span>,
+</span><span class="line">    <span class="k">pub</span> order_id: i64,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">impl</span> <span class="t">Mailable</span> <span class="k">for</span> <span class="t">OrderShipped</span> {
+</span><span class="line">    <span class="k">fn</span> <span class="f">subject</span>(&amp;<span class="k">self</span>) -&gt; <span class="t">String</span> {
+</span><span class="line">        <span class="m">format!</span>(<span class="s">&quot;Order #{} is on its way&quot;</span>, <span class="k">self</span>.order_id)
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;!-- templates/mail/order_shipped.html --&gt;
+</span><span class="line">{% extends <span class="s">&quot;layout.html&quot;</span> %}
+</span><span class="line">
+</span><span class="line">{% block content %}
+</span><span class="line">&lt;h1&gt;Hi {{ name }}!&lt;/h1&gt;
+</span><span class="line">&lt;p&gt;Order #{{ order_id }} has shipped.&lt;/p&gt;
+</span><span class="line">{% endblock %}
+</span></code></pre></div>
+<p>The struct's fields are the template's variables. The template is found by
+the struct's name: <code>OrderShipped</code> → <code>templates/mail/order_shipped.html</code>.
+Every template also gets <code>{{ subject }}</code> and <code>{{ app_name }}</code> (<code>APP_NAME</code>
+from <code>.env</code>).</p>
+<p>Templates use Jinja syntax (<a href="https://docs.rs/minijinja">minijinja</a>):
+<code>{% if paid %}...{% endif %}</code>, <code>{% for item in items %}...{% endfor %}</code>,
+<code>{{ price | round(2) }}</code>. Values are HTML-escaped, so a name like
+<code>&lt;script&gt;</code> shows as text.</p>
+<p>In development, template files are read again for every email: change a
+design and send again, no restart. Release builds read them once.</p>
+<h2 id="send-it"><a class="anchor" href="#send-it">Send it</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> <span class="k">crate</span>::mail::<span class="t">OrderShipped</span>;
+</span><span class="line">
+</span><span class="line"><span class="m">#[controller]</span>
+</span><span class="line"><span class="k">impl</span> <span class="t">OrderController</span> {
+</span><span class="line">    <span class="k">async</span> <span class="k">fn</span> <span class="f">ship</span>(order: <span class="t">Order</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">NoContent</span>&gt; {
+</span><span class="line">        <span class="c">// ...</span>
+</span><span class="line">        <span class="t">Mail</span>::<span class="f">to</span>(&amp;order.email).<span class="f">send</span>(<span class="t">OrderShipped</span> { name: order.name.<span class="f">clone</span>(), order_id: order.id }).<span class="k">await</span>?;
+</span><span class="line">        <span class="k">Ok</span>(<span class="t">NoContent</span>)
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody>
+<tr><td><code>Mail::to(a).send(mail).await?</code></td><td>send now; waits until the mail server accepts it</td></tr>
+<tr><td><code>Mail::to(a).send_later(mail)?</code></td><td>send in the background and return at once; a failed send is tried 3 times</td></tr>
+<tr><td><code>.to(b)</code>, <code>.cc(c)</code>, <code>.bcc(d)</code></td><td>more recipients: <code>Mail::to(a).cc("boss@shop.test").send(mail)</code></td></tr>
+<tr><td><code>.reply_to(e)</code></td><td>where replies go</td></tr>
+<tr><td><code>.from(f)</code></td><td>another sender than <code>MAIL_FROM_ADDRESS</code></td></tr>
+</tbody></table>
+</div>
+<p>Addresses can include a name: <code>"Ann &lt;ann@example.com&gt;"</code>.</p>
+<p><code>send_later</code> keeps the visitor from waiting for the mail server. Mail
+waiting there is lost if the app stops; for mail that must survive a
+restart, send it from a <a href="C:/Program%20Files/Git/chyabrung/docs/jobs">background job</a>.</p>
+<p>A mistake in the email itself, such as a bad address or a template error,
+fails at once with a message that says what to fix. If the mail server
+can't be reached, <code>send</code> fails with <code>502 Bad Gateway</code>.</p>
+<h3 id="plain-text"><a class="anchor" href="#plain-text">Plain text</a></h3>
+<p>A text version is made from the HTML for you (links show their address).
+To write it yourself, add <code>templates/mail/order_shipped.txt</code> next to the
+HTML file.</p>
+<h3 id="attachments"><a class="anchor" href="#attachments">Attachments</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">impl</span> <span class="t">Mailable</span> <span class="k">for</span> <span class="t">Invoice</span> {
+</span><span class="line">    <span class="k">fn</span> <span class="f">subject</span>(&amp;<span class="k">self</span>) -&gt; <span class="t">String</span> {
+</span><span class="line">        <span class="m">format!</span>(<span class="s">&quot;Invoice #{}&quot;</span>, <span class="k">self</span>.number)
+</span><span class="line">    }
+</span><span class="line">
+</span><span class="line">    <span class="k">fn</span> <span class="f">attachments</span>(&amp;<span class="k">self</span>) -&gt; <span class="t">Vec</span>&lt;<span class="t">Attachment</span>&gt; {
+</span><span class="line">        <span class="m">vec!</span>[
+</span><span class="line">            <span class="t">Attachment</span>::<span class="f">path</span>(<span class="m">format!</span>(<span class="s">&quot;storage/invoices/{}.pdf&quot;</span>, <span class="k">self</span>.number)),
+</span><span class="line">            <span class="t">Attachment</span>::<span class="f">bytes</span>(<span class="s">&quot;items.csv&quot;</span>, <span class="k">self</span>.csv.<span class="f">clone</span>().<span class="f">into_bytes</span>()),
+</span><span class="line">        ]
+</span><span class="line">    }
+</span><span class="line">}
+</span></code></pre></div>
+<p>The type comes from the file name (<code>.pdf</code>, <code>.csv</code>, <code>.png</code>...); set it with
+<code>.content_type("...")</code> if needed.</p>
+<h3 id="a-quick-message-without-a-struct"><a class="anchor" href="#a-quick-message-without-a-struct">A quick message without a struct</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="t">Mail</span>::<span class="f">to</span>(<span class="s">&quot;ops@shop.test&quot;</span>).<span class="f">send</span>(<span class="t">MailMessage</span>::<span class="f">new</span>(<span class="s">&quot;Disk almost full&quot;</span>).<span class="f">text</span>(<span class="s">&quot;Only 5% left on /data.&quot;</span>)).<span class="k">await</span>?;
+</span></code></pre></div>
+<p><code>MailMessage</code> also has <code>.html(...)</code> and <code>.attach(...)</code>.</p>
+<h2 id="settings"><a class="anchor" href="#settings">Settings</a></h2>
+<div class="code"><span class="lang">dotenv</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">MAIL_MAILER=smtp            <span class="c"># smtp | log | memory</span>
+</span><span class="line">MAIL_SCHEME=null            <span class="c"># null: STARTTLS (587) | smtps: TLS (465)</span>
+</span><span class="line">MAIL_HOST=smtp.postmarkapp.com
+</span><span class="line">MAIL_PORT=<span class="n">587</span>
+</span><span class="line">MAIL_USERNAME=...
+</span><span class="line">MAIL_PASSWORD=...
+</span><span class="line">MAIL_FROM_ADDRESS=<span class="s">&quot;hello@shop.test&quot;</span>
+</span><span class="line">MAIL_FROM_NAME=<span class="s">&quot;${APP_NAME}&quot;</span>
+</span></code></pre></div>
+<p>New projects start with <code>MAIL_MAILER=log</code>: each email, with its text, is
+written to the log instead of sent. For a local mail catcher such as
+Mailpit, use <code>MAIL_MAILER=smtp</code>, <code>MAIL_HOST=127.0.0.1</code> and its SMTP port
+(<code>1025</code>); plain SMTP is used for <code>127.0.0.1</code> and <code>localhost</code>. Empty values
+and <code>null</code> count as unset. Without <code>MAIL_HOST</code>, mail is logged. A setting
+with a typo, like <code>MAIL_MAILER=smpt</code>, stops the app with a message saying
+what the choices are.</p>
+<p><code>Mail::to</code> uses, in this order: the <code>Mailer</code> registered with
+<code>App::new().state(mailer)</code>, the one set with <code>Mailer::set_global(mailer)</code>,
+or one made from these settings. Inside a <a href="C:/Program%20Files/Git/chyabrung/docs/jobs">job</a>, send with the
+job's mailer: <code>mailer.to(&amp;self.email).send(mail).await</code>.</p>
+<h2 id="testing"><a class="anchor" href="#testing">Testing</a></h2>
+<p>Register a memory mailer and read what was sent:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> mailer = <span class="t">Mailer</span>::<span class="f">memory</span>(<span class="s">&quot;App &lt;app@test&gt;&quot;</span>);
+</span><span class="line"><span class="k">let</span> c = <span class="t">TestClient</span>::<span class="f">new</span>(my_app::<span class="f">app</span>(db).<span class="f">state</span>(mailer.<span class="f">clone</span>()));
+</span><span class="line">
+</span><span class="line">c.<span class="f">post</span>(<span class="s">&quot;/api/auth/register&quot;</span>).<span class="f">json</span>(&amp;<span class="m">json!</span>({ <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Ann&quot;</span>, ... })).<span class="f">send</span>().<span class="k">await</span>.<span class="f">assert_status</span>(<span class="n">201</span>);
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> sent = mailer.<span class="f">sent</span>();
+</span><span class="line"><span class="m">assert_eq!</span>(sent[<span class="n">0</span>].to, [<span class="s">&quot;ann@example.com&quot;</span>]);
+</span><span class="line"><span class="m">assert_eq!</span>(sent[<span class="n">0</span>].subject, <span class="s">&quot;Welcome, Ann!&quot;</span>);
+</span><span class="line"><span class="m">assert!</span>(sent[<span class="n">0</span>].html.<span class="f">as_deref</span>().<span class="f">unwrap</span>().<span class="f">contains</span>(<span class="s">&quot;Ann&quot;</span>));
+</span></code></pre></div>
+<p>With a memory mailer, <code>send_later</code> stores the email at once, so the test
+sees it straight away.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/jobs"><span>Previous</span>Background jobs and scheduling</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/storage"><span>Next</span>File storage</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/mail.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#setup">Setup</a></li><li class="l2"><a href="#make-an-email">Make an email</a></li><li class="l2"><a href="#send-it">Send it</a></li><li class="l3"><a href="#plain-text">Plain text</a></li><li class="l3"><a href="#attachments">Attachments</a></li><li class="l3"><a href="#a-quick-message-without-a-struct">A quick message without a struct</a></li><li class="l2"><a href="#settings">Settings</a></li><li class="l2"><a href="#testing">Testing</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

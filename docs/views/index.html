@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Views · Chyabrung</title>
+<meta name="description" content="A view is a page written in HTML, in a .chy.rs file in the views/ folder. A handler loads the data andview puts it into the HTML:">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section" open><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views" class="active" aria-current="page">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Views</h1>
+      <p>A view is a page written in HTML, in a <code>.chy.rs</code> file in the <code>views/</code> folder. A handler loads the data and
+<code>view</code> puts it into the HTML:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::prelude::*;
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">index</span>() -&gt; <span class="t">Result</span>&lt;<span class="t">View</span>&gt; {
+</span><span class="line">    <span class="k">let</span> posts = <span class="t">Post</span>::<span class="f">query</span>().<span class="f">latest</span>().<span class="f">get</span>().<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(<span class="f">view</span>(<span class="s">&quot;posts.index&quot;</span>, <span class="m">data!</span> { posts, title: <span class="s">&quot;Latest posts&quot;</span> }))
+</span><span class="line">}
+</span></code></pre></div>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;!-- views/posts/index.chy.rs --&gt;
+</span><span class="line">{% extends <span class="s">&quot;layouts.app&quot;</span> %}
+</span><span class="line">
+</span><span class="line">{% block content %}
+</span><span class="line">    &lt;h1&gt;{{ title }}&lt;/h1&gt;
+</span><span class="line">    {% for post in posts %}
+</span><span class="line">        &lt;a href=<span class="s">&quot;/posts/{{ post.id }}&quot;</span>&gt;{{ post.title }}&lt;/a&gt;
+</span><span class="line">    {% else %}
+</span><span class="line">        &lt;p&gt;No posts yet.&lt;/p&gt;
+</span><span class="line">    {% endfor %}
+</span><span class="line">{% endblock %}
+</span></code></pre></div>
+<p>Views work in every app, with no feature to turn on. <code>chy make:view posts.index</code>
+creates the file, and the layout when there is none.</p>
+<p>The content is HTML, not Rust. <code>chy</code> adds a <code>.vscode/settings.json</code> that makes
+VS Code color these files as HTML. In other editors, set the file type of
+<code>views/**/*.chy.rs</code> to HTML.</p>
+<p>A dot in a name is a folder: <code>posts.index</code> is <code>views/posts/index.chy.rs</code>.</p>
+<h2 id="passing-data"><a class="anchor" href="#passing-data">Passing data</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>The view gets</th></tr></thead><tbody>
+<tr><td><code>data! { posts }</code></td><td><code>posts</code>, from the variable of that name</td></tr>
+<tr><td><code>data! { title: "Home", count: posts.len() }</code></td><td><code>title</code> and <code>count</code></td></tr>
+<tr><td><code>view("home", page)</code></td><td>the fields of any <code>#[derive(Serialize)]</code> struct</td></tr>
+<tr><td><code>view("about", ())</code></td><td>nothing</td></tr>
+<tr><td><code>view("home", data).with("tab", "new")</code></td><td>one more value</td></tr>
+</tbody></table>
+</div>
+<p>A page without a handler needs only its route:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">route.<span class="f">view</span>(<span class="s">&quot;/about&quot;</span>, <span class="s">&quot;about&quot;</span>);
+</span></code></pre></div>
+<h2 id="syntax"><a class="anchor" href="#syntax">Syntax</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>{{ post.title }}</code></td><td>shows a value, HTML-escaped</td></tr>
+<tr><td><code>{{ html|safe }}</code></td><td>shows HTML as it is; never use it on something a user typed</td></tr>
+<tr><td><code>{% if user %} … {% elif guest %} … {% else %} … {% endif %}</code></td><td>a condition, with <code>and</code>, <code>or</code>, <code>not</code>, <code>==</code>, <code>in</code></td></tr>
+<tr><td><code>{% for post in posts %} … {% else %} … {% endfor %}</code></td><td>a loop; <code>else</code> shows when the list is empty</td></tr>
+<tr><td><code>loop.index</code>, <code>loop.first</code>, <code>loop.last</code>, <code>loop.length</code></td><td>where the loop is</td></tr>
+<tr><td><code>{% set total = 3 %}</code></td><td>a variable</td></tr>
+<tr><td><code>{# note #}</code></td><td>a comment, not sent to the browser</td></tr>
+<tr><td><code>{{ name|upper }}</code>, <code>{{ name|default("Guest") }}</code>, <code>{{ posts|length }}</code></td><td>filters</td></tr>
+</tbody></table>
+</div>
+<p>An <code>Option</code> that is <code>None</code> shows nothing. A value that was never passed is an
+error that names the file and line, so typos are found right away:</p>
+<div class="code"><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">views/posts/index.chy.rs:<span class="n">4</span>: a value used here was not given to the view: ...
+</span><span class="line">
+</span><span class="line">    &lt;h1&gt;{{ titel }}&lt;/h1&gt;
+</span></code></pre></div>
+<p>The syntax is Jinja's; the <a href="https://docs.rs/minijinja/latest/minijinja/syntax/index.html">syntax guide</a>
+and the <a href="https://docs.rs/minijinja/latest/minijinja/filters/index.html">list of filters</a> have the rest.</p>
+<h2 id="layouts-and-parts"><a class="anchor" href="#layouts-and-parts">Layouts and parts</a></h2>
+<p>A layout holds the frame of the page and leaves blocks open:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;!-- views/layouts/app.chy.rs --&gt;
+</span><span class="line">&lt;!doctype html&gt;
+</span><span class="line">&lt;html lang=<span class="s">&quot;en&quot;</span>&gt;
+</span><span class="line">&lt;head&gt;
+</span><span class="line">    &lt;title&gt;{% block title %}My app{% endblock %}&lt;/title&gt;
+</span><span class="line">    &lt;link rel=<span class="s">&quot;stylesheet&quot;</span> href=<span class="s">&quot;/assets/app.css&quot;</span>&gt;
+</span><span class="line">&lt;/head&gt;
+</span><span class="line">&lt;body&gt;
+</span><span class="line">    {% include <span class="s">&quot;partials.nav&quot;</span> %}
+</span><span class="line">    &lt;main&gt;{% block content %}{% endblock %}&lt;/main&gt;
+</span><span class="line">&lt;/body&gt;
+</span><span class="line">&lt;/html&gt;
+</span></code></pre></div>
+<p>A view fills them after <code>{% extends "layouts.app" %}</code>. <code>{{ super() }}</code> inside a
+block keeps what the layout had there.</p>
+<h2 id="components"><a class="anchor" href="#components">Components</a></h2>
+<p>A component is a macro. What is between <code>call</code> and <code>endcall</code> is its content:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;!-- views/components.chy.rs --&gt;
+</span><span class="line">{% macro card(title) %}
+</span><span class="line">    &lt;section class=<span class="s">&quot;rounded border p-4&quot;</span>&gt;
+</span><span class="line">        &lt;h2&gt;{{ title }}&lt;/h2&gt;
+</span><span class="line">        {{ caller() }}
+</span><span class="line">    &lt;/section&gt;
+</span><span class="line">{% endmacro %}
+</span></code></pre></div>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">{% from <span class="s">&quot;components&quot;</span> import card %}
+</span><span class="line">
+</span><span class="line">{% call card(<span class="s">&quot;Orders&quot;</span>) %}
+</span><span class="line">    &lt;p&gt;{{ orders|length }} new&lt;/p&gt;
+</span><span class="line">{% endcall %}
+</span></code></pre></div>
+<h2 id="forms"><a class="anchor" href="#forms">Forms</a></h2>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;form method=<span class="s">&quot;post&quot;</span> action=<span class="s">&quot;/posts&quot;</span>&gt;
+</span><span class="line">    {{ csrf_field() }}
+</span><span class="line">    &lt;input name=<span class="s">&quot;title&quot;</span> value=<span class="s">&quot;{{ old(&quot;</span>title<span class="s">&quot;) }}&quot;</span>&gt;
+</span><span class="line">    &lt;p class=<span class="s">&quot;text-red-700&quot;</span>&gt;{{ error(<span class="s">&quot;title&quot;</span>) }}&lt;/p&gt;
+</span><span class="line">    &lt;button&gt;Publish&lt;/button&gt;
+</span><span class="line">&lt;/form&gt;
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize, Validate)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">NewPost</span> {
+</span><span class="line">    <span class="m">#[validate(required, max = 200)]</span>
+</span><span class="line">    title: <span class="t">String</span>,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">store</span>(session: <span class="t">Session</span>, input: <span class="t">NewPost</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">Redirect</span>&gt; {
+</span><span class="line">    <span class="k">let</span> post = <span class="t">Post</span>::<span class="f">create</span>(&amp;<span class="m">json!</span>({ <span class="s">&quot;title&quot;</span>: input.title })).<span class="k">await</span>?;
+</span><span class="line">    session.<span class="f">toast</span>(<span class="s">&quot;Published!&quot;</span>)?;
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Redirect</span>::<span class="f">to</span>(<span class="m">format!</span>(<span class="s">&quot;/posts/{}&quot;</span>, post.id)))
+</span><span class="line">}
+</span></code></pre></div>
+<p>When the input is invalid, the browser goes back to the form, which shows the
+messages and what was typed. For edit forms use <code>{{ old("title", post.title) }}</code>.
+This needs the <code>auth</code> feature with <code>sessions(key)</code> and <code>csrf()</code> on the app.</p>
+<h2 id="what-every-view-can-use"><a class="anchor" href="#what-every-view-can-use">What every view can use</a></h2>
+<div class="table"><table><thead><tr><th>Write</th><th>Gives</th></tr></thead><tbody>
+<tr><td><code>csrf_field()</code>, <code>csrf_token()</code></td><td>the hidden form input, or only the token</td></tr>
+<tr><td><code>old("title")</code>, <code>error("title")</code>, <code>has_errors()</code></td><td>what a failed form had</td></tr>
+<tr><td><code>session("status")</code></td><td>a flashed or stored session value</td></tr>
+<tr><td><code>auth</code></td><td>who is logged in: <code>{% if auth %}{{ auth.id }}{% endif %}</code></td></tr>
+<tr><td><code>path</code></td><td>the current path: <code>{% if path == "/about" %}active{% endif %}</code></td></tr>
+<tr><td><code>{{ t("welcome", name=user.name) }}</code></td><td>a text in the visitor's language, see <a href="C:/Program%20Files/Git/chyabrung/docs/localization">Localization</a></td></tr>
+<tr><td><code>locale</code></td><td>that language, like <code>en</code></td></tr>
+<tr><td><code>theme</code></td><td><code>dark</code> or <code>light</code> when the visitor chose one</td></tr>
+<tr><td><code>seo()</code></td><td>tags for search engines and link previews (<a href="C:/Program%20Files/Git/chyabrung/docs/seo">Search engines</a>)</td></tr>
+<tr><td><code>page_url(2)</code></td><td>the current address with another <code>page</code></td></tr>
+<tr><td><code>image("/assets/cat.jpg", alt="A cat")</code></td><td>a picture in the size each screen needs (<a href="C:/Program%20Files/Git/chyabrung/docs/interactive#images">Images</a>)</td></tr>
+<tr><td><code>route("posts.show", id=post.id)</code></td><td>the URL of a named route</td></tr>
+<tr><td><code>post.created_at|date("%d %b %Y")</code></td><td>a date in your format</td></tr>
+<tr><td><code>post.created_at|date("%H:%M", tz="Asia/Kathmandu")</code></td><td>the time in a timezone</td></tr>
+<tr><td><code>post.created_at|for_humans</code></td><td><code>3 days ago</code></td></tr>
+<tr><td><code>post.created_at|compact_for_humans</code></td><td><code>3d ago</code></td></tr>
+<tr><td><code>data|tojson</code></td><td>JSON that is safe inside a <code>&lt;script&gt;</code></td></tr>
+</tbody></table>
+</div>
+<p>Add your own for the whole app:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">views</span>(
+</span><span class="line">    <span class="t">Views</span>::<span class="f">new</span>(<span class="s">&quot;views&quot;</span>)
+</span><span class="line">        .<span class="f">share</span>(<span class="s">&quot;site_name&quot;</span>, <span class="s">&quot;My shop&quot;</span>)
+</span><span class="line">        .<span class="f">filter</span>(<span class="s">&quot;money&quot;</span>, |cents: i64| <span class="m">format!</span>(<span class="s">&quot;${}.{:02}&quot;</span>, cents / <span class="n">100</span>, cents % <span class="n">100</span>)),
+</span><span class="line">)
+</span></code></pre></div>
+<p>Then <code>{{ site_name }}</code> and <code>{{ price|money }}</code> work in every view. To share a
+value for one request, call <code>chyabrung::view::share("cart_count", 3)</code> in a middleware.</p>
+<h2 id="rust-scripts"><a class="anchor" href="#rust-scripts">Rust scripts</a></h2>
+<p><code>&lt;script lang="rust"&gt;</code> is Rust that runs in the browser:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;button id=<span class="s">&quot;plus&quot;</span>&gt;+&lt;/button&gt; &lt;span id=<span class="s">&quot;count&quot;</span>&gt;<span class="n">0</span>&lt;/span&gt;
+</span><span class="line">
+</span><span class="line">&lt;script lang=<span class="s">&quot;rust&quot;</span>&gt;
+</span><span class="line">    let mut count = <span class="n">0</span>;
+</span><span class="line">    find(<span class="s">&quot;#plus&quot;</span>).on_click(move || {
+</span><span class="line">        count += <span class="n">1</span>;
+</span><span class="line">        find(<span class="s">&quot;#count&quot;</span>).set_text(count);
+</span><span class="line">    });
+</span><span class="line">&lt;/script&gt;
+</span></code></pre></div>
+<p>It needs the browser target once: <code>rustup target add wasm32-unknown-unknown</code>.
+<code>chy dev</code> compiles the scripts when they change, and <code>chy build</code> for production.
+A compiler error shows the file and line of the view. A script starts when its
+page is shown, also after moving there without a reload, and can use <code>.await</code> and <code>?</code>.</p>
+<div class="table"><table><thead><tr><th>Write</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>find("#title")</code>, <code>find_all("li")</code></td><td>elements, by CSS selector</td></tr>
+<tr><td><code>.text()</code>, <code>.set_text(5)</code>, <code>.value()</code>, <code>.set_value("")</code></td><td>what it shows, what a field holds</td></tr>
+<tr><td><code>.checked()</code>, <code>.attr("data-id")</code>, <code>.set_attr("href", url)</code></td><td>checkboxes and attributes</td></tr>
+<tr><td><code>.show()</code>, <code>.hide()</code>, <code>.add_class("red")</code>, <code>.toggle_class("open")</code></td><td>looks</td></tr>
+<tr><td><code>.on_click(|| …)</code>, <code>.on_input(|text| …)</code>, <code>.on_change(|value| …)</code>, <code>.on_submit(|| …)</code></td><td>events</td></tr>
+<tr><td><code>.on("keydown", |e| log(e.key()))</code></td><td>any other event</td></tr>
+<tr><td><code>create("li")</code>, <code>.append(&amp;li)</code>, <code>.remove()</code></td><td>adding and removing elements</td></tr>
+<tr><td><code>every(5.seconds(), refresh)</code>, <code>after(2.seconds(), || …)</code></td><td>timers; they stop when the user leaves the page</td></tr>
+<tr><td><code>refresh()</code>, <code>go("/posts")</code></td><td>show the page with fresh data, or another page, without a reload</td></tr>
+<tr><td><code>toast("Saved!")</code></td><td>a short message in the corner</td></tr>
+<tr><td><code>log(value)</code></td><td>writes to the browser's console</td></tr>
+</tbody></table>
+</div>
+<p>A value that several events use is made with <code>state</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">let</span> count = <span class="f">state</span>(<span class="n">0</span>);
+</span><span class="line"><span class="f">find</span>(<span class="s">&quot;#plus&quot;</span>).<span class="f">on_click</span>(<span class="k">move</span> || count.<span class="f">update</span>(|n| *n += <span class="n">1</span>));
+</span><span class="line"><span class="f">find</span>(<span class="s">&quot;#show&quot;</span>).<span class="f">on_click</span>(<span class="k">move</span> || <span class="f">log</span>(count.<span class="f">get</span>()));
+</span></code></pre></div>
+<h3 id="calling-your-api"><a class="anchor" href="#calling-your-api">Calling your API</a></h3>
+<p><code>get</code>, <code>post</code>, <code>put</code>, <code>patch</code> and <code>delete</code> send JSON and the CSRF token. In an
+event, put them in <code>spawn</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">Post</span> { id: i64, title: <span class="t">String</span> }
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> posts: <span class="t">Vec</span>&lt;<span class="t">Post</span>&gt; = <span class="f">get</span>(<span class="s">&quot;/api/posts&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">
+</span><span class="line"><span class="f">find</span>(<span class="s">&quot;#save&quot;</span>).<span class="f">on_click</span>(|| <span class="f">spawn</span>(<span class="k">async</span> {
+</span><span class="line">    <span class="k">let</span> title = <span class="f">find</span>(<span class="s">&quot;#title&quot;</span>).<span class="f">value</span>();
+</span><span class="line">    <span class="k">match</span> post::&lt;<span class="t">Post</span>&gt;(<span class="s">&quot;/api/posts&quot;</span>, &amp;<span class="m">json!</span>({ <span class="s">&quot;title&quot;</span>: title })).<span class="k">await</span> {
+</span><span class="line">        <span class="k">Ok</span>(_) =&gt; <span class="f">refresh</span>(),
+</span><span class="line">        <span class="k">Err</span>(e) =&gt; <span class="f">find</span>(<span class="s">&quot;#error&quot;</span>).<span class="f">set_text</span>(e.<span class="f">field</span>(<span class="s">&quot;title&quot;</span>).<span class="f">unwrap_or</span>(&amp;e.message)),
+</span><span class="line">    }
+</span><span class="line">}));
+</span></code></pre></div>
+<p><code>{{ }}</code> does not work inside a Rust script, because the script is compiled
+before the page is made. Pass data through the page instead:</p>
+<div class="code"><span class="lang">html</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">&lt;script type=<span class="s">&quot;application/json&quot;</span> id=<span class="s">&quot;posts&quot;</span>&gt;{{ posts|tojson }}&lt;/script&gt;
+</span><span class="line">
+</span><span class="line">&lt;script lang=<span class="s">&quot;rust&quot;</span>&gt;
+</span><span class="line">    let posts: Vec&lt;Value&gt; = find(<span class="s">&quot;#posts&quot;</span>).json()?;
+</span><span class="line">&lt;/script&gt;
+</span></code></pre></div>
+<p>Everybody can read a script in their browser, so keep secrets on the server.
+With a <code>Content-Security-Policy</code>, allow <code>'wasm-unsafe-eval'</code> in <code>script-src</code>.</p>
+<h2 id="error-pages"><a class="anchor" href="#error-pages">Error pages</a></h2>
+<p><code>views/errors/404.chy.rs</code> is shown for a <code>404</code>, and the same goes for every other
+status. <code>views/errors/error.chy.rs</code> is used for those without their own file. Both
+get <code>status</code> and <code>message</code>. Server errors never show their details in production,
+and in development they keep the page with the details. API clients get JSON as usual.</p>
+<h2 id="navigation-without-page-reloads"><a class="anchor" href="#navigation-without-page-reloads">Navigation without page reloads</a></h2>
+<p>Links and forms in a view work like in a single-page app, with nothing to set
+up: a small script fetches the next page and shows it without reloading. It is
+added to views that have a <code>&lt;body&gt;</code>.</p>
+<ul>
+<li><code>data-reload</code> on a link, a form or anything around them does a normal page load.
+On <code>&lt;body&gt;</code> it turns this off for the whole page.</li>
+<li>Resting the mouse on a link fetches its page early, so it opens at once. Links
+whose address has a word like <code>logout</code> or <code>delete</code> are left out, and
+<code>data-no-prefetch</code> leaves out any link or area. Better still, make links that
+change something a form.</li>
+<li>A thin bar at the top shows that a page is loading. Its color is the CSS variable
+<code>--chy-progress</code>, and <code>data-no-progress</code> on <code>&lt;html&gt;</code> turns it off. The button of a
+form that is being sent gets <code>aria-busy="true"</code> and a spinner.</li>
+<li><code>&lt;html data-transition&gt;</code> fades between pages.</li>
+<li>The layout stays: between two pages with the same layout, only <code>{% block content %}</code>
+is replaced. An open menu, a timer or a half-typed search in the layout goes on, and
+what the server changed there, like the active link, is updated.</li>
+<li>Scripts in the layout therefore run once, not for every page.</li>
+<li>An element with <code>data-keep</code> and an <code>id</code> that is on both pages is not replaced: a
+playing video or an open chat goes on.</li>
+<li>Scripts that set up elements of the content should be in <code>&lt;head&gt;</code> with <code>defer</code>, and run on the
+<code>chy:load</code> event of <code>document</code>. It fires after the first page and every later one.</li>
+</ul>
+<p>To change only a part of a page, see <a href="C:/Program%20Files/Git/chyabrung/docs/interactive">Interactive pages</a>.</p>
+<h2 id="finding-mistakes"><a class="anchor" href="#finding-mistakes">Finding mistakes</a></h2>
+<p><code>chy check</code> looks through all views and lists what is wrong with file and line: a
+missing <code>{% endif %}</code>, an include that does not exist, a misspelled filter or route
+name. See <a href="C:/Program%20Files/Git/chyabrung/docs/cli#checking-views">Checking views</a>.</p>
+<h2 id="development-and-production"><a class="anchor" href="#development-and-production">Development and production</a></h2>
+<p>While <code>chy dev</code> runs, a change to a view, a stylesheet or a file in <code>public/</code> shows at
+once, without a rebuild. The page is not reloaded: only what you changed is replaced, so
+typed text, open dialogs, the scroll position and what your scripts did stay. A change to
+Rust code restarts the app and then updates the page the same way.</p>
+<ul>
+<li>When the page fails, the error is shown over it and goes away once it is fixed.</li>
+<li>Some changes reload the page: a changed script, Rust or JavaScript, a new element that one
+of your scripts looks for, and any change on a page whose list grows by itself (<code>data-append</code>
+with <code>data-load</code>). Typed text, open dialogs and the scroll position are kept.</li>
+<li>What the app holds in memory is lost when it restarts: keep it in the database or the cache.</li>
+<li>New elements get a <code>chy:update</code> event, for scripts that set up elements.
+In a release build each view is read once. The <code>views/</code> and <code>dist/</code>
+folders must be next to the binary: <code>chy deploy</code> and <code>chy docker</code> take care of it.</li>
+</ul>
+<p>For Tailwind CSS, add <code>@source "../views";</code> to <code>style/app.css</code>.</p>
+<p><code>chy build --static</code> can write the pages to HTML files. Support it in <code>main</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">if</span> <span class="k">let</span> <span class="k">Some</span>(dir) = chyabrung::ssg::<span class="f">export_requested</span>() {
+</span><span class="line">    <span class="k">let</span> paths = [<span class="s">&quot;/&quot;</span>.<span class="f">to_string</span>(), <span class="s">&quot;/about&quot;</span>.<span class="f">to_string</span>()];
+</span><span class="line">    chyabrung::ssg::<span class="f">export</span>(&amp;app.<span class="f">into_service</span>()?, &amp;paths, &amp;dir).<span class="k">await</span>?;
+</span><span class="line">    <span class="k">return</span> <span class="k">Ok</span>(());
+</span><span class="line">}
+</span></code></pre></div>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/realtime"><span>Previous</span>WebSockets, Server-Sent Events and static files</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/interactive"><span>Next</span>Interactive pages</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/views.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#passing-data">Passing data</a></li><li class="l2"><a href="#syntax">Syntax</a></li><li class="l2"><a href="#layouts-and-parts">Layouts and parts</a></li><li class="l2"><a href="#components">Components</a></li><li class="l2"><a href="#forms">Forms</a></li><li class="l2"><a href="#what-every-view-can-use">What every view can use</a></li><li class="l2"><a href="#rust-scripts">Rust scripts</a></li><li class="l3"><a href="#calling-your-api">Calling your API</a></li><li class="l2"><a href="#error-pages">Error pages</a></li><li class="l2"><a href="#navigation-without-page-reloads">Navigation without page reloads</a></li><li class="l2"><a href="#finding-mistakes">Finding mistakes</a></li><li class="l2"><a href="#development-and-production">Development and production</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

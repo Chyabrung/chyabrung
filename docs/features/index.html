@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Features · Chyabrung</title>
+<meta name="description" content="Everything Chyabrung includes, how to switch subsystems on with Cargo features, and how the workspace is organised.">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section" open><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features" class="active" aria-current="page">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Features</h1>
+      <p>Everything Chyabrung includes, how to switch subsystems on with Cargo features, and how the workspace is organised.</p>
+<h2 id="what-you-get"><a class="anchor" href="#what-you-get">What you get</a></h2>
+<table>
+<tr><th>Area</th><th>What you get</th></tr>
+<tr><td><b>HTTP core</b></td><td>App builder · HTTP/1.1 + HTTP/2 (h2c) · graceful shutdown · <code>IntoResponse</code> for strings, <code>Json</code>, <code>Html</code>, status codes, tuples, <code>Redirect</code> and cookies · structured JSON errors · developer error pages</td></tr>
+<tr><td><b>Routing</b></td><td>All HTTP methods · one line per route in <code>routes/web.rs</code> and <code>routes/api.rs</code> · <code>{id}</code> and <code>{*rest}</code> parameters · groups with prefix, middleware and names · named routes with <code>UrlFor</code> · <code>#[controller]</code> controllers and <code>route.resource(...)</code> · automatic 404 / 405 / HEAD / OPTIONS</td></tr>
+<tr><td><b>API docs</b></td><td>OpenAPI 3.1 generated from routes, handler signatures and <code>requests/</code> / <code>models/</code> types · validation rules as schema constraints · Swagger UI at <code>/docs</code></td></tr>
+<tr><td><b>Extractors</b></td><td><code>Path</code> · <code>Query</code> · <code>Json</code> · <code>Form</code> · <code>State</code> · <code>Headers</code> · <code>Cookies</code> · <code>Multipart</code> uploads · <code>Extension</code> · models straight from the URL (<code>post: Post</code>) · validated request types (<code>input: PostRequest</code>) · services (<code>db: Db</code>, <code>jwt: Jwt</code>)</td></tr>
+<tr><td><b>Middleware</b></td><td>Plain <code>next(req)</code> functions · logger · CORS · rate limiting · request IDs · timeouts · secure headers</td></tr>
+<tr><td><b>Performance</b></td><td>Brotli and gzip compression · <code>ETag</code> / <code>304</code> · versioned files that browsers keep for a year · queries that repeat or are slow are shown in the terminal with the fix · <code>chy optimize</code></td></tr>
+<tr><td><b>Database</b></td><td>Fluent query builder (joins, aggregates, pagination) · <code>#[model]</code> with relationships, eager loading, timestamps and soft deletes · transactions · migrations · seeders · factories · PostgreSQL, MySQL and SQLite</td></tr>
+<tr><td><b>Cache</b></td><td>Memory, file, database, Redis, Memcached or failover stores · <code>put</code> / <code>get</code> / <code>remember</code> / <code>flexible</code> / counters · per-request memo · atomic locks · shared rate limits</td></tr>
+<tr><td><b>Auth & security</b></td><td>Argon2id hashing · cookie sessions with flash data · JWT · API tokens users can revoke · <code>Auth</code> extractor · guards · roles and wildcard permissions · <code>#[policy]</code> authorization · CSRF · two-factor codes and recovery codes · Google and GitHub OAuth (PKCE)</td></tr>
+<tr><td><b>Validation</b></td><td><code>#[derive(Validate)]</code> with over 70 rules for text, numbers, dates, passwords, files, lists, other fields and the database → 422 with per-field messages</td></tr>
+<tr><td><b>Localization</b></td><td>texts in <code>lang/*.toml</code> · <code>{{ t("welcome") }}</code> in views and <code>t!("welcome")</code> in Rust · plural forms · the visitor's language from a cookie or the browser · translated validation messages</td></tr>
+<tr><td><b>Views</b></td><td>HTML in <code>views/*.chy.rs</code> · <code>view("name", data! { ... })</code> · layouts, includes and components · forms with messages and typed values · error pages · navigation without page reloads, in a layout that stays · slow parts sent after the page · updates of a part of a page, search as you type, infinite scroll and live updates, also across servers · toasts · dark mode · components with <code>chy add ui</code> · images in several sizes · installable apps · tags for search engines, <code>sitemap.xml</code> and <code>robots.txt</code> · edits show without a rebuild</td></tr>
+<tr><td><b>Rust in the browser</b></td><td><code>&lt;script lang="rust"&gt;</code> in any view · elements, events, timers and requests · compile errors with the line of the view</td></tr>
+<tr><td><b>Realtime</b></td><td>WebSockets · Server-Sent Events · static files with ETag / 304</td></tr>
+<tr><td><b>Dates and strings</b></td><td><code>now().plus(1.week())</code> · timezones · <code>for_humans()</code> · date rules and view filters · a clock tests can move · <code>"Hello World".slug()</code>, <code>plural()</code>, <code>limit()</code> and 50 more</td></tr>
+<tr><td><b>Jobs</b></td><td>Queues backed by memory, database or Redis · retries with backoff · failed job commands · crash recovery · cron scheduler that can run on one server</td></tr>
+<tr><td><b>HTTP client</b></td><td><code>client::get(url).await?</code> · JSON, forms and file uploads · timeouts · retries with backoff · concurrent requests · streaming and server-sent events · fakes for tests</td></tr>
+<tr><td><b>Mail</b></td><td>SMTP (STARTTLS / TLS) · Jinja templates · attachments · in-memory mailer for tests</td></tr>
+<tr><td><b>Storage</b></td><td><code>storage::put(path, data).await?</code> · local disk, Amazon S3, Cloudflare R2 · uploads and downloads · temporary URLs · streaming · fakes for tests</td></tr>
+<tr><td><b>Multi-tenancy</b></td><td>Subdomain resolution · per-tenant column scoping or database-per-tenant</td></tr>
+<tr><td><b>Configuration</b></td><td><code>.env</code> + <code>chyabrung.toml</code> · environments · <code>${VAR:-default}</code> interpolation · structured <code>tracing</code> logs (JSON in production)</td></tr>
+<tr><td><b>CLI</b></td><td><code>chy new</code> · <code>dev</code> (hot reload) · <code>build</code> (CSS, WASM, static export) · <code>make:*</code> generators · <code>make:resource</code> (model to test in one command) · <code>migrate</code> · <code>db:seed</code> · <code>key:generate</code> · <code>down</code> / <code>up</code> (maintenance mode) · <code>routes</code> · <code>check</code> (mistakes in views, with file and line) · <code>optimize</code> · <code>doctor</code> · <code>docker</code> · <code>deploy</code> to Docker, your own server, AWS or Cloudflare, with health checks and <code>deploy:rollback</code></td></tr>
+<tr><td><b>Testing</b></td><td>In-process <code>TestClient</code> with a cookie jar · fluent assertions · in-memory test databases</td></tr>
+</table>
+<h2 id="cargo-features"><a class="anchor" href="#cargo-features">Cargo features</a></h2>
+<p>Enable only what you need — or everything with <code>full</code>.</p>
+<div class="table"><table><thead><tr><th>Feature</th><th>Enables</th></tr></thead><tbody>
+<tr><td><code>macros</code> <em>(default)</em></td><td><code>#[controller]</code>, <code>#[derive(Validate)]</code>, <code>#[model]</code>, <code>#[derive(ToSchema)]</code></td></tr>
+<tr><td><code>postgres</code> · <code>mysql</code> · <code>sqlite</code></td><td>the database layer with that driver</td></tr>
+<tr><td><code>redis</code></td><td>Redis cache, and the Redis job queue with <code>jobs</code></td></tr>
+<tr><td><code>auth</code></td><td>sessions, JWT, Argon2, guards, policies, CSRF, OAuth</td></tr>
+<tr><td><code>jobs</code> · <code>jobs-db</code></td><td>background queues and the cron scheduler</td></tr>
+<tr><td><code>mail</code></td><td>SMTP with templates</td></tr>
+<tr><td><code>storage</code></td><td>files on disk, S3 and R2: uploads, downloads, temporary URLs</td></tr>
+<tr><td><code>http-client</code></td><td>requests to other services and APIs</td></tr>
+<tr><td><code>tenancy</code></td><td>subdomain multi-tenancy</td></tr>
+<tr><td><code>full</code></td><td>all of the above</td></tr>
+</tbody></table>
+</div><h2 id="architecture"><a class="anchor" href="#architecture">Architecture</a></h2>
+<p>Chyabrung is a Cargo workspace. Most apps depend only on the <code>chyabrung</code>
+facade crate, which re-exports everything behind feature flags.</p>
+<div class="table"><table><thead><tr><th>Crate</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><a href="https://crates.io/crates/chyabrung"><code>chyabrung</code></a></td><td>Facade crate: prelude and feature flags</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-core"><code>chyabrung-core</code></a></td><td>Server, router, extractors, middleware, config, HTTP client</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-macros"><code>chyabrung-macros</code></a></td><td><code>#[controller]</code>, <code>#[derive(Validate)]</code>, <code>#[model]</code></td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-db"><code>chyabrung-db</code></a></td><td>Query builder, models, migrations, seeders, cache</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-auth"><code>chyabrung-auth</code></a></td><td>Sessions, JWT, Argon2, guards, CSRF, OAuth</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-browser"><code>chyabrung-browser</code></a></td><td>What Rust scripts in views can use</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-jobs"><code>chyabrung-jobs</code></a></td><td>Queues and scheduler</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-mail"><code>chyabrung-mail</code></a></td><td>SMTP and templates</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-storage"><code>chyabrung-storage</code></a></td><td>Local, S3, R2</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-testing"><code>chyabrung-testing</code></a></td><td><code>TestClient</code> and fakes</td></tr>
+<tr><td><a href="https://crates.io/crates/chyabrung-cli"><code>chyabrung-cli</code></a></td><td>The <code>chy</code> command-line tool</td></tr>
+</tbody></table>
+</div>
+<p>For speed measurements, see <a href="C:/Program%20Files/Git/chyabrung/docs/benchmarks">benchmarks</a>.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/overview"><span>Previous</span>Chyabrung at a glance</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/contributing"><span>Next</span>Contributing</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/features.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#what-you-get">What you get</a></li><li class="l2"><a href="#cargo-features">Cargo features</a></li><li class="l2"><a href="#architecture">Architecture</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

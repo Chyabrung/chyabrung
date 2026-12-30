@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP client · Chyabrung</title>
+<meta name="description" content="Call other services and APIs from your app:">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section" open><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client" class="active" aria-current="page">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section"><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>HTTP client</h1>
+      <p>Call other services and APIs from your app:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">let</span> user: <span class="t">GitHubUser</span> = client::<span class="f">get</span>(<span class="s">&quot;https://api.github.com/users/octocat&quot;</span>).<span class="k">await</span>?.<span class="f">json</span>()?;
+</span></code></pre></div>
+<h2 id="setup"><a class="anchor" href="#setup">Setup</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">chy</span> add http-client
+</span></code></pre></div>
+<p><code>client</code> is then part of <code>use chyabrung::prelude::*;</code>. Other names, such as
+<code>Error</code> and <code>Backoff</code>, come from <code>chyabrung::http::client</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">use</span> chyabrung::http::client::{<span class="k">self</span>, <span class="t">Backoff</span>, <span class="t">Error</span>};
+</span></code></pre></div>
+<h2 id="make-requests"><a class="anchor" href="#make-requests">Make requests</a></h2>
+<p><code>get</code>, <code>post</code>, <code>put</code>, <code>patch</code>, <code>delete</code> and <code>head</code> start a request. Add what
+it needs, then <code>.await</code> it:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">let</span> response = client::<span class="f">get</span>(<span class="s">&quot;https://api.example.com/users&quot;</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>This sends the request and reads the whole answer. A <code>404</code> or <code>500</code> is still
+an answer: <code>?</code> stops only when the server can't be reached or takes too long.
+To stop at those too, see <a href="#errors">Errors</a>.</p>
+<p>Requests work anywhere: in handlers, jobs and commands.</p>
+<h3 id="the-answer"><a class="anchor" href="#the-answer">The answer</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Deserialize)]</span>
+</span><span class="line"><span class="k">struct</span> <span class="t">GitHubUser</span> {
+</span><span class="line">    login: <span class="t">String</span>,
+</span><span class="line">    public_repos: u32,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> user: <span class="t">GitHubUser</span> = client::<span class="f">get</span>(<span class="s">&quot;https://api.github.com/users/octocat&quot;</span>).<span class="k">await</span>?.<span class="f">json</span>()?;
+</span><span class="line"><span class="k">let</span> any: serde_json::<span class="t">Value</span> = client::<span class="f">get</span>(<span class="s">&quot;https://api.github.com/zen&quot;</span>).<span class="k">await</span>?.<span class="f">json</span>()?;
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody>
+<tr><td><code>response.status()</code></td><td>the status; compare it with a number: <code>== 404</code></td></tr>
+<tr><td><code>response.successful()</code></td><td>2xx</td></tr>
+<tr><td><code>response.redirect()</code></td><td>3xx</td></tr>
+<tr><td><code>response.failed()</code></td><td>4xx or 5xx</td></tr>
+<tr><td><code>response.client_error()</code>, <code>.server_error()</code></td><td>4xx, 5xx</td></tr>
+<tr><td><code>response.json::&lt;T&gt;()?</code></td><td>the body as a struct or <code>serde_json::Value</code></td></tr>
+<tr><td><code>response.text()</code>, <code>.bytes()</code></td><td>the body as text or bytes</td></tr>
+<tr><td><code>response.header("etag")</code>, <code>.headers()</code></td><td>one header, or all</td></tr>
+<tr><td><code>response.url()</code></td><td>the URL that answered, after redirects</td></tr>
+<tr><td><code>response.ensure_successful()?</code></td><td>stop unless it is a 2xx</td></tr>
+</tbody></table>
+</div><h2 id="send-data"><a class="anchor" href="#send-data">Send data</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">post</span>(url).<span class="f">json</span>(<span class="m">json!</span>({ <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Ann&quot;</span> })).<span class="k">await</span>?;            <span class="c">// JSON: json! or a Serialize struct</span>
+</span><span class="line">client::<span class="f">post</span>(url).<span class="f">form</span>([(<span class="s">&quot;name&quot;</span>, <span class="s">&quot;Ann&quot;</span>), (<span class="s">&quot;role&quot;</span>, <span class="s">&quot;admin&quot;</span>)]).<span class="k">await</span>?; <span class="c">// an HTML form</span>
+</span><span class="line">client::<span class="f">post</span>(url).<span class="f">body</span>(<span class="s">&quot;hello&quot;</span>, <span class="s">&quot;text/plain&quot;</span>).<span class="k">await</span>?;                <span class="c">// text or bytes, with their type</span>
+</span><span class="line">client::<span class="f">put</span>(url).<span class="f">body_file</span>(<span class="s">&quot;storage/backup.zip&quot;</span>, <span class="s">&quot;application/zip&quot;</span>).<span class="k">await</span>?;  <span class="c">// read from disk while sending</span>
+</span></code></pre></div>
+<p>Add to the query with pairs, <code>json!</code> or a struct. <code>None</code> values are left out:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">get</span>(<span class="s">&quot;https://api.example.com/users&quot;</span>).<span class="f">query</span>([(<span class="s">&quot;page&quot;</span>, <span class="n">2</span>), (<span class="s">&quot;per_page&quot;</span>, <span class="n">50</span>)]).<span class="k">await</span>?;
+</span><span class="line">client::<span class="f">get</span>(<span class="s">&quot;https://api.example.com/users&quot;</span>).<span class="f">query</span>(<span class="m">json!</span>({ <span class="s">&quot;role&quot;</span>: <span class="s">&quot;admin&quot;</span>, <span class="s">&quot;page&quot;</span>: <span class="n">2</span> })).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>All pairs in one list need the same type of value; for mixed types use
+<code>json!</code>, or call <code>.query(...)</code> twice.</p>
+<h3 id="files"><a class="anchor" href="#files">Files</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::http::client::<span class="t">Attachment</span>;
+</span><span class="line">
+</span><span class="line">client::<span class="f">post</span>(<span class="s">&quot;https://api.example.com/reports&quot;</span>)
+</span><span class="line">    .<span class="f">attach</span>(<span class="s">&quot;report&quot;</span>, <span class="t">Attachment</span>::<span class="f">from_path</span>(<span class="s">&quot;storage/reports/q3.pdf&quot;</span>))
+</span><span class="line">    .<span class="f">attach</span>(<span class="s">&quot;data&quot;</span>, <span class="t">Attachment</span>::<span class="f">from_data</span>(csv, <span class="s">&quot;q3.csv&quot;</span>))
+</span><span class="line">    .<span class="f">form</span>([(<span class="s">&quot;quarter&quot;</span>, <span class="s">&quot;Q3&quot;</span>)])
+</span><span class="line">    .<span class="k">await</span>?;
+</span></code></pre></div>
+<p>The type comes from the file name. Change either with <code>.named("other.pdf")</code>
+and <code>.mime("application/pdf")</code>.</p>
+<p>Pass on a file a visitor uploaded:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">update</span>(form: <span class="t">UpdatePhoto</span>) -&gt; <span class="t">Result</span>&lt;<span class="t">NoContent</span>&gt; {
+</span><span class="line">    client::<span class="f">post</span>(<span class="s">&quot;https://api.example.com/photos&quot;</span>).<span class="f">attach</span>(<span class="s">&quot;photo&quot;</span>, &amp;form.photo).<span class="f">ensure_successful</span>().<span class="k">await</span>?;
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">NoContent</span>)
+</span><span class="line">}
+</span></code></pre></div>
+<h2 id="headers-and-login"><a class="anchor" href="#headers-and-login">Headers and login</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">get</span>(url).<span class="f">header</span>(<span class="s">&quot;x-tenant&quot;</span>, <span class="s">&quot;acme&quot;</span>).<span class="k">await</span>?;
+</span><span class="line">client::<span class="f">get</span>(url).<span class="f">headers</span>([(<span class="s">&quot;x-tenant&quot;</span>, <span class="s">&quot;acme&quot;</span>), (<span class="s">&quot;x-plan&quot;</span>, <span class="s">&quot;pro&quot;</span>)]).<span class="k">await</span>?;
+</span><span class="line">client::<span class="f">get</span>(url).<span class="f">accept_json</span>().<span class="k">await</span>?;                 <span class="c">// or .accept(&quot;text/csv&quot;)</span>
+</span><span class="line">
+</span><span class="line">client::<span class="f">get</span>(url).<span class="f">token</span>(&amp;token).<span class="k">await</span>?;                 <span class="c">// Authorization: Bearer ...</span>
+</span><span class="line">client::<span class="f">get</span>(url).<span class="f">basic_auth</span>(<span class="s">&quot;ann&quot;</span>, <span class="s">&quot;password&quot;</span>).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Setting a header again replaces it. Keep tokens in <code>.env</code> and read them
+through <a href="C:/Program%20Files/Git/chyabrung/docs/configuration"><code>chyabrung.toml</code></a>:</p>
+<div class="code"><span class="lang">toml</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">[services.github]
+</span><span class="line">token = <span class="s">&quot;${GITHUB_TOKEN}&quot;</span>
+</span></code></pre></div>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">let</span> token: <span class="t">String</span> = config.<span class="f">require</span>(<span class="s">&quot;services.github.token&quot;</span>)?;
+</span></code></pre></div>
+<p>Tokens, cookies, passwords and the query never appear in logs and error
+messages. For an address that is itself a secret, such as a chat webhook, add
+<code>.redact_url()</code>: only the host is shown.</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">client::<span class="f">post</span>(webhook_url).<span class="f">redact_url</span>().<span class="f">json</span>(<span class="m">json!</span>({ <span class="s">&quot;text&quot;</span>: <span class="s">&quot;Deployed&quot;</span> })).<span class="f">ensure_successful</span>().<span class="k">await</span>?;
+</span></code></pre></div>
+<h2 id="one-service-many-requests"><a class="anchor" href="#one-service-many-requests">One service, many requests</a></h2>
+<p>Put what all requests to a service share in one function:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::http::client::{<span class="k">self</span>, <span class="t">PendingRequest</span>};
+</span><span class="line">
+</span><span class="line"><span class="k">fn</span> <span class="f">github</span>(token: &amp;str) -&gt; <span class="t">PendingRequest</span> {
+</span><span class="line">    client::<span class="f">base_url</span>(<span class="s">&quot;https://api.github.com&quot;</span>).<span class="f">token</span>(token).<span class="f">accept_json</span>().<span class="f">ensure_successful</span>()
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> github = <span class="f">github</span>(&amp;token);
+</span><span class="line"><span class="k">let</span> me: <span class="t">Value</span> = github.<span class="f">get</span>(<span class="s">&quot;/user&quot;</span>).<span class="k">await</span>?.<span class="f">json</span>()?;
+</span><span class="line"><span class="k">let</span> repos: <span class="t">Value</span> = github.<span class="f">get</span>(<span class="s">&quot;/user/repos&quot;</span>).<span class="f">query</span>([(<span class="s">&quot;sort&quot;</span>, <span class="s">&quot;updated&quot;</span>)]).<span class="k">await</span>?.<span class="f">json</span>()?;
+</span></code></pre></div>
+<h2 id="values-in-the-url"><a class="anchor" href="#values-in-the-url">Values in the URL</a></h2>
+<p>Don't build URLs with <code>format!</code> from what a user typed: <code>../admin</code> would lead
+somewhere else. Name the value in the URL instead:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">get</span>(<span class="s">&quot;https://api.github.com/repos/{owner}/{repo}&quot;</span>)
+</span><span class="line">    .<span class="f">url_parameters</span>([(<span class="s">&quot;owner&quot;</span>, owner), (<span class="s">&quot;repo&quot;</span>, repo)])
+</span><span class="line">    .<span class="k">await</span>?;
+</span></code></pre></div>
+<p>A value is always one part of the path. To insert a whole address as it is,
+write <code>{+name}</code>.</p>
+<h2 id="timeouts"><a class="anchor" href="#timeouts">Timeouts</a></h2>
+<p>A request may take 30 seconds, and connecting 10 seconds. Change it for one
+request:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">client::<span class="f">get</span>(url).<span class="f">timeout</span>(<span class="n">3</span>.<span class="f">seconds</span>()).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>or for <a href="#settings">all requests</a>.</p>
+<h2 id="retries"><a class="anchor" href="#retries">Retries</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">get</span>(url).<span class="f">retry</span>(<span class="n">3</span>, <span class="n">100</span>.<span class="f">milliseconds</span>()).<span class="k">await</span>?;                       <span class="c">// 3 attempts in all</span>
+</span><span class="line">client::<span class="f">get</span>(url).<span class="f">retry</span>(<span class="n">5</span>, <span class="t">Backoff</span>::<span class="f">exponential</span>(<span class="n">100</span>.<span class="f">milliseconds</span>())).<span class="k">await</span>?; <span class="c">// waits 100, 200, 400, 800 ms</span>
+</span></code></pre></div>
+<p>A request is tried again when the server can't be reached or the answer is
+not a 2xx. When the last attempt fails, you get its error, so
+<code>ensure_successful</code> isn't needed here.</p>
+<p>Decide yourself what is worth another attempt (attempts count from 1):</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">client::<span class="f">get</span>(url).<span class="f">retry</span>(<span class="n">3</span>, <span class="n">1</span>.<span class="f">seconds</span>()).<span class="f">retry_when</span>(|error, _attempt| <span class="m">matches!</span>(error, <span class="t">Error</span>::<span class="t">Connection</span>(_))).<span class="k">await</span>?;
+</span></code></pre></div>
+<p>Each attempt has its own <code>timeout</code>. Limit them all together, with the waits:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">get</span>(url)
+</span><span class="line">    .<span class="f">timeout</span>(<span class="n">2</span>.<span class="f">seconds</span>())
+</span><span class="line">    .<span class="f">retry</span>(<span class="n">5</span>, <span class="t">Backoff</span>::<span class="f">exponential</span>(<span class="n">200</span>.<span class="f">milliseconds</span>()))
+</span><span class="line">    .<span class="f">total_timeout</span>(<span class="n">5</span>.<span class="f">seconds</span>())
+</span><span class="line">    .<span class="k">await</span>?;
+</span></code></pre></div>
+<p>When a busy server (<code>429</code> or <code>503</code>) says how long to wait with <code>Retry-After</code>,
+the client waits at least that long. If that doesn't fit in the
+<code>total_timeout</code> (or, without one, the <code>timeout</code>), it returns the error at once.</p>
+<p>A server may have done its work before the connection broke. Retry only what
+may safely run twice, or send an idempotency key if the service supports one.</p>
+<h2 id="errors"><a class="anchor" href="#errors">Errors</a></h2>
+<p><code>ensure_successful</code> turns every answer that is not a 2xx into an error:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line"><span class="k">let</span> user: <span class="t">Value</span> = client::<span class="f">get</span>(url).<span class="f">ensure_successful</span>().<span class="k">await</span>?.<span class="f">json</span>()?;
+</span></code></pre></div>
+<p>Returned from a handler, an error is logged with the URL and the start of the
+answer, and the visitor gets a <code>500</code>. To handle it yourself:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">match</span> client::<span class="f">get</span>(url).<span class="f">ensure_successful</span>().<span class="k">await</span> {
+</span><span class="line">    <span class="k">Ok</span>(response) =&gt; <span class="k">Ok</span>(<span class="k">Some</span>(response.<span class="f">json</span>()?)),
+</span><span class="line">    <span class="k">Err</span>(<span class="t">Error</span>::<span class="t">Status</span>(response)) <span class="k">if</span> response.<span class="f">status</span>() == <span class="n">404</span> =&gt; <span class="k">Ok</span>(<span class="k">None</span>),
+</span><span class="line">    <span class="k">Err</span>(<span class="t">Error</span>::<span class="t">Connection</span>(error)) <span class="k">if</span> error.<span class="f">is_timeout</span>() =&gt; <span class="k">Err</span>(chyabrung::<span class="t">Error</span>::<span class="f">unavailable</span>(<span class="s">&quot;Try again later&quot;</span>)),
+</span><span class="line">    <span class="k">Err</span>(error) =&gt; <span class="k">Err</span>(error.<span class="f">into</span>()),
+</span><span class="line">}
+</span></code></pre></div>
+<div class="table"><table><thead><tr><th>Error</th><th></th></tr></thead><tbody>
+<tr><td><code>Error::Connection(e)</code></td><td>no answer: not reachable, TLS failed, or too slow (<code>e.is_timeout()</code>)</td></tr>
+<tr><td><code>Error::Status(response)</code></td><td>not a 2xx, with <code>ensure_successful</code> or <code>retry</code></td></tr>
+<tr><td><code>Error::Decode(e)</code></td><td><code>json()</code> found something else than it was asked for</td></tr>
+<tr><td><code>Error::Invalid(e)</code></td><td>the request can't be sent, such as a URL with a mistake</td></tr>
+</tbody></table>
+</div><h2 id="many-requests-at-once"><a class="anchor" href="#many-requests-at-once">Many requests at once</a></h2>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::task;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> (user, repos) = task::<span class="m">try_join!</span>(
+</span><span class="line">    client::<span class="f">get</span>(<span class="s">&quot;https://api.github.com/users/octocat&quot;</span>),
+</span><span class="line">    client::<span class="f">get</span>(<span class="s">&quot;https://api.github.com/users/octocat/repos&quot;</span>),
+</span><span class="line">)?;
+</span></code></pre></div>
+<p>For a list, say how many may run at the same time. The answers keep the order:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::stream::{<span class="k">self</span>, <span class="t">StreamExt</span>};
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> answers: <span class="t">Vec</span>&lt;_&gt; = stream::<span class="f">iter</span>(orgs)
+</span><span class="line">    .<span class="f">map</span>(|org| client::<span class="f">get</span>(<span class="s">&quot;https://api.github.com/orgs/{org}&quot;</span>).<span class="f">url_parameters</span>([(<span class="s">&quot;org&quot;</span>, org)]).<span class="f">send</span>())
+</span><span class="line">    .<span class="f">buffered</span>(<span class="n">5</span>)
+</span><span class="line">    .<span class="f">collect</span>()
+</span><span class="line">    .<span class="k">await</span>;
+</span></code></pre></div>
+<p>In a background task, use <code>chyabrung::task::spawn</code> instead of
+<code>tokio::spawn</code>, so the task keeps the app's client and the fakes of a test.</p>
+<h2 id="streaming"><a class="anchor" href="#streaming">Streaming</a></h2>
+<p><code>stream()</code> returns as soon as the headers arrive, and doesn't hold the body in
+memory:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::stream::<span class="t">TryStreamExt</span>;
+</span><span class="line">
+</span><span class="line"><span class="k">let</span> <span class="k">mut</span> chunks = client::<span class="f">get</span>(url).<span class="f">ensure_successful</span>().<span class="f">stream</span>().<span class="k">await</span>?.<span class="f">chunks</span>();
+</span><span class="line"><span class="k">while</span> <span class="k">let</span> <span class="k">Some</span>(chunk) = chunks.<span class="f">try_next</span>().<span class="k">await</span>? {
+</span><span class="line">    file.<span class="f">write_all</span>(&amp;chunk).<span class="k">await</span>?;
+</span><span class="line">}
+</span></code></pre></div>
+<p>The answer has the same <code>status()</code>, <code>header()</code> and other checks. Read its body
+once: with <code>chunks()</code>, <code>events()</code>, or <code>into_response().await?</code> for the rest at
+once. The timeout applies to each piece, so a long download is fine as long as
+data keeps coming.</p>
+<h3 id="server-sent-events"><a class="anchor" href="#server-sent-events">Server-sent events</a></h3>
+<p>Read events from a service and pass them on to the visitor:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">chat</span>() -&gt; <span class="t">Result</span>&lt;<span class="t">Sse</span>&gt; {
+</span><span class="line">    <span class="k">let</span> <span class="k">mut</span> events = client::<span class="f">post</span>(<span class="s">&quot;https://api.example.com/chat&quot;</span>)
+</span><span class="line">        .<span class="f">json</span>(<span class="m">json!</span>({ <span class="s">&quot;stream&quot;</span>: <span class="k">true</span> }))
+</span><span class="line">        .<span class="f">ensure_successful</span>()
+</span><span class="line">        .<span class="f">stream</span>()
+</span><span class="line">        .<span class="k">await</span>?
+</span><span class="line">        .<span class="f">events</span>();
+</span><span class="line">
+</span><span class="line">    <span class="k">Ok</span>(<span class="t">Sse</span>::<span class="f">channel</span>(|sender| <span class="k">async</span> <span class="k">move</span> {
+</span><span class="line">        <span class="k">while</span> <span class="k">let</span> <span class="k">Some</span>(event) = events.<span class="f">try_next</span>().<span class="k">await</span>? {
+</span><span class="line">            <span class="k">if</span> event.<span class="f">data</span>() == <span class="s">&quot;[DONE]&quot;</span> {
+</span><span class="line">                <span class="k">break</span>;
+</span><span class="line">            }
+</span><span class="line">            <span class="k">let</span> part: <span class="t">Value</span> = event.<span class="f">json</span>()?;
+</span><span class="line">            sender.<span class="f">send</span>(part[<span class="s">&quot;text&quot;</span>].<span class="f">as_str</span>().<span class="f">unwrap_or_default</span>()).<span class="k">await</span>?;
+</span><span class="line">        }
+</span><span class="line">        <span class="k">Ok</span>(())
+</span><span class="line">    }))
+</span><span class="line">}
+</span></code></pre></div>
+<p>An event has <code>data()</code>, <code>json()</code>, <code>name()</code> and <code>id()</code>.</p>
+<h2 id="settings"><a class="anchor" href="#settings">Settings</a></h2>
+<p>All requests share one client and its open connections. Register your own to
+change its settings:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::http::client::<span class="t">Client</span>;
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">state</span>(
+</span><span class="line">    <span class="t">Client</span>::<span class="f">new</span>()
+</span><span class="line">        .<span class="f">timeout</span>(<span class="n">10</span>.<span class="f">seconds</span>())
+</span><span class="line">        .<span class="f">connect_timeout</span>(<span class="n">3</span>.<span class="f">seconds</span>())
+</span><span class="line">        .<span class="f">user_agent</span>(<span class="s">&quot;shop/1.0&quot;</span>)
+</span><span class="line">        .<span class="f">before_sending</span>(|request| request.<span class="f">header</span>(<span class="s">&quot;x-app&quot;</span>, <span class="s">&quot;shop&quot;</span>))
+</span><span class="line">        .<span class="f">after_response</span>(|response| tracing::<span class="m">debug!</span>(<span class="s">&quot;{}&quot;</span>, response.<span class="f">status</span>())),
+</span><span class="line">)
+</span></code></pre></div>
+<p>Outside requests, such as in jobs, <code>Client::set_global(client)</code> does the same.</p>
+<p><code>before_sending</code> can change each request just before it goes out, and
+<code>after_response</code> sees each answer; both run for every attempt. Change only
+requests to one host like this:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">.<span class="f">before_sending</span>(|request| {
+</span><span class="line">    <span class="k">if</span> request.<span class="f">url</span>().<span class="f">is_ok_and</span>(|url| url.<span class="f">host_str</span>() == <span class="k">Some</span>(<span class="s">&quot;api.example.com&quot;</span>)) {
+</span><span class="line">        request.<span class="f">header</span>(<span class="s">&quot;x-app&quot;</span>, <span class="s">&quot;shop&quot;</span>)
+</span><span class="line">    } <span class="k">else</span> {
+</span><span class="line">        request
+</span><span class="line">    }
+</span><span class="line">})
+</span></code></pre></div>
+<p>For proxies, certificates and redirects (up to 10 are followed),
+<code>configure_transport</code> gives you the settings of
+<a href="https://docs.rs/reqwest">reqwest</a>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="k">use</span> chyabrung::http::client::{reqwest, <span class="t">Client</span>};
+</span><span class="line">
+</span><span class="line"><span class="t">Client</span>::<span class="f">new</span>().<span class="f">configure_transport</span>(|t| t.<span class="f">redirect</span>(reqwest::redirect::<span class="t">Policy</span>::<span class="f">none</span>()))
+</span></code></pre></div>
+<p>A single request has <code>configure_transport</code> too, but then it can't reuse open
+connections.</p>
+<h3 id="a-client-of-its-own"><a class="anchor" href="#a-client-of-its-own">A client of its own</a></h3>
+<p>A service with its own settings can have its own client. Make it once, when
+the app starts:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[derive(Clone)]</span>
+</span><span class="line"><span class="k">pub</span> <span class="k">struct</span> <span class="t">Payments</span> {
+</span><span class="line">    client: <span class="t">Client</span>,
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="k">impl</span> <span class="t">Payments</span> {
+</span><span class="line">    <span class="k">pub</span> <span class="k">fn</span> <span class="f">new</span>() -&gt; <span class="k">Self</span> {
+</span><span class="line">        <span class="k">Self</span> { client: <span class="t">Client</span>::<span class="f">new</span>().<span class="f">timeout</span>(<span class="n">60</span>.<span class="f">seconds</span>()).<span class="f">user_agent</span>(<span class="s">&quot;shop-payments/1.0&quot;</span>) }
+</span><span class="line">    }
+</span><span class="line">
+</span><span class="line">    <span class="k">pub</span> <span class="k">async</span> <span class="k">fn</span> <span class="f">charge</span>(&amp;<span class="k">self</span>, cents: i64) -&gt; <span class="t">Result</span>&lt;<span class="t">Value</span>&gt; {
+</span><span class="line">        <span class="k">let</span> request = <span class="k">self</span>.client.<span class="f">post</span>(<span class="s">&quot;https://api.example.com/charges&quot;</span>).<span class="f">json</span>(<span class="m">json!</span>({ <span class="s">&quot;amount&quot;</span>: cents }));
+</span><span class="line">        <span class="k">Ok</span>(request.<span class="f">ensure_successful</span>().<span class="k">await</span>?.<span class="f">json</span>()?)
+</span><span class="line">    }
+</span><span class="line">}
+</span><span class="line">
+</span><span class="line"><span class="t">App</span>::<span class="f">new</span>().<span class="f">state</span>(<span class="t">Payments</span>::<span class="f">new</span>())                 <span class="c">// then State&lt;Payments&gt; in handlers</span>
+</span></code></pre></div>
+<h2 id="logging"><a class="anchor" href="#logging">Logging</a></h2>
+<p>Every attempt is logged with its method, URL, status and time when you turn it
+on in <code>.env</code>:</p>
+<div class="code"><span class="lang">dotenv</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">RUST_LOG=info,chyabrung::http::client=debug
+</span></code></pre></div>
+<h2 id="testing"><a class="anchor" href="#testing">Testing</a></h2>
+<p><code>client::fake()</code> answers requests without using the network:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line"><span class="m">#[chyabrung::test]</span>
+</span><span class="line"><span class="k">async</span> <span class="k">fn</span> <span class="f">shows_the_github_name</span>() {
+</span><span class="line">    <span class="k">let</span> http = client::<span class="f">fake</span>().<span class="f">with</span>(<span class="s">&quot;api.github.com/*&quot;</span>, <span class="m">json!</span>({ <span class="s">&quot;login&quot;</span>: <span class="s">&quot;octocat&quot;</span> }));
+</span><span class="line">
+</span><span class="line">    <span class="k">let</span> c = <span class="t">TestClient</span>::<span class="f">new</span>(my_app::<span class="f">app</span>());
+</span><span class="line">    c.<span class="f">get</span>(<span class="s">&quot;/github&quot;</span>).<span class="f">send</span>().<span class="k">await</span>.<span class="f">assert_ok</span>().<span class="f">assert_see</span>(<span class="s">&quot;octocat&quot;</span>);
+</span><span class="line">
+</span><span class="line">    http.<span class="f">assert_sent</span>(|request| request.<span class="f">url</span>() == <span class="s">&quot;https://api.github.com/user&quot;</span>);
+</span><span class="line">}
+</span></code></pre></div>
+<p>Requests are faked for as long as you keep <code>http</code>, only in this test, and also
+for clients of their own. It needs <code>#[chyabrung::test]</code>. Code that uses another
+HTTP library is not affected.</p>
+<p>The pattern may match anywhere in the URL; <code>*</code> is any text and the first
+pattern that matches wins. Without a match, the answer is an empty <code>200</code>. The
+answer can be:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">fake</span>()
+</span><span class="line">    .<span class="f">with</span>(<span class="s">&quot;a.example.com/*&quot;</span>, <span class="n">503</span>)
+</span><span class="line">    .<span class="f">with</span>(<span class="s">&quot;b.example.com/*&quot;</span>, <span class="s">&quot;some text&quot;</span>)
+</span><span class="line">    .<span class="f">with</span>(<span class="s">&quot;c.example.com/*&quot;</span>, <span class="m">json!</span>({ <span class="s">&quot;id&quot;</span>: <span class="n">1</span> }))
+</span><span class="line">    .<span class="f">with</span>(<span class="s">&quot;d.example.com/*&quot;</span>, client::<span class="f">response</span>().<span class="f">status</span>(<span class="n">201</span>).<span class="f">header</span>(<span class="s">&quot;x-id&quot;</span>, <span class="s">&quot;7&quot;</span>).<span class="f">json</span>(<span class="m">json!</span>({ <span class="s">&quot;id&quot;</span>: <span class="n">7</span> })))
+</span><span class="line">    .<span class="f">with</span>(<span class="s">&quot;e.example.com/*&quot;</span>, client::<span class="f">failed_connection</span>())
+</span><span class="line">    .<span class="f">with</span>(<span class="s">&quot;f.example.com/*&quot;</span>, |request: &amp;<span class="t">Request</span>| {
+</span><span class="line">        <span class="k">if</span> request.<span class="f">has_header</span>(<span class="s">&quot;authorization&quot;</span>, <span class="s">&quot;Bearer secret&quot;</span>) { <span class="n">200</span> } <span class="k">else</span> { <span class="n">401</span> }
+</span><span class="line">    });
+</span></code></pre></div>
+<p>(<code>Request</code> is <code>chyabrung::http::client::Request</code>.)</p>
+<h3 id="a-different-answer-each-time"><a class="anchor" href="#a-different-answer-each-time">A different answer each time</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">fake</span>().<span class="f">with</span>(
+</span><span class="line">    <span class="s">&quot;api.example.com/*&quot;</span>,
+</span><span class="line">    client::<span class="f">sequence</span>().<span class="f">push</span>(client::<span class="f">failed_connection</span>()).<span class="f">push</span>(<span class="n">503</span>).<span class="f">push</span>(<span class="m">json!</span>({ <span class="s">&quot;ok&quot;</span>: <span class="k">true</span> })),
+</span><span class="line">);
+</span></code></pre></div>
+<p>Retries run as usual but don't wait. When the answers are used up, requests
+fail; <code>.when_empty(200)</code> sets the answer from then on.</p>
+<h3 id="streams"><a class="anchor" href="#streams">Streams</a></h3>
+<p>A faked body arrives line by line when the app uses <code>stream()</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class=""><span class="line">client::<span class="f">response</span>().<span class="f">header</span>(<span class="s">&quot;content-type&quot;</span>, <span class="s">&quot;text/event-stream&quot;</span>).<span class="f">body</span>(<span class="s">&quot;data: one\n\ndata: two\n\n&quot;</span>)
+</span></code></pre></div>
+<h3 id="what-was-sent"><a class="anchor" href="#what-was-sent">What was sent</a></h3>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">http.<span class="f">assert_sent</span>(|request| {
+</span><span class="line">    request.<span class="f">method</span>() == <span class="t">Method</span>::<span class="t">POST</span>
+</span><span class="line">        &amp;&amp; request.<span class="f">has_header</span>(<span class="s">&quot;x-tenant&quot;</span>, <span class="s">&quot;acme&quot;</span>)
+</span><span class="line">        &amp;&amp; request.<span class="f">data</span>()[<span class="s">&quot;name&quot;</span>] == <span class="s">&quot;Ann&quot;</span>
+</span><span class="line">});
+</span><span class="line">http.<span class="f">assert_sent</span>(|request| request.<span class="f">has_file</span>(<span class="s">&quot;report&quot;</span>, <span class="s">&quot;q3.pdf&quot;</span>));
+</span><span class="line">http.<span class="f">assert_not_sent</span>(|request| request.<span class="f">url</span>().<span class="f">contains</span>(<span class="s">&quot;/posts&quot;</span>));
+</span><span class="line">http.<span class="f">assert_sent_count</span>(<span class="n">2</span>);
+</span><span class="line">http.<span class="f">assert_nothing_sent</span>();
+</span></code></pre></div>
+<p>A request has <code>method()</code>, <code>url()</code>, <code>header(name)</code>, <code>headers()</code>, <code>body()</code>,
+<code>data()</code> (the JSON or form fields), <code>json::&lt;T&gt;()?</code> and <code>files()</code>.
+<code>http.sent()</code> returns all requests, and <code>http.recorded()</code> each answered request
+with its answer.</p>
+<h3 id="no-surprises"><a class="anchor" href="#no-surprises">No surprises</a></h3>
+<p>Fail requests you didn't expect instead of answering <code>200</code>:</p>
+<div class="code"><span class="lang">rust</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">client::<span class="f">fake</span>().<span class="f">with</span>(<span class="s">&quot;api.github.com/*&quot;</span>, <span class="n">200</span>).<span class="f">prevent_stray_requests</span>();
+</span><span class="line">client::<span class="f">fake</span>().<span class="f">allow_stray_requests</span>([<span class="s">&quot;http://127.0.0.1:5000/*&quot;</span>]);   <span class="c">// these really go out, others fail</span>
+</span></code></pre></div>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/strings"><span>Previous</span>Strings</a><a class="next" href="C:/Program Files/Git/chyabrung/docs/jobs"><span>Next</span>Background jobs and scheduling</a></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/http-client.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#setup">Setup</a></li><li class="l2"><a href="#make-requests">Make requests</a></li><li class="l3"><a href="#the-answer">The answer</a></li><li class="l2"><a href="#send-data">Send data</a></li><li class="l3"><a href="#files">Files</a></li><li class="l2"><a href="#headers-and-login">Headers and login</a></li><li class="l2"><a href="#one-service-many-requests">One service, many requests</a></li><li class="l2"><a href="#values-in-the-url">Values in the URL</a></li><li class="l2"><a href="#timeouts">Timeouts</a></li><li class="l2"><a href="#retries">Retries</a></li><li class="l2"><a href="#errors">Errors</a></li><li class="l2"><a href="#many-requests-at-once">Many requests at once</a></li><li class="l2"><a href="#streaming">Streaming</a></li><li class="l3"><a href="#server-sent-events">Server-sent events</a></li><li class="l2"><a href="#settings">Settings</a></li><li class="l3"><a href="#a-client-of-its-own">A client of its own</a></li><li class="l2"><a href="#logging">Logging</a></li><li class="l2"><a href="#testing">Testing</a></li><li class="l3"><a href="#a-different-answer-each-time">A different answer each time</a></li><li class="l3"><a href="#streams">Streams</a></li><li class="l3"><a href="#what-was-sent">What was sent</a></li><li class="l3"><a href="#no-surprises">No surprises</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>

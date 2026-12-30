@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmarks · Chyabrung</title>
+<meta name="description" content="Both frameworks serve identical apps (benches/src/lib.rs): a plaintextroute, a JSON route, a route with a typed path parameter, and 50 extraroutes so the router">
+<link rel="icon" href="C:/Program Files/Git/chyabrung/_docs/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="C:/Program Files/Git/chyabrung/_docs/site.css">
+<script>try{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="C:/Program Files/Git/chyabrung/docs"><img class="mark" src="C:/Program Files/Git/chyabrung/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
+  <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
+  <nav class="links">
+    <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+  </nav>
+</header>
+<div class="shell">
+  <nav class="sidebar" aria-label="Documentation"><details class="section"><summary>Prologue<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/overview">Chyabrung at a glance</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/features">Features</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/contributing">Contributing</a></li></ul></details><details class="section"><summary>Getting Started<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/getting-started">Getting started</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/configuration">Configuration, errors and logging</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cli">The chy CLI</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/deployment">Deployment</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/performance">Performance</a></li></ul></details><details class="section"><summary>The Basics<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/routing">Routing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/middleware">Middleware</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/extractors">Requests and extractors</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/validation">Validation</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/localization">Localization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/resources">API resources</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/openapi">API docs (OpenAPI / Swagger)</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/realtime">WebSockets, Server-Sent Events and static files</a></li></ul></details><details class="section"><summary>Frontend<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/views">Views</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/interactive">Interactive pages</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/seo">Search engines</a></li></ul></details><details class="section"><summary>Security<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/auth">Authentication and security</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/api-tokens">API tokens</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/authorization">Authorization</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/two-factor">Two-factor authentication</a></li></ul></details><details class="section"><summary>Database<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/database">Database</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/migrations">Migrations, seeders and factories</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/cache">Cache</a></li></ul></details><details class="section"><summary>Digging Deeper<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/time">Dates and times</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/strings">Strings</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/http-client">HTTP client</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/jobs">Background jobs and scheduling</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/mail">Mail</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/storage">File storage</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/tenancy">Multi-tenancy</a></li></ul></details><details class="section" open><summary>Testing<svg class="chev" viewBox="0 0 20 20" width="14" height="14"><path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul><li><a href="C:/Program Files/Git/chyabrung/docs/testing">Testing</a></li><li><a href="C:/Program Files/Git/chyabrung/docs/benchmarks" class="active" aria-current="page">Benchmarks</a></li></ul></details><p class="no-results" hidden>No pages match.</p></nav>
+  <main class="content">
+    <article class="doc">
+      <h1>Benchmarks</h1>
+      <p>Both frameworks serve <strong>identical apps</strong> (<code>benches/src/lib.rs</code>): a plaintext
+route, a JSON route, a route with a typed path parameter, and 50 extra
+routes so the router table is realistically sized.</p>
+<h2 id="in-process-dispatch-criterion"><a class="anchor" href="#in-process-dispatch-criterion">In-process dispatch (criterion)</a></h2>
+<p><code>cargo bench -p chyabrung-benches</code> sends a request through each
+framework's full service stack (routing, extraction, handler, response
+building, body collection) without the network.</p>
+<p>Measured on an AMD Ryzen 7 7735HS (8 cores / 16 threads), Windows 11, Rust 1.99,
+release profile (<code>lto = "thin"</code>, <code>codegen-units = 1</code>), Axum 0.8. Median time per request:</p>
+<div class="table"><table><thead><tr><th>case</th><th>Chyabrung</th><th>Axum</th><th></th></tr></thead><tbody>
+<tr><td>plaintext <code>GET /</code></td><td><strong>585 ns</strong></td><td>935 ns</td><td>1.6× faster</td></tr>
+<tr><td>JSON <code>GET /json</code></td><td><strong>768 ns</strong></td><td>1.45 µs</td><td>1.9× faster</td></tr>
+<tr><td>path param <code>GET /users/42</code></td><td><strong>911 ns</strong></td><td>1.31 µs</td><td>1.4× faster</td></tr>
+<tr><td>route #50 of a 53-route table</td><td><strong>808 ns</strong></td><td>1.15 µs</td><td>1.4× faster</td></tr>
+<tr><td>unknown route (404)</td><td>1.03 µs</td><td><strong>583 ns</strong></td><td>1.8× slower*</td></tr>
+</tbody></table>
+</div>
+<p>* Chyabrung's 404 builds a structured JSON error body
+(<code>{"error":{"status":404,"code":"not_found","message":"No route for GET /nope"}}</code>);
+Axum returns an empty body. Use <code>route.fallback(...)</code> for a cheaper custom 404.</p>
+<p>Where the speed comes from:</p>
+<ul>
+<li>one shared <code>Arc</code> request context, inserted as a single extension per request;</li>
+<li>direct dispatch with no extra boxed future when there is no global middleware;</li>
+<li><code>Arc&lt;str&gt;</code> route patterns, and no path or method clones unless the client
+asked for HTML (only HTML clients can get the dev error page);</li>
+<li><code>Result&lt;T, Error&gt;</code> stays pointer-sized (<code>Error</code> is boxed internally);</li>
+<li>4xx errors serialize from borrowed data straight to bytes.</li>
+</ul>
+<h2 id="http-load-test-oha"><a class="anchor" href="#http-load-test-oha">HTTP load test (oha)</a></h2>
+<div class="code"><span class="lang">sh</span><button class="copy" type="button" aria-label="Copy code" title="Copy"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><pre><code class="numbered"><span class="line">./benches/load.sh        <span class="c"># Linux / macOS</span>
+</span><span class="line">./benches/load.ps1       <span class="c"># Windows</span>
+</span></code></pre></div>
+<p>This builds <code>bench-servers</code> in release mode, which serves Chyabrung on
+<code>:3001</code> and Axum on <code>:3002</code>. It then runs <code>oha -z 10s -c 128</code> against <code>/</code>,
+<code>/json</code> and <code>/users/42</code> on both servers. <code>DURATION</code> and <code>CONNS</code> override the defaults.</p>
+<p>Results from the same machine (loopback, client and servers sharing the
+CPU, so absolute numbers are bounded by <code>oha</code> itself):</p>
+<div class="table"><table><thead><tr><th>route</th><th>Chyabrung req/s</th><th>Axum req/s</th><th>Chyabrung p99</th><th>Axum p99</th></tr></thead><tbody>
+<tr><td><code>GET /</code></td><td>129,261</td><td>131,405</td><td>2.12 ms</td><td>2.06 ms</td></tr>
+<tr><td><code>GET /json</code></td><td>136,174</td><td>132,170</td><td>2.01 ms</td><td>2.08 ms</td></tr>
+<tr><td><code>GET /users/42</code></td><td>134,401</td><td>133,260</td><td>2.01 ms</td><td>2.04 ms</td></tr>
+</tbody></table>
+</div>
+<p>Over loopback both frameworks hit the same ceiling (~130k req/s, 8 s runs,
+128 connections, 100% <code>200 OK</code>). The client and the OS network stack
+saturate before either server does. That is why the in-process numbers
+above are the better measure of framework overhead.</p>
+<p>Treat loopback numbers as a smoke test. For publishable numbers, run the
+servers and <code>oha</code> on separate machines, pin CPU frequency, and repeat each run.</p>
+
+      <nav class="pager"><a class="prev" href="C:/Program Files/Git/chyabrung/docs/testing"><span>Previous</span>Testing</a><span></span></nav>
+      <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/benchmarks.md" rel="noopener">Edit this page</a></p>
+    </article>
+    <aside class="toc"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#in-process-dispatch-criterion">In-process dispatch (criterion)</a></li><li class="l2"><a href="#http-load-test-oha">HTTP load test (oha)</a></li></ul></aside>
+  </main>
+</div>
+<div class="scrim" hidden></div>
+<script src="C:/Program Files/Git/chyabrung/_docs/site.js" defer></script>
+</body>
+</html>
