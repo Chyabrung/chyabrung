@@ -18,7 +18,7 @@ chy new my-app
 </section>
 
 <section class="tour">
-  <h2>One language, from the database to the browser</h2>
+  <h2>From the database to the browser</h2>
   <div class="step">
     <div>
       <h3>Read your data</h3>
@@ -61,6 +61,31 @@ async fn index() -> Result<View> {
     });
 </script>
 {% endfilter %}
+  </div>
+  <div class="step">
+    <div>
+      <h3>Save without a reload</h3>
+      <p>On a live page, a button calls a Rust function on the server, and only what changed is updated.</p>
+      <p><a href="/docs/live/">Live pages</a></p>
+    </div>
+    {% filter code("html") %}{% raw %}
+<form chy:submit="add">
+    <input chy:model="title">
+    <button>Add</button>
+    <p>{{ error("title") }}</p>
+</form>
+{% endraw %}{% endfilter %}
+  </div>
+  <div class="step">
+    <div>
+      <h3>Add React where you want it</h3>
+      <p>Charts, editors and other npm packages go into any page with one line.</p>
+      <p><a href="/docs/react/">React components</a></p>
+    </div>
+    {% filter code("html") %}{% raw %}
+<h1>Sales</h1>
+{{ react("Chart", sales=sales) }}
+{% endraw %}{% endfilter %}
   </div>
 </section>
 {% endblock %}

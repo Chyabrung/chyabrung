@@ -63,7 +63,48 @@ async fn index() -> Result<View> {
 </script>
 ```
 
+## Buttons that call Rust
+
+On a [live page](live.md), a button runs a function on the server and the page updates
+without a reload:
+
+```rust
+#[live]
+pub struct Counter { count: i64 }
+
+#[live]
+impl Counter {
+    async fn add(&mut self) {
+        self.count += 1;
+    }
+
+    async fn render(&self) -> View {
+        view("live.counter", ())
+    }
+}
+```
+
+```html
+<button chy:click="add">+</button> {{ count }}
+```
+
+## React where you want it
+
+A [React component](react.md) in `views/react/` goes into any view:
+
+```html
+{{ react("Chart", sales=sales) }}
+```
+
+## Tasks that run by themselves
+
+```rust
+schedule.call(delete_old_drafts).daily();
+```
+
+See [Scheduling](scheduling.md).
+
 ## Next steps
 
 - [Getting started](getting-started.md): build and deploy an app step by step
-- [Routing](routing.md) · [Extractors](extractors.md) · [Database](database.md) · [Views](views.md)
+- [Routing](routing.md) · [Extractors](extractors.md) · [Database](database.md) · [Views](views.md) · [Choosing a frontend](frontend.md)

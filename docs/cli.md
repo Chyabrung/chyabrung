@@ -90,8 +90,8 @@ chy self-update   # the newest chy
 chy upgrade       # in each app: use the matching chyabrung version
 ```
 
-Each app pins its own chyabrung version in `Cargo.toml` (`"0.2"` means any
-0.2.x), so installing a new `chy` never changes your apps by itself. `chy dev`
+Each app pins its own chyabrung version in `Cargo.toml` (`"0.3"` means any
+0.3.x), so installing a new `chy` never changes your apps by itself. `chy dev`
 tells you when an app is behind the CLI. `chy upgrade` changes the
 version and the lockfile; new features, such as `.openapi(...)`,
 stay opt-in.

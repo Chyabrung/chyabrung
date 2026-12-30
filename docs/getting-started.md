@@ -16,7 +16,7 @@ features you need:
 
 ```toml
 [dependencies]
-chyabrung = { version = "0.2", features = ["postgres", "auth"] }
+chyabrung = { version = "0.3", features = ["postgres", "auth"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -26,6 +26,7 @@ Optional tools, used automatically when present:
 |------|----------|---------|
 | Tailwind standalone CLI | `style/app.css` → `public/app.css` | download into `./bin/tailwindcss` |
 | `wasm32-unknown-unknown` target | Rust scripts in views | `rustup target add wasm32-unknown-unknown` |
+| [Node.js](https://nodejs.org) | [React components](react.md) | from its website |
 | `oha` | load-testing benchmarks | `cargo install oha` |
 
 ## 2. Create an app
@@ -153,6 +154,10 @@ route.get("/about", about);
 ```
 
 See [Views](views.md) for loops, layouts and forms.
+
+For buttons that save and update the page without a reload, use a
+[live page](live.md). For charts and other rich parts, use
+[React components](react.md). [Choosing a frontend](frontend.md) helps you pick.
 
 ## 8. Test
 

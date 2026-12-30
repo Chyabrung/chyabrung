@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "chyabrung-auth",
@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-auth"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "async-trait",
@@ -538,7 +538,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-browser"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "js-sys",
  "serde",
@@ -550,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-cli"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -578,7 +578,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-core"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "brotli",
@@ -619,7 +619,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-db"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-jobs"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "chyabrung-core",
@@ -656,7 +656,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-macros"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -665,7 +665,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-mail"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "chyabrung-core",
@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-storage"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-testing"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "chyabrung-auth",
@@ -4174,7 +4174,7 @@ dependencies = [
 
 [[package]]
 name = "website"
-version = "0.2.9"
+version = "0.3.0"
 dependencies = [
  "chyabrung",
  "pulldown-cmark",
