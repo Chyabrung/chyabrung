@@ -28,27 +28,27 @@ product instead of wiring libraries together.
 The name comes from the *chyabrung* (च्याब्रुङ), the traditional drum of the
 Limbu people of Nepal: one instrument that keeps the whole ensemble in rhythm.
 
-To learn more, read the [documentation](https://github.com/Chyabrung/chyabrung/blob/main/docs/README.md), starting with
-[Getting started](https://github.com/Chyabrung/chyabrung/blob/main/docs/getting-started.md), or browse the
+To learn more, visit [chyabrung.com](https://chyabrung.com) and read the [documentation](https://chyabrung.com/docs/overview/), starting with
+[Getting started](https://chyabrung.com/docs/getting-started/), or browse the
 [API reference](https://docs.rs/chyabrung).
 
 ## Why Chyabrung?
 
-- ⚡ **Fast.** A lean Tokio and Hyper core with HTTP/1.1 and HTTP/2. See the [benchmarks](https://github.com/Chyabrung/chyabrung/blob/main/docs/benchmarks.md).
+- ⚡ **Fast.** A lean Tokio and Hyper core with HTTP/1.1 and HTTP/2. See the [benchmarks](https://chyabrung.com/docs/benchmarks/).
 - 🧩 **Truly fullstack.** HTML views on the server, and `<script lang="rust">` for what runs in the browser.
 - 🗄️ **Batteries included.** ORM, migrations, authentication, validation, background jobs, mail, an HTTP client, file storage and multi-tenancy out of the box.
 - 🛠️ **Productive.** The `chy` CLI creates projects, hot-reloads during development and deploys to Docker, your own server, AWS or Cloudflare in one command, with health checks and rollback.
 - 🪶 **Pay for what you use.** Every heavy subsystem sits behind a Cargo feature, so your app only compiles what it needs.
 - 🔒 **Secure by default.** No unsafe code, Argon2id password hashing, CSRF protection and secure headers built in.
 
-See the full [feature list](https://github.com/Chyabrung/chyabrung/blob/main/docs/features.md).
+See the full [feature list](https://chyabrung.com/docs/features/).
 
 ## Contributing
 
 Thank you for considering contributing to Chyabrung! Bug reports,
 documentation, examples and code are all welcome. Please open an
 [issue](https://github.com/Chyabrung/chyabrung/issues) to discuss larger
-changes before sending a pull request. The [contributing guide](https://github.com/Chyabrung/chyabrung/blob/main/docs/contributing.md)
+changes before sending a pull request. The [contributing guide](https://chyabrung.com/docs/contributing/)
 explains how to build, test and benchmark the project.
 
 ## Security Vulnerabilities

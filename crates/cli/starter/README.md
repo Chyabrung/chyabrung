@@ -49,4 +49,4 @@ Every visitor can use a new route. To ask for a login first, add
 
 Changes sent to `/api` need a CSRF token, which your pages send by themselves. Other
 clients, such as a mobile app, log in with a Bearer token:
-[Authentication](https://github.com/Chyabrung/chyabrung/blob/main/docs/auth.md).
+[Authentication](https://chyabrung.com/docs/auth/).
