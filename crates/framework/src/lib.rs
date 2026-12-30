@@ -1,4 +1,4 @@
-//! # Chyabrung 🥁 — build with rhythm
+//! # <img src="https://github.com/Chyabrung/chyabrung/raw/main/docs/assets/favicon.svg?sanitize=true" alt="" width="32"> Chyabrung — build with rhythm
 //!
 //! A fullstack web framework for Rust: a fast Tokio/Hyper HTTP core, an
 //! expressive ORM, authentication, HTML views with Rust scripts, background
@@ -7,7 +7,7 @@
 //! ```no_run
 //! use chyabrung::prelude::*;
 //!
-//! async fn home() -> &'static str { "Hello from Chyabrung 🥁" }
+//! async fn home() -> &'static str { "Hello from Chyabrung" }
 //!
 //! #[tokio::main]
 //! async fn main() {

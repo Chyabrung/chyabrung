@@ -8,9 +8,12 @@ use std::process::Command;
 /// CLI result type (errors are human-readable strings).
 pub type CliResult<T = ()> = Result<T, String>;
 
+/// The Chyabrung drum as text: a red body with white laces between cream heads.
+const DRUM: &str = "\x1b[38;5;223m▐\x1b[97;48;5;160m╳╳\x1b[0;38;5;223m▌\x1b[0m";
+
 /// Print a step.
 pub fn step(msg: &str) {
-    println!("\x1b[35m🥁\x1b[0m {msg}");
+    println!("{DRUM} {msg}");
 }
 
 /// Print a success line.

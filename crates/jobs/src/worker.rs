@@ -211,7 +211,7 @@ impl Worker {
         let this = Arc::new(self);
         let sem = Arc::new(tokio::sync::Semaphore::new(this.concurrency));
         let mut shutdown = std::pin::pin!(shutdown);
-        tracing::info!(queues = ?this.queues, "🥁 worker started");
+        tracing::info!(queues = ?this.queues, "▐╳╳▌ worker started");
         loop {
             let permit = tokio::select! {
                 p = sem.clone().acquire_owned() => match p { Ok(p) => p, Err(_) => break },

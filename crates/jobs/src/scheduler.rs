@@ -171,7 +171,7 @@ impl Scheduler {
                 tracing::warn!(task = %t.name, "two scheduled tasks have this name: with `on_one_server` only one of them runs at a time");
             }
         }
-        tracing::info!(tasks = self.tasks.len(), "🥁 scheduler started");
+        tracing::info!(tasks = self.tasks.len(), "▐╳╳▌ scheduler started");
         loop {
             let Some(soonest) = self.tasks.iter().filter_map(|t| t.next).min() else {
                 tracing::warn!("scheduler has no upcoming tasks");

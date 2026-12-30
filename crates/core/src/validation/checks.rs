@@ -284,7 +284,8 @@ mod tests {
 
     #[test]
     fn text_rules() {
-        let cases: &[(fn(&str) -> bool, &[&str], &[&str])] = &[
+        type Case<'a> = (fn(&str) -> bool, &'a [&'a str], &'a [&'a str]);
+        let cases: &[Case] = &[
             (alpha, &["Ann", "Zoë", "प्रकाश"], &["Ann1", "a b", "a-b"]),
             (alpha_num, &["Ann1", "प्र२"], &["a_b", "a b"]),
             (alpha_dash, &["my-post_1"], &["a b", "a.b"]),

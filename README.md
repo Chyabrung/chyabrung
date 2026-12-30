@@ -70,6 +70,6 @@ at your option.
 
 **Crafted with ❤️ in the hills of Nepal** <img src="https://github.com/Chyabrung/chyabrung/raw/main/docs/assets/nepal-flag.svg?sanitize=true" alt="Flag of Nepal" height="18" align="top">
 
-<sub>Like the beat of the chyabrung, may your code always find its rhythm. 🥁</sub>
+<sub>Like the beat of the chyabrung, may your code always find its rhythm. <img src="https://github.com/Chyabrung/chyabrung/raw/main/docs/assets/favicon.svg?sanitize=true" alt="" width="16"></sub>
 
 </div>

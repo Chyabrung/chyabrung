@@ -1,6 +1,6 @@
 # {{app_name}}
 
-An app built with [Chyabrung](https://github.com/Chyabrung/chyabrung) 🥁.
+<img src="public/favicon.svg" alt="" width="20"> An app built with [Chyabrung](https://github.com/Chyabrung/chyabrung).
 
 It uses PostgreSQL. Set `DB_USERNAME` and `DB_PASSWORD` in `.env`; the database
 itself is created on the first start.

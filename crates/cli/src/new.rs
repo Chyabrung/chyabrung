@@ -101,7 +101,7 @@ pub fn run(name: &str, chyabrung_path: Option<&str>) -> CliResult {
     crate::ui::add_ui(out)?;
     ok(&format!("created {name}/"));
     println!(
-        "\n  Next steps:\n\n    cd {name}\n    # set DB_USERNAME and DB_PASSWORD of your PostgreSQL server in .env\n    chy dev\n\n  Then open http://127.0.0.1:2007 🥁\n"
+        "\n  Next steps:\n\n    cd {name}\n    # set DB_USERNAME and DB_PASSWORD of your PostgreSQL server in .env\n    chy dev\n\n  Then open http://127.0.0.1:2007\n"
     );
     Ok(())
 }

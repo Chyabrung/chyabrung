@@ -35,7 +35,7 @@ fn app() -> App {
     App::bare()
         .state(Counter(Arc::new(Mutex::new(0))))
         .routes(|route| {
-            route.get("/", || async { "Hello from Chyabrung 🥁" });
+            route.get("/", || async { "Hello from Chyabrung" });
             route.get("/users/{id}", show).name("users.show");
             route.post("/users", |Json(u): Json<User>| async move { (StatusCode::CREATED, Json(u)) });
             route.get("/count", |State(c): State<Counter>| async move {
@@ -66,7 +66,7 @@ async fn basic_routing() {
     let svc = app().into_service().unwrap();
     let (s, b, _) = call(&svc, req("GET", "/")).await;
     assert_eq!(s, StatusCode::OK);
-    assert_eq!(b, "Hello from Chyabrung 🥁");
+    assert_eq!(b, "Hello from Chyabrung");
 
     let (s, b, _) = call(&svc, req("GET", "/users/42")).await;
     assert_eq!(s, StatusCode::OK);

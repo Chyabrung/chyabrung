@@ -35,7 +35,7 @@ mod util;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "chy", version, about = "🥁 Chyabrung — build with rhythm", propagate_version = true)]
+#[command(name = "chy", version, about = "▐╳╳▌ Chyabrung — build with rhythm", propagate_version = true)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,

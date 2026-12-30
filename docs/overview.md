@@ -21,7 +21,7 @@ async fn main() {
         .state(Db::connect_env().await)
         .middleware(logger())
         .routes(|route| {
-            route.get("/", || async { "Hello from Chyabrung 🥁" });
+            route.get("/", || async { "Hello from Chyabrung" });
             route.get("/api/users/{id}", show_user);
         })
         .listen("0.0.0.0:2007")

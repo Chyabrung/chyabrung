@@ -26,7 +26,7 @@ use tokio::net::TcpListener;
 /// ```no_run
 /// use chyabrung_core::prelude::*;
 ///
-/// async fn home() -> &'static str { "Hello from Chyabrung 🥁" }
+/// async fn home() -> &'static str { "Hello from Chyabrung" }
 ///
 /// #[tokio::main]
 /// async fn main() {
@@ -635,7 +635,7 @@ pub async fn serve(
         } else {
             format!("http://{a}")
         };
-        tracing::info!("🥁 Chyabrung listening on {url} ({})", config::environment());
+        tracing::info!("▐╳╳▌ Chyabrung listening on {url} ({})", config::environment());
     }
     let graceful = GracefulShutdown::new();
     let mut builder = auto::Builder::new(TokioExecutor::new());

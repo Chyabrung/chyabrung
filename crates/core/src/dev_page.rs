@@ -119,7 +119,8 @@ table td{{padding:.2rem 1rem .2rem 0}} footer{{padding:1rem 3rem;color:#78716c;f
 <main>{hint}
 <table><tr><td>Request</td><td><code>{method} {path}</code></td></tr></table>
 {source_block}{details}{query_block}
-</main><footer>🥁 Chyabrung development error page — shown because APP_ENV=development. Production responses never include these details.</footer></body></html>"#,
+</main><footer>{icon} Chyabrung development error page — shown because APP_ENV=development. Production responses never include these details.</footer></body></html>"#,
+        icon = include_str!("icon.svg"),
         code = escape(&report.code),
         message = escape(&report.message),
         method = escape(method.as_str()),
