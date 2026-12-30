@@ -305,6 +305,7 @@ button.menu { display: none; margin-left: -8px; }
   border-radius: 6px;
   padding: 0.18em 0.42em;
   white-space: break-spaces;
+  overflow-wrap: anywhere;
 }
 .doc h1 code, .doc h2 code, .doc h3 code { font-size: 0.82em; }
 
@@ -665,7 +666,10 @@ button.menu { display: none; margin-left: -8px; }
   .doc .anchor::before { display: none; }
   .doc table:has(th:empty) td { display: block; padding: 0 0 12px; }
   .doc table:has(th:empty) td:first-child { width: auto; padding: 12px 0 2px; border: 0; }
-  .doc .code { margin-left: -22px; margin-right: -22px; border-radius: 0; border-left: 0; border-right: 0; }
+  .pager { gap: 10px; }
+  .pager a { min-width: 0; padding: 14px 16px; overflow-wrap: anywhere; }
+  .code .line { padding: 0 48px 0 18px; }
+  .code code.numbered .line { padding-left: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
