@@ -72,6 +72,9 @@ Pages are re-read on every request, so edits show up when you refresh.
 The sidebar order lives in `docs/nav.toml`. A new page needs an entry there
 to appear in the navigation.
 
+A push to `main` that changes `docs/` or `website/` publishes the site at
+<https://chyabrung.com> (`.github/workflows/website.yml`).
+
 ## Pull requests
 
 - Keep each pull request focused on one change.

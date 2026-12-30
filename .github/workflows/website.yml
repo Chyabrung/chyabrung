@@ -1,0 +1,44 @@
+name: Website
+
+# Publishes https://chyabrung.com when the docs or the website change on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "website/**"
+      - ".github/workflows/website.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p website
+      - run: cargo run -p website -- --export dist/site
+      - name: Upload
+        env:
+          SSH_KEY: ${{ secrets.WEBSITE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.WEBSITE_KNOWN_HOSTS }}
+          HOST: ${{ secrets.WEBSITE_HOST }}
+          PORT: ${{ secrets.WEBSITE_PORT }}
+          USERNAME: ${{ secrets.WEBSITE_USER }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/website)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -az --delete --exclude .well-known --exclude .htaccess \
+            -e "ssh -p $PORT -i ~/.ssh/website -o IdentitiesOnly=yes" \
+            dist/site/ "$USERNAME@$HOST:domains/chyabrung.com/public_html/"
+      - name: Check the live site
+        run: curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://chyabrung.com/docs/getting-started/ | grep -q "Getting started"
