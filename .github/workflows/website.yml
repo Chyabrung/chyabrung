@@ -30,6 +30,7 @@ jobs:
       - run: cargo run --manifest-path ../Cargo.toml -p chyabrung-cli -- build --static
         working-directory: website
         env:
+          APP_NAME: Chyabrung
           APP_URL: https://chyabrung.com
       - name: Upload
         env:

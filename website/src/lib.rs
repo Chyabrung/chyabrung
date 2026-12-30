@@ -224,6 +224,10 @@ pub fn render_markdown(md: &str) -> Doc {
                 in_first_para = false;
                 out.push(events[i].clone());
             }
+            Markdown::SoftBreak | Markdown::HardBreak if in_first_para => {
+                doc.summary.push(' ');
+                out.push(events[i].clone());
+            }
             Markdown::Text(t) | Markdown::Code(t) if in_first_para => {
                 doc.summary.push_str(t);
                 out.push(events[i].clone());
@@ -363,7 +367,7 @@ mod tests {
 
     #[test]
     fn headings_toc_links_and_code() {
-        let md = "# Routing\n\nIntro with `code` and a [link](middleware.md#built-in) and [home](README.md).\n\n## Path parameters\n\n### Path parameters\n\n```rust\nlet x = 1;\nlet y = 2;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
+        let md = "# Routing\n\nIntro with `code`\nand a [link](middleware.md#built-in) and [home](README.md).\n\n## Path parameters\n\n### Path parameters\n\n```rust\nlet x = 1;\nlet y = 2;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
         let d = render_markdown(md);
         assert_eq!(d.title, "Routing");
         assert_eq!(
@@ -377,7 +381,7 @@ mod tests {
         assert!(d.html.contains("href=\"/docs/getting-started/\""));
         assert!(d.html.contains("<code class=\"numbered\">"));
         assert!(d.html.contains("<div class=\"table\"><table>"));
-        assert!(d.summary.starts_with("Intro with code"));
+        assert!(d.summary.starts_with("Intro with code and a link"));
     }
 
     #[test]

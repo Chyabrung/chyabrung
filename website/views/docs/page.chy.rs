@@ -1,7 +1,7 @@
 {% extends "layouts.docs" %}
 
 {% block title %}{{ doc.title|replace("`", "") }} · Chyabrung{% endblock %}
-{% block seo %}{{ seo(title=doc.title|replace("`", ""), description=doc.summary, canonical="/docs/" ~ slug ~ "/") }}{% endblock %}
+{% block seo %}{{ seo(title=doc.title|replace("`", ""), description=doc.summary, image="/assets/share.jpg", canonical="/docs/" ~ slug ~ "/") }}{% endblock %}
 
 {% block content %}
 <article class="doc">

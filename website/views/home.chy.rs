@@ -1,7 +1,7 @@
 {% extends "layouts.app" %}
 
 {% block title %}Chyabrung · The fullstack web framework for Rust{% endblock %}
-{% block seo %}{{ seo(title="Chyabrung · The fullstack web framework for Rust", description="Routing, database, login, HTML views and background jobs in one Rust framework.", canonical="/") }}{% endblock %}
+{% block seo %}{{ seo(title="Chyabrung · The fullstack web framework for Rust", description="Routing, database, login, HTML views and background jobs in one Rust framework.", image="/assets/share.jpg", canonical="/") }}{% endblock %}
 
 {% block content %}
 <section class="hero">

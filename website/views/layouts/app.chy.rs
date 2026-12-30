@@ -4,6 +4,7 @@
 {% include "partials.head" %}
 <title>{% block title %}{% endblock %}</title>
 {% block seo %}{% endblock %}
+{% include "partials.share" %}
 </head>
 <body>
 <header class="topbar">
