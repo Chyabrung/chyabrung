@@ -9,7 +9,8 @@ What Chyabrung gives you, and where to read more about each part.
 | [Routing](routing.md) | One line per route, with groups, names, controllers and full resources. |
 | [Reading requests](extractors.md) | Ask for what you need as a function argument: JSON, forms, uploads, or a model from the URL. |
 | [Validation](validation.md) | Over 70 rules for forms and JSON, with a clear message for each field. |
-| [Middleware](middleware.md) | Logging, CORS, rate limits, timeouts and secure headers. Your own is a plain function. |
+| [Middleware](middleware.md) | Logging, CORS, timeouts and secure headers. Your own is a plain function. |
+| [Rate limiting](rate-limiting.md) | One line on a route, or around anything in your code. |
 | [API docs](openapi.md) | An OpenAPI page made from your routes and types. |
 | [API resources](resources.md) | Choose what your JSON shows, and to whom. |
 | [Realtime](realtime.md) | WebSockets and server-sent events. |
@@ -20,6 +21,7 @@ What Chyabrung gives you, and where to read more about each part.
 |---|---|
 | [Views](views.md) | HTML files with layouts, components and forms. Edits show without a rebuild. |
 | [Interactive pages](interactive.md) | Live search, updates, dialogs, dark mode and toasts, with page changes that do not reload. |
+| [Live pages](live.md) | `chy:click="add"` calls a Rust function on the server. No JavaScript, no reload. |
 | [Rust in the browser](views.md#rust-scripts) | Write `<script lang="rust">` in any view. |
 | [Search engines](seo.md) | Titles, link previews, a sitemap and `robots.txt`. |
 | [Localization](localization.md) | Your texts and messages in the language of the visitor. |
@@ -47,7 +49,8 @@ What Chyabrung gives you, and where to read more about each part.
 
 | | |
 |---|---|
-| [Jobs](jobs.md) | Queues with retries, and a scheduler for regular tasks. |
+| [Jobs](jobs.md) | Queues with retries. |
+| [Scheduling](scheduling.md) | `schedule.call(clean_up).daily()`, inside your app. |
 | [Mail](mail.md) | Emails from templates, with attachments. |
 | [HTTP client](http-client.md) | Calls to other services, with timeouts and retries. |
 | [Dates](time.md) and [strings](strings.md) | Readable helpers like `now().plus(1.week())` and `"Hello World".slug()`. |
@@ -60,6 +63,7 @@ What Chyabrung gives you, and where to read more about each part.
 | [Configuration](configuration.md) | Settings from `.env` and `chyabrung.toml`, for each environment. |
 | [Testing](testing.md) | Call your app in tests without a server, with a database in memory. |
 | [Performance](performance.md) | Compressed files, HTTP/2, and hints for slow queries. |
+| [AI agents](ai-agents.md) | A skill and an MCP server, so an AI assistant knows the framework. |
 | [Deployment](deployment.md) | Docker, your own server, AWS or Cloudflare, with health checks and rollback. |
 
 ## Cargo features
@@ -72,7 +76,7 @@ Turn on only what your app uses, or everything with `full`.
 | `postgres`, `mysql`, `sqlite` | The database, with that driver |
 | `redis` | The Redis cache, and the Redis queue together with `jobs` |
 | `auth` | Login, sessions, JWT, policies and CSRF |
-| `jobs`, `jobs-db` | Background jobs and the scheduler |
+| `jobs`, `jobs-db` | Background jobs |
 | `mail` | Emails |
 | `storage` | Files on disk, S3 and R2 |
 | `http-client` | Requests to other services |
@@ -92,7 +96,7 @@ facade crate, which re-exports everything behind feature flags.
 | [`chyabrung-db`](https://crates.io/crates/chyabrung-db) | Query builder, models, migrations, seeders, cache |
 | [`chyabrung-auth`](https://crates.io/crates/chyabrung-auth) | Sessions, JWT, Argon2, guards, CSRF, OAuth |
 | [`chyabrung-browser`](https://crates.io/crates/chyabrung-browser) | What Rust scripts in views can use |
-| [`chyabrung-jobs`](https://crates.io/crates/chyabrung-jobs) | Queues and scheduler |
+| [`chyabrung-jobs`](https://crates.io/crates/chyabrung-jobs) | Background jobs |
 | [`chyabrung-mail`](https://crates.io/crates/chyabrung-mail) | SMTP and templates |
 | [`chyabrung-storage`](https://crates.io/crates/chyabrung-storage) | Local, S3, R2 |
 | [`chyabrung-testing`](https://crates.io/crates/chyabrung-testing) | `TestClient` and fakes |

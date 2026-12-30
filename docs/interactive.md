@@ -163,6 +163,17 @@ session mode: transaction mode does not pass notifications on.
 When the connection breaks, the app logs it, connects again, and lets every page
 fetch its elements again, so nothing that was missed stays hidden.
 
+### Without a stream
+
+To fetch a part again every few seconds, `chy:poll` is enough. The element needs an `id`:
+
+```html
+<p id="visitors" chy:poll="10s">{{ online }} people online</p>
+```
+
+Write seconds or minutes: `5s`, `1m`. It waits while the tab is hidden. For buttons and
+inputs that call Rust, see [Live pages](live.md).
+
 ## Toasts
 
 ```rust

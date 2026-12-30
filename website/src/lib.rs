@@ -19,6 +19,9 @@ use std::sync::Arc;
 /// The page `/docs` opens.
 const FIRST_PAGE: &str = "getting-started";
 
+/// Where the website is.
+const URL: &str = "https://chyabrung.com";
+
 /// A sidebar section.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct Section {
@@ -276,11 +279,40 @@ impl Site {
             .nav()?
             .into_iter()
             .flat_map(|s| s.pages)
-            .map(|slug| format!("/docs/{slug}"));
-        Ok(["/".to_string(), "/docs".to_string()]
+            .flat_map(|slug| [format!("/docs/{slug}"), format!("/docs/{slug}.md")]);
+        Ok(["/", "/docs", "/llms.txt", "/llms-full.txt", "/skill.md"]
+            .map(String::from)
             .into_iter()
             .chain(pages)
             .collect())
+    }
+
+    /// The list of all pages, for AI agents: `/llms.txt`.
+    fn llms(&self) -> Result<String> {
+        let mut out = format!(
+            "# Chyabrung\n\n> Chyabrung is a fullstack web framework for Rust: routing, HTML views, models, \
+             login, jobs and deployment in one crate.\n\nHow to build an app with it: {URL}/skill.md\n\
+             All pages in one file: {URL}/llms-full.txt\n"
+        );
+        for section in self.nav()? {
+            out += &format!("\n## {}\n\n", section.title);
+            for slug in &section.pages {
+                let doc = render_markdown(&self.read(slug).unwrap_or_default());
+                out += &format!("- [{}]({URL}/docs/{slug}.md): {}\n", doc.title, doc.summary);
+            }
+        }
+        Ok(out)
+    }
+
+    /// All pages in one text, each after a line with its name: `/llms-full.txt`.
+    /// `chy mcp` reads it.
+    fn llms_full(&self) -> Result<String> {
+        let mut out = String::new();
+        for slug in self.nav()?.into_iter().flat_map(|s| s.pages) {
+            let text = self.read(&slug).unwrap_or_default().replace("\r\n", "\n");
+            out += &format!("<!-- page: {slug} -->\n{}\n\n", text.trim());
+        }
+        Ok(out)
     }
 
     fn read(&self, slug: &str) -> Option<String> {
@@ -330,8 +362,19 @@ impl Site {
     }
 }
 
-async fn page(Path(slug): Path<String>, State(site): State<Arc<Site>>) -> Result<View> {
-    site.page(&slug)
+/// `/docs/routing`, and the same page as Markdown at `/docs/routing.md`.
+async fn page(Path(slug): Path<String>, State(site): State<Arc<Site>>) -> Result<Response> {
+    let Some(slug) = slug.strip_suffix(".md") else {
+        return Ok(site.page(&slug)?.into_response());
+    };
+    let text = site
+        .read(slug)
+        .ok_or_else(|| Error::not_found(format!("No documentation page `{slug}`")))?;
+    Ok(markdown(text))
+}
+
+fn markdown(text: String) -> Response {
+    ([("content-type", "text/markdown; charset=utf-8")], text).into_response()
 }
 
 /// The website, with the documentation in the folder `docs`.
@@ -354,6 +397,16 @@ pub fn app(docs: PathBuf) -> App {
                 view("docs.start", data! { first: FIRST_PAGE })
             });
             route.get("/docs/{slug}", page);
+            route.get("/llms.txt", |State(site): State<Arc<Site>>| async move {
+                site.llms()
+            });
+            route.get(
+                "/llms-full.txt",
+                |State(site): State<Arc<Site>>| async move { site.llms_full() },
+            );
+            route.get("/skill.md", || async {
+                markdown(include_str!("../skill.md").replace("\r\n", "\n"))
+            });
         })
         .static_files("/assets", concat!(env!("CARGO_MANIFEST_DIR"), "/public"))
         .static_files("/docs/assets", assets)
@@ -405,7 +458,23 @@ mod tests {
         )
         .await
         .unwrap();
-        for path in &paths {
+        let file = |name: &str| std::fs::read_to_string(out.path().join(name)).unwrap();
+        assert!(file("llms.txt").contains("](https://chyabrung.com/docs/routing.md): "));
+        assert!(file("llms-full.txt").contains("<!-- page: routing -->\n# Routing\n"));
+        assert!(file("docs/routing.md").starts_with("# Routing"));
+        let skill = file("skill.md");
+        assert!(skill.starts_with("---\nname: chyabrung\n"));
+        for link in skill.split("https://chyabrung.com/docs/").skip(1) {
+            let slug = link.split(".md").next().unwrap();
+            assert!(
+                slug == "<page>" || paths.contains(&format!("/docs/{slug}")),
+                "skill.md: {slug}"
+            );
+        }
+        for path in paths
+            .iter()
+            .filter(|p| !p.ends_with(".md") && !p.ends_with(".txt"))
+        {
             let html =
                 std::fs::read_to_string(chyabrung::ssg::output_path(out.path(), path)).unwrap();
             if let Some(slug) = path.strip_prefix("/docs/") {

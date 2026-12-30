@@ -11,7 +11,7 @@
     {% if previous %}<a class="prev" href="/docs/{{ previous.slug }}/"><span>Previous</span>{{ previous.title }}</a>{% endif %}
     {% if next %}<a class="next" href="/docs/{{ next.slug }}/"><span>Next</span>{{ next.title }}</a>{% endif %}
   </nav>
-  <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/{{ slug }}.md" rel="noopener">Edit this page</a></p>
+  <p class="edit"><a href="https://github.com/Chyabrung/chyabrung/edit/main/docs/{{ slug }}.md" rel="noopener">Edit this page</a> · <a href="/docs/{{ slug }}.md" data-reload>View as Markdown</a></p>
 </article>
 {% if doc.toc|length > 1 %}
 <aside class="toc">

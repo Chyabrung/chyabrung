@@ -3,6 +3,7 @@
 //! - `#[controller]` — controllers: the `async fn`s of an `impl` block become routable handlers
 //! - `#[derive(ToSchema)]` — OpenAPI schemas (also emitted by `Validate` and `#[model]`)
 //! - `#[derive(Validate)]` with `#[validate(required, email, min = 1, max = 10, regex = "..", custom = "fn", url, nested, message = "..")]`
+//! - `#[live]` — live pages: a struct with the state, and an `impl` with the actions its view calls
 //! - `#[model]` — models: one struct per table, with `#[has_many]`-style relations
 //! - `#[policy]` — who may do what: `user.authorize(PostPolicy::update, &post)`
 //! - `#[test]` — async tests with an empty cache and a clock that `travel` moves
@@ -10,6 +11,7 @@
 use proc_macro::TokenStream;
 
 mod controller;
+mod live;
 mod migrations;
 mod model;
 mod openapi;
@@ -73,6 +75,45 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn resource(attr: TokenStream, item: TokenStream) -> TokenStream {
     resource::expand(attr.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// A live page: `chy:click="add(1)"` in its view calls `add` on the server.
+///
+/// ```ignore
+/// #[live]
+/// pub struct TodoList {
+///     title: String,
+/// }
+///
+/// #[live]
+/// impl TodoList {
+///     async fn add(&mut self, user: Auth<User>) -> Result<()> {
+///         Todo::create(&json!({ "title": self.title, "user_id": user.id })).await?;
+///         self.title.clear();
+///         Ok(())
+///     }
+///
+///     async fn render(&self) -> Result<View> {
+///         let todos = Todo::query().get().await?;
+///         Ok(view("todos", data! { todos }))
+///     }
+/// }
+///
+/// route.live("/todos", TodoList);
+/// ```
+///
+/// - On the struct: the fields are the state, and the view can use them. They
+///   start empty; `async fn mount(&mut self, ...)` can fill them when the page opens.
+/// - On the `impl`: `render` shows the view, and **the browser can call every
+///   other `async fn`**. Plain `fn`s are helpers it cannot call.
+/// - Arguments that can be read from the request (`Auth<User>`, `Session`,
+///   `Path<i64>`) are; the rest come from the brackets in the view.
+/// - Actions return nothing, a `Redirect`, or a `Result` of one.
+#[proc_macro_attribute]
+pub fn live(attr: TokenStream, item: TokenStream) -> TokenStream {
+    live::expand(attr.into(), item.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

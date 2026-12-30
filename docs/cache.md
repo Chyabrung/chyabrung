@@ -350,17 +350,8 @@ Setting `CACHE_STORE=dynamo` also works.
 `add` must be atomic. The lock methods (`acquire_lock`, `release_lock`,
 `force_release_lock`, `refresh_lock`, `lock_owner`) have default versions
 built on the others. Override them if your storage can do each one in a
-single atomic step. Shared rate limits use `add` and `increment`, so make
-`increment` atomic too. `compare_and_swap` has no default.
-
-## Shared rate limits
-
-The rate limiter counts in memory by default. Give it a cache store so all
-your servers count together:
-
-```rust
-.middleware(rate_limit(60, 1.minutes()).store(Cache::store("redis")?))
-```
+single atomic step. [Rate limits](rate-limiting.md) use
+`compare_and_swap`, which has no default.
 
 ## Tests
 

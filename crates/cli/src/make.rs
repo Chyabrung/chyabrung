@@ -418,6 +418,75 @@ fn view_source(name: &str) -> String {
 }
 
 const EDITOR_SETTINGS: &str = include_str!("../starter/.vscode/settings.json");
+fn live_source(ty: &str, file: &str) -> String {
+    format!(
+        r#"use chyabrung::prelude::*;
+
+#[live]
+pub struct {ty} {{
+    count: i64,
+}}
+
+#[live]
+impl {ty} {{
+    async fn add(&mut self, n: i64) {{
+        self.count += n;
+    }}
+
+    async fn render(&self) -> View {{
+        view("live.{file}", ())
+    }}
+}}
+"#
+    )
+}
+
+fn live_view(title: &str) -> String {
+    format!(
+        "{{% extends \"layouts.app\" %}}\n\n{{% block title %}}{title}{{% endblock %}}\n\n{{% block content %}}\n    <h1>{title}</h1>\n    <button chy:click=\"add(1)\">Clicked {{{{ count }}}} times</button>\n{{% endblock %}}\n"
+    )
+}
+
+/// `chy make:live TodoList`: a live page in `src/live/` and its view in `views/live/`.
+pub fn live(name: &str) -> CliResult {
+    let (ty, file) = (pascal(name), snake(name));
+    if ty.is_empty() || !ty.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return Err("give the live page a name, e.g. `chy make:live TodoList`".into());
+    }
+    let manifest = std::fs::read_to_string("Cargo.toml")
+        .map_err(|_| "no Cargo.toml here: run `chy make:live` inside a Chyabrung app")?;
+    let page = PathBuf::from(format!("views/live/{file}.chy.rs"));
+    if page.exists() {
+        return Err(format!(
+            "{} already exists; nothing was created",
+            page.display()
+        ));
+    }
+    write_new(
+        &PathBuf::from(format!("src/live/{file}.rs")),
+        &live_source(&ty, &file),
+    )?;
+    crate::resource::register_module(Path::new("src/live"), &file, Some(&ty))?;
+    declare_mod("live")?;
+    let title = file.replace('_', " ");
+    write_new(
+        &page,
+        &live_view(&(title[..1].to_uppercase() + &title[1..])),
+    )?;
+    let layout = Path::new("views/layouts/app.chy.rs");
+    if !layout.exists() {
+        write_new(layout, VIEW_LAYOUT)?;
+    }
+    highlight_views()?;
+    if !manifest.contains("\"auth\"") && !manifest.contains("\"full\"") {
+        println!("  live pages need sessions: run `chy add auth`");
+    }
+    println!(
+        "  next: `use crate::live::{ty};` and `route.live(\"/{}\", {ty});` in your routes",
+        file.replace('_', "-")
+    );
+    Ok(())
+}
 
 /// Tell VS Code that views are HTML; by their ending it takes them for Rust.
 pub fn highlight_views() -> CliResult {
@@ -466,6 +535,21 @@ mod tests {
         let v = view_source("posts.index");
         assert!(v.starts_with("{% extends \"layouts.app\" %}") && v.contains("<h1>Posts index</h1>"), "{v}");
         assert!(view("../x").is_err() && view("a b").is_err() && view("").is_err());
+    }
+
+    #[test]
+    fn live_sources() {
+        let src = live_source("TodoList", "todo_list");
+        assert!(
+            src.contains("pub struct TodoList {") && src.contains("view(\"live.todo_list\", ())"),
+            "{src}"
+        );
+        let html = live_view("Todo list");
+        assert!(
+            html.contains("<button chy:click=\"add(1)\">Clicked {{ count }} times</button>"),
+            "{html}"
+        );
+        assert!(live("").is_err() && live("1x").is_err());
     }
 
     #[test]

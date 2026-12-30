@@ -1,4 +1,4 @@
-# Background jobs and scheduling
+# Background jobs
 
 Enable `jobs` (memory queue) or `jobs-db` (database queue). Add `redis` for
 the Redis queue.
@@ -101,35 +101,22 @@ queue.forget_failed(&id).await?;
 queue.flush_failed().await?;
 ```
 
-## Scheduler
+## At certain times
+
+To put a job on the queue every night or every Monday, add it to the
+[schedule](scheduling.md):
 
 ```rust
-Scheduler::new()
-    .cron("0 3 * * *", "nightly-cleanup", || async { /* ... */ Ok(()) })?   // 5-field cron (UTC)
-    .cron("*/30 * * * * *", "every-30s", || async { Ok(()) })?             // 6-field with seconds
-    .every(1.minute(), "heartbeat", move || {
-        let queue = queue.clone();
-        async move { queue.dispatch(Heartbeat).await.map(|_| ()) }       // schedule queued jobs
-    })
-    .run_until(chyabrung::shutdown_signal())
-    .await;
+schedule.job(SendWeeklyDigest).weekly_on(Weekday::Monday, "08:00");
 ```
 
-Each run is spawned, so a slow task never delays the others. Errors are logged.
+## Limits
 
-### Several servers
-
-Every server that runs the scheduler runs every task. To run each task on one
-of them only, give the scheduler the queue they share (database or Redis):
+When a service allows only so many calls, ask before each one:
 
 ```rust
-Scheduler::new()
-    .on_one_server(&queue)
-    .cron("0 3 * * *", "nightly-report", || async { /* ... */ Ok(()) })?
+rate_limit::attempt("invoice-api", Limit::per_minute(30)).await??;
 ```
 
-- Give every task its own name: the servers use it to agree who runs it.
-- `.every(1.hour())` then runs on the hour (UTC), not an hour after the app started.
-- A run is skipped if the queue is unreachable, and it is not repeated if its
-  server crashes. For work that must finish, dispatch a job from the task.
-- Put tasks that each server must run itself in a second `Scheduler`.
+Over the limit, the job goes back to the queue and runs when it is allowed again. This
+does not use up one of its attempts. See [Rate limiting](rate-limiting.md).

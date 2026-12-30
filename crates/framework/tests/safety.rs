@@ -2,12 +2,10 @@
 //! once. On SQLite, and on real servers when `CHY_TEST_POSTGRES_URL` /
 //! `CHY_TEST_MYSQL_URL` are set (the `safe_*` tables are dropped and recreated).
 
-use chyabrung::middleware::RateLimitStore;
 use chyabrung::db::cache::DatabaseStore;
 use chyabrung::db::{Dialect, Migrator, Schema};
 use chyabrung::prelude::*;
 use chyabrung::tenancy::{Tenant, TenantDb};
-use std::time::Duration;
 
 #[model(table = "safe_notes")]
 struct Note {
@@ -93,11 +91,16 @@ async fn limits_hold(db: &Db) {
     let mut hits = tokio::task::JoinSet::new();
     for _ in 0..60 {
         let store = store.clone();
-        hits.spawn(async move { store.hit("safe".into(), Duration::from_secs(60)).await.unwrap().0 });
+        hits.spawn(async move { limited(store).await });
     }
-    let mut seen = hits.join_all().await;
-    seen.sort_unstable();
-    assert_eq!(seen, (1..=60).collect::<Vec<u64>>(), "requests at the same moment all count");
+    let allowed = hits.join_all().await.into_iter().filter(|ok| *ok).count();
+    assert_eq!(allowed, 40, "requests at the same moment all count");
+}
+
+async fn limited(store: CacheStore) -> bool {
+    let req = Request::new(Default::default());
+    let next: Next = Box::new(|_| Box::pin(async { "ok".into_response() }));
+    Throttle::per_day(40).bucket("safe").global().store(store).handle(req, next).await.status() == 200
 }
 
 async fn migrations_run_once(db: &Db) {

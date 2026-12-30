@@ -95,7 +95,7 @@
 
   // Leave out what differs in every answer.
   function clean(html) {
-    html.querySelectorAll("[data-toast]").forEach((el) => el.remove());
+    html.querySelectorAll("[data-toast], #chy-live").forEach((el) => el.remove());
     html.querySelectorAll("[nonce]").forEach((el) => el.removeAttribute("nonce"));
     html.querySelectorAll("[data-rust]").forEach((el) => el.removeAttribute("data-v"));
     return html;

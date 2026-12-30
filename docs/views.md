@@ -184,6 +184,11 @@ App::new().views(
 Then `{{ site_name }}` and `{{ price|money }}` work in every view. To share a
 value for one request, call `chyabrung::view::share("cart_count", 3)` in a middleware.
 
+## Live pages
+
+`<button chy:click="delete(5)">` calls the Rust function `delete` on the server, and
+the page shows the result without a reload. See [Live pages](live.md).
+
 ## Rust scripts
 
 `<script lang="rust">` is Rust that runs in the browser:
@@ -265,7 +270,8 @@ With a `Content-Security-Policy`, allow `'wasm-unsafe-eval'` in `script-src`.
 
 `views/errors/404.chy.rs` is shown for a `404`, and the same goes for every other
 status. `views/errors/error.chy.rs` is used for those without their own file. Both
-get `status` and `message`. Server errors never show their details in production,
+get `status`, `message` and `details`, which holds what the error says besides its
+message, such as `details.retry_after` for a `429`. Server errors never show their details in production,
 and in development they keep the page with the details. API clients get JSON as usual.
 
 ## Navigation without page reloads

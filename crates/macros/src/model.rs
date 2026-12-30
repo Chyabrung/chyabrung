@@ -212,7 +212,7 @@ fn has_serde_default(attrs: &[Attribute]) -> bool {
 }
 
 /// The traits already named in `#[derive(...)]` (by last path segment).
-fn derived(attrs: &[Attribute]) -> Vec<String> {
+pub fn derived(attrs: &[Attribute]) -> Vec<String> {
     let mut out = Vec::new();
     for a in attrs.iter().filter(|a| a.path().is_ident("derive")) {
         let _ = a.parse_nested_meta(|m| {

@@ -125,3 +125,11 @@ required-features = ["full"]
 [[test]]
 name = "live"
 required-features = ["full"]
+
+[[test]]
+name = "live_pages"
+required-features = ["full"]
+
+[[test]]
+name = "rate_limit"
+required-features = ["full"]

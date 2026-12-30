@@ -29,8 +29,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use chyabrung_core::clock;
 use chyabrung_core::extract::app_context;
-use chyabrung_core::middleware::{Middleware, Next};
 use chyabrung_core::form::SubmittedForm;
+use chyabrung_core::live::Sealer;
+use chyabrung_core::middleware::{Middleware, Next};
 use chyabrung_core::{
     Cookie, Cookies, Error, ErrorReport, FormState, FromRequestParts, IntoResponse, IntoResponseParts, Redirect, Request, RequestExt,
     Response, Result, SameSite,
@@ -56,6 +57,11 @@ pub trait SessionStore: Send + Sync {
     async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String>;
     /// Delete a session.
     async fn destroy(&self, id: &str) -> Result<()>;
+    /// The key for what pages carry to the browser and back, such as the
+    /// state of live pages. Without one, live pages do not work.
+    fn page_key(&self) -> Option<Key> {
+        None
+    }
 }
 
 /// Stores session data in a signed cookie.
@@ -100,6 +106,9 @@ impl SessionStore for CookieStore {
     }
     async fn destroy(&self, _id: &str) -> Result<()> {
         Ok(())
+    }
+    fn page_key(&self) -> Option<Key> {
+        Some(self.key.derive("page"))
     }
 }
 
@@ -246,6 +255,9 @@ impl SessionStore for MemoryStore {
         m.remove(id);
         self.ended.lock().unwrap_or_else(|p| p.into_inner()).insert(id.to_string(), clock::instant());
         Ok(())
+    }
+    fn page_key(&self) -> Option<Key> {
+        Some(self.key.derive("page"))
     }
 }
 
@@ -495,6 +507,18 @@ fn form_page(req: &Request) -> Option<String> {
     Some(format!("/{path}"))
 }
 
+/// Encrypts the state of live pages, for the user who is logged in.
+fn live_sealer(key: Key, session: Session) -> Sealer {
+    let (open_key, open_session) = (key.clone(), session.clone());
+    let owner = |s: &Session, page: &str| {
+        format!("{page} {}", s.identity().map(|i| i.id).unwrap_or_default())
+    };
+    Sealer {
+        seal: Arc::new(move |state, page| key.encrypt(state, &owner(&session, page))),
+        open: Arc::new(move |sealed, page| open_key.decrypt(sealed, &owner(&open_session, page))),
+    }
+}
+
 impl Middleware for SessionMiddleware {
     fn handle(&self, mut req: Request, next: Next) -> BoxFuture<'static, Response> {
         let cfg = self.clone();
@@ -518,6 +542,10 @@ impl Middleware for SessionMiddleware {
             }
             let session = Session { inner: Arc::new(Mutex::new(inner)) };
             req.extensions_mut().insert(session.clone());
+            if let Some(key) = cfg.store.page_key() {
+                req.extensions_mut()
+                    .insert(live_sealer(key, session.clone()));
+            }
             let read = session.clone();
             chyabrung_core::view::share_session(move |key| read.get_flash(key).or_else(|| read.get(key)));
             let submitted = SubmittedForm::default();

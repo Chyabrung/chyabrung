@@ -2,6 +2,7 @@
 
 use crate::backend::{Envelope, QueueBackend};
 use crate::{now_ms, Queue};
+use chyabrung_core::rate_limit::TooManyAttempts;
 use chyabrung_core::{Error, Result, StateMap};
 use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
@@ -51,7 +52,8 @@ pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
     fn backoff(attempt: u32) -> Duration {
         Duration::from_secs(2u64.saturating_pow(attempt.min(12)).min(3600))
     }
-    /// Do the work.
+    /// Do the work. A rate limit that is reached (`rate_limit::attempt(..).await??`)
+    /// puts the job back until it may run, without counting the attempt.
     async fn handle(&self, ctx: &JobContext) -> Result<()>;
 }
 
@@ -190,7 +192,16 @@ impl Worker {
                 }
             }
             Err(e) => {
-                if job.attempts < job.max_attempts {
+                if let Some(limited) = e.downcast_ref::<TooManyAttempts>() {
+                    // Waiting for a rate limit is not a failed attempt.
+                    let delay = limited.retry_after();
+                    job.attempts = job.attempts.saturating_sub(1);
+                    job.available_at = now_ms() + delay.as_millis() as u64;
+                    tracing::debug!(job = %job.name, id = %job.id, "job waits {delay:?} for its rate limit");
+                    if let Err(e) = backend.release(job).await {
+                        tracing::error!("failed to requeue a job: {e}");
+                    }
+                } else if job.attempts < job.max_attempts {
                     job.last_error = Some(e.message().to_string());
                     let delay = (reg.backoff)(job.attempts);
                     job.available_at = now_ms() + delay.as_millis() as u64;

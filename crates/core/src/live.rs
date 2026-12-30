@@ -1,4 +1,5 @@
-//! Live pages: tell every open browser that something changed.
+//! Live updates: tell every open browser that something changed. For pages
+//! whose buttons call Rust functions, see [`LivePage`].
 //!
 //! ```html
 //! <!-- views/orders/index.chy.rs -->
@@ -27,6 +28,10 @@
 //! With several servers, or a separate queue worker, set `LIVE_CONNECTION` in
 //! `.env` to `redis` or `pgsql`. The same calls then reach the visitors of
 //! every server. Without it, they reach the visitors of the server they run on.
+
+pub(crate) mod page;
+
+pub use page::*;
 
 use crate::error::Result;
 use crate::sse::{Event, Sse};

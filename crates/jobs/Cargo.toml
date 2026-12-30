@@ -1,6 +1,6 @@
 [package]
 name = "chyabrung-jobs"
-description = "Background job queues (memory, Redis, database) and a cron scheduler for the Chyabrung web framework"
+description = "Background job queues (memory, Redis, database) for the Chyabrung web framework"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -23,8 +23,6 @@ tracing.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
 uuid.workspace = true
-cron.workspace = true
-chrono.workspace = true
 redis = { workspace = true, optional = true }
 
 [dev-dependencies]

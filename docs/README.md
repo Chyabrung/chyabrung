@@ -33,11 +33,14 @@
 - [Views](views.md): pages in HTML (`.chy.rs`) with data, layouts, components, forms, error pages, and Rust scripts that run in the browser
 - [Interactive pages](interactive.md): updates of a part of a page, search as you type, infinite scroll, live updates, toasts, components, dark mode, images and installable apps
 - [Search engines](seo.md): titles, descriptions, link previews, sitemap.xml and robots.txt
+- [Live pages](live.md): `chy:click`, `chy:submit` and `chy:model` call Rust functions on the server, without JavaScript
 
 ## Background and extras
 - [Dates and times](time.md): `now().plus(1.week())`, timezones, "3 days ago", and moving the clock in tests
 - [Strings](strings.md): slugs, plurals, case, shortening, random tokens and ids
-- [Jobs and scheduling](jobs.md)
+- [Rate limiting](rate-limiting.md): how often a client may call a route or do something
+- [Scheduling](scheduling.md): code that runs every minute, every night or on Mondays at eight
+- [Jobs](jobs.md): work in the background, with retries
 - [Mail](mail.md)
 - [HTTP client](http-client.md): requests to other services, with retries, streaming and test fakes
 - [File storage](storage.md): uploads, downloads and temporary URLs, on disk, S3 or Cloudflare R2
@@ -48,6 +51,7 @@
 - [Testing](testing.md)
 - [Deployment](deployment.md)
 - [Benchmarks](benchmarks.md)
+- [AI agents](ai-agents.md): a skill, the documentation as text and an MCP server, for building with an AI assistant
 
 ## Project
 - [Contributing](contributing.md): build, test, lint and benchmark the workspace

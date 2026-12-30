@@ -18,6 +18,7 @@
 //! ```
 
 use crate::handler::Handler;
+use crate::live::{self, Live, LivePage};
 use crate::middleware::{BoxMiddleware, Middleware};
 use crate::openapi::RouteDoc;
 use crate::router::{join_path, Router};
@@ -64,7 +65,11 @@ impl Route {
         let router = std::mem::take(&mut self.router);
         self.router = router.route(method, path, handler);
         let idx = self.router.len() - 1;
-        RouteOptions { route: self, idx }
+        RouteOptions {
+            route: self,
+            idx,
+            actions: None,
+        }
     }
 
     method_fns!(get => GET, post => POST, put => PUT, patch => PATCH, delete => DELETE, options => OPTIONS);
@@ -72,6 +77,18 @@ impl Route {
     /// Add a page that only shows a view: `route.view("/about", "about")`.
     pub fn view(&mut self, path: &str, name: &'static str) -> RouteOptions<'_> {
         self.get(path, move || async move { crate::view::view(name, ()) })
+    }
+
+    /// Add a live page made with `#[live]`: `route.live("/todos", TodoList)`.
+    /// Its actions are sent to the same address, so `.middleware(...)`
+    /// protects them too. See [`LivePage`].
+    pub fn live<T: Live>(&mut self, path: &str, page: LivePage<T>) -> RouteOptions<'_> {
+        let _ = page;
+        self.post(path, live::page::update::<T>).doc(|d| d.hidden());
+        let actions = Some(self.router.len() - 1);
+        let mut options = self.get(path, live::page::open::<T>).doc(|d| d.hidden());
+        options.actions = actions;
+        options
     }
 
     /// Add a route that answers every HTTP method.
@@ -173,6 +190,8 @@ impl Route {
 pub struct RouteOptions<'a> {
     route: &'a mut Route,
     idx: usize,
+    /// The route with the actions of a live page.
+    actions: Option<usize>,
 }
 
 impl RouteOptions<'_> {
@@ -185,7 +204,21 @@ impl RouteOptions<'_> {
     /// Run middleware for this route only.
     pub fn middleware<M: Middleware>(self, m: M) -> Self {
         let m: BoxMiddleware = Arc::new(m);
+        if let Some(actions) = self.actions {
+            self.route.router.middleware_at(actions, m.clone());
+        }
         self.route.router.middleware_at(self.idx, m);
+        self
+    }
+
+    /// Leave out middleware of the group this route is in:
+    /// `route.get("/status", status).without_middleware::<Throttle>()`.
+    pub fn without_middleware<M: Middleware>(self) -> Self {
+        for idx in self.actions.into_iter().chain([self.idx]) {
+            self.route
+                .router
+                .without_middleware_at(idx, std::any::TypeId::of::<M>());
+        }
         self
     }
 

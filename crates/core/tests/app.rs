@@ -228,20 +228,7 @@ async fn middleware_order_and_builtins() {
 }
 
 #[tokio::test]
-async fn rate_limit_and_timeout() {
-    let svc = App::bare()
-        .middleware(rate_limit(2, Duration::from_secs(60)))
-        .routes(|route| {
-            route.get("/", || async { "ok" });
-        })
-        .into_service()
-        .unwrap();
-    assert_eq!(call(&svc, req("GET", "/")).await.0, StatusCode::OK);
-    assert_eq!(call(&svc, req("GET", "/")).await.0, StatusCode::OK);
-    let (s, _, h) = call(&svc, req("GET", "/")).await;
-    assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
-    assert!(h.contains_key(header::RETRY_AFTER));
-
+async fn slow_handlers_time_out() {
     let svc = App::bare()
         .middleware(timeout(Duration::from_millis(20)))
         .routes(|route| {

@@ -10,6 +10,7 @@ use crate::request::{ConnectInfo, Request, DEFAULT_BODY_LIMIT};
 use crate::response::{Html, IntoResponse, Response};
 use crate::route::Route;
 use crate::router::{CompiledRouter, Router};
+use futures_util::future::BoxFuture;
 use http::Method;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto;
@@ -58,7 +59,14 @@ pub struct App {
     views: Option<crate::view::Views>,
     lang: Option<crate::lang::Lang>,
     health: Vec<crate::health::Check>,
+    on_serve: Vec<OnServe>,
 }
+
+/// Starts something that runs next to the server until the signal is `true`.
+type OnServe = Box<
+    dyn FnOnce(AppService, tokio::sync::watch::Receiver<bool>) -> Result<BoxFuture<'static, ()>>
+        + Send,
+>;
 
 impl Default for App {
     fn default() -> Self {
@@ -99,6 +107,7 @@ impl App {
             views: None,
             lang: None,
             health: Vec::new(),
+            on_serve: Vec::new(),
         }
     }
 
@@ -170,6 +179,19 @@ impl App {
         Fut: Future<Output = Result<()>> + Send + 'static,
     {
         self.health.push(crate::health::Check::new(name, check));
+        self
+    }
+
+    /// Run something next to the server, until its signal becomes `true`
+    /// (used by the scheduler). An error stops the app from starting.
+    #[doc(hidden)]
+    pub fn on_serve(
+        mut self,
+        start: impl FnOnce(AppService, tokio::sync::watch::Receiver<bool>) -> Result<BoxFuture<'static, ()>>
+            + Send
+            + 'static,
+    ) -> Self {
+        self.on_serve.push(Box::new(start));
         self
     }
 
@@ -392,7 +414,7 @@ impl App {
     }
 
     /// Bind and serve, returning startup errors.
-    pub async fn try_listen(self, addr: &str) -> Result<()> {
+    pub async fn try_listen(mut self, addr: &str) -> Result<()> {
         if std::env::var_os("CHY_ROUTES").is_some() {
             self.print_routes_and_exit();
         }
@@ -409,7 +431,22 @@ impl App {
             );
             std::process::exit(1);
         }
+        let on_serve = std::mem::take(&mut self.on_serve);
         let service = self.into_service()?;
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        let mut beside = Vec::new();
+        for start in on_serve {
+            beside.push(start(service.clone(), stopped.clone())?);
+        }
+        if std::env::var_os("CHY_SCHEDULE").is_some() {
+            // `chy schedule:list` and `chy schedule:run`: no server.
+            if beside.is_empty() {
+                eprintln!("chyabrung: this app has no schedule: make one with `chy make:schedule`");
+                std::process::exit(1);
+            }
+            futures_util::future::join_all(beside).await;
+            std::process::exit(0);
+        }
         exit_with_dev_parent();
         let listener = TcpListener::bind(addr)
             .await
@@ -421,7 +458,20 @@ impl App {
                 };
                 Error::internal(format!("Failed to bind {addr}: {e}{hint}")).with_source(e)
             })?;
-        serve(listener, service, shutdown_signal()).await
+        let timeout = service.inner.shutdown_timeout;
+        let beside: Vec<_> = beside.into_iter().map(tokio::spawn).collect();
+        let signal = async move {
+            shutdown_signal().await;
+            let _ = stop.send(true);
+        };
+        let served = serve(listener, service, signal).await;
+        if tokio::time::timeout(timeout, futures_util::future::join_all(beside))
+            .await
+            .is_err()
+        {
+            tracing::warn!("timed out waiting for scheduled tasks to finish");
+        }
+        served
     }
 
     /// Serve on `APP_HOST`:`APP_PORT` (or `[app] host/port` in `chyabrung.toml`),
@@ -582,6 +632,32 @@ impl AppService {
         parts.headers.remove(http::header::CONTENT_ENCODING);
         parts.headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/html; charset=utf-8"));
         Response::from_parts(parts, Html(page).into_response().into_body())
+    }
+
+    /// Run `fut` as a request of this app would, so that models and the cache
+    /// find what the app registered.
+    #[doc(hidden)]
+    pub async fn scope<F: Future>(&self, fut: F) -> F::Output {
+        crate::extract::with_app_context(self.inner.ctx.clone(), fut).await
+    }
+
+    /// Call a handler without a request. Its arguments come from the app.
+    #[doc(hidden)]
+    pub async fn run(&self, handler: &Endpoint) -> Result<()> {
+        let mut req = Request::new(Body::default());
+        req.extensions_mut().insert(self.inner.ctx.clone());
+        let res = self.scope(handler(req)).await;
+        if !res.status().is_client_error() && !res.status().is_server_error() {
+            return Ok(());
+        }
+        let message = res
+            .extensions()
+            .get::<ErrorReport>()
+            .map(|r| r.message.clone());
+        Err(Error::new(
+            res.status(),
+            message.unwrap_or_else(|| format!("it answered {}", res.status())),
+        ))
     }
 
     /// Generate a URL for a named route.

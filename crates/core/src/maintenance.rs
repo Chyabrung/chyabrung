@@ -21,10 +21,10 @@
 //! The check runs after global middleware (so `authenticate()` has already
 //! identified the user) and the file is re-read at most once per second.
 
-use crate::middleware::rate_limit::{proxy_client_ip, TrustedProxy};
 use crate::body::Body;
 use crate::dev_page::escape;
 use crate::handler::Endpoint;
+use crate::proxy::{proxy_client_ip, TrustedProxy};
 use crate::request::{Request, RequestExt};
 use crate::response::Response;
 use http::{header, HeaderValue, StatusCode};

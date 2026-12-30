@@ -124,7 +124,7 @@ Each route can have a name and its own middleware:
 ```rust
 route.post("/login", AuthController::login)
     .name("login")
-    .middleware(rate_limit(20, Duration::from_secs(60)));
+    .middleware(Throttle::per_minute(20));
 ```
 
 `.doc(|d| d.summary("Health check"))` changes how the route appears in the

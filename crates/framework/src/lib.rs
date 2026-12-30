@@ -32,7 +32,7 @@
 //! | `sqlite` / `postgres` / `mysql` | the [`db`] module with that driver   |
 //! | `redis`    | Redis cache (and Redis job queue with `jobs`)            |
 //! | `auth`     | [`auth`]: sessions, JWT, Argon2, guards, policies, CSRF, OAuth     |
-//! | `jobs` / `jobs-db` | [`jobs`]: queues and the cron scheduler          |
+//! | `jobs` / `jobs-db` | [`jobs`]: background queues                      |
 //! | `mail`     | [`mail`]: SMTP with templates                            |
 //! | `storage`  | [`storage`]: local, S3 and R2 file storage               |
 //! | `http-client` | [`http::client`]: requests to other services and APIs    |
@@ -50,6 +50,8 @@ pub use serde_json;
 
 #[cfg(feature = "macros")]
 pub use chyabrung_macros::controller;
+#[cfg(feature = "macros")]
+pub use chyabrung_macros::live;
 #[cfg(feature = "macros")]
 pub use chyabrung_macros::test;
 
@@ -89,6 +91,7 @@ pub mod __private {
 }
 
 pub mod live;
+pub mod rate_limit;
 pub mod validation;
 
 /// Maintenance mode: `chy down` / `chy up`.
@@ -117,7 +120,7 @@ pub mod auth {
     pub use chyabrung_macros::policy;
 }
 
-/// Background jobs and the scheduler.
+/// Background jobs.
 #[cfg(feature = "jobs")]
 pub mod jobs {
     pub use chyabrung_jobs::*;
@@ -134,6 +137,8 @@ pub mod mail {
 pub mod storage {
     pub use chyabrung_storage::*;
 }
+
+pub mod schedule;
 
 /// API resources: how models look as JSON (`#[resource(Model)]`, `JsonResource`).
 pub mod resource;
@@ -175,7 +180,7 @@ pub mod prelude {
     pub use chyabrung_auth::ApiToken;
 
     #[cfg(feature = "jobs")]
-    pub use chyabrung_jobs::{Job, JobContext, Queue, Scheduler, Worker};
+    pub use chyabrung_jobs::{Job, JobContext, Queue, Worker};
 
     #[cfg(feature = "mail")]
     pub use chyabrung_mail::{Attachment, Mail, Mailable, Mailer, MailMessage};
@@ -189,7 +194,9 @@ pub mod prelude {
     pub use crate::tenancy::tenant_guard;
 
     pub use crate::live;
+    pub use crate::rate_limit::{self, Limit, Throttle};
     pub use crate::resource::{merge, merge_when, when, JsonResource, JsonValue, Resource, ResourceCollection};
+    pub use crate::schedule::{Schedule, ScheduleApp, Weekday};
     pub use async_trait::async_trait;
     pub use chyabrung_core::reexports::tracing;
     pub use serde::{Deserialize, Serialize};

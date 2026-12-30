@@ -26,7 +26,7 @@ fn app(shared: CacheStore) -> App {
     let config = CacheConfig::from_env().with_default("shared").add_store("shared", shared.clone());
     App::bare()
         .state(config)
-        .middleware(rate_limit(2, 1.minutes()).key_by(|_| "everyone".into()).store(shared))
+        .middleware(Throttle::per_minute(2).bucket("all").global().store(shared))
         .routes(|route| {
             route.get("/memo", memo_twice);
             route.get("/spawned", spawned);

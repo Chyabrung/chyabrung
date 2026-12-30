@@ -15,6 +15,7 @@ mod doctor;
 mod inspect;
 mod maintenance;
 mod make;
+mod mcp;
 mod new;
 mod optimize;
 mod policy;
@@ -22,6 +23,7 @@ mod queue;
 mod resource;
 mod upgrade;
 mod routes;
+mod schedule;
 mod schema_check;
 mod scripts;
 mod source;
@@ -178,6 +180,12 @@ enum Cmd {
     /// Generate a view: `posts.index` creates views/posts/index.chy.rs
     #[command(name = "make:view")]
     MakeView { name: String },
+    /// Generate a live page: `TodoList` creates src/live/todo_list.rs and its view
+    #[command(name = "make:live")]
+    MakeLive { name: String },
+    /// Create the schedule: `src/schedule.rs`, for tasks that run at certain times
+    #[command(name = "make:schedule")]
+    MakeSchedule,
     /// Add two-factor authentication (authenticator apps and recovery codes)
     #[command(name = "make:two-factor")]
     MakeTwoFactor,
@@ -301,6 +309,24 @@ enum Cmd {
         #[arg(long)]
         show: bool,
     },
+    /// Print the scheduled tasks and when each runs next
+    #[command(name = "schedule:list")]
+    ScheduleList {
+        /// Extra cargo features
+        #[arg(long)]
+        features: Option<String>,
+        /// Print JSON instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run one scheduled task now, e.g. `chy schedule:run clean_up`
+    #[command(name = "schedule:run")]
+    ScheduleRun {
+        name: String,
+        /// Extra cargo features
+        #[arg(long)]
+        features: Option<String>,
+    },
     /// Print every route: method, path, name and middleware
     Routes {
         /// Extra cargo features
@@ -325,6 +351,8 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Tools for AI agents: an MCP server on stdin and stdout
+    Mcp,
     /// Check the setup: APP_KEY, database, migrations, port and tools
     Doctor,
     /// Find what could be faster: queries in loops, missing indexes, unused handlers and dependencies
@@ -391,6 +419,8 @@ fn main() {
         Cmd::MakeJob { name } => make::job(&name),
         Cmd::MakeMail { name } => make::mail(&name),
         Cmd::MakeView { name } => make::view(&name),
+        Cmd::MakeLive { name } => make::live(&name),
+        Cmd::MakeSchedule => schedule::make(),
         Cmd::MakeTwoFactor => two_factor::run(),
         Cmd::MakeApiTokens => api_tokens::run(),
         Cmd::MakeLang { code } => lang::run(&code),
@@ -414,9 +444,12 @@ fn main() {
         Cmd::QueueForget { ids, redis } => queue::forget(&ids, redis),
         Cmd::QueueFlush { redis } => queue::flush(redis),
         Cmd::KeyGenerate { show } => util::key_generate(show),
+        Cmd::ScheduleList { features, json } => schedule::list(features.as_deref(), json),
+        Cmd::ScheduleRun { name, features } => schedule::run(&name, features.as_deref()),
         Cmd::Routes { features, json } => routes::run(features.as_deref(), json),
         Cmd::Check { features, json } => check::run(features.as_deref(), json),
         Cmd::Inspect { json } => inspect::run(json),
+        Cmd::Mcp => mcp::run(),
         Cmd::Doctor => doctor::run(),
         Cmd::Optimize => optimize::run(),
         Cmd::Docker { force } => docker::run(force),

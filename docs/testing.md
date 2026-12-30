@@ -78,6 +78,8 @@ Arguments go to `tokio::test`: `#[chyabrung::test(flavor = "multi_thread")]`.
 The client keeps a **cookie jar**, so sessions, flash messages and CSRF
 cookies carry across requests just like in a browser.
 
+For [live pages](live.md#testing): `c.live("/todos").await.set("title", "Milk").call("add", ()).await`.
+
 ## Assertions
 
 `assert_status(code)`, `assert_ok()`, `assert_not_found()`, `assert_unauthorized()`,

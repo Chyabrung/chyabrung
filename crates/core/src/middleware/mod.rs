@@ -14,18 +14,16 @@
 //! });
 //! ```
 //!
-//! Built-in middleware: [`logger`], [`cors`], [`rate_limit`], [`request_id`], [`timeout`] and [`secure_headers`].
+//! Built-in middleware: [`logger`], [`cors`], [`request_id`], [`timeout`] and [`secure_headers`].
 
 mod cors;
 mod logger;
-pub(crate) mod rate_limit;
 mod request_id;
 mod secure_headers;
 mod timeout;
 
 pub use cors::{cors, Cors};
 pub use logger::{logger, Logger};
-pub use rate_limit::{rate_limit, RateLimit, RateLimitStore};
 pub use request_id::{request_id, RequestId, RequestIdMiddleware};
 pub use secure_headers::{secure_headers, SecureHeaders};
 pub use timeout::{timeout, Timeout};
@@ -51,6 +49,12 @@ pub trait Middleware: Send + Sync + 'static {
     /// name in snake case (`Cors` → `cors`, `async fn auth` → `auth`).
     fn name(&self) -> String {
         short_type_name(std::any::type_name::<Self>())
+    }
+
+    /// For `without_middleware`.
+    #[doc(hidden)]
+    fn kind(&self) -> std::any::TypeId {
+        std::any::TypeId::of::<Self>()
     }
 }
 

@@ -3,7 +3,6 @@
 use crate::now_ms;
 use chyabrung_core::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -95,9 +94,6 @@ pub trait QueueBackend: Send + Sync {
     async fn forget_failed(&self, id: &str) -> Result<bool>;
     /// Delete every failed job. Returns how many there were.
     async fn flush_failed(&self) -> Result<usize>;
-    /// Claim the run of a scheduled task at `time` (unix ms). Only the first
-    /// caller gets `true`; a time at or before the last claimed one gives `false`.
-    async fn claim_run(&self, task: &str, time: u64) -> Result<bool>;
 }
 
 /// In-memory backend.
@@ -105,7 +101,6 @@ pub trait QueueBackend: Send + Sync {
 pub struct MemoryBackend {
     jobs: Mutex<Vec<Envelope>>,
     dead: Mutex<Vec<Envelope>>,
-    runs: Mutex<HashMap<String, u64>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -175,15 +170,6 @@ impl QueueBackend for MemoryBackend {
     }
     async fn flush_failed(&self) -> Result<usize> {
         Ok(lock(&self.dead).drain(..).count())
-    }
-    async fn claim_run(&self, task: &str, time: u64) -> Result<bool> {
-        let mut runs = lock(&self.runs);
-        let last = runs.entry(task.to_string()).or_default();
-        let first = time > *last;
-        if first {
-            *last = time;
-        }
-        Ok(first)
     }
 }
 
@@ -258,12 +244,6 @@ return 1
 local n = redis.call('LLEN', KEYS[1])
 redis.call('DEL', KEYS[1])
 return n
-";
-
-    const CLAIM_RUN: &str = r"
-if tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or 0) >= tonumber(ARGV[2]) then return 0 end
-redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
-return 1
 ";
 
     /// Redis backend with reservation (at-least-once delivery): a list per
@@ -427,15 +407,6 @@ return 1
         async fn flush_failed(&self) -> Result<usize> {
             Script::new(FLUSH_FAILED).key(self.dead()).invoke_async(&mut self.conn.clone()).await.map_err(err)
         }
-        async fn claim_run(&self, task: &str, time: u64) -> Result<bool> {
-            Script::new(CLAIM_RUN)
-                .key(format!("{}:schedule", self.prefix))
-                .arg(task)
-                .arg(time)
-                .invoke_async(&mut self.conn.clone())
-                .await
-                .map_err(err)
-        }
     }
 }
 
@@ -449,7 +420,7 @@ mod db_backend {
 
     /// Database backend with reservation (at-least-once delivery).
     ///
-    /// Tables `chy_jobs`, `chy_failed_jobs` and `chy_schedule` are created automatically.
+    /// Tables `chy_jobs` and `chy_failed_jobs` are created automatically.
     pub struct DatabaseBackend {
         db: Db,
     }
@@ -473,7 +444,6 @@ mod db_backend {
             let mut statements = vec![
                 format!("CREATE TABLE IF NOT EXISTS chy_jobs (id VARCHAR(64) PRIMARY KEY, queue VARCHAR(255) NOT NULL, payload {text} NOT NULL, available_at BIGINT NOT NULL, reserved_at BIGINT NULL{index})"),
                 format!("CREATE TABLE IF NOT EXISTS chy_failed_jobs (id VARCHAR(64) PRIMARY KEY, queue VARCHAR(255) NOT NULL, payload {text} NOT NULL, failed_at BIGINT NOT NULL)"),
-                "CREATE TABLE IF NOT EXISTS chy_schedule (task VARCHAR(255) PRIMARY KEY, last_run BIGINT NOT NULL)".to_string(),
             ];
             if !mysql {
                 statements.push("CREATE INDEX IF NOT EXISTS chy_jobs_next ON chy_jobs (queue, available_at)".into());
@@ -616,15 +586,6 @@ mod db_backend {
         }
         async fn flush_failed(&self) -> Result<usize> {
             Ok(self.db.table("chy_failed_jobs").delete().await? as usize)
-        }
-        async fn claim_run(&self, task: &str, time: u64) -> Result<bool> {
-            let time = time as i64;
-            let runs = self.db.table("chy_schedule");
-            let newer = runs.clone().where_("task", task).where_op("last_run", "<", time);
-            if newer.update(&serde_json::json!({ "last_run": time })).await? == 1 {
-                return Ok(true);
-            }
-            Ok(runs.insert_or_ignore(&[serde_json::json!({ "task": task, "last_run": time })]).await? == 1)
         }
     }
 

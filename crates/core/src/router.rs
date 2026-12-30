@@ -22,6 +22,19 @@ pub(crate) struct RouteEntry {
     /// Names of group/router middleware already wrapped around `endpoint`,
     /// outermost first (for `chy routes`).
     pub(crate) middleware: Vec<String>,
+    /// Kinds of group middleware this route leaves out.
+    pub(crate) without: Vec<std::any::TypeId>,
+}
+
+impl RouteEntry {
+    /// The middleware of a group that runs for this route.
+    fn chain(&self, group: &[BoxMiddleware]) -> Vec<BoxMiddleware> {
+        group
+            .iter()
+            .filter(|m| !self.without.contains(&m.kind()))
+            .cloned()
+            .collect()
+    }
 }
 
 /// One row of [`App::route_table`](crate::App::route_table), as printed by `chy routes`.
@@ -139,6 +152,13 @@ impl Router {
         }
     }
 
+    /// Leave out group middleware of this kind for the route at `idx`.
+    pub(crate) fn without_middleware_at(&mut self, idx: usize, kind: std::any::TypeId) {
+        if let Some(r) = self.routes.get_mut(idx) {
+            r.without.push(kind);
+        }
+    }
+
     /// Change the API docs of the route at `idx`.
     pub(crate) fn doc_at(&mut self, idx: usize, f: impl FnOnce(RouteDoc) -> RouteDoc) {
         if let Some(r) = self.routes.get_mut(idx) {
@@ -193,7 +213,7 @@ impl Router {
         if let Err(e) = check_path(&path) {
             self.errors.push(e);
         }
-        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, middleware: Vec::new() });
+        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, middleware: Vec::new(), without: Vec::new() });
         self
     }
 
@@ -207,12 +227,12 @@ impl Router {
     /// Add a child router's routes, wrapped in its middleware.
     pub(crate) fn absorb(mut self, child: Router, keep_fallback: bool) -> Self {
         let chain = child.middleware;
-        let chain_label = chain_names(&chain);
-        for r in child.routes {
-            let endpoint = wrap(chain.clone(), r.endpoint);
-            let mut middleware = chain_label.clone();
-            middleware.extend(r.middleware);
-            self.routes.push(RouteEntry { method: r.method, path: r.path, endpoint, doc: r.doc, name: r.name, middleware });
+        for mut r in child.routes {
+            let own = r.chain(&chain);
+            let mut middleware = chain_names(&own);
+            middleware.append(&mut r.middleware);
+            let endpoint = wrap(own, r.endpoint);
+            self.routes.push(RouteEntry { method: r.method, path: r.path, endpoint, doc: r.doc, name: r.name, middleware, without: r.without });
         }
         self.names.extend(child.names);
         self.errors.extend(child.errors);

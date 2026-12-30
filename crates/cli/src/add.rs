@@ -22,7 +22,7 @@ const FEATURES: &[Feature] = &[
     Feature { name: "sqlite", about: "database layer with the SQLite driver" },
     Feature { name: "redis", about: "Redis cache (and Redis job queue with jobs), live updates across servers" },
     Feature { name: "auth", about: "sessions, JWT, Argon2, guards, CSRF, OAuth" },
-    Feature { name: "jobs", about: "in-memory background queues and the cron scheduler" },
+    Feature { name: "jobs", about: "in-memory background queues" },
     Feature { name: "jobs-db", about: "background queues stored in the database" },
     Feature { name: "mail", about: "email: src/mail/, templates/mail/ and the MAIL_* settings" },
     Feature { name: "storage", about: "file storage on disk, S3 and Cloudflare R2: src/config/filesystems.rs" },

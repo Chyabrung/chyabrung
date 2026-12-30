@@ -141,7 +141,27 @@ impl View {
 
     /// The HTML, e.g. to store or send it elsewhere. Without the parts of [`later`](Self::later).
     pub fn render(&self) -> Result<String> {
-        let data = merge_maps([Value::from_serialize(&self.extra), self.data.clone()]);
+        self.render_over(&Data::default())
+    }
+
+    /// The HTML of a live page, whose `fields` the view can use too.
+    pub(crate) fn render_live(&self, fields: &impl Serialize) -> Result<String> {
+        if let Some((name, _)) = self.later.first() {
+            return Err(Error::internal(format!(
+                "`.later(\"{name}\", ...)` does not work in a live page: use `data-load` in an element with `chy:ignore`"
+            )));
+        }
+        self.render_over(fields)
+    }
+
+    /// The HTML, with `fields` for the values the view was not given.
+    fn render_over(&self, fields: &impl Serialize) -> Result<String> {
+        let mut sources = vec![Value::from_serialize(&self.extra)];
+        if !self.data.is_none() {
+            sources.push(self.data.clone());
+        }
+        sources.push(Value::from_serialize(fields));
+        let data = merge_maps(sources);
         match current_app() {
             Some(app) => app.views.render(&self.name, data),
             None => {
@@ -154,7 +174,13 @@ impl View {
 
 impl IntoResponse for View {
     fn into_response(self) -> Response {
-        match self.render() {
+        let page = self.render().and_then(|html| {
+            if cfg!(debug_assertions) {
+                crate::live::page::check_plain(&html)?;
+            }
+            Ok(html)
+        });
+        match page {
             Ok(html) if self.later.is_empty() => Html(crate::navigation::enhance(html)).into_response(),
             Ok(html) => crate::navigation::stream(html, self.later),
             Err(e) => e.into_response(),
@@ -428,7 +454,7 @@ impl Views {
     }
 
     /// The error page view for a failed request: `errors.404` for its status,
-    /// else `errors.error`. Both get `status` and `message`.
+    /// else `errors.error`. Both get `status`, `message` and `details`.
     pub(crate) fn error_page(&self, report: &ErrorReport) -> Option<String> {
         let status = report.status;
         let own = format!("errors.{}", status.as_u16());
@@ -438,7 +464,10 @@ impl Views {
         } else {
             report.message.clone()
         };
-        match self.render(name, crate::data! { status: status.as_u16(), message }) {
+        match self.render(
+            name,
+            crate::data! { status: status.as_u16(), message, details: report.details },
+        ) {
             Ok(html) => Some(crate::navigation::enhance(html)),
             Err(e) => {
                 tracing::error!("the error page failed: {}", e.message());

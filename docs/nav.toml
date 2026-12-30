@@ -15,7 +15,7 @@ pages = ["routing", "middleware", "extractors", "validation", "localization", "r
 
 [[section]]
 title = "Frontend"
-pages = ["views", "interactive", "seo"]
+pages = ["views", "interactive", "live", "seo"]
 
 [[section]]
 title = "Security"
@@ -27,8 +27,12 @@ pages = ["database", "migrations", "cache"]
 
 [[section]]
 title = "Digging Deeper"
-pages = ["time", "strings", "http-client", "jobs", "mail", "storage", "tenancy"]
+pages = ["rate-limiting", "scheduling", "jobs", "mail", "http-client", "storage", "time", "strings", "tenancy"]
 
 [[section]]
 title = "Testing"
 pages = ["testing", "benchmarks"]
+
+[[section]]
+title = "AI Agents"
+pages = ["ai-agents"]

@@ -40,7 +40,7 @@ async fn maintenance(req: Request, next: Next) -> Response {
 | `logger()` | one structured log line per request (method, path, status, latency, request id) |
 | `request_id()` | reads or creates `X-Request-Id`, echoes it, extractable as `RequestId` |
 | `cors()` | CORS + preflight. `.allow_origin("https://app.example")`, `.allow_credentials(true)` (requires explicit origins), `.allow_methods(..)`, `.max_age(..)` |
-| `rate_limit(max, window)` | fixed window per client IP (IPv6 per /64 network). `.trust_proxy(true)`, `.key_by(|req| ...)`, `.store(cache_store)` to share counts between servers. Sends `X-RateLimit-*` and `Retry-After` |
+| `Throttle::per_minute(60)` | how often each client may call a route ([Rate limiting](rate-limiting.md)) |
 | `timeout(duration)` | aborts slow handlers with `408` |
 | `secure_headers()` | `nosniff`, `X-Frame-Options`, referrer policy, COOP, permissions policy; `.hsts(secs)`, `.csp(policy)` |
 | `sessions(key)` | cookie sessions (auth) |
@@ -60,20 +60,5 @@ App::new()
     .middleware(secure_headers().hsts(31_536_000))
     .middleware(cors().allow_origin("https://app.example.com"))
     .middleware(timeout(Duration::from_secs(30)))
-    .middleware(rate_limit(300, Duration::from_secs(60)))
+    .middleware(Throttle::per_minute(300))
 ```
-
-Behind a proxy, set `TRUST_PROXY` to the header it always writes, `x-real-ip` or
-`x-forwarded-for`, so visitors are counted by their own address and not the
-proxy's. `chy deploy` does this for you. `.trust_proxy(true)` and
-`.trust_proxy(false)` override the setting for one limit.
-
-The rate limiter keeps its counters in memory. When several servers run the
-app, keep them in a shared [cache store](cache.md) so the servers count
-together:
-
-```rust
-.middleware(rate_limit(300, 1.minutes()).store(Cache::store("redis")?))
-```
-
-If the store fails, requests are let through and the error is logged.

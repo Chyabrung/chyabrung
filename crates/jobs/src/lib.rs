@@ -1,6 +1,6 @@
 //! # chyabrung-jobs
 //!
-//! Background jobs with retries and a cron scheduler.
+//! Background jobs with retries.
 //!
 //! ```no_run
 //! use chyabrung_jobs::*;
@@ -29,7 +29,6 @@
 #![forbid(unsafe_code)]
 
 mod backend;
-mod scheduler;
 mod worker;
 
 pub use async_trait::async_trait;
@@ -38,7 +37,6 @@ pub use backend::{Envelope, MemoryBackend, QueueBackend};
 pub use backend::DatabaseBackend;
 #[cfg(feature = "redis")]
 pub use backend::RedisBackend;
-pub use scheduler::{normalize_cron, Scheduler};
 pub use worker::{Job, JobContext, Worker};
 
 use chyabrung_core::duration::Lifetime;

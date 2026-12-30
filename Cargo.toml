@@ -84,7 +84,6 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 minijinja = { version = "2", features = ["json", "loader", "loop_controls", "urlencode"] }
-cron = "0.12"
 chrono = { version = "0.4", features = ["serde"] }
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 deunicode = "1"

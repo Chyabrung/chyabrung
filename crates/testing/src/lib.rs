@@ -107,6 +107,23 @@ impl TestClient {
         self.request(Method::DELETE, path)
     }
 
+    /// Open a [live page](chyabrung_core::live), to call its actions:
+    ///
+    /// ```ignore
+    /// let page = client.live("/todos").await;
+    /// page.set("title", "Milk").call("add", ()).await.assert_see("Milk");
+    /// ```
+    pub async fn live(&self, path: &str) -> LiveTest {
+        let response = self.get(path).html().send().await;
+        LiveTest {
+            client: self.clone(),
+            path: path.to_string(),
+            state: state_of(&response),
+            set: serde_json::Map::new(),
+            response,
+        }
+    }
+
     /// A cookie currently in the jar.
     pub fn cookie(&self, name: &str) -> Option<String> {
         self.lock().get(name).cloned()
@@ -232,6 +249,10 @@ impl TestRequest {
     pub fn extension<T: Clone + Send + Sync + 'static>(mut self, value: T) -> Self {
         self.extensions.insert(value);
         self
+    }
+    /// Send the request from this address: `.with_ip([203, 0, 113, 7])`.
+    pub fn with_ip(self, ip: impl Into<std::net::IpAddr>) -> Self {
+        self.extension(chyabrung_core::ConnectInfo((ip.into(), 5000).into()))
     }
     /// Act as an authenticated user, bypassing auth middleware.
     #[cfg(feature = "auth")]
@@ -422,6 +443,112 @@ impl TestResponse {
             "expected a validation error for `{field}`:\n{v}"
         );
         this
+    }
+}
+
+/// An open live page, made by [`TestClient::live`].
+#[derive(Debug, Clone)]
+pub struct LiveTest {
+    client: TestClient,
+    path: String,
+    state: Option<String>,
+    set: serde_json::Map<String, serde_json::Value>,
+    /// The page, or the answer to the last action.
+    pub response: TestResponse,
+}
+
+fn state_of(page: &TestResponse) -> Option<String> {
+    let html = page.text();
+    let (_, rest) = html.split_once("<template id=\"chy-live\" data-state=\"")?;
+    Some(rest.split_once('"')?.0.to_string())
+}
+
+impl LiveTest {
+    /// The encrypted state of the page.
+    #[track_caller]
+    pub fn state(&self) -> &str {
+        match &self.state {
+            Some(state) => state,
+            None => panic!(
+                "{} is not a live page ({}):\n{}",
+                self.path,
+                self.response.status,
+                self.response.text()
+            ),
+        }
+    }
+
+    /// Type `value` in the input with `chy:model="field"`. It is sent with
+    /// the next action.
+    pub fn set(mut self, field: &str, value: impl Serialize) -> Self {
+        self.set.insert(
+            field.to_string(),
+            serde_json::to_value(value).unwrap_or_default(),
+        );
+        self
+    }
+
+    /// Call an action: `call("add", ())`, `call("delete", 5)` or
+    /// `call("move_to", (5, "done"))`.
+    pub async fn call(self, action: &str, args: impl Serialize) -> Self {
+        let args = match serde_json::to_value(args).unwrap_or_default() {
+            serde_json::Value::Null => serde_json::json!([]),
+            serde_json::Value::Array(list) => serde_json::Value::Array(list),
+            one => serde_json::json!([one]),
+        };
+        self.send(serde_json::json!([action, args])).await
+    }
+
+    /// Send what was [`set`](Self::set) without an action, like `chy:model.live` does.
+    pub async fn refresh(self) -> Self {
+        self.send(serde_json::Value::Null).await
+    }
+
+    async fn send(mut self, call: serde_json::Value) -> Self {
+        let body = serde_json::json!({ "state": self.state(), "set": std::mem::take(&mut self.set), "call": call });
+        self.response = self
+            .client
+            .post(&self.path)
+            .csrf()
+            .header("x-chy-live", "1")
+            .json(&body)
+            .send()
+            .await;
+        if let Some(state) = state_of(&self.response) {
+            self.state = Some(state);
+        }
+        self
+    }
+
+    /// Assert the page contains `text`.
+    #[track_caller]
+    pub fn assert_see(mut self, text: &str) -> Self {
+        self.response = self.response.assert_see(text);
+        self
+    }
+    /// Assert the page does not contain `text`.
+    #[track_caller]
+    pub fn assert_dont_see(mut self, text: &str) -> Self {
+        self.response = self.response.assert_dont_see(text);
+        self
+    }
+    /// Assert a 2xx status.
+    #[track_caller]
+    pub fn assert_ok(mut self) -> Self {
+        self.response = self.response.assert_ok();
+        self
+    }
+    /// Assert the status code, e.g. `403` for an action the user may not call.
+    #[track_caller]
+    pub fn assert_status(mut self, code: u16) -> Self {
+        self.response = self.response.assert_status(code);
+        self
+    }
+    /// Assert the action went to `location`.
+    #[track_caller]
+    pub fn assert_redirect(mut self, location: &str) -> Self {
+        self.response = self.response.assert_redirect(location);
+        self
     }
 }
 

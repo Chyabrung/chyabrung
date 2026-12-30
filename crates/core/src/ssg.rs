@@ -27,7 +27,8 @@ pub fn output_path(out_dir: &Path, route: &str) -> PathBuf {
     }
 }
 
-/// Render each path through the app and write it under `out_dir`.
+/// Render each path through the app and write it under `out_dir`. What is not
+/// HTML keeps its name: `/robots.txt` → `robots.txt`.
 /// Returns the written files. Fails on any non-2xx response.
 pub async fn export(service: &AppService, paths: &[String], out_dir: impl AsRef<Path>) -> Result<Vec<PathBuf>> {
     let out_dir = out_dir.as_ref();
@@ -40,11 +41,12 @@ pub async fn export(service: &AppService, paths: &[String], out_dir: impl AsRef<
             .map_err(|e| Error::internal(format!("Invalid path `{path}`: {e}")))?;
         let res = service.call(req).await;
         let status = res.status();
+        let kind = res.headers().get(http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+        let file = if kind.starts_with("text/html") { output_path(out_dir, path) } else { out_dir.join(path.trim_matches('/')) };
         let body = res.into_body().to_bytes().await.map_err(|e| Error::internal(format!("Rendering {path} failed: {e}")))?;
         if !status.is_success() {
             return Err(Error::internal(format!("SSG: {path} returned {status}")));
         }
-        let file = output_path(out_dir, path);
         if let Some(parent) = file.parent() {
             tokio::fs::create_dir_all(parent).await?;
         }

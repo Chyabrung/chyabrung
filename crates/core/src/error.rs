@@ -128,9 +128,15 @@ impl Error {
         Self::new(StatusCode::SERVICE_UNAVAILABLE, message)
     }
 
-    /// Wrap an arbitrary error as a 500.
+    /// Wrap an arbitrary error as a 500 (and a
+    /// [`TooManyAttempts`](crate::rate_limit::TooManyAttempts) as a 429).
     pub fn from_err<E: Into<BoxError>>(err: E) -> Self {
         let err = err.into();
+        if let Some(limited) = err.downcast_ref::<crate::rate_limit::TooManyAttempts>() {
+            let mut e = limited.to_error();
+            e.inner.source = Some(err);
+            return e;
+        }
         let mut e = Self::internal(err.to_string());
         e.inner.source = Some(err);
         e

@@ -36,6 +36,8 @@ pub mod openapi;
 pub mod optimize;
 #[doc(hidden)]
 pub mod performance;
+mod proxy;
+pub mod rate_limit;
 pub mod request;
 pub mod response;
 pub mod route;
@@ -108,7 +110,7 @@ pub mod prelude {
         Cookie, Cookies, Extension, Form, Headers, Multipart, Path, Query, SameSite, State, UploadedFile,
     };
     pub use crate::middleware::{
-        cors, logger, rate_limit, request_id, secure_headers, timeout, Middleware, Next,
+        cors, logger, request_id, secure_headers, timeout, Middleware, Next,
     };
     pub use crate::openapi::OpenApi;
     pub use crate::request::{Request, RequestExt};

@@ -1,4 +1,5 @@
-//! Live pages: tell every open browser that something changed.
+//! Live updates: tell every open browser that something changed. For pages
+//! whose buttons call Rust functions, see [`macro@crate::live`].
 //!
 //! ```html
 //! <!-- views/orders/index.chy.rs -->
@@ -27,6 +28,11 @@
 //! With several servers, or a separate queue worker, set `LIVE_CONNECTION` in
 //! `.env` to `redis` or `pgsql`. The same calls then reach the visitors of
 //! every server. Without it, they reach the visitors of the server they run on.
+
+#[doc(hidden)]
+pub use chyabrung_core::live::{
+    Arg, Args, FromCallArg, FromRequestArg, IntoOutcome, IntoView, Live, LivePage, Outcome, Sealer,
+};
 
 use chyabrung_core::live;
 use chyabrung_core::sse::Sse;

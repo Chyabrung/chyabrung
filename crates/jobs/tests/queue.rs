@@ -143,9 +143,6 @@ impl QueueBackend for SlowToTake {
     async fn flush_failed(&self) -> Result<usize> {
         self.0.flush_failed().await
     }
-    async fn claim_run(&self, task: &str, time: u64) -> Result<bool> {
-        self.0.claim_run(task, time).await
-    }
 }
 
 #[tokio::test]
@@ -284,9 +281,6 @@ impl<B: QueueBackend> QueueBackend for Shared<B> {
     async fn flush_failed(&self) -> Result<usize> {
         self.0.flush_failed().await
     }
-    async fn claim_run(&self, task: &str, time: u64) -> Result<bool> {
-        self.0.claim_run(task, time).await
-    }
 }
 
 /// Two workers, and a job that takes longer than `recover_after`.
@@ -306,18 +300,9 @@ async fn long_job_runs_once(queue: Queue) {
     assert_eq!(queue.size().await.unwrap(), 0);
 }
 
-async fn claims(backend: impl QueueBackend) {
-    let race = futures_util::future::join_all((0..5).map(|_| backend.claim_run("report", 1_700_000_000_000))).await;
-    assert_eq!(race.into_iter().filter(|r| *r.as_ref().unwrap()).count(), 1);
-    assert!(!backend.claim_run("report", 1_699_999_999_999).await.unwrap(), "a slow server is too late");
-    assert!(backend.claim_run("report", 1_700_000_000_001).await.unwrap());
-    assert!(backend.claim_run("other", 1_700_000_000_000).await.unwrap());
-}
-
 #[tokio::test]
-async fn memory_failed_jobs_and_claims() {
+async fn memory_failed_jobs() {
     manage_failed(Queue::memory()).await;
-    claims(MemoryBackend::default()).await;
 }
 
 #[cfg(feature = "database")]
@@ -327,7 +312,6 @@ async fn exercise_database(db: chyabrung_db::Db) {
     survives_crashes(DatabaseBackend::new(db.clone()).await.unwrap()).await;
     queue.flush_failed().await.unwrap();
     long_job_runs_once(queue).await;
-    claims(DatabaseBackend::new(db.clone()).await.unwrap()).await;
     skips_unreadable(db).await;
 }
 
@@ -375,7 +359,7 @@ async fn database_servers() {
             continue;
         };
         let db = chyabrung_db::Db::connect(&url).await.unwrap();
-        for table in ["chy_jobs", "chy_failed_jobs", "chy_schedule"] {
+        for table in ["chy_jobs", "chy_failed_jobs"] {
             db.execute_script(&format!("DROP TABLE IF EXISTS {table}")).await.unwrap();
         }
         exercise_database(db).await;
@@ -399,7 +383,6 @@ async fn redis_queue() {
     manage_failed(Queue::new(backend("failed").await)).await;
     survives_crashes(backend("crash").await).await;
     long_job_runs_once(Queue::new(backend("long").await)).await;
-    claims(backend("claims").await).await;
 
     // Text that isn't JSON, and a job without its fields.
     let mut conn = redis::Client::open(url.as_str()).unwrap().get_multiplexed_async_connection().await.unwrap();

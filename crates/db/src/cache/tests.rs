@@ -105,13 +105,34 @@ async fn counters(store: CacheStore) {
     travel(11.seconds());
     assert!(store.missing("short").await.unwrap());
 
-    use chyabrung_core::middleware::RateLimitStore;
-    let (hits, reset) = store.hit("rl".into(), 60.seconds()).await.unwrap();
-    assert_eq!(hits, 1);
-    assert!(reset <= 60.seconds());
-    assert_eq!(store.hit("rl".into(), 60.seconds()).await.unwrap().0, 2);
+    use chyabrung_core::rate_limit::{attempt, Limit};
+    let limit = Limit::per_minute(2);
+    assert_eq!(
+        attempt(&store, "rl", limit)
+            .await
+            .unwrap()
+            .unwrap()
+            .remaining(),
+        1
+    );
+    assert_eq!(
+        attempt(&store, "rl", limit)
+            .await
+            .unwrap()
+            .unwrap()
+            .remaining(),
+        0
+    );
+    assert!(attempt(&store, "rl", limit).await.unwrap().is_err());
     travel(61.seconds());
-    assert_eq!(store.hit("rl".into(), 60.seconds()).await.unwrap().0, 1);
+    assert_eq!(
+        attempt(&store, "rl", limit)
+            .await
+            .unwrap()
+            .unwrap()
+            .remaining(),
+        1
+    );
 }
 
 async fn locks(store: CacheStore) {

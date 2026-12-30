@@ -26,6 +26,8 @@ chy --help
 | `chy make:lang ne` | a language file with the texts to translate (see [Localization](localization.md)) |
 | `chy make:two-factor` | two-factor authentication: migration, routes, and pages or a controller (see [Two-factor](two-factor.md)) |
 | `chy make:view posts.index` | `views/posts/index.chy.rs`, and `views/layouts/app.chy.rs` when missing |
+| `chy make:live TodoList` | a [live page](live.md): `src/live/todo_list.rs` and `views/live/todo_list.chy.rs` |
+| `chy make:schedule` | `src/schedule.rs`: tasks that run at certain times ([Scheduling](scheduling.md)) |
 | `chy make:seeder users` | `database/seeds/users.sql` |
 | `chy db:migrate` | run the pending migrations in `migrations/` ([Migrations](migrations.md)) |
 | `chy db:rollback [--step N]` | undo the last batch, or the last `N` |
@@ -36,6 +38,7 @@ chy --help
 | `chy cache:clear [store]` | empty the cache (default: the `CACHE_STORE` store) ([Cache](cache.md)) |
 | `chy cache:prune [store]` | remove expired values from the cache now |
 | `chy queue:failed` / `queue:retry <id>\|all` / `queue:forget <id>` / `queue:flush` | list, run again or delete the jobs that ran out of attempts; `--redis` for the Redis queue ([Jobs](jobs.md#failed-jobs)) |
+| `chy schedule:list` / `schedule:run <task>` | every scheduled task with its next run, or run one now ([Scheduling](scheduling.md#see-and-try)) |
 | `chy key:generate [--show]` | write a random `APP_KEY` to `.env` |
 | `chy down [-m "msg"] [--retry 60] [--secret s] [--allow IP]` | maintenance mode: a 503 "back soon" page ([below](#maintenance-mode)) |
 | `chy up` | end maintenance mode |
@@ -46,6 +49,7 @@ chy --help
 | `chy inspect [--json]` | what the app is made of: settings, models, controllers, views, migrations... (reads the files, builds nothing) |
 | `chy optimize` | find queries in loops, missing indexes, unused handlers and dependencies ([Performance](performance.md)) |
 | `chy doctor` | check the setup: `APP_KEY`, database reachable, port free, tools installed |
+| `chy mcp` | tools for AI agents: an MCP server that reads the documentation and your app ([AI agents](ai-agents.md)) |
 | `chy docker [--force]` | `Dockerfile`, `.dockerignore` and `docker-compose.yml` (the app and the services it uses) |
 | `chy deploy [--target docker\|vps\|aws\|cloudflare] [--dry-run]` | build, check, migrate and switch to the new version once it is healthy ([Deployment](deployment.md)) |
 | `chy deploy:rollback [--to <release>] [--migrations <batches>]` | go back to an earlier release |
@@ -176,7 +180,7 @@ global middleware (every route): request_id, logger, cors
 
 METHOD  PATH                NAME        MIDDLEWARE
 GET     /                   home        -
-POST    /api/auth/login     -           rate_limit
+POST    /api/auth/login     -           Throttle
 GET     /api/posts/{id}     posts.show  authenticate
 ```
 

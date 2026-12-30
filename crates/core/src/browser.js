@@ -1,9 +1,13 @@
 // Served at /_chy/app.js. Starts the Rust scripts of views, moves between pages
 // without a full page load, updates parts of a page (`data-update`,
-// `data-append`, `data-search`, `data-load`, `data-live`), and runs the small
-// widgets: toasts, dialogs, menus, tabs and the dark mode switch.
+// `data-append`, `data-search`, `data-load`, `data-live`), runs the calls of
+// live pages (`chy:click`), and the small widgets: toasts, dialogs, menus, tabs
+// and the dark mode switch.
 (() => {
   const root = document.documentElement;
+
+  // The live page shown now, if it is one.
+  let livePage = null;
 
   // The elements among `nodes` and inside them that match.
   const all = (nodes, selector) =>
@@ -23,6 +27,7 @@
   try {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`
+      [chy\\:loading]:not([data-loading]) { display: none !important }
       :where(html[data-loading]:not([data-no-progress]))::before {
         content: ""; position: fixed; inset: 0 auto auto 0; height: 3px; width: 100%; z-index: 2147483647;
         background: var(--chy-progress, #2563eb); transform-origin: left; pointer-events: none;
@@ -212,7 +217,10 @@
     const place = marks(box);
     const inside = place ? between(place.start, place.end) : [];
     inside.forEach((n) => n.remove());
-    return { box, name: place && place.name, inside };
+    // The state of a live page comes after the page.
+    const state = box.querySelector("#chy-live");
+    if (state) state.remove();
+    return { box, name: place && place.name, inside, live: state && { ...state.dataset } };
   }
 
   const first = content(document);
@@ -292,12 +300,17 @@
     }
     shown = next;
     touched.clear();
+    showHead(doc);
+    openLive(next.live);
+    return added;
+  }
+
+  function showHead(doc) {
     document.title = doc.title;
     if (doc.body.className !== bodyClass) document.body.className = bodyClass = doc.body.className;
     const metas = 'meta[name]:not([name=viewport]), meta[property], link[rel=canonical], script[type="application/ld+json"]';
     document.head.querySelectorAll(metas).forEach((m) => m.remove());
     document.head.append(...doc.head.querySelectorAll(metas));
-    return added;
   }
 
   const parse = (html) => new DOMParser().parseFromString(html, "text/html");
@@ -350,6 +363,11 @@
   const prefetched = new Map();
   const FRESH = 10000;
 
+  function forgetPrefetched() {
+    prefetched.forEach((p) => p.abort.abort());
+    prefetched.clear();
+  }
+
   function send(url, options = {}) {
     return fetch(url, { headers: { accept: "text/html", "x-chy-nav": "1" }, ...options });
   }
@@ -362,8 +380,7 @@
     const ready = prefetched.get(key);
     let res = null;
     if (isPost) {
-      prefetched.forEach((p) => p.abort.abort());
-      prefetched.clear();
+      forgetPrefetched();
     } else if (ready && !background) {
       prefetched.delete(key);
       if (Date.now() - ready.at < FRESH) res = await ready.response;
@@ -470,6 +487,7 @@
 
   // ---- visiting ----
   let visits = 0;
+  let visiting = false;
   let abort = null;
 
   // Show a whole page. options: back (from the history), form (that was
@@ -552,6 +570,7 @@
     // A submitted form is never cancelled half-way.
     abort = isPost ? null : controller;
     if (!options.back) saveScroll();
+    visiting = true;
     root.toggleAttribute("data-loading", true);
     status.textContent = "";
     if (isPost) sendingForms++;
@@ -575,7 +594,10 @@
       tellFailure();
     } finally {
       if (isPost) sendingForms--;
-      if (!stale()) root.removeAttribute("data-loading");
+      if (!stale()) {
+        visiting = false;
+        root.removeAttribute("data-loading");
+      }
     }
   }
 
@@ -816,7 +838,8 @@
 
   const refreshing = new Set();
   function refreshPart(el) {
-    if (!el.id) return console.error("data-live: an element that is refreshed needs an id", el);
+    if (livePage) return refreshLive();
+    if (!el.id) return console.error("An element with data-live or chy:poll needs an id", el);
     refreshing.add(el.id);
     clearTimeout(refreshPart.timer);
     refreshPart.timer = setTimeout(refreshNow, 50);
@@ -852,6 +875,7 @@
     for (const el of all(nodes, "[data-load]")) if (!skip(el)) seen.observe(el);
     for (const el of all(nodes, "[data-live]")) if (!skip(el)) listen(el.dataset.live);
     closeStreams();
+    if (!polling && document.querySelector("[chy\\:poll]")) polling = setInterval(poll, 1000);
     drawTabs(nodes);
     drawTheme();
   }
@@ -898,10 +922,357 @@
     }
   }
 
-  function tellFailure() {
-    toast("Could not reach the server. Please try again.", "error");
+  function tellFailure(message = "Could not reach the server. Please try again.") {
+    toast(message, "error");
     document.dispatchEvent(new CustomEvent("chy:error"));
   }
+
+  // ---- live pages ----
+
+  // On a live page, `chy:click="add(1)"` calls `add` on the server, and the
+  // page changes to the HTML that comes back.
+
+  // Ask first, for `chy:confirm="Delete this?"` on a button, a link or a form.
+  for (const type of ["click", "submit"]) {
+    const ask = (event) => {
+      const el = event.target.closest && event.target.closest("[chy\\:confirm]");
+      if (!el || el instanceof HTMLFormElement !== (type === "submit")) return;
+      if (confirm(el.getAttribute("chy:confirm") || "Are you sure?")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener(type, ask, true);
+  }
+
+  // The state of the page, encrypted, as the server sent it. Calls wait for
+  // each other, because each needs the state the one before it left.
+  function openLive(data) {
+    document.getElementById("chy-live")?.remove();
+    if (!data) return (livePage = null);
+    const values = JSON.parse(data.values);
+    // known: the values the server has, or gets with a waiting call.
+    livePage = { state: data.state, values, known: { ...values }, calls: [], busy: false };
+    for (const el of inputs()) write(el, values[model(el).name]);
+  }
+
+  // `chy:model="title"`, or `chy:model.live="title"` to send while typing.
+  function model(el) {
+    const attr = [...el.attributes].find((a) => a.name === "chy:model" || a.name.startsWith("chy:model."));
+    return attr && { name: attr.value.trim(), live: attr.name.endsWith(".live") };
+  }
+  const inputs = () => [...document.querySelectorAll("input, select, textarea")].filter(model);
+  const isCheck = (el) => el instanceof HTMLInputElement && ["checkbox", "radio"].includes(el.type);
+  const selected = (el) => [...el.selectedOptions].map((o) => o.value);
+  const raw = (el) => (isCheck(el) ? el.checked : el.multiple ? selected(el).join("\n") : el.value);
+
+  function write(el, value) {
+    if (value === undefined || el.type === "file") return;
+    if (el.type === "checkbox") el.checked = Array.isArray(value) ? value.map(String).includes(el.value) : !!value;
+    else if (el.type === "radio") el.checked = String(value) === el.value;
+    else if (el.multiple) for (const o of el.options) o.selected = (value || []).map(String).includes(o.value);
+    else if (el.value !== String(value ?? "")) el.value = value ?? "";
+  }
+
+  // What the user changed that the server does not know.
+  function changes() {
+    const plain = (v) => JSON.stringify(Array.isArray(v) ? v.map(String) : String(v ?? ""));
+    const same = (a, b) => b !== undefined && plain(a) === plain(b);
+    const now = {};
+    for (const el of inputs()) {
+      const { name } = model(el);
+      const list = Array.isArray(livePage.known[name]);
+      if (el.type === "file") console.error("chy:model does not work with files. Use a normal form.");
+      else if (el.type === "radio") el.checked && (now[name] = el.value);
+      else if (el.type === "checkbox" && !list) now[name] = el.checked;
+      else if (el.type === "checkbox") (now[name] ||= []).push(...(el.checked ? [el.value] : []));
+      else {
+        // Of several inputs for one field, the one that was changed counts.
+        const value = el.multiple ? selected(el) : el.value;
+        if (!(name in now) || !same(value, livePage.known[name])) now[name] = value;
+      }
+    }
+    return Object.fromEntries(Object.entries(now).filter(([name, value]) => !same(value, livePage.known[name])));
+  }
+
+  // `move(5, 'done')` → ["move", [5, "done"]]
+  function parseCall(text) {
+    const [, name, args = ""] = /^\s*(\w+)\s*(?:\((.*)\))?\s*$/s.exec(text) || [];
+    try {
+      const quoted = /"(?:[^"\\]|\\.)*"|'((?:[^'\\]|\\.)*)'/gs;
+      const json = args.replace(quoted, (all, inner) => (inner === undefined ? all : JSON.stringify(inner.replace(/\\(.)/gs, "$1"))));
+      if (name) return [name, JSON.parse(`[${json}]`)];
+    } catch (_) {}
+    console.error(`"${text}" is not a call. Write it like delete(5) or rename(5, 'New name').`);
+  }
+
+  const seenNow = () => new Map(inputs().map((input) => [input, raw(input)]));
+
+  function act(call, el, button) {
+    if (!livePage) return console.error("chy: directives like chy:click work in live pages only.");
+    // What is typed now belongs to this call, also when it has to wait.
+    const set = changes();
+    if (!call && !Object.keys(set).length) return;
+    Object.assign(livePage.known, set);
+    livePage.calls.push({ call, el, button, set, seen: seenNow() });
+    if (!livePage.busy) return runCalls(livePage);
+  }
+
+  // Show the page as it is now, without sending what is being typed.
+  function refreshLive() {
+    if (livePage.calls.some((job) => job.quiet)) return;
+    livePage.calls.push({ call: null, set: {}, seen: seenNow(), quiet: true });
+    if (!livePage.busy) return runCalls(livePage);
+  }
+
+  // `chy:loading` elements are shown during every call, and
+  // `chy:loading="save"` during those of one action or field.
+  function showLoading({ call, set, button }) {
+    if (button) button.setAttribute("aria-busy", "true");
+    for (const el of document.querySelectorAll("[chy\\:loading]")) {
+      const name = el.getAttribute("chy:loading").trim();
+      if (!name || (call && call[0] === name) || name in set) el.toggleAttribute("data-loading", true);
+    }
+  }
+  function hideLoading({ button }) {
+    if (button) button.removeAttribute("aria-busy");
+    document.querySelectorAll("[chy\\:loading][data-loading]").forEach((el) => el.removeAttribute("data-loading"));
+  }
+
+  async function runCalls(page) {
+    page.busy = true;
+    while (page === livePage && page.calls.length) {
+      const job = page.calls.shift();
+      const { el, quiet } = job;
+      let timer;
+      if (!quiet) {
+        root.toggleAttribute("data-loading", true);
+        // A quick answer does not flicker.
+        timer = setTimeout(showLoading, 120, job);
+        sendingForms++;
+        forgetPrefetched();
+      }
+      if (el) el.toggleAttribute("data-loading", true);
+      try {
+        await callServer(page, job);
+      } catch (e) {
+        console.error(e);
+        if (page === livePage && !quiet) {
+          undoCheck(el);
+          tellFailure();
+        }
+      }
+      if (!quiet) sendingForms--;
+      clearTimeout(timer);
+      hideLoading(job);
+      if (el) el.removeAttribute("data-loading");
+      page.known = Object.assign({}, page.values, ...page.calls.map((c) => c.set));
+      if (!visiting) root.removeAttribute("data-loading");
+    }
+    page.busy = false;
+  }
+
+  async function callServer(page, job) {
+    const { call, el, set, seen, quiet } = job;
+    const token = /(?:^|; )chy_csrf=([^;]*)/.exec(document.cookie);
+    const res = await fetch(location.pathname + location.search, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json", "x-chy-nav": "1", "x-chy-live": "1", "x-csrf-token": token ? token[1] : "" },
+      body: JSON.stringify({ state: page.state, set, call }),
+    });
+    const body = await res.text();
+    if (page !== livePage) return;
+    const target = res.headers.get("x-chy-location");
+    if (target) {
+      const next = new URL(target, res.url);
+      return next.origin === location.origin ? visit(next) : location.assign(next);
+    }
+    if (res.status === 401 || res.status === 419) {
+      // Logged out, or the page is too old: open it again with what was typed.
+      const typed = Object.assign(changes(), set);
+      await visit(new URL(location.href), { keep: true });
+      if (!livePage) return;
+      for (const input of inputs()) write(input, typed[model(input).name]);
+      if (!quiet) toast("This page was out of date and has been refreshed. Please try again.", "error");
+      return;
+    }
+    if (!res.ok) {
+      let message;
+      try {
+        message = JSON.parse(body).error.message;
+      } catch (_) {}
+      console.error(`${call ? call[0] : "The page"} failed: ${message || res.status}`);
+      if (quiet) return;
+      undoCheck(el);
+      return tellFailure(message || "Something went wrong. Please try again.");
+    }
+
+    const doc = parse(body);
+    const at = content(doc);
+    if (!at) return location.reload();
+    showToasts(doc);
+    const next = split(between(at.start, at.end));
+    if (!next.live) return location.reload();
+    const unsent = quiet ? changes() : {};
+    page.state = next.live.state;
+    page.values = JSON.parse(next.live.values);
+    const focused = document.activeElement;
+    const added = morphPage(next);
+    if (focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });
+    // Leave alone what the user typed while waiting.
+    for (const input of inputs()) {
+      const [now, { name }] = [raw(input), model(input)];
+      if ((seen.has(input) && seen.get(input) !== now) || name in unsent) continue;
+      write(input, page.values[name]);
+      for (const c of page.calls) if (c.seen.get(input) === now) c.seen.set(input, raw(input));
+    }
+    showHead(doc);
+    added.forEach(begin);
+    scan([document.body]);
+    added.forEach((part) => part.nodes.forEach((n) => n.nodeType === Node.ELEMENT_NODE && n.isConnected && updated(n)));
+    if (el instanceof HTMLFormElement) {
+      const failed = next.live.failed !== undefined;
+      if (failed) el.querySelector("[aria-invalid=true]")?.focus();
+      else el.closest("dialog[open]")?.close();
+    }
+  }
+
+  const undoCheck = (el) => el && isCheck(el) && !model(el) && (el.checked = el.defaultChecked);
+
+  // Bring the page to `next`. The layout only gets what the server changed.
+  function morphPage(next) {
+    const { start, end } = content(document);
+    const added = [];
+    const fresh = [];
+    const here = between(start, end);
+    if (mark && shown && shown.name === next.name && tend(here, [...shown.box.childNodes], [...next.box.childNodes], end.parentNode, added)) {
+      morphAll(mark.end.parentNode, mark.start.nextSibling, mark.end, next.inside, fresh);
+    } else {
+      const whole = document.importNode(next.box, true);
+      const place = marks(whole);
+      if (place) place.end.before(...next.inside);
+      morphAll(end.parentNode, start.nextSibling, end, [...whole.childNodes], fresh);
+      mark = marks(document.body);
+    }
+    shown = next;
+    touched.clear();
+    return [...added, { nodes: fresh, skip: () => false }];
+  }
+
+  // Change elements to those of `next`, keeping the ones that are in both,
+  // with their focus and listeners. `chy:key` or `id` say which is which in
+  // lists that change their order.
+  const keyOf = (n) => (n.nodeType === Node.ELEMENT_NODE && (n.getAttribute("chy:key") || n.id)) || null;
+  const alike = (a, b) => a.nodeName === b.nodeName && keyOf(a) === keyOf(b) && a.type === b.type;
+
+  function morphAll(parent, at, end, next, added) {
+    const keyed = new Map();
+    for (let n = at; n !== end; n = n.nextSibling) if (keyOf(n)) keyed.set(keyOf(n), n);
+    for (const node of next) {
+      const key = keyOf(node);
+      let old = null;
+      if (key) {
+        old = keyed.get(key);
+        keyed.delete(key);
+        if (old && !alike(old, node)) old = null;
+      } else {
+        for (old = at; old !== end && !alike(old, node); ) old = old.nextSibling;
+        if (old === end) old = null;
+      }
+      if (old) {
+        if (old === at) at = at.nextSibling;
+        else parent.insertBefore(old, at);
+        morph(old, node, added);
+      } else {
+        const copy = document.importNode(node, true);
+        parent.insertBefore(copy, at);
+        added.push(copy);
+      }
+    }
+    while (at !== end) {
+      const gone = at;
+      at = at.nextSibling;
+      gone.remove();
+    }
+  }
+
+  // What the user opened or chose is not in the HTML of the server.
+  const isChosen = (el, name) =>
+    (name === "open" && el.matches("details, dialog")) ||
+    (["aria-selected", "tabindex"].includes(name) && el.matches("[data-tab]")) ||
+    (name === "aria-pressed" && el.matches("[data-theme-toggle]")) ||
+    (name === "hidden" && el.id && document.querySelector(`[data-tab="#${CSS.escape(el.id)}"]`) !== null);
+
+  function morph(old, next, added) {
+    if (old.nodeType !== Node.ELEMENT_NODE) {
+      if (old.data !== next.data) old.data = next.data;
+      return;
+    }
+    if (old.hasAttribute("chy:ignore") || next.hasAttribute("chy:ignore") || old.matches("[data-keep][id]")) return;
+    const changed = (name) => old.getAttribute(name) !== next.getAttribute(name);
+    const [value, checked, chosen] = ["value", "checked", "selected"].map(changed);
+    const text = old instanceof HTMLTextAreaElement && old.defaultValue !== next.defaultValue;
+    for (const { name } of [...old.attributes]) if (!next.hasAttribute(name) && !isChosen(old, name)) old.removeAttribute(name);
+    for (const attr of next.attributes) if (changed(attr.name) && !isChosen(old, attr.name)) old.setAttributeNode(document.importNode(attr));
+    if (old instanceof HTMLTemplateElement) return void (old.innerHTML = next.innerHTML);
+    morphAll(old, old.firstChild, null, [...next.childNodes], added);
+    if (old instanceof HTMLInputElement) {
+      if (value && old.type !== "file") old.value = next.getAttribute("value") ?? "";
+      if (checked || old.hasAttribute("chy:click")) old.checked = next.hasAttribute("checked");
+    }
+    if (chosen && old instanceof HTMLOptionElement) old.selected = next.hasAttribute("selected");
+    if (text) old.value = next.defaultValue;
+  }
+
+  document.addEventListener("click", (event) => {
+    const el = event.target.closest && event.target.closest("[chy\\:click]");
+    if (!el || event.defaultPrevented) return;
+    if (!isCheck(el)) event.preventDefault();
+    const call = parseCall(el.getAttribute("chy:click"));
+    if (call) act(call, el, el instanceof HTMLButtonElement && el);
+  });
+
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (event.defaultPrevented || !form.hasAttribute("chy:submit")) return;
+    event.preventDefault();
+    const waiting = livePage && livePage.calls.some((c) => c.el === form);
+    const call = parseCall(form.getAttribute("chy:submit"));
+    if (call && !waiting && !form.hasAttribute("data-loading")) act(call, form, event.submitter);
+  });
+
+  let sendTyped;
+  document.addEventListener("input", (event) => {
+    const field = event.target;
+    const to = field instanceof Element && field.matches("input, select, textarea") && model(field);
+    if (!to || !to.live) return;
+    clearTimeout(sendTyped);
+    const isText = !isCheck(field) && !field.matches("select");
+    sendTyped = setTimeout(() => livePage && act(null), isText ? 250 : 0);
+  });
+
+  // ---- refreshing every few seconds ----
+
+  // `chy:poll="5s"`: on a live page `render` runs again, and on other pages
+  // the element is fetched again. Nothing is sent while the tab is hidden.
+  const polled = new WeakMap();
+  let polling = null;
+  function poll() {
+    if (document.hidden) return;
+    const now = Date.now();
+    let due = false;
+    for (const el of document.querySelectorAll("[chy\\:poll]")) {
+      const [, count, unit] = /^\s*(\d+)(s|m)\s*$/.exec(el.getAttribute("chy:poll")) || [];
+      if (!Number(count)) continue;
+      if (!polled.has(el)) polled.set(el, now);
+      // The timer is never exact.
+      if (now - polled.get(el) < count * (unit === "m" ? 60000 : 1000) - 100) continue;
+      polled.set(el, now);
+      due = true;
+      if (!livePage) refreshPart(el);
+    }
+    if (due && livePage && !livePage.busy) refreshLive();
+  }
+  document.addEventListener("visibilitychange", poll);
 
   // ---- forms ----
 
@@ -1161,7 +1532,7 @@
       const to = new URL(url, location.href);
       return to.origin === location.origin ? visit(to) : location.assign(to);
     },
-    refresh: () => visit(new URL(location.href), { keep: true }),
+    refresh: () => (livePage ? refreshLive() : visit(new URL(location.href), { keep: true })),
     toast,
     // For `dev.js`, which has brought the page to `doc` and put `nodes` in it.
     updated: (doc, nodes) => {
@@ -1170,10 +1541,13 @@
       bodyClass = doc.body.className;
       begin({ nodes, skip: () => false });
       nodes.filter((n) => n.nodeType === Node.ELEMENT_NODE && n.isConnected).forEach(updated);
+      // What was changed on the page is in its state.
+      if (livePage) refreshLive();
     },
   };
 
   // ---- start ----
+  openLive(shown && shown.live);
   startRust([document.body]);
   scan([document.body]);
   showToasts(document.body);

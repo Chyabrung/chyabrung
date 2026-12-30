@@ -98,7 +98,86 @@ async fn reloads(State(rooms): State<Rooms>) -> Sse {
     })
 }
 
+#[live]
+#[derive(Validate)]
+struct Board {
+    room: String,
+    count: i64,
+    #[validate(required, message = "Please enter a title")]
+    title: String,
+    search: String,
+    done: bool,
+}
+
+#[live]
+impl Board {
+    async fn mount(&mut self, Path(room): Path<String>) {
+        self.room = room;
+    }
+
+    async fn add(&mut self, n: i64) {
+        self.count += n;
+    }
+
+    async fn slow(&mut self) {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        self.count = 100;
+    }
+
+    async fn fail(&mut self) -> Result<()> {
+        self.count = 50;
+        Err(Error::conflict("Not this one"))
+    }
+
+    async fn leave(&self) -> Redirect {
+        Redirect::to(format!("/{}/todos", self.room))
+    }
+
+    async fn save(&mut self, State(rooms): State<Rooms>) -> Result<()> {
+        self.validate()?;
+        rooms.todos(&self.room);
+        rooms
+            .todos
+            .lock()
+            .unwrap()
+            .entry(self.room.clone())
+            .or_default()
+            .push(std::mem::take(&mut self.title));
+        live::refresh(&self.room);
+        Ok(())
+    }
+
+    async fn remove(&mut self, todo: String, State(rooms): State<Rooms>) {
+        rooms.todos(&self.room);
+        rooms
+            .todos
+            .lock()
+            .unwrap()
+            .entry(self.room.clone())
+            .or_default()
+            .retain(|t| *t != todo);
+    }
+
+    async fn render(&self, State(rooms): State<Rooms>) -> View {
+        let all = rooms.todos(&self.room);
+        let total = all.len();
+        let search = self.search.to_lowercase();
+        let todos: Vec<String> = all
+            .into_iter()
+            .filter(|t| t.to_lowercase().contains(&search))
+            .collect();
+        view("board", data! { todos, total })
+    }
+}
+
+async fn polled(Path(room): Path<String>, State(rooms): State<Rooms>) -> View {
+    let total = rooms.todos(&room).len();
+    view("polled", data! { room, total })
+}
+
 fn routes(route: &mut Route) {
+    route.live("/{room}/board", Board);
+    route.get("/{room}/polled", polled);
     route.get("/health", || async { "ok" });
     route.get("/reloads", reloads);
     route.get("/{room}/todos", todos);
