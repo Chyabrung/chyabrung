@@ -1,13 +1,14 @@
 <div align="center">
 
-# Chyabrung 🥁
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Chyabrung/chyabrung/raw/main/docs/assets/logo-dark.svg?sanitize=true"><img src="https://github.com/Chyabrung/chyabrung/raw/main/docs/assets/logo.svg?sanitize=true" alt="Chyabrung" width="480"></picture></h1>
 
 ### Build with rhythm. The fullstack web framework for Rust.
 
 [![Crates.io](https://img.shields.io/crates/v/chyabrung.svg)](https://crates.io/crates/chyabrung)
+[![Total downloads](https://img.shields.io/crates/d/chyabrung.svg?label=total%20downloads)](https://crates.io/crates/chyabrung)
 [![Docs.rs](https://img.shields.io/docsrs/chyabrung)](https://docs.rs/chyabrung)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
-[![MSRV](https://img.shields.io/badge/rust-1.80%2B-orange.svg)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/rust-1.94%2B-orange.svg)](https://www.rust-lang.org)
 
 </div>
 
@@ -35,8 +36,8 @@ To learn more, read the [documentation](https://github.com/Chyabrung/chyabrung/b
 
 - ⚡ **Fast.** A lean Tokio and Hyper core with HTTP/1.1 and HTTP/2. See the [benchmarks](https://github.com/Chyabrung/chyabrung/blob/main/docs/benchmarks.md).
 - 🧩 **Truly fullstack.** HTML views on the server, and `<script lang="rust">` for what runs in the browser.
-- 🗄️ **Batteries included.** ORM, migrations, authentication, validation, background jobs, mail, file storage and multi-tenancy out of the box.
-- 🛠️ **Productive.** The `chy` CLI creates projects from templates, hot-reloads during development and deploys to a server in one command.
+- 🗄️ **Batteries included.** ORM, migrations, authentication, validation, background jobs, mail, an HTTP client, file storage and multi-tenancy out of the box.
+- 🛠️ **Productive.** The `chy` CLI creates projects, hot-reloads during development and deploys to Docker, your own server, AWS or Cloudflare in one command, with health checks and rollback.
 - 🪶 **Pay for what you use.** Every heavy subsystem sits behind a Cargo feature, so your app only compiles what it needs.
 - 🔒 **Secure by default.** No unsafe code, Argon2id password hashing, CSRF protection and secure headers built in.
 

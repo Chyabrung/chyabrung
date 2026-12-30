@@ -1,6 +1,6 @@
 //! The [`Job`] trait and the [`Worker`] that runs jobs with retries.
 
-use crate::backend::Envelope;
+use crate::backend::{Envelope, QueueBackend};
 use crate::{now_ms, Queue};
 use chyabrung_core::{Error, Result, StateMap};
 use futures_util::future::BoxFuture;
@@ -70,6 +70,7 @@ pub struct Worker {
     state: StateMap,
     concurrency: usize,
     poll: Duration,
+    recover_after: Duration,
 }
 
 impl std::fmt::Debug for Worker {
@@ -89,6 +90,7 @@ impl Worker {
             state: StateMap::new(),
             concurrency: 4,
             poll: Duration::from_millis(500),
+            recover_after: Duration::from_secs(120),
         }
     }
 
@@ -129,9 +131,17 @@ impl Worker {
         self
     }
 
+    /// How long after a worker crashes its jobs are given to another worker
+    /// (default 2 minutes). Jobs may run longer than this: a running job is
+    /// renewed four times in this period. Use the same value on every worker.
+    pub fn recover_after(mut self, d: Duration) -> Self {
+        self.recover_after = d;
+        self
+    }
+
     async fn next(&self) -> Result<Option<Envelope>> {
         for q in &self.queues {
-            if let Some(j) = self.queue.backend.pop(q).await? {
+            if let Some(j) = self.queue.backend.pop(q, self.recover_after).await? {
                 return Ok(Some(j));
             }
         }
@@ -157,15 +167,17 @@ impl Worker {
     async fn process(&self, mut job: Envelope, state: Arc<StateMap>) {
         let backend = self.queue.backend.clone();
         let Some(reg) = self.handlers.get(&job.name) else {
-            job.last_error = Some(format!("No handler registered for job `{}`", job.name));
-            tracing::error!("{}", job.last_error.as_deref().unwrap_or_default());
-            let _ = backend.fail(job).await;
-            return;
+            let message = format!("No handler registered for job `{}`", job.name);
+            return give_up(&*backend, job, &message).await;
         };
-        job.attempts += 1;
+        if job.attempts > job.max_attempts {
+            return give_up(&*backend, job, "The worker stopped before the job finished").await;
+        }
         let ctx = JobContext { state, attempt: job.attempts, job_id: job.id.clone() };
         let fut = (reg.handler)(job.payload.clone(), ctx);
+        let reservation = Reservation::keep(backend.clone(), job.clone(), self.recover_after / 4);
         let outcome = AssertUnwindSafe(fut).catch_unwind().await;
+        job.reserved_at = reservation.stop().await.unwrap_or(job.reserved_at);
         let result = match outcome {
             Ok(r) => r,
             Err(_) => Err(Error::internal("job panicked")),
@@ -178,15 +190,17 @@ impl Worker {
                 }
             }
             Err(e) => {
-                job.last_error = Some(e.message().to_string());
                 if job.attempts < job.max_attempts {
+                    job.last_error = Some(e.message().to_string());
                     let delay = (reg.backoff)(job.attempts);
                     job.available_at = now_ms() + delay.as_millis() as u64;
                     tracing::warn!(job = %job.name, id = %job.id, attempt = job.attempts, "job failed, retrying in {:?}: {}", delay, e.message());
-                    let _ = backend.retry(job).await;
+                    let id = job.id.clone();
+                    if let Err(e) = backend.release(job).await {
+                        tracing::error!("failed to requeue job {id}: {e}");
+                    }
                 } else {
-                    tracing::error!(job = %job.name, id = %job.id, "job failed permanently: {}", e.message());
-                    let _ = backend.fail(job).await;
+                    give_up(&*backend, job, e.message()).await;
                 }
             }
         }
@@ -203,9 +217,18 @@ impl Worker {
                 p = sem.clone().acquire_owned() => match p { Ok(p) => p, Err(_) => break },
                 _ = &mut shutdown => break,
             };
-            let next = tokio::select! {
-                n = this.next() => n,
-                _ = &mut shutdown => break,
+            // Never stop halfway: a job that was just taken would be lost
+            // until its reservation ends.
+            let mut stopping = false;
+            let next = {
+                let mut next = std::pin::pin!(this.next());
+                tokio::select! {
+                    n = &mut next => n,
+                    _ = &mut shutdown => {
+                        stopping = true;
+                        next.await
+                    }
+                }
             };
             match next {
                 Ok(Some(job)) => {
@@ -216,6 +239,7 @@ impl Worker {
                         drop(permit);
                     });
                 }
+                Ok(None) if stopping => drop(permit),
                 Ok(None) => {
                     drop(permit);
                     tokio::select! {
@@ -229,8 +253,60 @@ impl Worker {
                     tokio::time::sleep(this.poll * 4).await;
                 }
             }
+            if stopping {
+                break;
+            }
         }
         tracing::info!("worker stopping; waiting for running jobs");
         let _ = sem.acquire_many(this.concurrency as u32).await;
+    }
+}
+
+/// Move a job to the failed list.
+async fn give_up(backend: &dyn QueueBackend, mut job: Envelope, message: &str) {
+    tracing::error!(job = %job.name, id = %job.id, "job failed permanently: {message}");
+    job.last_error = Some(message.to_string());
+    job.failed_at = Some(now_ms());
+    let id = job.id.clone();
+    if let Err(e) = backend.fail(job).await {
+        tracing::error!("failed to store failed job {id}: {e}");
+    }
+}
+
+/// Keeps a job reserved while it runs, from a task of its own so that a busy
+/// job doesn't hold it up. Dropping it ends the renewals.
+struct Reservation {
+    stop: tokio::sync::oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<u64>,
+}
+
+impl Reservation {
+    fn keep(backend: Arc<dyn QueueBackend>, mut job: Envelope, every: Duration) -> Self {
+        let (stop, mut stopped) = tokio::sync::oneshot::channel();
+        let every = every.max(Duration::from_millis(1));
+        let task = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = &mut stopped => break,
+                    _ = tokio::time::sleep(every) => {},
+                }
+                match backend.extend(&mut job).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        tracing::warn!(job = %job.name, id = %job.id, "another worker took over this job while it was running");
+                        break;
+                    }
+                    Err(e) => tracing::warn!(job = %job.name, id = %job.id, "could not renew the job's reservation: {e}"),
+                }
+            }
+            job.reserved_at
+        });
+        Self { stop, task }
+    }
+
+    /// Stop renewing and return the last `reserved_at`.
+    async fn stop(self) -> Option<u64> {
+        let _ = self.stop.send(());
+        self.task.await.ok()
     }
 }

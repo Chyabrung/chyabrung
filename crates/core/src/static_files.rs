@@ -1,16 +1,23 @@
-//! Static file serving with ETag / Last-Modified caching and traversal protection.
+//! Static files: compressed, cached by browsers, and safe from path traversal.
+//!
+//! Pages link to `/assets/app.css?v=1f0c...`: [`version_links`] adds the
+//! fingerprint of the file to the links in every view, so browsers keep a file
+//! for a year and still get a changed one at once.
 
 use crate::body::Body;
 use crate::error::Error;
+use crate::extract::state::{current_app, AppContext};
 use crate::handler::Endpoint;
+use crate::optimize::{self, compressible, fingerprint, has_version, Effort, Encoding};
 use crate::request::{PathParams, Request};
 use crate::response::{IntoResponse, Response};
 use crate::router::{join_path, Router};
 use bytes::Bytes;
 use http::{header, HeaderValue, Method, StatusCode};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
 
 pub(crate) fn register(router: Router, prefix: &str, dir: PathBuf) -> Router {
@@ -31,7 +38,16 @@ fn endpoint(dir: Arc<PathBuf>) -> Endpoint {
                 .and_then(|p| p.get("chy_static_path"))
                 .unwrap_or("")
                 .to_string();
-            serve_file(&dir, &rel, req.headers()).await
+            let version = req.uri().query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("v="))).map(str::to_owned);
+            let mut res = serve_file(&dir, &rel, req.headers()).await;
+            if let Some(asked) = version.filter(|_| res.status().is_success() || res.status() == StatusCode::NOT_MODIFIED) {
+                let same = safe_join(&dir, &rel).and_then(|path| version_of(&path)).is_some_and(|v| v == asked);
+                // After a deploy an old page can ask for the new file (or the
+                // other way around): that answer must not be kept.
+                let cache = if same { "public, max-age=31536000, immutable" } else { "no-cache" };
+                res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+            }
+            res
         })
     })
 }
@@ -64,8 +80,13 @@ pub fn is_active_extension(ext: &str) -> bool {
 
 /// Whether a request path touches a hidden file or folder (`.env`, `.git/`...).
 /// `.well-known/` stays reachable for ACME challenges and `security.txt`.
-fn is_hidden(rel: &str) -> bool {
+pub(crate) fn is_hidden(rel: &str) -> bool {
     rel.split('/').any(|seg| seg.starts_with('.') && seg != "." && seg != ".well-known")
+}
+
+/// The `Content-Type` of a file, from its name.
+pub fn content_type(path: &Path) -> mime_guess::Mime {
+    mime_guess::from_path(path).first_or_octet_stream()
 }
 
 /// Serve a single file from `root` (used by the router and by SSG output).
@@ -90,33 +111,44 @@ pub async fn serve_file(root: &Path, rel: &str, headers: &http::HeaderMap) -> Re
     }
     let mtime = meta.modified().ok();
     let secs = mtime.and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-    let etag = format!("\"{:x}-{:x}\"", meta.len(), secs);
-    let not_modified = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.split(',').any(|t| t.trim() == etag || t.trim() == "*"))
-        .unwrap_or(false)
+    // Weak (`W/`): the compressed and the plain file share it.
+    let etag = format!("W/\"{:x}-{:x}\"", meta.len(), secs);
+    let not_modified = has_version(headers, &etag)
         || match (headers.get(header::IF_MODIFIED_SINCE).and_then(|v| v.to_str().ok()), mtime) {
             (Some(since), Some(m)) if !headers.contains_key(header::IF_NONE_MATCH) => httpdate::parse_http_date(since)
                 .map(|s| m.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs()) <= s.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs()))
                 .unwrap_or(false),
             _ => false,
         };
+    let mime = content_type(&path);
+    let enabled = current_app().is_none_or(|app| app.settings.compression);
+    let can_compress = enabled && meta.len() >= optimize::MIN_SIZE as u64 && compressible(mime.as_ref());
+    let mut small = None;
+    if let Some(encoding) = Encoding::accepted(headers).filter(|_| can_compress && !not_modified && !headers.contains_key(header::RANGE)) {
+        small = compressed(&path, &meta, encoding).await.map(|bytes| (encoding, bytes));
+    }
+    let length = small.as_ref().map_or(meta.len(), |(_, bytes)| bytes.len() as u64);
     let mut res = if not_modified {
         StatusCode::NOT_MODIFIED.into_response()
+    } else if let Some((encoding, bytes)) = small {
+        let mut res = Response::new(Body::from(bytes));
+        res.headers_mut().insert(header::CONTENT_ENCODING, HeaderValue::from_static(encoding.name()));
+        res
     } else {
         match tokio::fs::File::open(&path).await {
             Ok(file) => Response::new(file_body(file)),
             Err(_) => return Error::not_found("File not found").into_response(),
         }
     };
-    let mime = mime_guess::from_path(&path).first_or_octet_stream();
     let h = res.headers_mut();
+    if can_compress {
+        optimize::vary_on_encoding(h);
+    }
     if let Ok(v) = HeaderValue::from_str(mime.as_ref()) {
         h.insert(header::CONTENT_TYPE, v);
     }
     if !not_modified {
-        h.insert(header::CONTENT_LENGTH, HeaderValue::from(meta.len()));
+        h.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
     }
     if let Ok(v) = HeaderValue::from_str(&etag) {
         h.insert(header::ETAG, v);
@@ -135,10 +167,216 @@ pub async fn serve_file(root: &Path, rel: &str, headers: &http::HeaderMap) -> Re
     if matches!(ext.as_str(), "svg" | "svgz" | "xml" | "xsl" | "xslt") {
         h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
     }
-    res
+    with_range(res, &path, headers).await
 }
 
-fn file_body(file: tokio::fs::File) -> Body {
+/// Send only the part of the file the browser asks for (`Range: bytes=0-499`),
+/// which is how videos seek and downloads resume. `res` is the answer with the
+/// whole file at `path`; without a range, or with several, it stays that way.
+pub async fn with_range(mut res: Response, path: &Path, headers: &http::HeaderMap) -> Response {
+    if res.status() != StatusCode::OK || res.headers().contains_key(header::CONTENT_ENCODING) {
+        return res;
+    }
+    res.headers_mut().insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) else { return res };
+    // The file changed since the browser got its first part: send all of it.
+    if headers.get(header::IF_RANGE).is_some_and(|since| Some(since) != res.headers().get(header::LAST_MODIFIED)) {
+        return res;
+    }
+    let Ok(mut file) = tokio::fs::File::open(path).await else { return res };
+    let Ok(size) = file.metadata().await.map(|m| m.len()) else { return res };
+    match parse_range(range, size) {
+        None => res,
+        Some(Err(())) => {
+            *res.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
+            *res.body_mut() = Body::empty();
+            res.headers_mut().insert(header::CONTENT_LENGTH, HeaderValue::from(0));
+            if let Ok(v) = HeaderValue::from_str(&format!("bytes */{size}")) {
+                res.headers_mut().insert(header::CONTENT_RANGE, v);
+            }
+            res
+        }
+        Some(Ok((first, last))) => {
+            use tokio::io::AsyncSeekExt;
+            if file.seek(std::io::SeekFrom::Start(first)).await.is_err() {
+                return res;
+            }
+            *res.status_mut() = StatusCode::PARTIAL_CONTENT;
+            *res.body_mut() = file_body(file.take(last - first + 1));
+            res.headers_mut().insert(header::CONTENT_LENGTH, HeaderValue::from(last - first + 1));
+            if let Ok(v) = HeaderValue::from_str(&format!("bytes {first}-{last}/{size}")) {
+                res.headers_mut().insert(header::CONTENT_RANGE, v);
+            }
+            res
+        }
+    }
+}
+
+/// The first and last byte asked for. `None`: not one plain range, so it is
+/// ignored. `Err`: nothing of it is in the file.
+fn parse_range(range: &str, size: u64) -> Option<Result<(u64, u64), ()>> {
+    let (first, last) = range.trim().strip_prefix("bytes=")?.trim().split_once('-')?;
+    let end = size.saturating_sub(1);
+    if first.is_empty() {
+        let n: u64 = last.parse().ok()?;
+        return Some(if n == 0 || size == 0 { Err(()) } else { Ok((size.saturating_sub(n), end)) });
+    }
+    let first: u64 = first.parse().ok()?;
+    let last: u64 = if last.is_empty() { u64::MAX } else { last.parse().ok()? };
+    if last < first {
+        return None;
+    }
+    Some(if first >= size { Err(()) } else { Ok((first, last.min(end))) })
+}
+
+// ---- versions and compressed copies ---------------------------------------------
+
+/// Larger files are streamed as they are, unless `chy build` compressed them.
+const MAX_COMPRESS: u64 = 8 * 1024 * 1024;
+/// Larger files get no version in links.
+const MAX_VERSION: u64 = 16 * 1024 * 1024;
+/// The most compressed bytes kept in memory.
+const MAX_KEPT: usize = 32 * 1024 * 1024;
+/// The most files remembered.
+const MAX_FILES: usize = 10_000;
+
+type Stamp = (u64, Option<SystemTime>);
+
+/// What is known about a file until it changes.
+struct Known {
+    stamp: Stamp,
+    version: String,
+    /// `None` when compressing it did not help.
+    compressed: HashMap<Encoding, Option<Bytes>>,
+}
+
+#[derive(Default)]
+struct Files {
+    known: HashMap<PathBuf, Known>,
+    kept: usize,
+}
+
+fn files() -> MutexGuard<'static, Files> {
+    static FILES: OnceLock<Mutex<Files>> = OnceLock::new();
+    FILES.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn stamp(meta: &std::fs::Metadata) -> Stamp {
+    (meta.len(), meta.modified().ok())
+}
+
+impl Files {
+    fn get(&self, path: &Path, stamp: Stamp) -> Option<&Known> {
+        self.known.get(path).filter(|k| k.stamp == stamp)
+    }
+
+    fn forget(&mut self, path: &Path) {
+        if let Some(old) = self.known.remove(path) {
+            self.kept -= old.compressed.values().flatten().map(Bytes::len).sum::<usize>();
+        }
+    }
+
+    fn learn(&mut self, path: &Path, stamp: Stamp, version: &str) {
+        if self.get(path, stamp).is_some() {
+            return;
+        }
+        self.forget(path);
+        if self.known.len() >= MAX_FILES {
+            *self = Self::default();
+        }
+        self.known.insert(path.to_path_buf(), Known { stamp, version: version.to_string(), compressed: HashMap::new() });
+    }
+
+    fn keep(&mut self, path: &Path, stamp: Stamp, encoding: Encoding, bytes: Option<Bytes>) {
+        let size = bytes.as_ref().map_or(0, Bytes::len);
+        if self.kept + size > MAX_KEPT {
+            return;
+        }
+        let Some(known) = self.known.get_mut(path).filter(|k| k.stamp == stamp) else { return };
+        if let std::collections::hash_map::Entry::Vacant(slot) = known.compressed.entry(encoding) {
+            slot.insert(bytes);
+            self.kept += size;
+        }
+    }
+}
+
+/// The fingerprint of a file, read again only after it changed.
+fn version_of(path: &Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= MAX_VERSION)?;
+    let stamp = stamp(&meta);
+    if let Some(known) = files().get(path, stamp) {
+        return Some(known.version.clone());
+    }
+    let version = fingerprint(&std::fs::read(path).ok()?);
+    files().learn(path, stamp, &version);
+    Some(version)
+}
+
+/// The compressed file: from memory, from `chy build`, or made now.
+async fn compressed(path: &Path, meta: &std::fs::Metadata, encoding: Encoding) -> Option<Bytes> {
+    let stamp = stamp(meta);
+    if let Some(done) = files().get(path, stamp).and_then(|k| k.compressed.get(&encoding)) {
+        return done.clone();
+    }
+    if meta.len() > MAX_VERSION {
+        return None;
+    }
+    let plain = Bytes::from(tokio::fs::read(path).await.ok()?);
+    let version = fingerprint(&plain);
+    let built = Path::new(optimize::COMPRESSED_DIR).join(format!("{version}.{}", encoding.name()));
+    let small = match tokio::fs::read(built).await {
+        Ok(bytes) => bytes,
+        Err(_) if plain.len() as u64 > MAX_COMPRESS => return None,
+        Err(_) => encoding.compress_async(plain.clone(), Effort::Good).await.ok()?,
+    };
+    let small = (small.len() < plain.len()).then(|| Bytes::from(small));
+    let mut files = files();
+    files.learn(path, stamp, &version);
+    files.keep(path, stamp, encoding, small.clone());
+    small
+}
+
+/// The file that the app's `static_files` serve at `url`.
+pub(crate) fn file_at(app: &AppContext, url: &str) -> Option<PathBuf> {
+    if is_hidden(url) {
+        return None;
+    }
+    app.static_dirs
+        .iter()
+        .filter_map(|(prefix, dir)| {
+            let rest = url.strip_prefix(prefix.trim_end_matches('/'))?;
+            rest.starts_with('/').then_some((prefix.len(), dir, rest))
+        })
+        .max_by_key(|(length, ..)| *length)
+        .and_then(|(_, dir, rest)| safe_join(dir, rest))
+}
+
+/// Add `?v=<fingerprint>` to the links to stylesheets, scripts and images.
+/// Fonts are left alone: stylesheets load them without a version, and the
+/// browser would download them twice.
+pub(crate) fn version_links(html: String) -> String {
+    static LINK: OnceLock<regex::Regex> = OnceLock::new();
+    let Some(app) = current_app().filter(|a| !a.static_dirs.is_empty()) else { return html };
+    let link = LINK.get_or_init(|| {
+        regex::Regex::new(r#"(?i)<(?:link|script|img)\b[^<>]*?\s(?:href|src)=["'](/[^"'?#<>\s]+\.(?:css|js|png|jpe?g|webp|avif|gif|svg|ico))["']"#).expect("valid pattern")
+    });
+    let mut out = String::with_capacity(html.len() + 64);
+    let mut done = 0;
+    for found in link.captures_iter(&html) {
+        let Some(url) = found.get(1) else { continue };
+        let name = percent_encoding::percent_decode_str(url.as_str()).decode_utf8_lossy();
+        if let Some(version) = file_at(&app, &name).and_then(|path| version_of(&path)) {
+            out.push_str(&html[done..url.end()]);
+            out.push_str("?v=");
+            out.push_str(&version);
+            done = url.end();
+        }
+    }
+    out.push_str(&html[done..]);
+    out
+}
+
+fn file_body(file: impl tokio::io::AsyncRead + Send + Unpin + 'static) -> Body {
     let stream = futures_util::stream::unfold(Some(file), |state| async move {
         let mut file = state?;
         let mut buf = vec![0u8; 64 * 1024];
@@ -165,6 +403,20 @@ mod tests {
         assert!(safe_join(root, "a/../../x").is_none());
         assert!(safe_join(root, "..\\x").is_none());
         assert!(safe_join(root, "css/app.css").is_some());
+    }
+
+    #[test]
+    fn ranges() {
+        assert_eq!(parse_range("bytes=0-4", 10), Some(Ok((0, 4))));
+        assert_eq!(parse_range("bytes=5-", 10), Some(Ok((5, 9))));
+        assert_eq!(parse_range("bytes=-3", 10), Some(Ok((7, 9))));
+        assert_eq!(parse_range("bytes=-99", 10), Some(Ok((0, 9))));
+        assert_eq!(parse_range("bytes=8-99", 10), Some(Ok((8, 9))));
+        assert_eq!(parse_range("bytes=10-", 10), Some(Err(())));
+        assert_eq!(parse_range("bytes=-1", 0), Some(Err(())));
+        for ignored in ["bytes=4-2", "bytes=0-1,3-4", "items=0-1", "bytes=a-b", "bytes=-"] {
+            assert_eq!(parse_range(ignored, 10), None, "{ignored}");
+        }
     }
 
     #[test]

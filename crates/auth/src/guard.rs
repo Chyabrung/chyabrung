@@ -12,7 +12,7 @@
 //! });
 //! ```
 
-use crate::identity::{Identity, Roles};
+use crate::identity::{Identity, Roles, TokenGrant};
 use crate::jwt::Jwt;
 use crate::session::FromSession;
 use chyabrung_core::extract::app_context;
@@ -27,7 +27,10 @@ use std::sync::Arc;
 pub struct Authenticate {
     jwt: Option<Jwt>,
     cookie: Option<String>,
+    tokens: Option<TokenCheck>,
 }
+
+type TokenCheck = Arc<dyn Fn(String) -> BoxFuture<'static, Result<(Identity, TokenGrant), Error>> + Send + Sync>;
 
 /// Create the [`Authenticate`] middleware.
 pub fn authenticate() -> Authenticate {
@@ -46,18 +49,75 @@ impl Authenticate {
         self.cookie = Some(name.into());
         self
     }
+    /// Accept API tokens users made themselves: `Authorization: Bearer chy_...`.
+    /// `identity` turns your user into an [`Identity`]; the user is loaded for
+    /// each request, so a changed role counts at once.
+    ///
+    /// ```ignore
+    /// authenticate().jwt(jwt).api_tokens(User::identity)
+    /// ```
+    #[cfg(feature = "db")]
+    pub fn api_tokens<U: chyabrung_db::Model>(mut self, identity: impl Fn(&U) -> Identity + Send + Sync + 'static) -> Self {
+        let identity = Arc::new(identity);
+        self.tokens = Some(Arc::new(move |token| {
+            let identity = identity.clone();
+            Box::pin(async move {
+                let (user, grant) = crate::api_tokens::verify::<U>(&token).await?;
+                Ok((identity(&user), grant))
+            })
+        }));
+        self
+    }
+
+    /// Whether this Bearer token is an API token and not a JWT.
+    fn token_check(&self, bearer: &str) -> Option<TokenCheck> {
+        let check = self.tokens.as_ref()?;
+        (self.jwt.is_none() || bearer.starts_with(TOKEN_PREFIX)).then(|| check.clone())
+    }
+}
+
+/// What every API token starts with. It tells them from JWTs.
+pub(crate) const TOKEN_PREFIX: &str = "chy_";
+
+/// Give the identity its roles' permissions and show it to the views.
+fn admit(req: &mut Request, token: Option<TokenGrant>) {
+    let roles = app_context(req.extensions()).and_then(|c| c.state().get::<Roles>()).cloned();
+    if let Some(id) = req.extensions_mut().get_mut::<Identity>() {
+        if let Some(roles) = roles {
+            roles.expand(id);
+        }
+        if let Some(token) = token {
+            id.limit(token);
+        }
+    }
+    if let Some(id) = req.extensions().get::<Identity>() {
+        chyabrung_core::view::share("auth", id);
+    }
 }
 
 impl Middleware for Authenticate {
     fn handle(&self, mut req: Request, next: Next) -> BoxFuture<'static, Response> {
+        let bearer = req
+            .header("authorization")
+            .and_then(|h| h.get(..7).filter(|p| p.eq_ignore_ascii_case("bearer ")).map(|_| &h[7..]))
+            .map(|token| token.trim().to_owned());
+        if let Some((token, check)) = bearer.as_ref().and_then(|t| Some((t.clone(), self.token_check(t)?))) {
+            return Box::pin(async move {
+                match check(token).await {
+                    Ok((identity, grant)) => {
+                        req.extensions_mut().insert(identity);
+                        req.extensions_mut().remove::<FromSession>();
+                        admit(&mut req, Some(grant));
+                        next(req).await
+                    }
+                    Err(e) => e.into_response(),
+                }
+            });
+        }
         if let Some(jwt) = &self.jwt {
-            let bearer = req
-                .header("authorization")
-                .and_then(|h| h.get(..7).filter(|p| p.eq_ignore_ascii_case("bearer ")).map(|_| &h[7..]))
-                .map(str::to_owned);
             if let Some(token) = bearer {
                 // A bad Bearer token is the client's mistake: tell it with a 401.
-                match jwt.verify::<Identity>(token.trim()) {
+                match jwt.verify::<Identity>(&token) {
                     Ok(id) => {
                         req.extensions_mut().insert(id);
                         req.extensions_mut().remove::<FromSession>();
@@ -77,13 +137,7 @@ impl Middleware for Authenticate {
                 }
             }
         }
-        let roles = app_context(req.extensions()).and_then(|c| c.state().get::<Roles>()).cloned();
-        if let (Some(roles), Some(id)) = (roles, req.extensions_mut().get_mut::<Identity>()) {
-            roles.expand(id);
-        }
-        if let Some(id) = req.extensions().get::<Identity>() {
-            chyabrung_core::view::share("auth", id);
-        }
+        admit(&mut req, None);
         next(req)
     }
 }
@@ -127,6 +181,15 @@ impl Middleware for Guard {
 /// Require an authenticated identity.
 pub fn require_auth() -> Guard {
     Guard { check: Arc::new(|_| Ok(())), login_redirect: None }
+}
+
+/// Require a user who logged in themselves, not with an API token. For pages
+/// and routes that change the account, like the ones that make API tokens.
+pub fn require_login() -> Guard {
+    Guard {
+        check: Arc::new(|id| if id.token.is_none() { Ok(()) } else { Err(Error::forbidden("Log in to do this; an API token is not enough")) }),
+        login_redirect: None,
+    }
 }
 
 /// Require a role.

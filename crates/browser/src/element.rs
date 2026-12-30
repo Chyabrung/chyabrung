@@ -241,7 +241,8 @@ impl Element {
     /// Run `f` on any event: `field.on("keydown", |e| log(e.key()))`.
     pub fn on(&self, event: &str, mut f: impl FnMut(Event) + 'static) {
         let Some(e) = &self.0 else { return };
-        let handler = Closure::<dyn FnMut(web_sys::Event)>::new(move |raw| f(Event(raw)));
+        let scope = crate::scope::Scope::current();
+        let handler = Closure::<dyn FnMut(web_sys::Event)>::new(move |raw| scope.enter(|| f(Event(raw))));
         let _ = e.add_event_listener_with_callback(event, handler.as_ref().unchecked_ref());
         handler.forget();
     }

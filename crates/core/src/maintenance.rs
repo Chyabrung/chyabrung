@@ -21,6 +21,7 @@
 //! The check runs after global middleware (so `authenticate()` has already
 //! identified the user) and the file is re-read at most once per second.
 
+use crate::middleware::rate_limit::{proxy_client_ip, TrustedProxy};
 use crate::body::Body;
 use crate::dev_page::escape;
 use crate::handler::Endpoint;
@@ -129,11 +130,12 @@ impl Maintenance {
     /// when the connection comes from a trusted proxy.
     fn client_ip(&self, req: &Request) -> Option<std::net::IpAddr> {
         let direct = req.client_ip();
-        let via_proxy = self.trust_proxy || direct.is_some_and(|ip| ip.is_loopback());
-        if via_proxy {
-            if let Some(ip) = crate::middleware::rate_limit::proxy_client_ip(req.headers()).and_then(|s| s.parse().ok()) {
-                return Some(ip);
-            }
+        let proxy = match TrustedProxy::from_env() {
+            TrustedProxy::None if self.trust_proxy || direct.is_some_and(|ip| ip.is_loopback()) => TrustedProxy::Any,
+            proxy => proxy,
+        };
+        if let Some(ip) = proxy_client_ip(req.headers(), proxy).and_then(|s| s.parse().ok()) {
+            return Some(ip);
         }
         direct
     }

@@ -57,10 +57,11 @@ pub fn db_err(e: sqlx::Error) -> Error {
     match &e {
         sqlx::Error::RowNotFound => Error::not_found("Record not found"),
         sqlx::Error::Database(d) if d.is_unique_violation() => {
-            Error::conflict(format!("A record with this value already exists: {}", d.message()))
+            // The database's own message names tables, columns and values.
+            Error::conflict("A record with this value already exists").with_source(e)
         }
         sqlx::Error::Database(d) if d.is_foreign_key_violation() => {
-            Error::conflict(format!("Related record constraint failed: {}", d.message()))
+            Error::conflict("This is still used by, or refers to, another record that is missing").with_source(e)
         }
         sqlx::Error::PoolTimedOut => Error::unavailable("Database connection pool timed out").with_source(e),
         _ => Error::internal(format!("Database error: {e}")).with_source(e),
@@ -200,7 +201,7 @@ impl NativeResult for sqlx::postgres::PgQueryResult {
 #[cfg(feature = "mysql")]
 impl NativeResult for sqlx::mysql::MySqlQueryResult {
     fn into_exec(self) -> ExecResult {
-        ExecResult { rows_affected: self.rows_affected(), last_insert_id: i64::try_from(self.last_insert_id()).ok() }
+        ExecResult { rows_affected: self.rows_affected(), last_insert_id: Some(self.last_insert_id() as i64) }
     }
 }
 
@@ -378,12 +379,20 @@ impl NativeRow for sqlx::mysql::MySqlRow {
     }
 }
 
-fn log_query(log: bool, sql: &str, binds: &[Value], started: Instant) {
+fn log_query(log: bool, sql: &str, binds: &[Value], rows: usize, started: Instant) {
     let ms = started.elapsed().as_secs_f64() * 1000.0;
-    if log {
+    if log && chyabrung_core::config::is_local() {
         tracing::debug!(target: "chyabrung::sql", sql, binds = ?binds, ms);
+    } else if log {
+        // Values can be password hashes, tokens or personal data.
+        tracing::debug!(target: "chyabrung::sql", sql, binds = binds.len(), ms);
     }
-    chyabrung_core::debug::record_query(sql, ms);
+    chyabrung_core::debug::record_query(|| {
+        use std::hash::{Hash, Hasher};
+        let mut values = std::collections::hash_map::DefaultHasher::new();
+        format!("{binds:?}").hash(&mut values);
+        chyabrung_core::debug::QueryRecord::new(sql, values.finish(), rows, ms)
+    });
 }
 
 impl Executor {
@@ -392,7 +401,7 @@ impl Executor {
         let r = on_executor!(self, e => {
             bind_all!(sqlx::query::<Driver>(sqlx::AssertSqlSafe(sql.to_owned())), binds).execute(e).await.map(NativeResult::into_exec).map_err(db_err)
         });
-        log_query(log, sql, binds, started);
+        log_query(log, sql, binds, r.as_ref().map_or(0, |r: &ExecResult| r.rows_affected as usize), started);
         r
     }
 
@@ -405,7 +414,7 @@ impl Executor {
                 .map(|rows| rows.iter().map(NativeRow::convert).collect::<Vec<Row>>())
                 .map_err(db_err)
         });
-        log_query(log, sql, binds, started);
+        log_query(log, sql, binds, r.as_ref().map_or(0, Vec::len), started);
         r
     }
 
@@ -481,6 +490,38 @@ macro_rules! pool_options {
     }};
 }
 
+/// Create the database of `url` when its server runs on this computer and does
+/// not have it yet. Other connection problems are left for [`Db::connect`].
+#[cfg(feature = "postgres")]
+async fn create_local_pg_database(url: &str) -> Result<()> {
+    use sqlx::{postgres::PgConnectOptions, ConnectOptions, Connection};
+    if Dialect::from_url(url) != Some(Dialect::Postgres) {
+        return Ok(());
+    }
+    let Ok(options) = url.parse::<PgConnectOptions>() else { return Ok(()) };
+    if !matches!(options.get_host(), "localhost" | "127.0.0.1" | "::1" | "[::1]") {
+        return Ok(());
+    }
+    let Some(name) = options.get_database().map(str::to_owned) else { return Ok(()) };
+    match options.connect().await {
+        Ok(conn) => {
+            let _ = conn.close().await;
+            return Ok(());
+        }
+        // 3D000: the database does not exist.
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("3D000") => {}
+        Err(_) => return Ok(()),
+    }
+    let fail = |e: sqlx::Error| Error::unavailable(format!("Could not create the database `{name}`: {e}")).with_source(e);
+    let mut conn = options.clone().database("postgres").connect().await.map_err(fail)?;
+    let sql = format!("CREATE DATABASE \"{}\"", name.replace('"', "\"\""));
+    let created = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut conn).await;
+    let _ = conn.close().await;
+    created.map_err(fail)?;
+    tracing::info!("created the database `{name}`");
+    Ok(())
+}
+
 impl Db {
     /// Connect to a database URL (`postgres://`, `mysql://`, `sqlite://`).
     pub async fn connect(url: &str) -> Result<Db> {
@@ -507,7 +548,7 @@ impl Db {
         let fail = |e: sqlx::Error| {
             let hint = match dialect {
                 Dialect::Sqlite => " (is the directory writable?)",
-                Dialect::Postgres | Dialect::MySql => " (is the server running and are the credentials right?)",
+                Dialect::Postgres | Dialect::MySql => " (is the server running, and are the DB_* settings in .env right?)",
             };
             Error::unavailable(format!("Could not connect to {}: {e}{hint}", redact(url))).with_source(e)
         };
@@ -563,8 +604,15 @@ impl Db {
     ///
     /// The first database connected this way also becomes the
     /// [global default](Db::current), so models work without `&db`.
+    ///
+    /// In development, a PostgreSQL database that does not exist yet on this
+    /// computer is created.
     pub async fn try_connect_env() -> Result<Db> {
         let url = chyabrung_core::config::database_url().map_err(Error::internal)?;
+        #[cfg(feature = "postgres")]
+        if *chyabrung_core::config::environment() == chyabrung_core::config::Environment::Development {
+            create_local_pg_database(&url).await?;
+        }
         let db = Self::connect(&url).await?;
         Self::set_global_if_unset(&db);
         Ok(db)
@@ -597,12 +645,25 @@ impl Db {
     /// Make `db` the global default (see [`Db::current`]).
     pub fn set_global(db: Db) {
         *GLOBAL_DB.write().unwrap_or_else(|e| e.into_inner()) = Some(db);
+        Self::register_health_check();
+    }
+
+    /// Report the global database in the app's health check.
+    fn register_health_check() {
+        chyabrung_core::health::register("database", || async {
+            let db = GLOBAL_DB.read().unwrap_or_else(|e| e.into_inner()).clone();
+            match db {
+                Some(db) => db.execute("SELECT 1", Vec::<crate::Value>::new()).await.map(|_| ()),
+                None => Ok(()),
+            }
+        });
     }
 
     fn set_global_if_unset(db: &Db) {
         let mut g = GLOBAL_DB.write().unwrap_or_else(|e| e.into_inner());
         if g.is_none() {
             *g = Some(db.clone());
+            Self::register_health_check();
         }
     }
 

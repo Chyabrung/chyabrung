@@ -43,12 +43,22 @@ impl StateMap {
 
 /// Per-app data shared with every request (one extension insert per request):
 /// the state map, the body limit and the named-route table.
-#[derive(Debug)]
 pub struct AppContext {
     pub(crate) state: StateMap,
     pub(crate) body_limit: usize,
     pub(crate) names: Arc<crate::router::UrlFor>,
     pub(crate) views: crate::view::Views,
+    pub(crate) lang: crate::lang::Lang,
+    pub(crate) router: Arc<crate::router::CompiledRouter>,
+    /// Address and folder of each `static_files`.
+    pub(crate) static_dirs: Vec<(String, std::path::PathBuf)>,
+    pub(crate) settings: crate::optimize::Settings,
+}
+
+impl std::fmt::Debug for AppContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppContext").field("state", &self.state).finish_non_exhaustive()
+    }
 }
 
 impl AppContext {
@@ -59,6 +69,11 @@ impl AppContext {
     /// The body limit in bytes.
     pub fn body_limit(&self) -> usize {
         self.body_limit
+    }
+    /// Whether `path` is answered by a file mount
+    /// ([`App::mount`](crate::App::mount)), not by a route.
+    pub fn is_mounted(&self, path: &str) -> bool {
+        self.router.is_mounted(path)
     }
     /// Named routes.
     pub fn urls(&self) -> &crate::router::UrlFor {

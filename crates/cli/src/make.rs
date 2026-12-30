@@ -33,18 +33,6 @@ fn add_line(dir: &Path, line: &str) -> CliResult {
     Ok(())
 }
 
-/// Remind the user to declare `mod <folder>;` if neither `src/lib.rs` nor `src/main.rs` does.
-fn hint_mod_declared(folder: &str) {
-    let declared = ["src/lib.rs", "src/main.rs"].iter().any(|f| {
-        std::fs::read_to_string(f)
-            .map(|s| s.lines().any(|l| l.trim().trim_start_matches("pub ").starts_with(&format!("mod {folder};"))))
-            .unwrap_or(false)
-    });
-    if !declared {
-        println!("  add `pub mod {folder};` to src/lib.rs (or `mod {folder};` to src/main.rs)");
-    }
-}
-
 /// `chy make:model Comment [--fields "body:text,post_id:int"] [--migration]`:
 /// the model, and with `--migration` the migration that creates its table.
 pub fn model(name: &str, fields: Option<&str>, with_migration: bool) -> CliResult {
@@ -58,7 +46,7 @@ pub fn model(name: &str, fields: Option<&str>, with_migration: bool) -> CliResul
     };
     write_new(&PathBuf::from(format!("src/models/{}.rs", n.file)), &crate::resource::model_source(&n, &fields))?;
     crate::resource::register_module(Path::new("src/models"), &n.file, Some(&n.ty))?;
-    hint_mod_declared("models");
+    declare_mod("models")?;
     if with_migration {
         let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
         let base = format!("{ts}_create_{}_table", n.table);
@@ -128,6 +116,26 @@ pub fn declare_mod(folder: &str) -> CliResult {
         crate::util::ok(&format!("added `{line}` to {file}"));
         return Ok(());
     }
+    Ok(())
+}
+
+const FILESYSTEMS: &str = "use chyabrung::storage::Filesystems;
+
+pub fn filesystems() -> Filesystems {
+    Filesystems::from_env()
+}
+";
+
+/// The disks of the app, created when missing: `src/config/filesystems.rs`.
+pub fn setup_storage() -> CliResult {
+    let file = Path::new("src/config/filesystems.rs");
+    if file.exists() {
+        return Ok(());
+    }
+    write_new(file, FILESYSTEMS)?;
+    crate::resource::register_module(Path::new("src/config"), "filesystems", None)?;
+    declare_mod("config")?;
+    println!("  use it: add `.storage(config::filesystems::filesystems())` to your `App::new()`");
     Ok(())
 }
 
@@ -232,7 +240,7 @@ impl {ty} {{
     write_new(&PathBuf::from(format!("src/controllers/{file}.rs")), &src)?;
     add_mod(Path::new("src/controllers"), &file)?;
     add_line(Path::new("src/controllers"), &format!("pub use {file}::{ty};"))?;
-    hint_mod_declared("controllers");
+    declare_mod("controllers")?;
     println!("  next: add `route.resource(\"/{table}\", {ty});` to `routes` in src/routes/api.rs");
     Ok(())
 }
@@ -316,8 +324,46 @@ pub async fn {file}(req: Request, next: Next) -> Response {{
     );
     write_new(&PathBuf::from(format!("src/middleware/{file}.rs")), &src)?;
     add_mod(Path::new("src/middleware"), &file)?;
-    hint_mod_declared("middleware");
+    declare_mod("middleware")?;
     Ok(())
+}
+
+/// `chy make:service Payment`: business logic in `src/services/`.
+pub fn service(name: &str) -> CliResult {
+    let base = snake(name).trim_end_matches("_service").to_string();
+    let ty = format!("{}Service", pascal(&base));
+    if base.is_empty() || base == "service" {
+        return Err("give the service a name, e.g. `chy make:service Payment`".into());
+    }
+    let file = format!("{base}_service");
+    let dir = Path::new("src/services");
+    write_new(&dir.join(format!("{file}.rs")), &service_source(&ty))?;
+    crate::resource::register_module(dir, &file, Some(&ty))?;
+    declare_mod("services")?;
+    println!();
+    println!("  register it: add `.state(services::{ty}::new())` to your `App::new()`");
+    println!("  use it:      take `State({base}): State<{ty}>` in a handler");
+    Ok(())
+}
+
+fn service_source(ty: &str) -> String {
+    format!(
+        r#"use chyabrung::prelude::*;
+
+#[derive(Debug, Clone, Default)]
+pub struct {ty};
+
+impl {ty} {{
+    pub fn new() -> Self {{
+        Self
+    }}
+
+    pub async fn handle(&self) -> Result<()> {{
+        Ok(())
+    }}
+}}
+"#
+    )
 }
 
 /// `chy make:job SendWelcomeEmail`
@@ -345,12 +391,12 @@ impl Job for {ty} {{
     );
     write_new(&PathBuf::from(format!("src/jobs/{file}.rs")), &src)?;
     add_mod(Path::new("src/jobs"), &file)?;
-    hint_mod_declared("jobs");
+    declare_mod("jobs")?;
     Ok(())
 }
 
 const VIEW_LAYOUT: &str = r#"<!doctype html>
-<html lang="en">
+<html lang="{{ locale }}" data-theme="{{ theme }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -371,7 +417,7 @@ fn view_source(name: &str) -> String {
     )
 }
 
-const EDITOR_SETTINGS: &str = include_str!("../templates/blog/.vscode/settings.json");
+const EDITOR_SETTINGS: &str = include_str!("../starter/.vscode/settings.json");
 
 /// Tell VS Code that views are HTML; by their ending it takes them for Rust.
 pub fn highlight_views() -> CliResult {
@@ -475,7 +521,7 @@ pub fn search(table: &str, columns: &str) -> CliResult {
     let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
     write_new(&PathBuf::from(format!("migrations/{ts}_add_search_to_{table}.rs")), &src)?;
     crate::resource::rebuild_migrations();
-    println!("  next: add `searchable = \"{}\"` to the model's #[model(...)] and run `chy migrate`", cols.join(", "));
+    println!("  next: add `searchable = \"{}\"` to the model's #[model(...)] and run `chy db:migrate`", cols.join(", "));
     Ok(())
 }
 

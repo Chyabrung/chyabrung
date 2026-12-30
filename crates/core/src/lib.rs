@@ -13,22 +13,29 @@
 
 pub mod app;
 pub mod body;
+#[doc(hidden)]
+pub mod check;
+#[cfg(feature = "http-client")]
+pub mod client;
 pub mod clock;
 pub mod config;
 pub mod debug;
 pub mod dev_page;
-pub mod date;
 pub mod duration;
 pub mod error;
 pub mod extract;
 pub mod form;
 pub mod handler;
+pub mod health;
 pub mod logging;
 pub mod maintenance;
 pub mod middleware;
 #[doc(hidden)]
 pub mod navigation;
 pub mod openapi;
+pub mod optimize;
+#[doc(hidden)]
+pub mod performance;
 pub mod request;
 pub mod response;
 pub mod route;
@@ -38,7 +45,16 @@ pub mod rust_script;
 pub mod sse;
 pub mod ssg;
 pub mod static_files;
+#[cfg(feature = "images")]
+mod images;
+pub mod lang;
+pub mod live;
+pub mod seo;
+pub mod str;
 pub mod task;
+#[doc(hidden)]
+pub mod test_run;
+pub mod time;
 pub mod validation;
 pub mod view;
 pub mod welcome;
@@ -50,7 +66,7 @@ pub use config::{Config, Environment};
 pub use error::{Error, ErrorReport, Result};
 pub use extract::{
     Cookie, Cookies, Extension, Field, Form, FromRequest, FromRequestParts, Headers, Multipart, Path, Query,
-    RawQuery, SameSite, State, StateMap,
+    RawQuery, SameSite, State, StateMap, UploadedFile,
 };
 pub use form::{CsrfToken, FormState};
 pub use handler::{Documented, Endpoint, Handler};
@@ -60,6 +76,7 @@ pub use request::{ConnectInfo, MatchedPath, PathParams, Request, RequestExt};
 pub use response::{Created, Html, IntoResponse, IntoResponseParts, Json, JsonResponse, NoContent, Redirect, Response, ResponseExt};
 pub use route::{Group, ResourceOptions, ResourceRoutes, Route, RouteOptions};
 pub use router::{RouteInfo, Router, UrlFor};
+pub use time::{now, today};
 pub use validation::{Validate, ValidationErrors};
 pub use view::{view, View, Views};
 pub use welcome::welcome;
@@ -78,15 +95,20 @@ pub mod reexports {
 
 /// Everything you need for typical handlers and apps.
 pub mod prelude {
+    #[cfg(feature = "http-client")]
+    pub use crate::client;
     pub use crate::app::App;
     pub use crate::config::Config;
-    pub use crate::duration::DurationExt;
+    pub use crate::duration::{DurationExt, DurationParts};
     pub use crate::error::{Error, Result};
+    pub use crate::lang;
+    pub use crate::live;
+    pub use crate::seo::{self, Sitemap};
     pub use crate::extract::{
-        Cookie, Cookies, Extension, Form, Headers, Multipart, Path, Query, SameSite, State,
+        Cookie, Cookies, Extension, Form, Headers, Multipart, Path, Query, SameSite, State, UploadedFile,
     };
     pub use crate::middleware::{
-        compression, cors, logger, rate_limit, request_id, secure_headers, timeout, Middleware, Next,
+        cors, logger, rate_limit, request_id, secure_headers, timeout, Middleware, Next,
     };
     pub use crate::openapi::OpenApi;
     pub use crate::request::{Request, RequestExt};
@@ -94,9 +116,12 @@ pub mod prelude {
     pub use crate::route::Route;
     pub use crate::router::UrlFor;
     pub use crate::sse::{Event, Sse};
+    pub use crate::str::Str;
+    pub use crate::time::{civil, now, today, Date, Timestamp, ZonedDateTime};
     pub use crate::validation::Validate;
     pub use crate::view::{view, View, Views};
     pub use crate::data;
+    pub use crate::t;
     pub use crate::welcome::welcome;
     pub use crate::ws::{WebSocket, WebSocketUpgrade};
     pub use http::{Method, StatusCode};

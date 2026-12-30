@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 pub const CSS: &str = include_str!("site.css");
 /// The client script (copy buttons, sidebar search, theme, mobile menu).
 pub const JS: &str = include_str!("site.js");
+/// The logo, simplified for small sizes.
+pub const FAVICON: &str = include_str!("../../docs/assets/favicon.svg");
 
 /// A sidebar section.
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -314,14 +316,14 @@ impl Site {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Chyabrung</title>
 <meta name="description" content="{description}">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🥁</text></svg>">
+<link rel="icon" href="{b}/_docs/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{b}/_docs/site.css">
 <script>try{{var t=localStorage.getItem('chy-theme');if(t)document.documentElement.dataset.theme=t}}catch(e){{}}</script>
 </head>
 <body>
 <header class="topbar">
   <button class="menu" type="button" aria-label="Open navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  <a class="brand" href="{b}/docs"><span class="mark">🥁</span>Chyabrung<span class="version">0.1</span></a>
+  <a class="brand" href="{b}/docs"><img class="mark" src="{b}/_docs/favicon.svg" alt="" width="28" height="28">Chyabrung<span class="version">0.1</span></a>
   <div class="search"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input type="search" placeholder="Search docs" aria-label="Search documentation"><kbd>/</kbd></div>
   <nav class="links">
     <a href="https://github.com/Chyabrung/chyabrung" rel="noopener">GitHub</a>
@@ -376,6 +378,7 @@ pub fn export(site: &Site, out: &Path) -> Result<Vec<PathBuf>, String> {
     write(out.join("docs").join("index.html"), &redirect, &mut written)?;
     write(out.join("_docs").join("site.css"), CSS, &mut written)?;
     write(out.join("_docs").join("site.js"), JS, &mut written)?;
+    write(out.join("_docs").join("favicon.svg"), FAVICON, &mut written)?;
     let assets = site.dir.join("assets");
     if let Ok(entries) = std::fs::read_dir(&assets) {
         for e in entries.flatten() {
@@ -428,5 +431,6 @@ mod tests {
         let files = export(&site, out.path()).unwrap();
         assert!(files.iter().any(|f| f.ends_with("routing/index.html")));
         assert!(out.path().join("_docs/site.css").is_file());
+        assert!(out.path().join("_docs/favicon.svg").is_file());
     }
 }

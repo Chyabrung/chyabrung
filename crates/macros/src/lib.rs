@@ -98,10 +98,31 @@ pub fn derive_to_schema(input: TokenStream) -> TokenStream {
 
 /// Derive `chyabrung::validation::Validate`.
 ///
-/// Field rules: `required`, `email`, `url`, `min = N`, `max = N`,
-/// `length(min = N, max = N)`, `regex = "pattern"`, `custom = "path::to::fn"`
-/// (a `fn(&FieldType) -> Result<(), String>`), `nested`, and an optional
-/// `message = "..."` overriding the message of every rule on that field.
+/// Field rules:
+///
+/// - filled in: `required`, `required_if(field, "value")`, `required_unless`,
+///   `required_with(field)`, `required_with_all`, `required_without`,
+///   `required_without_all`, `prohibited`, `prohibited_if`
+/// - yes and no: `accepted`, `accepted_if(field, "value")`, `declined`
+/// - values: `one_of("a", "b")`, `not_one_of`, `same(field)`, `different(field)`, `confirmed`
+/// - text: `email`, `url`, `alpha`, `alpha_num`, `alpha_dash`, `ascii`,
+///   `lowercase`, `uppercase`, `starts_with("a")`, `ends_with`,
+///   `doesnt_start_with`, `doesnt_end_with`, `digits = N`,
+///   `digits(min = N, max = N)`, `regex = ".."`, `not_regex = ".."`, `timezone`,
+///   `uuid`, `ulid`, `json`, `ip`, `ipv4`, `ipv6`, `mac_address`, `hex_color`
+/// - size: `min = N`, `max = N`, `length(min = N, max = N)`, `size = N`
+/// - numbers: `gt(0)` or `gt(field)`, `gte`, `lt`, `lte`, `multiple_of = N`, `max_decimals = N`
+/// - passwords: `password(min = N, letters, mixed_case, numbers, symbols)`, `current_password`
+/// - database: `unique("table", "column")`, `exists("table", "column")`
+/// - dates: `after(field)`, `after_or_equal`, `before`, `before_or_equal`,
+///   `date_equals`, `after_today`, `today_or_after`, `before_today`,
+///   `today_or_before`, `date`, `datetime`, `date_format("..")`
+/// - files: `image`, `extensions = ".."`, `min_kilobytes = N`, `max_kilobytes = N`, `dimensions(..)`
+/// - lists and structs: `each(..)`, `distinct`, `nested`
+/// - your own: `custom = "path::to::fn"` (a `fn(&FieldType) -> Result<(), String>`)
+///
+/// `label = ".."` names the field in messages, and `message = ".."` replaces
+/// the message of every rule on that field.
 ///
 /// On the struct, `#[validate(authorize(PostPolicy::update, route("post")))]`
 /// checks a policy before the input is read; `route("post")` is the record of

@@ -27,8 +27,7 @@ async fn index() -> Result<View> {
 ```
 
 Views work in every app, with no feature to turn on. `chy make:view posts.index`
-creates the file, and the layout when there is none. `chy new my-blog --template blog`
-is a complete app built with views.
+creates the file, and the layout when there is none.
 
 The content is HTML, not Rust. `chy` adds a `.vscode/settings.json` that makes
 VS Code color these files as HTML. In other editors, set the file type of
@@ -141,7 +140,7 @@ struct NewPost {
 
 async fn store(session: Session, input: NewPost) -> Result<Redirect> {
     let post = Post::create(&json!({ "title": input.title })).await?;
-    session.flash("status", "Published!")?;
+    session.toast("Published!")?;
     Ok(Redirect::to(format!("/posts/{}", post.id)))
 }
 ```
@@ -159,9 +158,17 @@ This needs the `auth` feature with `sessions(key)` and `csrf()` on the app.
 | `session("status")` | a flashed or stored session value |
 | `auth` | who is logged in: `{% if auth %}{{ auth.id }}{% endif %}` |
 | `path` | the current path: `{% if path == "/about" %}active{% endif %}` |
+| `{{ t("welcome", name=user.name) }}` | a text in the visitor's language, see [Localization](localization.md) |
+| `locale` | that language, like `en` |
+| `theme` | `dark` or `light` when the visitor chose one |
+| `seo()` | tags for search engines and link previews ([Search engines](seo.md)) |
+| `page_url(2)` | the current address with another `page` |
+| `image("/assets/cat.jpg", alt="A cat")` | a picture in the size each screen needs ([Images](interactive.md#images)) |
 | `route("posts.show", id=post.id)` | the URL of a named route |
 | `post.created_at\|date("%d %b %Y")` | a date in your format |
-| `post.created_at\|ago` | `3 days ago` |
+| `post.created_at\|date("%H:%M", tz="Asia/Kathmandu")` | the time in a timezone |
+| `post.created_at\|for_humans` | `3 days ago` |
+| `post.created_at\|compact_for_humans` | `3d ago` |
 | `data\|tojson` | JSON that is safe inside a `<script>` |
 
 Add your own for the whole app:
@@ -209,6 +216,7 @@ page is shown, also after moving there without a reload, and can use `.await` an
 | `create("li")`, `.append(&li)`, `.remove()` | adding and removing elements |
 | `every(5.seconds(), refresh)`, `after(2.seconds(), \|\| …)` | timers; they stop when the user leaves the page |
 | `refresh()`, `go("/posts")` | show the page with fresh data, or another page, without a reload |
+| `toast("Saved!")` | a short message in the corner |
 | `log(value)` | writes to the browser's console |
 
 A value that several events use is made with `state`:
@@ -268,13 +276,44 @@ added to views that have a `<body>`.
 
 - `data-reload` on a link, a form or anything around them does a normal page load.
   On `<body>` it turns this off for the whole page.
-- `<html>` has a `data-loading` attribute while a page loads, for a progress bar.
-- Scripts that set up elements should be in `<head>` with `defer`, and run on the
+- Resting the mouse on a link fetches its page early, so it opens at once. Links
+  whose address has a word like `logout` or `delete` are left out, and
+  `data-no-prefetch` leaves out any link or area. Better still, make links that
+  change something a form.
+- A thin bar at the top shows that a page is loading. Its color is the CSS variable
+  `--chy-progress`, and `data-no-progress` on `<html>` turns it off. The button of a
+  form that is being sent gets `aria-busy="true"` and a spinner.
+- `<html data-transition>` fades between pages.
+- The layout stays: between two pages with the same layout, only `{% block content %}`
+  is replaced. An open menu, a timer or a half-typed search in the layout goes on, and
+  what the server changed there, like the active link, is updated.
+- Scripts in the layout therefore run once, not for every page.
+- An element with `data-keep` and an `id` that is on both pages is not replaced: a
+  playing video or an open chat goes on.
+- Scripts that set up elements of the content should be in `<head>` with `defer`, and run on the
   `chy:load` event of `document`. It fires after the first page and every later one.
+
+To change only a part of a page, see [Interactive pages](interactive.md).
+
+## Finding mistakes
+
+`chy check` looks through all views and lists what is wrong with file and line: a
+missing `{% endif %}`, an include that does not exist, a misspelled filter or route
+name. See [Checking views](cli.md#checking-views).
 
 ## Development and production
 
-While `chy dev` runs, a change to a view shows at once, without a rebuild.
+While `chy dev` runs, a change to a view, a stylesheet or a file in `public/` shows at
+once, without a rebuild. The page is not reloaded: only what you changed is replaced, so
+typed text, open dialogs, the scroll position and what your scripts did stay. A change to
+Rust code restarts the app and then updates the page the same way.
+
+- When the page fails, the error is shown over it and goes away once it is fixed.
+- Some changes reload the page: a changed script, Rust or JavaScript, a new element that one
+  of your scripts looks for, and any change on a page whose list grows by itself (`data-append`
+  with `data-load`). Typed text, open dialogs and the scroll position are kept.
+- What the app holds in memory is lost when it restarts: keep it in the database or the cache.
+- New elements get a `chy:update` event, for scripts that set up elements.
 In a release build each view is read once. The `views/` and `dist/`
 folders must be next to the binary: `chy deploy` and `chy docker` take care of it.
 

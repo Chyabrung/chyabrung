@@ -85,6 +85,9 @@ impl SubmittedForm {
     pub(crate) fn remember(&self, body: &[u8]) {
         *self.lock() = serde_urlencoded::from_bytes(body).unwrap_or_default();
     }
+    pub(crate) fn remember_values(&self, values: Vec<(String, String)>) {
+        *self.lock() = values;
+    }
     fn take(&self) -> Vec<(String, String)> {
         std::mem::take(&mut *self.lock())
     }

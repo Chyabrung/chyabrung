@@ -1,6 +1,7 @@
 use super::*;
 use crate::{Db, Schema, Value};
-use chyabrung_core::clock::{travel, with_test_clock};
+use chyabrung_core::clock::travel;
+use chyabrung_core::test_run;
 use chyabrung_core::duration::DurationExt;
 
 async fn wait(ms: u64) {
@@ -18,10 +19,10 @@ async fn cache_db() -> Db {
 }
 
 async fn conformance(store: CacheStore) {
-    with_test_clock(values(store.clone())).await;
-    with_test_clock(locks(store.clone())).await;
-    with_test_clock(counters(store.clone())).await;
-    with_test_clock(flexible(store)).await;
+    test_run::scope(values(store.clone())).await;
+    test_run::scope(locks(store.clone())).await;
+    test_run::scope(counters(store.clone())).await;
+    test_run::scope(flexible(store)).await;
 }
 
 async fn values(store: CacheStore) {
@@ -239,8 +240,8 @@ async fn database_cache_writes_roll_back_with_a_transaction() {
 async fn failover_store_skips_a_broken_one() {
     let broken: CacheStore = DatabaseStore::new().on(&Db::disconnected("down")).into();
     let store = CacheStore::failover([broken, CacheStore::memory()]);
-    with_test_clock(values(store.clone())).await;
-    with_test_clock(counters(store.clone())).await;
+    test_run::scope(values(store.clone())).await;
+    test_run::scope(counters(store.clone())).await;
     assert!(store.lock("x", 10.seconds()).acquire().await.is_err(), "locks never fail over");
 }
 

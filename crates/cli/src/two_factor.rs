@@ -23,7 +23,7 @@ const API_CHECK: &str = "TwoFactor::check(user.id, input.code.as_deref()).await?
 pub fn run() -> CliResult {
     let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy make:two-factor` inside a Chyabrung app")?;
     if !manifest.contains("\"auth\"") && !manifest.contains("\"full\"") {
-        return Err("two-factor needs the auth feature: run `chy add auth sqlite` first (or postgres / mysql)".into());
+        return Err("two-factor needs the auth feature: run `chy add auth postgres` first (or mysql / sqlite)".into());
     }
     let views = Path::new("views").is_dir();
     let api = Path::new("src/controllers").is_dir();
@@ -51,7 +51,7 @@ pub fn run() -> CliResult {
 
     let mut todo = Vec::new();
     if views {
-        if !edit("src/lib.rs", declare)? {
+        if !edit("src/lib.rs", |src| declare(src, "two_factor"))? {
             todo.push("add to src/lib.rs:\n      pub mod two_factor;".to_string());
         }
         let connected = edit("src/lib.rs", add_page_routes)?;
@@ -76,7 +76,7 @@ pub fn run() -> CliResult {
     for t in todo {
         println!("  {t}\n");
     }
-    println!("  next: `chy migrate` to create the `two_factor` table");
+    println!("  next: `chy db:migrate` to create the `two_factor` table");
     if views {
         println!("  pages: /settings/two-factor turns it on and off, /two-factor asks for the code at login");
     } else {
@@ -93,7 +93,7 @@ const API_ROUTES: &str = "    route.prefix(\"/two-factor\").group(|route| {
 
 /// Change a file with `f`. `false` when the file is missing or `f` did not
 /// find the place to change.
-fn edit(path: &str, f: fn(&str) -> Option<String>) -> CliResult<bool> {
+pub(crate) fn edit(path: &str, f: impl Fn(&str) -> Option<String>) -> CliResult<bool> {
     let Ok(old) = std::fs::read_to_string(path) else { return Ok(false) };
     let Some(new) = f(&old.replace("\r\n", "\n")) else { return Ok(false) };
     std::fs::write(path, new).map_err(|e| format!("cannot write {path}: {e}"))?;
@@ -102,14 +102,16 @@ fn edit(path: &str, f: fn(&str) -> Option<String>) -> CliResult<bool> {
 }
 
 /// Insert `new` after the only place `anchor` appears.
-fn insert_after(src: &str, anchor: &str, new: &str) -> Option<String> {
+pub(crate) fn insert_after(src: &str, anchor: &str, new: &str) -> Option<String> {
     (src.matches(anchor).count() == 1).then(|| src.replacen(anchor, &format!("{anchor}{new}"), 1))
 }
 
-fn declare(src: &str) -> Option<String> {
+/// Add `pub mod name;` after the other modules.
+pub(crate) fn declare(src: &str, name: &str) -> Option<String> {
     let mut lines: Vec<&str> = src.lines().collect();
     let at = lines.iter().rposition(|l| (l.starts_with("pub mod ") || l.starts_with("mod ")) && l.ends_with(';'))? + 1;
-    lines.insert(at, "pub mod two_factor;");
+    let line = format!("pub mod {name};");
+    lines.insert(at, &line);
     Some(lines.join("\n") + "\n")
 }
 
@@ -139,20 +141,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn connects_the_api_template() {
-        let routes = add_api_routes(include_str!("../templates/api/src/routes/api.rs")).unwrap();
+    fn connects_an_api() {
+        let routes = add_api_routes("use chyabrung::prelude::*;\n\npub fn routes(route: &mut Route) {\n    route.get(\"/me\", me);\n}\n").unwrap();
         assert!(routes.contains("TwoFactorController::confirm") && routes.trim_end().ends_with("});\n}"), "{routes}");
-        let request = add_code_field(include_str!("../templates/api/src/requests/auth.rs")).unwrap();
+        let request = add_code_field("pub struct LoginRequest {\n    pub password: String,\n}\n").unwrap();
         assert!(request.contains("pub password: String,\n    pub code: Option<String>,\n}"), "{request}");
-        assert!(add_api_check(include_str!("../templates/api/src/controllers/auth_controller.rs")).unwrap().contains(API_CHECK));
+        assert!(add_api_check("fn login() {\n        let user = user.ok_or_else(invalid)?;\n}\n").unwrap().contains(API_CHECK));
     }
 
     #[test]
-    fn connects_the_page_templates() {
-        for lib in [include_str!("../templates/blog/src/lib.rs"), include_str!("../templates/fullstack/src/lib.rs")] {
-            let lib = add_page_routes(&declare(lib).unwrap()).unwrap();
-            assert!(lib.contains("pub mod two_factor;") && lib.contains(".routes(routes::routes)\n        .routes(crate::two_factor::routes)"), "{lib}");
-        }
+    fn connects_a_new_app() {
+        let lib = add_page_routes(&declare(&include_str!("../starter/src/lib.rs").replace("\r\n", "\n"), "two_factor").unwrap()).unwrap();
+        assert!(lib.contains("pub mod two_factor;") && lib.contains(".routes(routes::routes)\n        .routes(crate::two_factor::routes)"), "{lib}");
     }
 
     #[test]

@@ -5,7 +5,7 @@ database, authentication and server-rendered pages.
 
 ## 1. Install
 
-You need Rust (stable, 1.80+).
+You need Rust (stable, 1.94+) and a running [PostgreSQL](https://www.postgresql.org/download/) server.
 
 ```sh
 cargo install chyabrung-cli      # installs the `chy` command
@@ -16,7 +16,7 @@ features you need:
 
 ```toml
 [dependencies]
-chyabrung = { version = "0.2", features = ["sqlite", "auth"] }
+chyabrung = { version = "0.2", features = ["postgres", "auth"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -31,15 +31,18 @@ Optional tools, used automatically when present:
 ## 2. Create an app
 
 ```sh
-chy new hello-blog --template blog     # or: api, fullstack, saas
-cd hello-blog
-chy migrate                            # applies migrations/*.sql
-chy db:seed                            # runs database/seeds/*.sql
+chy new hello-app
+cd hello-app
+# set DB_USERNAME and DB_PASSWORD in .env
+chy db:migrate                         # creates the database and its tables
 chy dev                                # http://127.0.0.1:2007
 ```
 
+New apps use PostgreSQL; [other databases](configuration.md#database-settings) work too.
+
 `chy dev` builds the app, runs it, watches `src/`, `views/` and
-`migrations/`, rebuilds on save and reloads your browser.
+`migrations/`, rebuilds on save and updates the page in your browser, keeping
+what you typed.
 
 ## 3. Your first route
 
@@ -84,7 +87,7 @@ Create a migration and run it:
 
 ```sh
 chy make:migration create_comments_table
-chy migrate
+chy db:migrate
 ```
 
 See [Database](database.md) and [Migrations](migrations.md).
@@ -162,19 +165,33 @@ async fn health_works() {
 ```
 
 ```sh
-cargo test
+chy test
 ```
 
 See [Testing](testing.md).
 
 ## 9. Deploy
 
-Fill in `[deploy]` in `chyabrung.toml` and run:
-
 ```sh
-chy deploy --dry-run   # review the systemd unit, Nginx site and script
+chy deploy --dry-run   # see what would happen
 chy deploy
 ```
 
-This builds the app, uploads it, installs a systemd service, configures Nginx
-as a reverse proxy and obtains a Let's Encrypt certificate. See [Deployment](deployment.md).
+This builds the app for production and runs it in Docker on your machine, at
+<http://localhost:8000>. To deploy to your own server, add it to
+`chyabrung.toml`:
+
+```toml
+[deploy]
+target = "vps"
+
+[deploy.vps]
+host = "203.0.113.10"
+domain = "shop.example.com"
+email = "you@example.com"
+```
+
+Now `chy deploy` builds the app there, sets up Nginx and HTTPS, runs your
+migrations, and switches to the new version once it is healthy.
+`chy deploy:rollback` goes back. AWS and Cloudflare work the same way: see
+[Deployment](deployment.md).

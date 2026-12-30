@@ -8,7 +8,15 @@ repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 
+[features]
+# Requests to other services: `chyabrung_core::client`.
+http-client = ["dep:reqwest", "dep:base64"]
+
+# Images in several sizes: `{{ image("/assets/cat.jpg", alt="A cat") }}`.
+images = ["dep:image"]
+
 [dependencies]
+image = { workspace = true, optional = true }
 tokio.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
@@ -26,15 +34,25 @@ tracing-subscriber.workspace = true
 toml.workspace = true
 dotenvy.workspace = true
 flate2.workspace = true
+brotli.workspace = true
 mime_guess.workspace = true
+infer.workspace = true
 multer.workspace = true
 tokio-tungstenite.workspace = true
 regex.workspace = true
+imagesize.workspace = true
 uuid.workspace = true
 percent-encoding.workspace = true
 httpdate.workspace = true
 minijinja.workspace = true
-chrono.workspace = true
+jiff.workspace = true
+deunicode.workspace = true
+rand.workspace = true
+base64 = { workspace = true, optional = true }
+reqwest = { workspace = true, features = ["http2"], optional = true }
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dev-dependencies]
 tempfile.workspace = true

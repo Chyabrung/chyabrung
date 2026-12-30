@@ -10,3 +10,8 @@
 **/storage/public/
 **/public/app.css
 .claude
+**/storage/cache/
+node_modules/
+/browser-tests/test-results/
+/browser-tests/playwright-report/
+/browser-tests/app/views/components/ui.chy.rs

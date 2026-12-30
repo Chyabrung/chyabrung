@@ -191,6 +191,12 @@ impl Error {
         self.inner.source.as_ref().is_some_and(|s| s.is::<T>())
     }
 
+    /// The `T` that caused this error, for example
+    /// `error.downcast_ref::<DeleteFailed>()`.
+    pub fn downcast_ref<T: std::error::Error + 'static>(&self) -> Option<&T> {
+        self.inner.source.as_ref().and_then(|s| s.downcast_ref::<T>())
+    }
+
     /// The source error, if any.
     pub fn source_error(&self) -> Option<&(dyn std::error::Error + Send + Sync + 'static)> {
         self.inner.source.as_deref()

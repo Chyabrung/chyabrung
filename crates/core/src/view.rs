@@ -36,11 +36,15 @@
 //! | `{{ session("status") }}` | a flashed or stored session value |
 //! | `{{ route("posts.show", id=post.id) }}` | the URL of a named route |
 //! | `path`, `auth` | the current path, who is logged in |
-//! | `{{ post.created_at\|date("%d %b %Y") }}`, `{{ post.created_at\|ago }}` | dates |
+//! | `{{ t("welcome", name=user.name) }}`, `locale` | a text in the visitor's language, and that language, see [`crate::lang`] |
+//! | `theme` | `dark` or `light` when the visitor chose one, else empty |
+//! | `{{ seo() }}`, `{{ seo_title("Home") }}` | tags for search engines and link previews, see [`crate::seo`] |
+//! | `{{ page_url(2) }}` | the current address with another `page` |
+//! | `{{ post.created_at\|date("%d %b %Y") }}`, `{{ post.created_at\|for_humans }}` | dates |
 
-use crate::date;
+use crate::time::{Date, ZonedDateTime};
 use crate::error::{Error, ErrorReport, Result};
-use crate::extract::request_local;
+use crate::extract::{request_local, Cookies};
 use crate::extract::state::current_app;
 use crate::form::{CsrfToken, FormState};
 use crate::response::{Html, IntoResponse, Response};
@@ -49,6 +53,7 @@ use minijinja::value::{merge_maps, FunctionArgs, FunctionResult, Kwargs};
 use minijinja::{AutoEscape, Environment, ErrorKind, UndefinedBehavior};
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -67,15 +72,22 @@ pub use minijinja::Value;
 /// }
 /// ```
 pub fn view(name: &str, data: impl Serialize) -> View {
-    View { name: name.to_string(), data: Value::from_serialize(&data), extra: Data::default() }
+    View { name: name.to_string(), data: Value::from_serialize(&data), extra: Data::default(), later: Vec::new() }
 }
 
 /// A view and its data, ready to be returned from a handler. Made by [`view`].
-#[derive(Debug, Clone)]
 pub struct View {
     name: String,
     data: Value,
     extra: Data,
+    later: Vec<crate::navigation::Later>,
+}
+
+impl std::fmt::Debug for View {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let later: Vec<_> = self.later.iter().map(|(name, _)| name).collect();
+        f.debug_struct("View").field("name", &self.name).field("data", &self.data).field("extra", &self.extra).field("later", &later).finish()
+    }
 }
 
 impl View {
@@ -85,7 +97,49 @@ impl View {
         self
     }
 
-    /// The HTML, e.g. to store or send it elsewhere.
+    /// What search engines and link previews show for this page. The layout
+    /// has `{{ seo() }}` in its `<head>`, which `chy add seo` puts there.
+    /// `image` is an address like `/assets/shoes.jpg`, or `None`.
+    ///
+    /// ```
+    /// # use chyabrung_core::prelude::*;
+    /// async fn about() -> View {
+    ///     view("about", ()).seo("About us", "Shoes made by hand since 1998", None)
+    /// }
+    /// ```
+    ///
+    /// Of a long description, only the first words are used.
+    pub fn seo<'a>(self, title: impl AsRef<str>, description: impl AsRef<str>, image: impl Into<Option<&'a str>>) -> Self {
+        self.with("_seo_title", title.as_ref()).with("_seo_description", description.as_ref()).with("_seo_image", image.into())
+    }
+
+    /// Ask search engines to leave this page out.
+    pub fn noindex(self) -> Self {
+        self.with("_seo_hidden", true)
+    }
+
+    /// Show the page at once, and this part of it when it is ready. The view
+    /// has an element for it, with what to show until then:
+    /// `<div data-later="stats">Loading…</div>`.
+    ///
+    /// ```
+    /// # use chyabrung_core::prelude::*;
+    /// # async fn slow_report() -> Result<u32> { Ok(1) }
+    /// async fn dashboard() -> View {
+    ///     view("dashboard", ()).later("stats", async {
+    ///         let total = slow_report().await?;
+    ///         Ok(view("dashboard.stats", data! { total }))
+    ///     })
+    /// }
+    /// ```
+    ///
+    /// Several parts run at the same time, and each is shown when it is ready.
+    pub fn later(mut self, name: &str, part: impl Future<Output = Result<View>> + Send + 'static) -> Self {
+        self.later.push((name.to_string(), Box::pin(part)));
+        self
+    }
+
+    /// The HTML, e.g. to store or send it elsewhere. Without the parts of [`later`](Self::later).
     pub fn render(&self) -> Result<String> {
         let data = merge_maps([Value::from_serialize(&self.extra), self.data.clone()]);
         match current_app() {
@@ -100,7 +154,11 @@ impl View {
 
 impl IntoResponse for View {
     fn into_response(self) -> Response {
-        self.render().map(|html| Html(crate::navigation::enhance(html))).into_response()
+        match self.render() {
+            Ok(html) if self.later.is_empty() => Html(crate::navigation::enhance(html)).into_response(),
+            Ok(html) => crate::navigation::stream(html, self.later),
+            Err(e) => e.into_response(),
+        }
     }
 }
 
@@ -146,6 +204,8 @@ struct RequestValues {
     form: Option<FormState>,
     session: Option<SessionReader>,
     shared: Data,
+    query: String,
+    origin: Option<String>,
 }
 
 /// What middleware makes available to the views of the current request.
@@ -159,6 +219,59 @@ fn with_request<T>(f: impl FnOnce(&mut RequestValues) -> T) -> Option<T> {
 /// `view::share("cart_count", 3)`. For the whole app use [`Views::share`].
 pub fn share(key: &str, value: impl Serialize) {
     with_request(|r| r.shared.insert(key, &value));
+}
+
+/// What every view knows about the request.
+pub(crate) fn share_request(uri: &http::Uri, headers: &http::HeaderMap) {
+    let cookies = Cookies::from_headers(headers);
+    let theme = cookies.get("chy_theme").filter(|t| matches!(*t, "dark" | "light")).unwrap_or_default();
+    let locale = crate::lang::locale();
+    with_request(|r| {
+        r.shared.insert("path", uri.path());
+        r.shared.insert("theme", theme);
+        r.shared.insert("locale", &locale);
+        r.query = uri.query().unwrap_or_default().to_string();
+        let host = headers.get(http::header::HOST).and_then(|h| h.to_str().ok()).or_else(|| uri.authority().map(|a| a.as_str()));
+        r.origin = host.map(|host| format!("http://{host}"));
+    });
+}
+
+/// The start of the address in the browser, as it was sent.
+pub(crate) fn request_origin() -> Option<String> {
+    with_request(|r| r.origin.clone()).flatten()
+}
+
+/// The path, with `?page=` from the second page of a list on.
+fn canonical_path() -> String {
+    let (path, query) = with_request(|r| (r.shared.0.get("path").map(|p| p.to_string()).unwrap_or_default(), r.query.clone())).unwrap_or_default();
+    let values: Vec<(String, String)> = serde_urlencoded::from_str(&query).unwrap_or_default();
+    match values.iter().find(|(key, _)| key == "page").and_then(|(_, n)| n.parse::<u64>().ok()) {
+        Some(n) if n > 1 => format!("{path}?page={n}"),
+        _ => path,
+    }
+}
+
+/// The day of a date, like `2024-05-01`.
+pub(crate) fn day_of(value: &Value) -> Option<String> {
+    read_date(value).ok().flatten()?;
+    value.to_string().trim().get(..10).map(str::to_string)
+}
+
+/// The messages of `session.toast(...)`; `browser.js` shows them.
+pub(crate) fn toasts() -> String {
+    let read = with_request(|r| r.session.clone()).flatten();
+    let Some(serde_json::Value::Array(toasts)) = read.and_then(|read| read("_toasts")) else { return String::new() };
+    let text = |v: &serde_json::Value, key: &str| crate::dev_page::escape(v[key].as_str().unwrap_or_default());
+    toasts.iter().map(|t| format!("<div data-toast=\"{}\" role=\"status\">{}</div>", text(t, "kind"), text(t, "message"))).collect()
+}
+
+/// The current address with `page` set to `number`.
+fn page_url(number: u64) -> String {
+    let (path, query) = with_request(|r| (r.shared.0.get("path").map(|p| p.to_string()).unwrap_or_default(), r.query.clone())).unwrap_or_default();
+    let mut values: Vec<(String, String)> = serde_urlencoded::from_str(&query).unwrap_or_default();
+    values.retain(|(key, _)| key != "page");
+    values.push(("page".into(), number.to_string()));
+    format!("{path}?{}", serde_urlencoded::to_string(values).unwrap_or_default())
 }
 
 #[doc(hidden)]
@@ -235,7 +348,7 @@ impl Views {
         env.set_loader(move |name| {
             let Some(file) = file_of(name) else { return Ok(None) };
             match std::fs::read_to_string(root.join(file)) {
-                Ok(source) => Ok(Some(crate::rust_script::replace(source))),
+                Ok(source) => Ok(Some(crate::rust_script::replace(crate::navigation::mark_content(source, name)))),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
                 Err(e) => Err(minijinja::Error::new(ErrorKind::InvalidOperation, format!("cannot read view `{name}`")).with_source(e)),
             }
@@ -279,6 +392,10 @@ impl Views {
 
     pub(crate) fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    pub(crate) fn env(&self) -> &Environment<'static> {
+        &self.env
     }
 
     /// The HTML of the view `name`.
@@ -330,25 +447,31 @@ impl Views {
         }
     }
 
-    /// Say where a view failed, with the line itself.
-    fn explain(&self, error: &minijinja::Error) -> Error {
+    /// The file and line where a view failed, and what is wrong there.
+    pub(crate) fn locate(&self, error: &minijinja::Error) -> (Option<String>, Option<usize>, String) {
         let mut e = error;
         while let Some(inner) = std::error::Error::source(e).and_then(|s| s.downcast_ref::<minijinja::Error>()) {
             e = inner;
         }
-        let place = match (e.name().and_then(file_of), e.line()) {
-            (Some(file), Some(line)) => format!("{}/{file}:{line}", self.dir.display()),
-            (Some(file), None) => format!("{}/{file}", self.dir.display()),
-            _ => "The view".into(),
-        };
-        let source = e.name().and_then(file_of).and_then(|f| std::fs::read_to_string(self.dir.join(f)).ok());
-        let line = source.as_deref().zip(e.line()).and_then(|(s, n)| s.lines().nth(n - 1)).map(str::trim).unwrap_or_default();
         let what = match e.kind() {
             ErrorKind::UndefinedError => {
                 "a value used here was not given to the view: add it to `data! { ... }`, or write `{{ name|default(\"\") }}` if it can be missing".to_string()
             }
             _ => e.detail().map(str::to_owned).unwrap_or_else(|| e.kind().to_string()),
         };
+        (e.name().and_then(file_of), e.line(), what)
+    }
+
+    /// Say where a view failed, with the line itself.
+    fn explain(&self, error: &minijinja::Error) -> Error {
+        let (file, line, what) = self.locate(error);
+        let place = match (&file, line) {
+            (Some(file), Some(line)) => format!("{}/{file}:{line}", self.dir.display()),
+            (Some(file), None) => format!("{}/{file}", self.dir.display()),
+            _ => "The view".into(),
+        };
+        let source = file.and_then(|f| std::fs::read_to_string(self.dir.join(f)).ok());
+        let line = source.as_deref().zip(line).and_then(|(s, n)| s.lines().nth(n - 1)).map(str::trim).unwrap_or_default();
         let code = if line.is_empty() { String::new() } else { format!("\n\n    {line}") };
         Error::internal(format!("{place}: {what}{code}"))
     }
@@ -368,11 +491,19 @@ fn has_errors() -> bool {
     with_request(|r| r.form.is_some()).unwrap_or(false)
 }
 
-fn read_date(value: &Value) -> std::result::Result<Option<chrono::DateTime<chrono::Utc>>, minijinja::Error> {
+/// A date given to a view: a day, which is the same in every timezone, or a moment.
+enum ViewDate {
+    Day(Date),
+    Moment(ZonedDateTime),
+}
+
+fn read_date(value: &Value) -> std::result::Result<Option<ViewDate>, minijinja::Error> {
     if value.is_none() || value.is_undefined() {
         return Ok(None);
     }
-    date::parse(&value.to_string()).map(Some).ok_or_else(|| failed(format!("`{value}` is not a date")))
+    let text = value.to_string();
+    let day = text.parse().map(ViewDate::Day).ok().filter(|_| text.trim().len() == 10);
+    day.or_else(|| text.parse().map(ViewDate::Moment).ok()).map(Some).ok_or_else(|| failed(format!("`{value}` is not a date")))
 }
 
 fn add_helpers(env: &mut Environment<'static>) {
@@ -402,14 +533,70 @@ fn add_helpers(env: &mut Environment<'static>) {
         let values: Vec<(&str, &str)> = values.iter().map(|(k, v)| (*k, v.as_str())).collect();
         app.urls().url(name, &values).map_err(|e| failed(e.message()))
     });
-    env.add_filter("date", |value: Value, pattern: Option<&str>| {
-        use std::fmt::Write;
-        let mut out = String::new();
-        if let Some(d) = read_date(&value)? {
-            let pattern = pattern.unwrap_or("%d %b %Y");
-            write!(out, "{}", d.format(pattern)).map_err(|_| failed(format!("`{pattern}` is not a date format, e.g. `%d %b %Y`")))?;
+    env.add_function("page_url", page_url);
+    env.add_function("t", |key: &str, given: Kwargs| {
+        let mut values = Vec::new();
+        for name in given.args() {
+            values.push((name, given.get::<Value>(name)?.to_string()));
         }
-        Ok::<_, minijinja::Error>(out)
+        Ok::<_, minijinja::Error>(crate::lang::translate(key, &values))
     });
-    env.add_filter("ago", |value: Value| Ok::<_, minijinja::Error>(read_date(&value)?.map(date::ago).unwrap_or_default()));
+    env.add_function("seo_title", |state: &minijinja::State, default: &str| {
+        state.lookup("_seo_title").and_then(|t| t.as_str().map(str::to_string)).unwrap_or_else(|| default.to_string())
+    });
+    env.add_function("seo", |state: &minijinja::State, given: Kwargs| {
+        let value = |name: &str| -> std::result::Result<Option<String>, minijinja::Error> {
+            Ok(given.get::<Option<String>>(name)?.or_else(|| state.lookup(&format!("_seo_{name}"))?.as_str().map(str::to_string)))
+        };
+        let page = crate::seo::Page {
+            title: value("title")?,
+            description: value("description")?,
+            image: value("image")?,
+            canonical: value("canonical")?,
+            hidden: given.get::<Option<bool>>("noindex")?.unwrap_or(false) || state.lookup("_seo_hidden").is_some_and(|v| v.is_true()),
+            address: canonical_path(),
+        };
+        given.assert_all_used()?;
+        Ok::<_, minijinja::Error>(Value::from_safe_string(crate::seo::tags(&page)))
+    });
+    #[cfg(feature = "images")]
+    env.add_function("image", |url: &str, given: Kwargs| {
+        let options = crate::images::Options {
+            alt: given.get::<Option<String>>("alt")?.ok_or_else(|| failed("`image()` needs a text for people who cannot see it: alt=\"A cat\", or alt=\"\" for decoration"))?,
+            class: given.get("class")?,
+            sizes: given.get("sizes")?,
+            width: given.get("width")?,
+            eager: given.get::<Option<bool>>("eager")?.unwrap_or(false),
+        };
+        given.assert_all_used()?;
+        crate::images::tag(url, &options).map(Value::from_safe_string).map_err(|e| failed(e.message()))
+    });
+    #[cfg(not(feature = "images"))]
+    env.add_function("image", |_: &str, _: Kwargs| Err::<Value, _>(failed("`image()` needs the images feature: run `chy add images`")));
+    env.add_filter("date", |value: Value, pattern: Option<&str>, options: Kwargs| {
+        let tz: Option<&str> = options.get("tz")?;
+        options.assert_all_used()?;
+        let pattern = pattern.unwrap_or("%d %b %Y");
+        let text = match (read_date(&value)?, tz) {
+            (None, _) => Ok(String::new()),
+            (Some(ViewDate::Day(d)), _) => d.try_format(pattern),
+            (Some(ViewDate::Moment(t)), None) => t.try_format(pattern),
+            (Some(ViewDate::Moment(t)), Some(tz)) => t.in_tz(tz).and_then(|t| t.try_format(pattern)),
+        };
+        text.map_err(|e| failed(e.to_string()))
+    });
+    env.add_filter("for_humans", |value: Value| {
+        Ok::<_, minijinja::Error>(match read_date(&value)? {
+            None => String::new(),
+            Some(ViewDate::Day(d)) => d.for_humans(),
+            Some(ViewDate::Moment(t)) => t.for_humans(),
+        })
+    });
+    env.add_filter("compact_for_humans", |value: Value| {
+        Ok::<_, minijinja::Error>(match read_date(&value)? {
+            None => String::new(),
+            Some(ViewDate::Day(d)) => d.compact_for_humans(),
+            Some(ViewDate::Moment(t)) => t.compact_for_humans(),
+        })
+    });
 }

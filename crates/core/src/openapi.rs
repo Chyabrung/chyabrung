@@ -205,6 +205,28 @@ pub fn annotate(mut schema: Value, key: &str, value: Value) -> Value {
     schema
 }
 
+/// Change the schema of the items of an array.
+pub fn each(mut schema: Value, change: impl FnOnce(Value) -> Value) -> Value {
+    if schema.get("items").is_some() {
+        schema["items"] = change(schema["items"].take());
+    }
+    schema
+}
+
+/// List the values a `one_of` rule allows, on the items of an array.
+pub fn one_of(mut schema: Value, values: Value) -> Value {
+    if schema.get("type").is_some_and(|t| t == "array" || t.as_array().is_some_and(|t| t.iter().any(|t| t == "array"))) {
+        schema["items"] = annotate(schema["items"].take(), "enum", values);
+        return schema;
+    }
+    let mut values = values;
+    let optional = schema.get("type").and_then(Value::as_array).is_some_and(|t| t.iter().any(|t| t == "null"));
+    if let Some(list) = values.as_array_mut().filter(|_| optional) {
+        list.push(Value::Null);
+    }
+    annotate(schema, "enum", values)
+}
+
 /// A function returning a schema; non-capturing closures coerce to it.
 pub type SchemaFn = fn(&mut Components) -> Value;
 

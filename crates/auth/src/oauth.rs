@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// A provider's endpoints and credentials.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct OAuth {
     /// Provider name (`google`, `github`, ...).
     pub provider: String,
@@ -41,6 +41,18 @@ pub struct OAuth {
     http: reqwest::Client,
 }
 
+impl std::fmt::Debug for OAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OAuth").field("provider", &self.provider).field("client_id", &self.client_id).finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for OAuthToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OAuthToken").field("token_type", &self.token_type).field("expires_in", &self.expires_in).finish_non_exhaustive()
+    }
+}
+
 /// Query parameters on the callback URL.
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 pub struct OAuthCallback {
@@ -53,7 +65,7 @@ pub struct OAuthCallback {
 }
 
 /// The token response.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct OAuthToken {
     /// Access token.
     pub access_token: String,
@@ -340,6 +352,14 @@ impl chyabrung_core::FromRequestParts for OAuth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn secrets_are_not_printed() {
+        let g = OAuth::google("cid", "s3cret", "http://localhost/cb");
+        let t: OAuthToken = serde_json::from_str(r#"{"access_token":"s3cret","refresh_token":"s3cret","token_type":"bearer"}"#).unwrap();
+        let text = format!("{g:?} {t:?}");
+        assert!(text.contains("cid") && !text.contains("s3cret"), "{text}");
+    }
 
     #[test]
     fn authorize_url_has_pkce_and_state() {

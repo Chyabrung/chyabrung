@@ -9,16 +9,25 @@ struct Feature {
     about: &'static str,
 }
 
+/// What only adds files: `(name, about)`.
+const FILES: &[(&str, &str)] = &[
+    ("ui", "components for views in views/components/ui.chy.rs, and dark mode"),
+    ("pwa", "makes the app installable, with a page for no connection"),
+    ("seo", "tags for search engines and link previews, sitemap.xml and robots.txt"),
+];
+
 const FEATURES: &[Feature] = &[
-    Feature { name: "sqlite", about: "database layer with the SQLite driver" },
     Feature { name: "postgres", about: "database layer with the PostgreSQL driver" },
     Feature { name: "mysql", about: "database layer with the MySQL driver" },
-    Feature { name: "redis", about: "Redis cache (and Redis job queue with jobs)" },
+    Feature { name: "sqlite", about: "database layer with the SQLite driver" },
+    Feature { name: "redis", about: "Redis cache (and Redis job queue with jobs), live updates across servers" },
     Feature { name: "auth", about: "sessions, JWT, Argon2, guards, CSRF, OAuth" },
     Feature { name: "jobs", about: "in-memory background queues and the cron scheduler" },
     Feature { name: "jobs-db", about: "background queues stored in the database" },
     Feature { name: "mail", about: "email: src/mail/, templates/mail/ and the MAIL_* settings" },
-    Feature { name: "storage", about: "local, S3 and Cloudflare R2 file storage" },
+    Feature { name: "storage", about: "file storage on disk, S3 and Cloudflare R2: src/config/filesystems.rs" },
+    Feature { name: "http-client", about: "requests to other services and APIs" },
+    Feature { name: "images", about: "pictures in several sizes: {{ image(\"/assets/cat.jpg\", alt=\"A cat\") }} in views" },
     Feature { name: "tenancy", about: "subdomain multi-tenancy" },
     Feature { name: "full", about: "everything above" },
 ];
@@ -27,9 +36,12 @@ const FEATURES: &[Feature] = &[
 pub fn list() -> CliResult {
     println!("Features you can add with `chy add <feature>...`:\n");
     for f in FEATURES {
-        println!("  {:<10} {}", f.name, f.about);
+        println!("  {:<11} {}", f.name, f.about);
     }
-    println!("  {:<10} test helpers (added as a dev-dependency)", "testing");
+    for (name, about) in FILES {
+        println!("  {name:<11} {about}");
+    }
+    println!("  {:<11} test helpers (added as a dev-dependency)", "testing");
     Ok(())
 }
 
@@ -40,10 +52,15 @@ pub fn run_add(features: &[String]) -> CliResult {
     }
     let mut chy_features = Vec::new();
     let mut testing = false;
+    let mut files = Vec::new();
     for name in features {
         let name = name.trim().to_lowercase();
         if name == "testing" {
             testing = true;
+            continue;
+        }
+        if FILES.iter().any(|(f, _)| *f == name) {
+            files.push(name);
             continue;
         }
         let f = FEATURES
@@ -68,9 +85,25 @@ pub fn run_add(features: &[String]) -> CliResult {
         step("adding src/mail/, templates/mail/layout.html and the MAIL_* settings");
         crate::make::setup_mail()?;
     }
+    if chy_features.iter().any(|f| *f == "storage" || *f == "full") {
+        step("adding src/config/filesystems.rs");
+        crate::make::setup_storage()?;
+    }
     if testing {
         step("adding chyabrung-testing as a dev-dependency");
         run(Command::new("cargo").args(["add", "--dev", "chyabrung-testing"]))?;
+    }
+    let app = std::path::Path::new(".");
+    for name in &files {
+        step(&format!("adding {name}"));
+        match name.as_str() {
+            "ui" => crate::ui::add_ui(app)?,
+            "seo" => crate::ui::add_seo(app)?,
+            _ => crate::ui::add_pwa(app, &crate::util::package_name()?)?,
+        }
+    }
+    if chy_features.is_empty() && !testing {
+        return Ok(());
     }
     ok("Cargo.toml updated — the new crates download on your next build");
     Ok(())

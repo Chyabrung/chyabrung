@@ -14,10 +14,8 @@
 //! });
 //! ```
 //!
-//! Built-in middleware: [`logger`], [`cors`], [`compression`],
-//! [`rate_limit`], [`request_id`], [`timeout`] and [`secure_headers`].
+//! Built-in middleware: [`logger`], [`cors`], [`rate_limit`], [`request_id`], [`timeout`] and [`secure_headers`].
 
-mod compression;
 mod cors;
 mod logger;
 pub(crate) mod rate_limit;
@@ -25,7 +23,6 @@ mod request_id;
 mod secure_headers;
 mod timeout;
 
-pub use compression::{compression, Compression};
 pub use cors::{cors, Cors};
 pub use logger::{logger, Logger};
 pub use rate_limit::{rate_limit, RateLimit, RateLimitStore};

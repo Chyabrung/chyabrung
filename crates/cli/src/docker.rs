@@ -1,5 +1,5 @@
 //! `chy docker`: write a multi-stage Dockerfile, `.dockerignore` and a
-//! `docker-compose.yml` that runs the app with PostgreSQL and Redis.
+//! `docker-compose.yml` that runs the app with the services it uses.
 
 use crate::util::{ok, CliResult};
 use std::path::Path;
@@ -23,45 +23,104 @@ pub struct Plan {
     pub scripts: bool,
     /// Pass `--locked` (a `Cargo.lock` exists).
     pub locked: bool,
+    /// Database driver of the app.
+    pub database: Database,
+    /// Start Redis and keep the cache there.
+    pub redis: bool,
+    /// Cargo settings of the release build.
+    pub profile: &'static [(&'static str, &'static str)],
+}
+
+/// The database `docker-compose.yml` sets up when `DATABASE_URL` is not set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Database {
+    /// A PostgreSQL container.
+    Postgres,
+    /// A file in the `storage` volume.
+    Sqlite,
+    /// None: the app connects to its own server.
+    External,
+    /// The app has no database.
+    None,
+}
+
+/// Fail unless the app can be built from a copy of its own folder.
+pub fn check_standalone(cargo: &str) -> CliResult {
+    if cargo.contains("workspace = true") {
+        return Err("this crate inherits from a parent workspace, so it can't be built from its own folder. Use a standalone app like the ones `chy new` creates".into());
+    }
+    let table: toml::Table = cargo.parse().map_err(|e| format!("Cargo.toml: {e}"))?;
+    let outside = |section: &str| {
+        let deps = table.get(section).and_then(|d| d.as_table()).into_iter().flatten();
+        deps.filter_map(|(name, d)| {
+            let path = d.get("path")?.as_str()?;
+            (path.starts_with("..") || Path::new(path).is_absolute() || path.contains(':')).then(|| name.clone())
+        })
+        .collect::<Vec<_>>()
+    };
+    let names = [outside("dependencies"), outside("build-dependencies"), outside("dev-dependencies")].concat();
+    if names.is_empty() {
+        return Ok(());
+    }
+    Err(format!("{} in Cargo.toml: a `path` outside this folder can't be built elsewhere. Use versions from crates.io", names.join(", ")))
 }
 
 /// `chy docker`
 pub fn run(force: bool) -> CliResult {
-    let cargo = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here — run inside a Chyabrung app".to_string())?;
-    if cargo.contains("workspace = true") {
-        return Err("this crate inherits from a parent workspace, so it can't build from its own directory. `chy docker` needs a standalone app like the ones `chy new` creates".into());
-    }
-    let plan = plan()?;
-    let files = [
-        ("Dockerfile", dockerfile(&plan)),
-        (".dockerignore", dockerignore().to_string()),
-        ("docker-compose.yml", compose(&plan)),
-    ];
+    let files = files()?;
     // Check all first so nothing is half-written.
     let existing: Vec<&str> = files.iter().map(|(p, _)| *p).filter(|p| Path::new(p).exists()).collect();
     if !existing.is_empty() && !force {
         return Err(format!("{} already exist{} (use --force to overwrite)", existing.join(", "), if existing.len() == 1 { "s" } else { "" }));
     }
     for (path, content) in files {
-        std::fs::write(path, content).map_err(|e| format!("cannot write {path}: {e}"))?;
-        ok(&format!("wrote {path}"));
+        write(path, &content)?;
     }
-    let warnings = feature_warnings(&cargo);
-    for warning in warnings {
-        println!("  \x1b[33mnote:\x1b[0m {warning}");
-    }
-    println!("  next: docker compose up --build   (then open http://localhost:{PORT})");
+    println!("  next: chy deploy   (then open http://localhost:{PORT})");
     Ok(())
 }
 
-fn plan() -> CliResult<Plan> {
-    let app = crate::util::package_name()?;
+/// Write the files that are missing. Existing ones may be edited by hand.
+pub fn write_missing() -> CliResult {
+    for (path, content) in files()? {
+        if !Path::new(path).exists() {
+            write(path, &content)?;
+        }
+    }
+    Ok(())
+}
+
+fn write(path: &str, content: &str) -> CliResult {
+    std::fs::write(path, content).map_err(|e| format!("cannot write {path}: {e}"))?;
+    ok(&format!("wrote {path}"));
+    Ok(())
+}
+
+/// The generated files, as `(path, content)`.
+pub fn files() -> CliResult<[(&'static str, String); 3]> {
+    let cargo = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here — run inside a Chyabrung app".to_string())?;
+    check_standalone(&cargo)?;
+    let plan = plan(&cargo)?;
+    Ok([("Dockerfile", dockerfile(&plan)), (".dockerignore", dockerignore().to_string()), ("docker-compose.yml", compose(&plan))])
+}
+
+fn plan(cargo: &str) -> CliResult<Plan> {
+    let features = crate::util::features(cargo);
+    let on = |f: &str| features.iter().any(|x| x == f);
     Ok(Plan {
-        app,
+        app: crate::util::package_name()?,
         rust_version: rust_version().unwrap_or_else(|| "1".into()),
         css: Path::new("style/app.css").exists(),
         scripts: crate::scripts::used(),
         locked: Path::new("Cargo.lock").exists(),
+        database: match () {
+            _ if on("postgres") => Database::Postgres,
+            _ if on("sqlite") => Database::Sqlite,
+            _ if on("mysql") => Database::External,
+            _ => Database::None,
+        },
+        redis: on("redis"),
+        profile: crate::util::release_profile(cargo),
     })
 }
 
@@ -78,22 +137,6 @@ fn parse_rust_version(s: &str) -> Option<String> {
     }
     let mut parts = v.split('.');
     Some(format!("{}.{}", parts.next()?, parts.next()?))
-}
-
-fn feature_warnings(cargo: &str) -> Vec<String> {
-    let dep = cargo.lines().find(|l| l.trim_start().starts_with("chyabrung ") || l.trim_start().starts_with("chyabrung=")).unwrap_or("");
-    let full = dep.contains("\"full\"");
-    let mut out = Vec::new();
-    if !full && !dep.contains("\"postgres\"") {
-        out.push("docker-compose.yml points DATABASE_URL at PostgreSQL, but the `postgres` feature is off: run `chy add postgres`".into());
-    }
-    if !full && !dep.contains("\"redis\"") {
-        out.push("docker-compose.yml sets CACHE_STORE=redis, which needs the `redis` feature: run `chy add redis`".into());
-    }
-    if cargo.contains("path = ") {
-        out.push("Cargo.toml has `path = ...` dependencies; they are outside the Docker build context, so switch them to crates.io versions before building".into());
-    }
-    out
 }
 
 /// The Dockerfile.
@@ -130,6 +173,9 @@ FROM rust:${RUST_VERSION}-slim-bookworm AS build
 WORKDIR /app
 "#,
     );
+    for (key, value) in p.profile {
+        s.push_str(&format!("ENV {key}={value}\n"));
+    }
     if p.scripts {
         s.push_str(&format!(
             "RUN rustup target add wasm32-unknown-unknown \\\n && cargo install chyabrung-cli --version {} --locked\n",
@@ -148,18 +194,19 @@ WORKDIR /app
     cargo build --release{locked}; \
     mkdir -p /out/storage; \
     cp target/release/{app} /out/{app}; \
-    for p in public migrations templates views chyabrung.toml; do \
+    for p in public migrations templates views lang chyabrung.toml; do \
       if [ -e "$p" ]; then cp -r "$p" /out/; fi; \
     done"#,
         app = p.app
     ));
     if p.scripts {
-        s.push_str("; \\\n    chy build --scripts; \\\n    mkdir -p /out/dist; \\\n    cp -r dist/rust /out/dist/rust");
+        s.push_str("; \\\n    chy build --scripts; \\\n    mkdir -p /out/dist; \\\n    cp -r dist/rust /out/dist/rust; \\\n    if [ -d dist/compressed ]; then cp -r dist/compressed /out/dist/compressed; fi");
     }
     s.push_str(&format!(
         r#"
 FROM gcr.io/distroless/cc-debian12:nonroot
 WORKDIR /app
+COPY --from=busybox:1.37-musl /bin/wget /usr/bin/wget
 COPY --from=build --chown=65532:65532 /out /app
 ENV APP_ENV=production \
     APP_HOST=0.0.0.0 \
@@ -167,46 +214,71 @@ ENV APP_ENV=production \
     RUST_LOG=info
 EXPOSE {PORT}
 USER 65532:65532
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --start-interval=1s --retries=3 \
+    CMD ["/usr/bin/wget", "-q", "-O", "/dev/null", "http://127.0.0.1:{PORT}{health}"]
 ENTRYPOINT ["/app/{app}"]
 "#,
-        app = p.app
+        app = p.app,
+        health = chyabrung_core::health::HEALTH_PATH
     ));
     s
 }
 
 /// Files kept out of the build context.
 pub fn dockerignore() -> &'static str {
-    "# Generated by `chy docker`\n/target\n/dist\n/storage\n/bin\n/node_modules\n.git\n.env\n.env.*\n!.env.example\n*.db\n*.db-*\nDockerfile\ndocker-compose.yml\n"
+    "/target\n/dist\n/deploy\n/storage\n/bin\n/node_modules\n.git\n.env\n.env.*\n!.env.example\n*.db\n*.db-*\n*.sqlite\n*.sqlite-*\nDockerfile\ndocker-compose.yml\n"
 }
 
-/// `docker-compose.yml`: app + PostgreSQL + Redis.
+/// Name of the image, and of the app on every platform (lower case only).
+pub fn image_name(app: &str) -> String {
+    app.to_ascii_lowercase()
+}
+
+/// `docker-compose.yml`: the app and the services it uses. `chy deploy` picks
+/// the image with `APP_IMAGE`.
 pub fn compose(p: &Plan) -> String {
     let db = p.app.replace('-', "_");
-    format!(
-        r#"
-services:
+    let mut services = format!(
+        r#"services:
   app:
+    image: ${{APP_IMAGE:-{image}:latest}}
     build: .
     ports:
-      - "{PORT}:{PORT}"
+      - "${{PORT:-{PORT}}}:{PORT}"
+    env_file:
+      - path: .env.production
+        required: false
     environment:
       APP_ENV: production
       APP_HOST: 0.0.0.0
       APP_PORT: "{PORT}"
-      APP_KEY: ${{APP_KEY:?set APP_KEY (run `chy key:generate`)}}
-      DATABASE_URL: postgres://chyabrung:${{POSTGRES_PASSWORD:-chyabrung}}@db:5432/{db}
-      REDIS_URL: redis://redis:6379
-      CACHE_STORE: redis
-      RUST_LOG: ${{RUST_LOG:-info}}
-    volumes:
-      - storage:/app/storage
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-
+"#,
+        image = image_name(&p.app)
+    );
+    let mut volumes = "volumes:\n  storage:\n".to_string();
+    match p.database {
+        Database::Postgres => services.push_str(&format!(
+            "      DATABASE_URL: ${{DATABASE_URL:-postgres://chyabrung:${{POSTGRES_PASSWORD:-chyabrung}}@db:5432/{db}}}\n"
+        )),
+        Database::Sqlite => services.push_str("      DATABASE_URL: ${DATABASE_URL:-sqlite:///app/storage/database.sqlite}\n"),
+        Database::External => services.push_str("      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env.production}\n"),
+        Database::None => {}
+    }
+    if p.redis {
+        services.push_str("      REDIS_URL: ${REDIS_URL:-redis://redis:6379}\n      CACHE_STORE: redis\n");
+    }
+    services.push_str("    volumes:\n      - storage:/app/storage\n");
+    let postgres = p.database == Database::Postgres;
+    if postgres || p.redis {
+        services.push_str("    depends_on:\n");
+        for (name, _) in [("db", postgres), ("redis", p.redis)].iter().filter(|(_, on)| *on) {
+            services.push_str(&format!("      {name}:\n        condition: service_healthy\n"));
+        }
+    }
+    services.push_str("    stop_grace_period: 35s\n    restart: unless-stopped\n");
+    if postgres {
+        services.push_str(&format!(
+            r#"
   db:
     image: postgres:17-alpine
     environment:
@@ -221,7 +293,13 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
-
+"#
+        ));
+        volumes.push_str("  pgdata:\n");
+    }
+    if p.redis {
+        services.push_str(
+            r#"
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
@@ -233,13 +311,11 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
-
-volumes:
-  storage:
-  pgdata:
-  redisdata:
-"#
-    )
+"#,
+        );
+        volumes.push_str("  redisdata:\n");
+    }
+    format!("{services}\n{volumes}")
 }
 
 #[cfg(test)]
@@ -253,6 +329,9 @@ mod tests {
             css,
             scripts,
             locked: true,
+            database: Database::Postgres,
+            redis: true,
+            profile: crate::util::release_profile(""),
         }
     }
 
@@ -264,6 +343,8 @@ mod tests {
         assert!(d.contains("cp target/release/my-app /out/my-app"));
         assert!(d.contains("ENTRYPOINT [\"/app/my-app\"]"));
         assert!(d.contains("APP_HOST=0.0.0.0"));
+        assert!(d.contains("ENV CARGO_PROFILE_RELEASE_LTO=thin"));
+        assert!(d.contains("http://127.0.0.1:8000/_chy/health"));
         assert!(!d.contains("tailwind"));
         assert!(!d.contains("wasm"));
         assert!(!d.contains("{{"), "unescaped braces");
@@ -283,10 +364,21 @@ mod tests {
     #[test]
     fn compose_file() {
         let c = compose(&plan(false, false));
-        assert!(c.contains("DATABASE_URL: postgres://chyabrung:${POSTGRES_PASSWORD:-chyabrung}@db:5432/my_app"));
-        assert!(c.contains("REDIS_URL: redis://redis:6379"));
+        assert!(c.contains("DATABASE_URL: ${DATABASE_URL:-postgres://chyabrung:${POSTGRES_PASSWORD:-chyabrung}@db:5432/my_app}"));
+        assert!(c.contains("REDIS_URL: ${REDIS_URL:-redis://redis:6379}"));
         assert!(c.contains("condition: service_healthy"));
-        assert!(c.contains("APP_KEY: ${APP_KEY:?"));
+        assert!(c.contains("image: ${APP_IMAGE:-my-app:latest}"));
+        assert!(c.contains("stop_grace_period: 35s"));
+        assert!(c.ends_with("volumes:\n  storage:\n  pgdata:\n  redisdata:\n"), "{c}");
+    }
+
+    #[test]
+    fn compose_has_only_what_the_app_uses() {
+        let c = compose(&Plan { database: Database::Sqlite, redis: false, ..plan(false, false) });
+        assert!(c.contains("sqlite:///app/storage/database.sqlite"));
+        assert!(!c.contains("postgres") && !c.contains("redis") && !c.contains("depends_on"), "{c}");
+        let c = compose(&Plan { database: Database::None, redis: false, ..plan(false, false) });
+        assert!(!c.contains("DATABASE_URL"));
     }
 
     #[test]
@@ -296,9 +388,9 @@ mod tests {
     }
 
     #[test]
-    fn warns_about_missing_features() {
-        let w = feature_warnings("[dependencies]\nchyabrung = { version = \"0.1\", features = [\"sqlite\"] }\n");
-        assert_eq!(w.len(), 2);
-        assert!(feature_warnings("[dependencies]\nchyabrung = { version = \"0.1\", features = [\"full\"] }\n").is_empty());
+    fn apps_must_build_on_their_own() {
+        assert!(check_standalone("[dependencies]\nchyabrung = { version = \"0.2\" }\nmine = { path = \"crates/mine\" }").is_ok());
+        assert!(check_standalone("[dependencies]\nchyabrung = { path = \"../framework\" }").unwrap_err().contains("chyabrung"));
+        assert!(check_standalone("[dependencies]\nserde.workspace = true\nx = { workspace = true }").is_err());
     }
 }

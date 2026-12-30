@@ -96,7 +96,7 @@ async fn shows_data_layouts_and_components() {
         .assert_see("<title>Latest</title>")
         .assert_see("<body class=\"a\"><!--chy:body--><nav>/posts</nav>")
         .assert_see("<div class=\"card\">&lt;b&gt;Hi&lt;/b&gt;<a href=\"/posts/7\">01 May 2024[]</a></div>")
-        .assert_see("$12.50<!--chy:end--><script defer src=\"/_chy/app.js");
+        .assert_see("$12.50<!--/chy:content--><!--chy:end--><script defer src=\"/_chy/app.js");
     assert_eq!(c.get("/part").send().await.assert_ok().text(), "<p>part</p>");
     c.get("/_chy/app.js").send().await.assert_ok();
     write(dir.path(), &[("part.chy.rs", "<p>changed</p>")]);
@@ -142,4 +142,174 @@ async fn failures_say_what_to_do() {
     assert!(broken.contains("broken.chy.rs:2:"), "{broken}");
     write(dir.path(), &[("quote.chy.rs", "<a title='{{ q }}'>{{ [1]|tojson }}</a>")]);
     assert_eq!(views.render("quote", data! { q: "'<" }).unwrap(), "<a title='&#39;&lt;'>[1]</a>");
+}
+
+#[chyabrung::test]
+async fn toasts_theme_and_page_urls() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        &[
+            ("home.chy.rs", "<html data-theme=\"{{ theme }}\"><body>{{ page_url(3) }}</body></html>"),
+            ("part.chy.rs", "<p>part</p>"),
+        ],
+    );
+    let c = TestClient::new(App::bare().middleware(sessions(Key::generate())).views(Views::new(dir.path())).routes(|route| {
+        route.view("/", "home");
+        route.view("/part", "part");
+        route.get("/save", |session: Session| async move {
+            session.toast("Saved <1>")?;
+            session.toast_error("Not sent")?;
+            Ok::<_, Error>(Redirect::to("/"))
+        });
+    }));
+    c.get("/save").send().await.assert_redirect("/");
+    c.get("/?q=a%26b&page=2")
+        .html()
+        .send()
+        .await
+        .assert_see("<div data-toast=\"success\" role=\"status\">Saved &lt;1&gt;</div><div data-toast=\"error\" role=\"status\">Not sent</div><!--chy:end-->")
+        .assert_see("/?q=a%26b&amp;page=3")
+        .assert_see("data-theme=\"\"");
+    c.get("/").html().send().await.assert_dont_see("data-toast");
+    c.get("/").html().header("cookie", "chy_theme=dark").send().await.assert_see("data-theme=\"dark\"");
+    c.get("/").html().header("cookie", "chy_theme=x\"y").send().await.assert_see("data-theme=\"\"");
+}
+
+#[chyabrung::test]
+async fn offline_page_and_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), &[("home.chy.rs", "<body>home</body>")]);
+    let c = TestClient::new(App::bare().views(Views::new(dir.path())));
+    c.get("/_chy/sw.js").send().await.assert_ok().assert_header("service-worker-allowed", "/").assert_dont_see("chy-VERSION");
+    c.get("/_chy/offline").send().await.assert_ok().assert_see("You are offline");
+    write(dir.path(), &[("offline.chy.rs", "<body>my own page</body>")]);
+    c.get("/_chy/offline").send().await.assert_ok().assert_see("my own page");
+}
+
+#[chyabrung::test]
+async fn images_in_several_sizes() {
+    let dir = tempfile::tempdir().unwrap();
+    let public = dir.path().join("public");
+    std::fs::create_dir_all(&public).unwrap();
+    image::RgbImage::from_pixel(1000, 500, image::Rgb([200, 30, 30])).save(public.join("red cat.jpg")).unwrap();
+    std::fs::write(public.join("notes.txt"), "text").unwrap();
+    std::fs::write(public.join("broken.png"), "not a picture").unwrap();
+    write(
+        dir.path(),
+        &[
+            ("cat.chy.rs", "{{ image(\"/assets/red cat.jpg\", alt=\"A \\\"cat\\\"\", width=400) }}"),
+            ("silent.chy.rs", "{{ image(\"/assets/red cat.jpg\") }}"),
+            ("lost.chy.rs", "{{ image(\"/assets/dog.jpg\", alt=\"\") }}"),
+        ],
+    );
+    let c = TestClient::new(App::bare().static_files("/assets", &public).views(Views::new(dir.path())).routes(|route| {
+        route.view("/cat", "cat");
+        route.view("/silent", "silent");
+        route.view("/lost", "lost");
+    }));
+    c.get("/cat")
+        .send()
+        .await
+        .assert_ok()
+        .assert_see("width=\"400\" height=\"200\"")
+        .assert_see("/_chy/image/640/assets/red%20cat.jpg 640w")
+        .assert_see("/assets/red%20cat.jpg 1000w")
+        .assert_see("alt=\"A &quot;cat&quot;\"")
+        .assert_dont_see("1280w");
+    c.get("/silent").send().await.assert_status(500);
+    c.get("/lost").send().await.assert_status(500);
+    let res = c.get("/_chy/image/320/assets/red%20cat.jpg").send().await.assert_ok().assert_header("content-type", "image/jpeg");
+    let small = image::load_from_memory(&res.body).unwrap();
+    assert_eq!((small.width(), small.height()), (320, 160));
+    for path in [
+        "/_chy/image/321/assets/red%20cat.jpg",
+        "/_chy/image/320/assets/notes.txt",
+        "/_chy/image/320/assets/../cat.chy.rs",
+        "/_chy/image/320/assets/%2e%2e/cat.chy.rs",
+        "/_chy/image/320/other/red%20cat.jpg",
+    ] {
+        c.get(path).send().await.assert_not_found();
+    }
+    c.get("/_chy/image/320/assets/broken.png").send().await.assert_status(500);
+}
+
+#[chyabrung::test]
+async fn later_parts_come_in_the_same_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        &[
+            ("home.chy.rs", "<body><i data-later=\"slow\">wait</i><i data-later=\"fast\">wait</i><i data-later=\"bad\">wait</i></body>"),
+            ("part.chy.rs", "<b>{{ text }} {{ path }} {{ session(\"name\") }}</b>"),
+        ],
+    );
+    let c = TestClient::new(App::bare().middleware(sessions(Key::generate())).views(Views::new(dir.path())).routes(|route| {
+        route.get("/", |session: Session| async move {
+            session.insert("name", "Ana")?;
+            let part = |ms: u64, text: &'static str| async move {
+                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                Ok(view("part", data! { text }))
+            };
+            Ok::<_, Error>(view("home", ()).later("slow", part(60, "slow")).later("fast", part(5, "fast")).later("bad", async { Err(Error::internal("secret")) }))
+        });
+    }));
+    let res = c.get("/").html().header("accept-encoding", "gzip").send().await.assert_ok().assert_header("x-chy-later", "1");
+    let html = res.text();
+    let at = |text: &str| html.find(text).unwrap_or_else(|| panic!("no {text} in {html}"));
+    assert!(at("<!--chy:end--><script src") < at("<!--chy:later-->"));
+    assert!(at("<!--chy:later-->") < at("<template data-later=\"fast\"><b>fast / Ana</b></template><!--chy:next-->"));
+    assert!(at("<b>fast") < at("<template data-later=\"slow\"><b>slow"));
+    at("<template data-later=\"bad\" data-error>");
+    assert!(html.ends_with("</body>"), "{html}");
+}
+
+#[chyabrung::test]
+async fn tags_for_search_engines() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        &[
+            ("layouts/app.chy.rs", "<head><title>{% block title %}{{ seo_title(\"Home\") }}{% endblock %}</title>{% block seo %}{{ seo() }}{% endblock %}</head><body>{% block content %}{% endblock %}</body>"),
+            ("page.chy.rs", "{% extends \"layouts.app\" %}"),
+            ("own.chy.rs", "{% extends \"layouts.app\" %}{% block seo %}{{ seo(description=\"Own\", canonical=\"/other\") }}{% endblock %}"),
+            ("typo.chy.rs", "{{ seo(descripton=\"x\") }}"),
+        ],
+    );
+    let c = TestClient::new(App::bare().views(Views::new(dir.path())).routes(|route| {
+        let title = String::from("Shoes \"red\"");
+        route.get("/shoes", move || {
+            let title = title.clone();
+            async move { view("page", ()).seo(&title, "Made\n by hand", "/assets/a.jpg") }
+        });
+        route.get("/hidden", || async { view("page", ()).noindex() });
+        route.view("/own", "own");
+        route.view("/typo", "typo");
+        route.get("/robots.txt", seo::robots);
+        route.get("/sitemap.xml", || async {
+            let mut map = Sitemap::new();
+            map.add("/").add("/a&b").add_changed("/café", "2024-05-01T10:00:00Z").add_changed("/never", None::<String>);
+            map
+        });
+    }));
+    let get = |path: &str| c.get(path).html().header("host", "shop.test").send();
+    get("/shoes?page=2&ref=mail")
+        .await
+        .assert_ok()
+        .assert_see("<title>Shoes &quot;red&quot;</title>")
+        .assert_see("<meta name=\"description\" content=\"Made by hand\">")
+        .assert_see("<meta property=\"og:title\" content=\"Shoes &quot;red&quot;\">")
+        .assert_see("<meta property=\"og:image\" content=\"http://shop.test/assets/a.jpg\">")
+        .assert_see("content=\"summary_large_image\"")
+        .assert_see("<link rel=\"canonical\" href=\"http://shop.test/shoes?page=2\">");
+    get("/hidden").await.assert_see("<title>Home</title>").assert_see("content=\"noindex\"").assert_dont_see("canonical").assert_dont_see("description");
+    get("/own").await.assert_see("content=\"Own\"").assert_see("href=\"http://shop.test/other\"");
+    get("/typo").await.assert_status(500);
+    get("/robots.txt").await.assert_ok().assert_see("Disallow: /");
+    get("/sitemap.xml")
+        .await
+        .assert_header("content-type", "application/xml; charset=utf-8")
+        .assert_see("<loc>http://shop.test/a&amp;b</loc>")
+        .assert_see("<loc>http://shop.test/caf%C3%A9</loc><lastmod>2024-05-01</lastmod>")
+        .assert_see("<loc>http://shop.test/never</loc></url>");
 }

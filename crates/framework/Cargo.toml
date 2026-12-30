@@ -26,8 +26,10 @@ jobs = ["dep:chyabrung-jobs"]
 jobs-db = ["jobs", "db", "chyabrung-jobs/database"]
 mail = ["dep:chyabrung-mail"]
 storage = ["dep:chyabrung-storage"]
+http-client = ["chyabrung-core/http-client"]
+images = ["chyabrung-core/images"]
 tenancy = []
-full = ["macros", "sqlite", "postgres", "mysql", "redis", "auth", "jobs-db", "mail", "storage", "tenancy"]
+full = ["macros", "sqlite", "postgres", "mysql", "redis", "auth", "jobs-db", "mail", "storage", "http-client", "images", "tenancy"]
 
 [dependencies]
 chyabrung-macros = { workspace = true, optional = true }
@@ -50,6 +52,7 @@ chyabrung-testing = { workspace = true, features = ["db", "auth"] }
 serde_json.workspace = true
 serde.workspace = true
 trybuild = "1"
+image.workspace = true
 tempfile.workspace = true
 
 [[test]]
@@ -68,7 +71,15 @@ required-features = ["full"]
 all-features = true
 
 [[test]]
+name = "safety"
+required-features = ["full"]
+
+[[test]]
 name = "orm"
+required-features = ["full"]
+
+[[test]]
+name = "http_client"
 required-features = ["full"]
 
 [[test]]
@@ -80,9 +91,37 @@ name = "two_factor"
 required-features = ["full"]
 
 [[test]]
+name = "performance"
+required-features = ["full"]
+
+[[test]]
 name = "policies"
 required-features = ["full"]
 
 [[test]]
 name = "views"
+required-features = ["full"]
+
+[[test]]
+name = "storage"
+required-features = ["full"]
+
+[[test]]
+name = "time"
+required-features = ["full"]
+
+[[test]]
+name = "validation"
+required-features = ["full"]
+
+[[test]]
+name = "lang"
+required-features = ["full"]
+
+[[test]]
+name = "api_tokens"
+required-features = ["full"]
+
+[[test]]
+name = "live"
 required-features = ["full"]

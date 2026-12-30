@@ -101,7 +101,9 @@ impl Middleware for Csrf {
             let unsafe_method = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS | Method::TRACE);
             let path = req.uri().path().to_owned();
             let bearer = req.header("authorization").is_some_and(|a| a.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("bearer ")));
-            let exempt = bearer || cfg.exempt.iter().any(|p| path_has_prefix(&path, p));
+            // File mounts don't use the session: they check signed URLs.
+            let mounted = chyabrung_core::extract::app_context(req.extensions()).is_some_and(|c| c.is_mounted(&path));
+            let exempt = bearer || mounted || cfg.exempt.iter().any(|p| path_has_prefix(&path, p));
 
             if unsafe_method && bearer && req.extensions().get::<FromSession>().is_some() {
                 // Skipping the check is only safe when the Bearer token is what

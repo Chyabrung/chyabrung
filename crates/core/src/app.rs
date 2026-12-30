@@ -44,15 +44,20 @@ use tokio::net::TcpListener;
 /// ```
 pub struct App {
     router: Router,
+    static_dirs: Vec<(String, PathBuf)>,
+    settings: crate::optimize::Settings,
     global: Vec<BoxMiddleware>,
     state: StateMap,
     body_limit: usize,
     shutdown_timeout: Duration,
     header_read_timeout: Duration,
+    body_read_timeout: Duration,
     max_connections: usize,
     openapi: Option<crate::openapi::OpenApi>,
     maintenance: Option<crate::maintenance::Maintenance>,
     views: Option<crate::view::Views>,
+    lang: Option<crate::lang::Lang>,
+    health: Vec<crate::health::Check>,
 }
 
 impl Default for App {
@@ -80,15 +85,20 @@ impl App {
     pub fn bare() -> Self {
         Self {
             router: Router::new(),
+            static_dirs: Vec::new(),
+            settings: crate::optimize::Settings::default(),
             global: Vec::new(),
             state: StateMap::new(),
             body_limit: DEFAULT_BODY_LIMIT,
             shutdown_timeout: Duration::from_secs(30),
             header_read_timeout: Duration::from_secs(30),
+            body_read_timeout: Duration::from_secs(30),
             max_connections: DEFAULT_MAX_CONNECTIONS,
             openapi: None,
             maintenance: None,
             views: None,
+            lang: None,
+            health: Vec::new(),
         }
     }
 
@@ -146,6 +156,23 @@ impl App {
         self
     }
 
+    /// Add a check to the built-in health endpoint, `GET /_chy/health`. The
+    /// app counts as healthy while every check returns `Ok`. `chy deploy`
+    /// only sends visitors to a new version that is healthy. See [`crate::health`].
+    ///
+    /// ```no_run
+    /// # use chyabrung_core::prelude::*;
+    /// App::new().health_check("search", || async { Ok(()) });
+    /// ```
+    pub fn health_check<F, Fut>(mut self, name: &str, check: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<()>> + Send + 'static,
+    {
+        self.health.push(crate::health::Check::new(name, check));
+        self
+    }
+
     /// Generate an OpenAPI 3.1 spec from the app's routes and serve it at
     /// `/openapi.json`, with Swagger UI at `/docs`. See [`crate::openapi`].
     ///
@@ -163,9 +190,33 @@ impl App {
         config.build(self.router.documented_routes())
     }
 
+    /// Send responses uncompressed, for example when a proxy in front of the
+    /// app compresses them. One response opts out with
+    /// `Cache-Control: no-transform`.
+    pub fn without_compression(mut self) -> Self {
+        self.settings.compression = false;
+        self
+    }
+
+    /// Don't add an `ETag` to `GET` responses. One response opts out with
+    /// `Cache-Control: no-store`.
+    pub fn without_etags(mut self) -> Self {
+        self.settings.etags = false;
+        self
+    }
+
     /// Serve files from `dir` under the URL `prefix` (e.g. `/assets`).
     pub fn static_files(mut self, prefix: &str, dir: impl Into<PathBuf>) -> Self {
-        self.router = crate::static_files::register(self.router, prefix, dir.into());
+        let dir = dir.into();
+        self.static_dirs.push((crate::router::join_path(prefix, ""), dir.clone()));
+        self.router = crate::static_files::register(self.router, prefix, dir);
+        self
+    }
+
+    /// Answer every path under `prefix` that no route matches (advanced; see
+    /// [`Router::mount`]).
+    pub fn mount(mut self, prefix: &str, endpoint: Endpoint) -> Self {
+        self.router = self.router.mount(prefix, endpoint);
         self
     }
 
@@ -173,6 +224,13 @@ impl App {
     /// for plain views in `views/`. See [`Views`](crate::Views).
     pub fn views(mut self, views: crate::view::Views) -> Self {
         self.views = Some(views);
+        self
+    }
+
+    /// Choose the folder of the language files, or the default language, in
+    /// code. Not needed for files in `lang/`. See [`crate::lang`].
+    pub fn lang(mut self, lang: crate::lang::Lang) -> Self {
+        self.lang = Some(lang);
         self
     }
 
@@ -204,6 +262,13 @@ impl App {
     /// connection is closed (default 30 s). Protects against slowloris attacks.
     pub fn header_read_timeout(mut self, d: Duration) -> Self {
         self.header_read_timeout = d;
+        self
+    }
+
+    /// How long a client may pause while it sends a request body (default
+    /// 30 seconds). Slow uploads are fine as long as something arrives.
+    pub fn body_read_timeout(mut self, d: Duration) -> Self {
+        self.body_read_timeout = d;
         self
     }
 
@@ -255,12 +320,27 @@ impl App {
                 .endpoint(Some(Method::GET), cfg.spec_url(), spec_ep)
                 .endpoint(Some(Method::GET), cfg.docs_url(), page_ep);
         }
+        let lang = match self.lang.take() {
+            Some(lang) => {
+                crate::lang::install(&lang);
+                lang
+            }
+            None => crate::lang::Lang::default(),
+        };
+        lang.load()?;
         let has_views = self.views.is_some();
         let views = self.views.take().unwrap_or_default();
         let has_views = has_views || views.dir().is_dir();
         if has_views {
             let script: Endpoint = Arc::new(|_| Box::pin(async { crate::navigation::browser_js() }));
             let router = std::mem::take(&mut self.router).endpoint(Some(Method::GET), crate::navigation::BROWSER_JS_PATH, script);
+            let worker: Endpoint = Arc::new(|_| Box::pin(async { crate::navigation::worker_js() }));
+            let offline: Endpoint = Arc::new(|_| Box::pin(async { crate::navigation::offline_page() }));
+            let router = router
+                .endpoint(Some(Method::GET), crate::navigation::WORKER_JS_PATH, worker)
+                .endpoint(Some(Method::GET), crate::navigation::OFFLINE_PATH, offline);
+            #[cfg(feature = "images")]
+            let router = router.endpoint(Some(Method::GET), crate::images::ROUTE, Arc::new(|req| Box::pin(crate::images::serve(req))));
             self.router = crate::static_files::register(router, crate::rust_script::URL, crate::rust_script::OUT_DIR.into());
             self.global.push(Arc::new(crate::navigation::redirects_for_navigation));
         }
@@ -287,10 +367,12 @@ impl App {
             inner: Arc::new(Inner {
                 direct,
                 has_views,
+                health: crate::health::Health::new(self.health),
                 endpoint: wrap(chain, dispatch),
-                ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names, views }),
+                ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names, views, lang, router: compiled, static_dirs: self.static_dirs, settings: self.settings }),
                 shutdown_timeout: self.shutdown_timeout,
                 header_read_timeout: self.header_read_timeout,
+                body_read_timeout: self.body_read_timeout,
                 max_connections: self.max_connections,
             }),
         })
@@ -314,11 +396,16 @@ impl App {
         if std::env::var_os("CHY_ROUTES").is_some() {
             self.print_routes_and_exit();
         }
+        if std::env::var_os("CHY_CHECK").is_some() {
+            let report = self.check(std::path::Path::new("src"))?;
+            println!("{}{}", crate::check::CHECK_MARKER, serde_json::to_string(&report).unwrap_or_default());
+            std::process::exit(0);
+        }
         if std::env::var_os("CHY_MIGRATE").is_some() {
-            // `chy migrate` starts the app so `migrator().run(&db)` can run Rust
+            // `chy db:migrate` starts the app so `migrator().run(&db)` can run Rust
             // migrations; reaching the server means main never called it.
             eprintln!(
-                "chyabrung: `chy migrate` needs src/main.rs to call `migrator().run(&db).await` before starting the server"
+                "chyabrung: `chy db:migrate` needs src/main.rs to call `migrator().run(&db).await` before starting the server"
             );
             std::process::exit(1);
         }
@@ -348,6 +435,12 @@ impl App {
 }
 
 impl App {
+    /// Used by `chy check`: mistakes in the views and their names in the Rust files below `src`.
+    pub(crate) fn check(self, src: &std::path::Path) -> Result<crate::check::Report> {
+        let app = self.into_service()?;
+        Ok(crate::check::check(&app.inner.ctx.views, app.inner.ctx.urls(), src))
+    }
+
     /// Used by `chy routes`: print the route table as one JSON line and exit.
     fn print_routes_and_exit(&self) -> ! {
         let json = serde_json::to_string(&self.route_table()).unwrap_or_else(|_| "[]".into());
@@ -381,10 +474,12 @@ struct Inner {
     /// Set when there is no global middleware: dispatch without boxing.
     direct: Option<Arc<CompiledRouter>>,
     has_views: bool,
+    health: crate::health::Health,
     endpoint: Endpoint,
     ctx: Arc<AppContext>,
     shutdown_timeout: Duration,
     header_read_timeout: Duration,
+    body_read_timeout: Duration,
     max_connections: usize,
 }
 
@@ -408,6 +503,9 @@ impl std::fmt::Debug for AppService {
 impl AppService {
     /// Handle one request.
     pub async fn call(&self, mut req: Request) -> Response {
+        if req.uri().path() == crate::health::HEALTH_PATH && matches!(*req.method(), Method::GET | Method::HEAD) {
+            return crate::extract::with_app_context(self.inner.ctx.clone(), self.inner.health.respond()).await;
+        }
         // Only browser requests can get an HTML error page; remember what it needs.
         let html = req
             .headers()
@@ -416,35 +514,46 @@ impl AppService {
             .unwrap_or(false)
             .then(|| (req.method().clone(), req.uri().clone()));
         req.extensions_mut().insert(self.inner.ctx.clone());
-        // In development, browser requests collect their SQL for the error page.
-        let log = (html.is_some() && config::is_dev()).then(crate::debug::QueryLog::default);
+        let asked = crate::optimize::Asked::of(req.method(), req.headers());
+        // In development, requests collect their SQL (a test collects it itself).
+        let log = (config::is_dev() && !crate::debug::is_recording())
+            .then(|| (crate::debug::QueryLog::default(), req.method().clone(), req.uri().path().to_string()));
         let error_views = self.inner.has_views && html.is_some();
         let fut = async {
+            let lang = &self.inner.ctx.lang;
+            lang.refresh();
+            let translated = lang.is_used();
+            if translated {
+                crate::lang::start_request(lang, req.headers());
+            }
             if self.inner.has_views {
-                crate::view::share("path", req.uri().path());
+                crate::view::share_request(req.uri(), req.headers());
             }
             let res = match &self.inner.direct {
                 Some(router) => router.dispatch(req).await,
-                None => (self.inner.endpoint)(req).await,
+                None => crate::handler::catch_panic((self.inner.endpoint)(req)).await,
             };
-            if error_views {
-                self.with_error_view(res)
-            } else {
-                res
+            let mut res = if error_views { self.with_error_view(res) } else { res };
+            if translated {
+                crate::lang::mark(lang, &mut res);
             }
+            res
         };
         // The app's state is reachable from anywhere in this request
         // (`current_state`), e.g. for `Post::find(id)` without `&db`.
         let ctx = self.inner.ctx.clone();
         let res = match &log {
-            Some(l) => crate::extract::with_app_context(ctx, crate::debug::collect_queries(l.clone(), fut)).await,
+            Some((l, ..)) => crate::extract::with_app_context(ctx, crate::debug::collect_queries(l.clone(), fut)).await,
             None => crate::extract::with_app_context(ctx, fut).await,
         };
+        if let Some((log, method, path)) = &log {
+            crate::performance::report(method, path, log);
+        }
         if let Some((method, uri)) = html {
             let path = uri.path();
             if let Some(report) = res.extensions().get::<ErrorReport>().cloned() {
                 let (mut parts, _) = res.into_parts();
-                let queries = log.and_then(|l| l.lock().ok().map(|q| q.clone())).unwrap_or_default();
+                let queries = log.map(|(l, ..)| l.queries().all).unwrap_or_default();
                 let mut html = crate::dev_page::render_with_queries(&report, &method, path, config::is_dev(), &queries);
                 html.push_str(&crate::navigation::live_reload());
                 let new = Html(html).into_response();
@@ -456,7 +565,7 @@ impl AppService {
                 return Response::from_parts(parts, new.into_body());
             }
         }
-        res
+        crate::optimize::finish(asked, self.inner.ctx.settings, res).await
     }
 
     /// Show a failed page with the app's own error view, if it has one. In
@@ -565,7 +674,7 @@ pub async fn serve(
                 let hyper_svc = hyper::service::service_fn(move |req: http::Request<hyper::body::Incoming>| {
                     let svc = svc.clone();
                     async move {
-                        let mut req = req.map(Body::new);
+                        let mut req = req.map(|b| Body::with_idle_timeout(b, svc.inner.body_read_timeout));
                         req.extensions_mut().insert(ConnectInfo(remote));
                         Ok::<_, Infallible>(svc.call(req).await)
                     }

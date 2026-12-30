@@ -197,7 +197,7 @@ fn check_name(table: &str) -> Result<()> {
 fn explain(table: &str, e: Error) -> Error {
     if e.message().contains(table) {
         return Error::internal(format!(
-            "The cache table `{table}` doesn't exist yet. Make it with `chy make:migration create_cache_table`, then run `chy migrate`"
+            "The cache table `{table}` doesn't exist yet. Make it with `chy make:migration create_cache_table`, then run `chy db:migrate`"
         ));
     }
     e
@@ -292,6 +292,9 @@ impl CacheDriver for DatabaseDriver {
             let next = current.saturating_add(by);
             if next == current {
                 return Ok(Some(current));
+            }
+            if current.checked_add(by).is_some() {
+                return add_in_one_step(&db, t, key, by).await;
             }
             let swapped = db
                 .execute(
@@ -415,3 +418,19 @@ impl CacheDriver for DatabaseDriver {
         Ok(())
     }
 }
+/// Let the database add, so counting at the same moment loses nothing.
+/// `None` if the counter has expired meanwhile.
+async fn add_in_one_step(db: &Db, table: &str, key: &str, by: i64) -> Result<Option<i64>> {
+    let binds = [Value::Int(by), Value::from(key), Value::Int(now_ms())];
+    let live = "WHERE cache_key = ? AND (expires_at = 0 OR expires_at > ?)";
+    if db.dialect() == Dialect::MySql {
+        // `LAST_INSERT_ID(x)` hands the new number back with the update.
+        let sql = format!("UPDATE {table} SET value = LAST_INSERT_ID(CAST(value AS SIGNED) + ?) {live}");
+        let done = db.exec.execute(&sql, &binds, db.log).await?;
+        return Ok((done.rows_affected > 0).then(|| done.last_insert_id.unwrap_or(0)));
+    }
+    let sql = format!("UPDATE {table} SET value = CAST(CAST(value AS BIGINT) + CAST(? AS BIGINT) AS TEXT) {live} RETURNING value");
+    let new: Vec<String> = db.select(&sql, binds).await?;
+    Ok(new.first().and_then(|v| v.parse().ok()))
+}
+

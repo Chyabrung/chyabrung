@@ -14,14 +14,19 @@
 
 mod body_extractors;
 mod cookies;
+pub(crate) mod fields;
 mod multipart;
 mod path;
 pub(crate) mod state;
+mod upload;
 
 pub use body_extractors::{Form, Query, RawQuery};
 pub use cookies::{Cookie, Cookies, SameSite};
 pub use multipart::{Field, Multipart};
 pub use path::{deserialize_params, Path};
+pub(crate) use body_extractors::read_urlencoded_body;
+pub(crate) use upload::read_form;
+pub use upload::UploadedFile;
 pub(crate) use state::with_app_context;
 pub use state::{app_context, current_state, request_local, state_from_parts, AppContext, Extension, State, StateMap};
 
@@ -89,6 +94,8 @@ pub(crate) async fn read_body(req: Request) -> Result<Bytes> {
                 http::StatusCode::PAYLOAD_TOO_LARGE,
                 format!("Request body exceeds the limit of {limit} bytes"),
             )
+        } else if e.is::<crate::body::StalledBody>() {
+            Error::new(http::StatusCode::REQUEST_TIMEOUT, e.to_string())
         } else {
             Error::bad_request(format!("Failed to read request body: {e}"))
         }

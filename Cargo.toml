@@ -12,36 +12,33 @@ members = [
     "crates/storage",
     "crates/testing",
     "crates/cli",
-    "examples/hello",
-    "examples/rest-api",
-    "examples/fullstack-app",
-    "examples/saas-multitenant",
     "benches",
     "website",
+    "browser-tests/app",
 ]
 
 [workspace.package]
-version = "0.2.8"
+version = "0.2.9"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Chyabrung/chyabrung"
 homepage = "https://github.com/Chyabrung/chyabrung"
 authors = ["Chyabrung contributors"]
-rust-version = "1.80"
+rust-version = "1.94"
 keywords = ["web", "framework", "http", "fullstack", "async"]
 categories = ["web-programming::http-server", "asynchronous"]
 
 [workspace.dependencies]
-chyabrung = { path = "crates/framework", version = "0.2.8" }
-chyabrung-core = { path = "crates/core", version = "0.2.8" }
-chyabrung-macros = { path = "crates/macros", version = "0.2.8" }
-chyabrung-db = { path = "crates/db", version = "0.2.8", default-features = false }
-chyabrung-auth = { path = "crates/auth", version = "0.2.8" }
-chyabrung-browser = { path = "crates/browser", version = "0.2.8" }
-chyabrung-jobs = { path = "crates/jobs", version = "0.2.8" }
-chyabrung-mail = { path = "crates/mail", version = "0.2.8" }
-chyabrung-storage = { path = "crates/storage", version = "0.2.8" }
-chyabrung-testing = { path = "crates/testing", version = "0.2.8" }
+chyabrung = { path = "crates/framework", version = "0.2.9" }
+chyabrung-core = { path = "crates/core", version = "0.2.9" }
+chyabrung-macros = { path = "crates/macros", version = "0.2.9" }
+chyabrung-db = { path = "crates/db", version = "0.2.9", default-features = false }
+chyabrung-auth = { path = "crates/auth", version = "0.2.9" }
+chyabrung-browser = { path = "crates/browser", version = "0.2.9" }
+chyabrung-jobs = { path = "crates/jobs", version = "0.2.9" }
+chyabrung-mail = { path = "crates/mail", version = "0.2.9" }
+chyabrung-storage = { path = "crates/storage", version = "0.2.9" }
+chyabrung-testing = { path = "crates/testing", version = "0.2.9" }
 
 tokio = { version = "1", features = ["full"] }
 hyper = { version = "1", features = ["server", "http1", "http2"] }
@@ -52,7 +49,7 @@ http-body-util = "0.1"
 bytes = "1"
 matchit = "0.8"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 serde_urlencoded = "0.7"
 futures-util = { version = "0.3", features = ["sink"] }
 async-trait = "0.1"
@@ -61,11 +58,15 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"]
 toml = "0.8"
 dotenvy = "0.15"
 flate2 = "1"
+brotli = "8"
 mime_guess = "2"
+infer = "0.19"
+md-5 = "0.10"
 multer = "3"
 tokio-tungstenite = "0.24"
 regex = "1"
-uuid = { version = "1", features = ["v4"] }
+imagesize = "0.15"
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
 percent-encoding = "2"
 httpdate = "1"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "chrono", "uuid", "json", "rust_decimal"] }
@@ -79,15 +80,18 @@ qrcodegen = "1.8"
 hex = "0.4"
 base64 = "0.22"
 rand = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 minijinja = { version = "2", features = ["json", "loader", "loop_controls", "urlencode"] }
 cron = "0.12"
 chrono = { version = "0.4", features = ["serde"] }
+jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
+deunicode = "1"
 clap = { version = "4", features = ["derive"] }
 notify = "6"
 include_dir = "0.7"
-syn = { version = "2", features = ["full", "extra-traits"] }
+syn = { version = "2", features = ["full", "extra-traits", "visit"] }
 quote = "1"
 proc-macro2 = "1"
 criterion = { version = "0.5", features = ["async_tokio"] }

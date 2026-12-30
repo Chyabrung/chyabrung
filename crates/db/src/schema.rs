@@ -17,7 +17,7 @@
 //! Types map to each database's native type where it has one: on Postgres
 //! `timestamp` is `TIMESTAMPTZ`, `json` is `JSONB`, `uuid` is `UUID` and
 //! `date` is `DATE`; MySQL uses `JSON` and `DATE`. Timestamps are written as
-//! RFC 3339 strings ([`crate::model::now`]) and read back the same way. MySQL
+//! RFC 3339 strings (see `Timestamp`) and read back the same way. MySQL
 //! and SQLite store timestamps as text because MySQL `DATETIME` rejects
 //! RFC 3339 time zone offsets.
 

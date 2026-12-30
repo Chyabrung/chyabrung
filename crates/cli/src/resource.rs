@@ -1,6 +1,7 @@
 //! `chy make:resource Comment`: model + migration + request + controller +
 //! route + test, all in one command (like `nest g resource`).
 
+use crate::make::declare_mod;
 use crate::util::{ok, package_name, pascal, plural, snake, write_new, CliResult};
 use std::path::{Path, PathBuf};
 
@@ -19,6 +20,8 @@ pub enum Kind {
     Int,
     Float,
     Bool,
+    Date,
+    Timestamp,
 }
 
 impl Kind {
@@ -28,6 +31,8 @@ impl Kind {
             Kind::Int => "i64",
             Kind::Float => "f64",
             Kind::Bool => "bool",
+            Kind::Date => "Date",
+            Kind::Timestamp => "Timestamp",
         }
     }
     /// A sample JSON value for the generated test (`n` varies it).
@@ -37,6 +42,8 @@ impl Kind {
             Kind::Int => format!("{n}"),
             Kind::Float => format!("{n}.5"),
             Kind::Bool => (n % 2 == 1).to_string(),
+            Kind::Date => format!("\"2026-01-{n:02}\""),
+            Kind::Timestamp => format!("\"2026-01-{n:02}T10:00:00Z\""),
         }
     }
 }
@@ -61,8 +68,10 @@ pub fn parse_fields(spec: Option<&str>) -> CliResult<Vec<FieldSpec>> {
             "int" | "integer" | "i64" | "bigint" => Kind::Int,
             "float" | "double" | "f64" | "decimal" | "number" => Kind::Float,
             "bool" | "boolean" => Kind::Bool,
+            "date" => Kind::Date,
+            "timestamp" | "datetime" => Kind::Timestamp,
             other => {
-                return Err(format!("unknown field type `{other}` for `{name}`; use string, text, int, float or bool (add `?` for optional)"))
+                return Err(format!("unknown field type `{other}` for `{name}`; use string, text, int, float, bool, date or timestamp (add `?` for optional)"))
             }
         };
         if name.is_empty() || !name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
@@ -127,6 +136,8 @@ pub fn migration_rs(n: &Names, fields: &[FieldSpec]) -> String {
                 Kind::Int => format!("table.big_integer(\"{}\")", f.name),
                 Kind::Float => format!("table.float(\"{}\")", f.name),
                 Kind::Bool => format!("table.boolean(\"{}\")", f.name),
+                Kind::Date => format!("table.date(\"{}\")", f.name),
+                Kind::Timestamp => format!("table.timestamp(\"{}\")", f.name),
             };
             if f.optional {
                 c.push_str(".nullable()");
@@ -211,6 +222,7 @@ pub fn request(name: &str, fields: Option<&str>) -> CliResult {
     }
     write_new(&path, &request_source(&n, &fields))?;
     register_module(Path::new("src/requests"), &n.file, Some(&format!("{}Request", n.ty)))?;
+    declare_mod("requests")?;
     println!();
     println!("  next: add rules to the fields in {}, then take it in a handler:", path.display());
     println!("      async fn store(input: {}Request) -> Result<Created<{}>> {{ ... }}", n.ty, n.ty);
@@ -289,13 +301,7 @@ pub fn model_columns(source: &str) -> Vec<String> {
 fn write_response(n: &Names, columns: &[String]) -> CliResult {
     write_new(&PathBuf::from(format!("src/responses/{}_resource.rs", n.file)), &response_source(n, columns))?;
     register_module(Path::new("src/responses"), &format!("{}_resource", n.file), Some(&format!("{}Resource", n.ty)))?;
-    let declared = ["src/lib.rs", "src/main.rs"]
-        .iter()
-        .any(|f| std::fs::read_to_string(f).is_ok_and(|s| s.lines().any(|l| l.trim().trim_start_matches("pub ") == "mod responses;")));
-    if !declared {
-        println!("  add `pub mod responses;` to src/lib.rs");
-    }
-    Ok(())
+    declare_mod("responses")
 }
 
 /// `chy make:response Post`: how the `Post` model looks as JSON, in `src/responses/`.
@@ -397,7 +403,7 @@ pub fn test_source(n: &Names, fields: &[FieldSpec], krate: &str) -> String {
                 .collect();
             format!(
                 "
-    c.post(\"/api/{t}\").json(&json!({{{}}})).send().await.assert_invalid(\"{}\");",
+    c.post(\"/api/{t}\").csrf().json(&json!({{{}}})).send().await.assert_invalid(\"{}\");",
                 pairs.join(", "),
                 bad.name,
                 t = n.table
@@ -406,28 +412,25 @@ pub fn test_source(n: &Names, fields: &[FieldSpec], krate: &str) -> String {
         .unwrap_or_default();
     format!(
         r#"use chyabrung::prelude::*;
-use chyabrung::storage::Storage;
 use chyabrung_testing::{{test_db_with, TestClient}};
 
-async fn client() -> (TestClient, tempfile::TempDir) {{
+async fn client() -> TestClient {{
     let db = test_db_with(&{krate}::migrator().expect("read migrations")).await;
-    let jwt = Jwt::new(b"test-secret-test-secret-test-secret".to_vec()).unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let storage = Storage::local(dir.path(), "/storage");
-    (TestClient::new({krate}::app(db, jwt, storage)), dir)
+    TestClient::new({krate}::app(db, Key::generate()))
 }}
 
 #[chyabrung::test]
 async fn {file}_crud() {{
-    let (c, _d) = client().await;
+    let c = client().await;
+    c.get("/api/{table}").send().await.assert_ok();
 {invalid}
-    let item: serde_json::Value = c.post("/api/{table}").json(&{created}).send().await.assert_status(201).json();
+    let item: serde_json::Value = c.post("/api/{table}").csrf().json(&{created}).send().await.assert_status(201).json();
     let id = item["data"]["id"].as_i64().unwrap();
 
     c.get("/api/{table}").send().await.assert_ok().assert_json_path("meta.total", 1);
     c.get(&format!("/api/{table}/{{id}}")).send().await.assert_ok().{check_created};
-    c.put(&format!("/api/{table}/{{id}}")).json(&{updated}).send().await.assert_ok().{check_updated};
-    c.delete(&format!("/api/{table}/{{id}}")).send().await.assert_status(204);
+    c.put(&format!("/api/{table}/{{id}}")).csrf().json(&{updated}).send().await.assert_ok().{check_updated};
+    c.delete(&format!("/api/{table}/{{id}}")).csrf().send().await.assert_status(204);
     c.get(&format!("/api/{table}/{{id}}")).send().await.assert_not_found();
 }}
 "#,
@@ -534,6 +537,7 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     // model + migration
     write_new(&PathBuf::from(format!("src/models/{}.rs", n.file)), &model_source(&n, &fields))?;
     register_module(Path::new("src/models"), &n.file, Some(&n.ty))?;
+    declare_mod("models")?;
     let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
     let base = format!("{ts}_create_{}_table", n.table);
     write_new(&PathBuf::from(format!("migrations/{base}.rs")), &migration_rs(&n, &fields))?;
@@ -542,9 +546,11 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     // request + controller
     write_new(&PathBuf::from(format!("src/requests/{}.rs", n.file)), &request_source(&n, &fields))?;
     register_module(Path::new("src/requests"), &n.file, Some(&format!("{}Request", n.ty)))?;
+    declare_mod("requests")?;
     write_response(&n, &fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>())?;
     write_new(&controller_file, &controller_source(&n, &fields, page_query))?;
     register_module(Path::new("src/controllers"), &format!("{}_controller", n.file), Some(&format!("{}Controller", n.ty)))?;
+    declare_mod("controllers")?;
 
     // route
     let routes_path = Path::new("src/routes/api.rs");
@@ -570,7 +576,7 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
             n.table, n.ty
         );
     }
-    println!("  next: `chy migrate` to create the `{}` table, then `cargo test`", n.table);
+    println!("  next: `chy db:migrate` to create the `{}` table, then `chy test`", n.table);
     println!("  docs: GET /api/{0}, POST /api/{0}, GET|PUT|PATCH|DELETE /api/{0}/{{id}} (see /docs)", n.table);
     Ok(())
 }

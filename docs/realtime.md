@@ -56,18 +56,38 @@ async fn ticks() -> Sse {
 }
 ```
 
+To write events as they come, use `Sse::channel`:
+
+```rust
+async fn countdown() -> Sse {
+    Sse::channel(|sender| async move {
+        for n in (1..=3).rev() {
+            sender.send(n.to_string()).await?;
+            tokio::time::sleep(1.seconds()).await;
+        }
+        Ok(())
+    })
+}
+```
+
+The response ends when the closure returns, and the closure is stopped when
+the visitor leaves. `send` takes text or an `Event`.
+
 `Event` supports `data` (multi-line safe), `json_data(&value)?`, `event`,
 `id`, `retry` and `comment`. Use `Sse::try_new` for fallible streams.
+
+To keep open pages up to date, you rarely need to write a stream yourself: see
+[Live updates](interactive.md#live-updates).
 
 ## Static files
 
 ```rust
 App::new()
     .static_files("/assets", "public")          // /assets/app.css → public/app.css
-    .static_files("/storage", "storage/public")
 ```
 
-Files get `Content-Type`, `ETag`, `Last-Modified` and `Cache-Control`.
+Files are compressed and get `Content-Type`, `ETag`, `Last-Modified` and
+`Cache-Control` ([Performance](performance.md)).
 `If-None-Match` / `If-Modified-Since` return `304`. Directories serve
 `index.html`. Path traversal (`..`, backslashes, drive letters) is rejected.
 

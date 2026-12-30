@@ -40,13 +40,14 @@ APP_ENV=development
 APP_KEY=base64:...            # chy key:generate
 APP_HOST=127.0.0.1
 APP_PORT=2007
+APP_URL=                        # https://shop.example.com, for full file URLs
 
-DB_CONNECTION=sqlite
-# DB_HOST=127.0.0.1
-# DB_PORT=3306
-# DB_DATABASE=shop
-# DB_USERNAME=root
-# DB_PASSWORD=
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=shop
+DB_USERNAME=postgres
+DB_PASSWORD=
 
 MAIL_MAILER=log
 MAIL_SCHEME=null
@@ -64,6 +65,7 @@ AWS_DEFAULT_REGION=auto
 AWS_BUCKET=
 AWS_ENDPOINT=
 AWS_URL=
+AWS_PREFIX=
 AWS_USE_PATH_STYLE_ENDPOINT=true
 
 RUST_LOG=info
@@ -71,9 +73,16 @@ RUST_LOG=info
 
 Empty values and `null` count as unset, and `${VAR}` refers to another variable.
 
+Settings you add when you need them:
+
+| Setting | Does |
+|---|---|
+| `APP_LOCALE`, `APP_FALLBACK_LOCALE` | the default language, and the one for missing texts ([Localization](localization.md)) |
+| `LIVE_CONNECTION` | `redis` or `pgsql`: live updates reach the visitors of every server ([Live updates](interactive.md#several-servers)) |
+
 ### Database settings
 
-The app, `chy migrate` and the other commands find the database the same way
+The app, `chy db:migrate` and the other commands find the database the same way
 (first match wins):
 
 1. `DATABASE_URL`, a full URL such as `postgres://user:pass@host:5432/shop`
@@ -82,12 +91,18 @@ The app, `chy migrate` and the other commands find the database the same way
 
    | `DB_CONNECTION` | Uses | Defaults |
    |---|---|---|
-   | `sqlite` | `DB_DATABASE`: the file | `database/database.sqlite` (the folder is created) |
    | `pgsql` (or `postgres`) | `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | `127.0.0.1`, `5432` |
    | `mysql` (or `mariadb`) | the same | `127.0.0.1`, `3306` |
+   | `sqlite` | `DB_DATABASE`: the file | `database/database.sqlite` (the folder is created) |
 
-   Passwords with special characters need no escaping;
-3. otherwise SQLite at `database/database.sqlite`.
+   Passwords with special characters need no escaping. Without `DB_CONNECTION` it is `pgsql`.
+
+New apps use PostgreSQL. In development, the app creates the database
+`DB_DATABASE` when your local PostgreSQL server does not have it yet, so
+`DB_USERNAME` and `DB_PASSWORD` are all you fill in. In production, create it yourself.
+
+For a database without a server, run `chy add sqlite` and set `DB_CONNECTION=sqlite`
+without the other `DB_*` settings.
 
 To use MySQL, enable the driver with `chy add mysql`, then set:
 

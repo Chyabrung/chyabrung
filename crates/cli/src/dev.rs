@@ -4,20 +4,38 @@ use crate::util::{ok, step, CliResult};
 use chyabrung_core::prelude::*;
 use chyabrung_core::sse::{Event, Sse};
 use notify::{RecursiveMode, Watcher};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
-const WATCH: &[&str] = &["src", "views", "templates", "migrations", "chyabrung.toml", "Cargo.toml", ".env"];
+const WATCH: &[&str] = &["src", "views", "lang", "templates", "migrations", "public", "chyabrung.toml", "Cargo.toml", ".env"];
+
+/// How to compile the app.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    Dev,
+    /// `chy dev --turbo`: a development build that skips debug symbols.
+    Turbo,
+    Release,
+}
 
 /// Build with cargo and return the path of the produced binary.
-pub fn cargo_build(release: bool, features: Option<&str>) -> CliResult<PathBuf> {
+pub fn cargo_build(profile: Profile, features: Option<&str>) -> CliResult<PathBuf> {
     let mut cmd = Command::new("cargo");
     cmd.arg("build").arg("--message-format=json-render-diagnostics");
-    if release {
-        cmd.arg("--release");
+    match profile {
+        Profile::Dev => {}
+        Profile::Turbo => {
+            cmd.env("CARGO_PROFILE_DEV_DEBUG", "0");
+        }
+        Profile::Release => {
+            cmd.arg("--release");
+            let cargo = std::fs::read_to_string("Cargo.toml").unwrap_or_default();
+            cmd.envs(crate::util::release_profile(&cargo).iter().copied());
+        }
     }
     if let Some(f) = features {
         cmd.args(["--features", f]);
@@ -48,10 +66,10 @@ fn build_scripts() {
 }
 
 /// Build the server and the views' Rust scripts at the same time.
-fn build_all(features: Option<&str>) -> CliResult<PathBuf> {
+fn build_all(profile: Profile, features: Option<&str>) -> CliResult<PathBuf> {
     std::thread::scope(|s| {
         s.spawn(build_scripts);
-        cargo_build(false, features)
+        cargo_build(profile, features)
     })
 }
 
@@ -67,11 +85,23 @@ fn dev_copy(exe: &Path) -> CliResult<PathBuf> {
     Ok(copy)
 }
 
-fn spawn_app(exe: &Path, reload_url: &str) -> CliResult<Child> {
+/// The environment `chy dev` was started with. `.env` is not part of it, so
+/// the app reads the current `.env` each time it starts.
+type StartEnv = Vec<(OsString, OsString)>;
+
+fn spawn_app(exe: &Path, reload_url: &str, start_env: &StartEnv) -> CliResult<Child> {
     let exe = dev_copy(exe)?;
+    // Start over: what was found in the previous build can be fixed by now.
+    let findings = crate::optimize::findings_file();
+    if let Some(dir) = findings.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::remove_file(&findings);
     Command::new(&exe)
-        .env("APP_ENV", std::env::var("APP_ENV").unwrap_or_else(|_| "development".into()))
+        .env_clear()
+        .envs(start_env.iter().cloned())
         .env("CHY_LIVE_RELOAD", reload_url)
+        .env(chyabrung_core::performance::FINDINGS_FILE, &findings)
         // The app exits when this pipe closes, i.e. when `chy dev` ends in
         // any way (see `exit_with_dev_parent` in chyabrung-core).
         .env("CHY_DEV_PARENT_PIPE", "1")
@@ -80,21 +110,28 @@ fn spawn_app(exe: &Path, reload_url: &str) -> CliResult<Child> {
         .map_err(|e| format!("failed to start {}: {e}", exe.display()))
 }
 
-fn relevant(path: &Path) -> bool {
-    let s = path.to_string_lossy();
-    !(s.contains("target") || s.contains(".git") || s.ends_with('~') || s.contains("public/app.css") || s.contains("public\\app.css"))
+/// The path from the folder of the app.
+fn inside(path: &Path) -> PathBuf {
+    let dir = std::env::current_dir().unwrap_or_default();
+    let path = path.strip_prefix(dir).unwrap_or(path);
+    path.strip_prefix(".").unwrap_or(path).to_path_buf()
 }
 
-/// Views and mail designs are read by the running app: a change to them only
-/// needs a browser reload.
+fn relevant(path: &Path) -> bool {
+    !path.to_string_lossy().ends_with('~') && !inside(path).components().any(|c| c.as_os_str() == "target" || c.as_os_str() == ".git")
+}
+
+/// Views, mail designs and public files are read by the running app: a change
+/// to them only needs the browser to update the page.
 fn needs_build(path: &Path) -> bool {
-    let path = std::env::current_dir().ok().and_then(|dir| path.strip_prefix(dir).ok()).unwrap_or(path);
-    let path = path.strip_prefix(".").unwrap_or(path);
-    !(path.starts_with("views") || path.starts_with("templates"))
+    let path = inside(path);
+    !["views", "lang", "templates", "public"].iter().any(|dir| path.starts_with(dir))
 }
 
 /// Run the dev loop.
-pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
+pub fn run(features: Option<&str>, turbo: bool, reload_port: u16) -> CliResult {
+    let start_env: StartEnv = std::env::vars_os().collect();
+    let profile = if turbo { Profile::Turbo } else { Profile::Dev };
     crate::util::package_name()?;
     crate::upgrade::check_app_version();
     // Fail early, with the process to stop, instead of a bind error after the build.
@@ -157,9 +194,14 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
         }
     }
 
+    let tables = crate::schema_check::Watch::default();
     step("building…");
-    let mut child = match build_all(features) {
-        Ok(exe) => Some(spawn_app(&exe, &reload_url)?),
+    let mut child = match build_all(profile, features) {
+        Ok(exe) => {
+            let app = spawn_app(&exe, &reload_url, &start_env)?;
+            tables.app_started(start_env.clone());
+            Some(app)
+        }
         Err(e) => {
             eprintln!("{e} — waiting for changes");
             None
@@ -167,8 +209,7 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
     };
     ok(&format!("watching for changes (live reload on :{reload_port}); Ctrl-C to stop"));
 
-    loop {
-        let Ok(mut build) = fs_rx.recv() else { break };
+    while let Ok(mut build) = fs_rx.recv() {
         // Debounce bursts of events.
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(300) {
@@ -178,24 +219,22 @@ pub fn run(features: Option<&str>, reload_port: u16) -> CliResult {
         }
         if !build && child.is_some() {
             build_scripts();
-            if tailwind.is_some() {
-                std::thread::sleep(Duration::from_millis(500));
-            }
             let _ = tx.send(());
-            ok("views changed, reloaded");
+            ok("page updated");
             continue;
         }
         step("change detected, rebuilding…");
-        match build_all(features) {
+        match build_all(profile, features) {
             Ok(exe) => {
                 if let Some(mut c) = child.take() {
                     let _ = c.kill();
                     let _ = c.wait();
                 }
-                child = Some(spawn_app(&exe, &reload_url)?);
-                std::thread::sleep(Duration::from_millis(600));
+                child = Some(spawn_app(&exe, &reload_url, &start_env)?);
+                tables.app_started(start_env.clone());
+                // The browser waits until the app answers.
                 let _ = tx.send(());
-                ok("reloaded");
+                ok("restarted");
             }
             Err(e) => eprintln!("{e} — keeping the previous version running"),
         }
@@ -232,11 +271,13 @@ mod tests {
     #[test]
     fn views_need_no_build() {
         let absolute = std::env::current_dir().unwrap().join("views").join("home.chy.rs");
-        for p in [Path::new("views/home.chy.rs"), Path::new("templates/mail/layout.html"), &absolute] {
+        for p in [Path::new("views/home.chy.rs"), Path::new("lang/en.toml"), Path::new("templates/mail/layout.html"), Path::new("public/app.css"), &absolute] {
             assert!(!needs_build(p), "{}", p.display());
         }
         for p in ["src/views/home.rs", "Cargo.toml"] {
             assert!(needs_build(Path::new(p)), "{p}");
         }
+        assert!(relevant(Path::new("views/targets.chy.rs")) && relevant(&absolute));
+        assert!(!relevant(Path::new("target/debug/app")) && !relevant(Path::new("views/home.chy.rs~")));
     }
 }

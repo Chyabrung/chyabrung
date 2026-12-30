@@ -13,13 +13,13 @@ let name: Option<String> = Cache::get("user:42:name").await?;
 ```
 
 Every value has a lifetime: `30.seconds()`, `10.minutes()`, `2.hours()`,
-`7.days()`, or any `std::time::Duration`. Values are stored as JSON, so
+`7.days()`, `1.month()`, or the moment it ends: `now().end_of_day()?`. Values are stored as JSON, so
 anything with `Serialize` and `Deserialize` can be cached: numbers, strings,
 vectors, your own structs.
 
 ## Choosing a store
 
-Set `CACHE_STORE` in `.env`. New apps use `database`.
+Set `CACHE_STORE` in `.env`.
 
 | `CACHE_STORE` | Values live in |
 |---|---|
@@ -55,12 +55,12 @@ across restarts and shared by processes on the same machine.
 
 ### Database
 
-Values go in a `cache` table and locks in a `cache_locks` table. New apps
-have a migration for them. In an older app, add it:
+Values go in a `cache` table and locks in a `cache_locks` table. Add
+a migration for them:
 
 ```sh
 chy make:migration create_cache_table   # a file holding chyabrung::db::cache::tables!();
-chy migrate
+chy db:migrate
 ```
 
 | Setting | Default |
@@ -308,7 +308,7 @@ pub fn cache() -> CacheConfig {
 }
 ```
 
-New apps register this config in `src/lib.rs` with
+Put this in `src/config/cache.rs`. Register it in `src/lib.rs` with
 `.state(config::cache::cache())` and in `src/main.rs` with
 `config::cache::cache().install()`, so background jobs use it too. Then
 `Cache::store("reports")` finds the store. `.with_default("fast")` changes
@@ -350,8 +350,8 @@ Setting `CACHE_STORE=dynamo` also works.
 `add` must be atomic. The lock methods (`acquire_lock`, `release_lock`,
 `force_release_lock`, `refresh_lock`, `lock_owner`) have default versions
 built on the others. Override them if your storage can do each one in a
-single atomic step. Shared rate limits need `compare_and_swap`, which has no
-default.
+single atomic step. Shared rate limits use `add` and `increment`, so make
+`increment` atomic too. `compare_and_swap` has no default.
 
 ## Shared rate limits
 

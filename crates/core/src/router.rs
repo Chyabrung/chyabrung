@@ -47,6 +47,7 @@ pub struct Router {
     middleware: Vec<BoxMiddleware>,
     names: Vec<(String, String)>,
     fallback: Option<Endpoint>,
+    mounts: Vec<(String, Endpoint)>,
     errors: Vec<String>,
 }
 
@@ -227,6 +228,22 @@ impl Router {
         self
     }
 
+    /// Answer every path under `prefix` that no route matches (file mounts).
+    /// The rest of the path is the `path` parameter in [`PathParams`]. The
+    /// endpoint gets every method and must check access itself: CSRF
+    /// protection does not apply to it.
+    pub fn mount(mut self, prefix: &str, endpoint: Endpoint) -> Self {
+        let prefix = join_path("", prefix.trim_end_matches('/'));
+        if prefix == "/" {
+            self.errors.push("files can't be mounted at `/`; use a path like `/images`".into());
+        } else if self.mounts.iter().any(|(p, _)| *p == prefix) {
+            self.errors.push(format!("two sets of files are mounted at `{prefix}`"));
+        } else {
+            self.mounts.push((prefix, endpoint));
+        }
+        self
+    }
+
     /// Every route with its name and middleware; `outer` is middleware that
     /// wraps this router from the outside (the app's global middleware).
     pub fn route_table(&self, outer: &[String]) -> Vec<RouteInfo> {
@@ -283,9 +300,13 @@ impl Router {
             }
         }
         let names: HashMap<String, String> = self.names.into_iter().collect();
+        let mut mounts: Vec<(String, Endpoint)> =
+            self.mounts.into_iter().map(|(p, e)| (p, wrap(chain.clone(), e))).collect();
+        mounts.sort_by_key(|(p, _)| std::cmp::Reverse(p.len()));
         Ok(CompiledRouter {
             matcher,
             table,
+            mounts,
             fallback: self.fallback.map(|f| wrap(chain, f)),
             names: Arc::new(UrlFor { names }),
         })
@@ -315,11 +336,26 @@ impl MethodTable {
 pub(crate) struct CompiledRouter {
     matcher: matchit::Router<usize>,
     table: Vec<MethodTable>,
+    /// Longest prefix first.
+    mounts: Vec<(String, Endpoint)>,
     fallback: Option<Endpoint>,
     pub(crate) names: Arc<UrlFor>,
 }
 
 impl CompiledRouter {
+    /// The mount serving `path` and the rest of the path after its prefix.
+    fn mount<'p>(&self, path: &'p str) -> Option<(&Endpoint, &'p str)> {
+        self.mounts.iter().find_map(|(prefix, ep)| {
+            let rest = path.strip_prefix(prefix.as_str())?.strip_prefix('/')?;
+            Some((ep, rest))
+        })
+    }
+
+    /// Whether `path` is answered by a mount, not by a route.
+    pub(crate) fn is_mounted(&self, path: &str) -> bool {
+        self.matcher.at(path).is_err() && self.mount(path).is_some()
+    }
+
     pub(crate) async fn dispatch(&self, mut req: Request) -> Response {
         let found = match self.matcher.at(req.uri().path()) {
             Ok(m) => {
@@ -335,8 +371,16 @@ impl CompiledRouter {
             Err(_) => None,
         };
         let Some((idx, params)) = found else {
+            if let Some((ep, rest)) = self.mount(req.uri().path()) {
+                let rest = percent_encoding::percent_decode_str(rest).decode_utf8_lossy().into_owned();
+                let ep = ep.clone();
+                req.extensions_mut().insert(PathParams(vec![("path".to_string(), rest)]));
+                return ep(req).await;
+            }
             let path = req.uri().path();
-            if path.len() > 1 && path.ends_with('/') && self.matcher.at(path.trim_end_matches('/')).is_ok() {
+            // Browsers read `//host` and `/\host` as another site.
+            let leaves_site = path[1..].starts_with(['/', '\\']);
+            if path.len() > 1 && !leaves_site && path.ends_with('/') && self.matcher.at(path.trim_end_matches('/')).is_ok() {
                 let mut target = path.trim_end_matches('/').to_string();
                 if let Some(q) = req.uri().query() {
                     target.push('?');
@@ -423,6 +467,14 @@ impl UrlFor {
             }
         }
         Ok(out.join("/"))
+    }
+
+    pub(crate) fn path(&self, name: &str) -> Option<&str> {
+        self.names.get(name).map(String::as_str)
+    }
+
+    pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
+        self.names.keys().map(String::as_str)
     }
 
     /// Whether a route with this name exists.

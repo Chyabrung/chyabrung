@@ -11,7 +11,7 @@
 //! - [`search`]: full-text search on each database's own engine (`Post::on(&db).search("drum")`)
 //! - [`Cache`]: `put` / `get` / `remember` / locks on memory, files, the database, Redis or Memcached
 //!
-//! Enable drivers with the `sqlite` (default), `postgres` and `mysql` features.
+//! Enable drivers with the `postgres` (default), `mysql` and `sqlite` features.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -20,6 +20,9 @@ pub mod cache;
 pub mod db;
 pub mod de;
 pub mod dialect;
+#[cfg(any(feature = "postgres", feature = "redis"))]
+#[doc(hidden)]
+pub mod live;
 pub mod migrate;
 pub mod model;
 pub mod query;
@@ -28,7 +31,6 @@ pub mod schema;
 pub mod search;
 pub mod task;
 pub mod seed;
-pub mod timestamp;
 pub mod value;
 pub mod web;
 
@@ -41,7 +43,6 @@ pub use relation::{RelationDef, RelationKind};
 pub use query::{Page, QueryBuilder, Sql};
 pub use schema::{Blueprint, ColumnDef, Schema};
 pub use seed::{run_seeders, Factory, FactoryBuilder, Faker, Seeder};
-pub use timestamp::Timestamp;
 pub use value::Value;
 
 

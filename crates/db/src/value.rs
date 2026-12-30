@@ -135,14 +135,20 @@ impl From<serde_json::Value> for Value {
         Value::from_json(v)
     }
 }
-impl From<chrono::DateTime<chrono::Utc>> for Value {
-    fn from(v: chrono::DateTime<chrono::Utc>) -> Self {
-        Value::Text(v.to_rfc3339())
-    }
+macro_rules! as_text {
+    ($($t:ty),*) => {$(
+        impl From<$t> for Value {
+            fn from(v: $t) -> Self {
+                Value::Text(v.to_string())
+            }
+        }
+    )*};
 }
-impl From<chrono::NaiveDate> for Value {
-    fn from(v: chrono::NaiveDate) -> Self {
-        Value::Text(v.to_string())
+as_text!(chyabrung_core::time::Timestamp, chyabrung_core::time::Date, chyabrung_core::str::Uuid, chyabrung_core::str::Ulid);
+/// Stored as the moment, without its timezone.
+impl From<chyabrung_core::time::ZonedDateTime> for Value {
+    fn from(v: chyabrung_core::time::ZonedDateTime) -> Self {
+        v.timestamp().into()
     }
 }
 impl<T: Into<Value>> From<Option<T>> for Value {

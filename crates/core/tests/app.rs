@@ -180,7 +180,6 @@ async fn middleware_order_and_builtins() {
         })
         .middleware(secure_headers().hsts(31536000))
         .middleware(cors().allow_origin("https://ok.dev"))
-        .middleware(compression())
         .routes(|route| {
             route.get("/", || async { "x".repeat(5000) });
             route.get("/rid", |rid: chyabrung_core::middleware::RequestId| async move { rid.0 });
@@ -273,6 +272,115 @@ async fn static_files_and_etag() {
     assert_eq!(call(&svc, req("GET", "/assets")).await.1, "<h1>home</h1>");
 }
 
+fn ask(path: &str, headers: &[(header::HeaderName, &str)]) -> Request {
+    let mut r = req("GET", path);
+    for (name, value) in headers {
+        r.headers_mut().insert(name.clone(), value.parse().unwrap());
+    }
+    r
+}
+
+fn unbrotli(data: &[u8]) -> String {
+    let mut out = Vec::new();
+    brotli::BrotliDecompress(&mut &data[..], &mut out).unwrap();
+    String::from_utf8(out).unwrap()
+}
+
+#[tokio::test]
+async fn pages_are_compressed_and_not_sent_twice() {
+    let routes = |route: &mut Route| {
+        route.get("/", || async { "x".repeat(5000) });
+        route.get("/small", || async { "hi" });
+        route.get("/private", || async { ([("cache-control", "no-store")], "x".repeat(5000)) });
+        route.get("/raw", || async { ([("cache-control", "no-transform")], "x".repeat(5000)) });
+        route.get("/own", || async { ([("etag", "\"v1\"")], "x".repeat(5000)) });
+        route.post("/", || async { "done" });
+    };
+    let svc = App::bare().routes(routes).into_service().unwrap();
+    let br = (header::ACCEPT_ENCODING, "gzip, deflate, br");
+
+    let res = svc.call(ask("/", std::slice::from_ref(&br))).await;
+    let h = res.headers().clone();
+    assert_eq!((&h[header::CONTENT_ENCODING], &h[header::VARY]), (&"br".parse().unwrap(), &"accept-encoding".parse().unwrap()));
+    assert_eq!(h[header::CACHE_CONTROL], "private, no-cache");
+    assert_eq!(unbrotli(&res.into_body().to_bytes().await.unwrap()), "x".repeat(5000));
+
+    // The browser has this version: nothing is sent again.
+    let etag = h[header::ETAG].to_str().unwrap().to_string();
+    let (status, body, h) = call(&svc, ask("/", &[br.clone(), (header::IF_NONE_MATCH, &etag)])).await;
+    assert_eq!((status, body.as_str()), (StatusCode::NOT_MODIFIED, ""));
+    assert!(!h.contains_key(header::CONTENT_ENCODING));
+    assert_eq!(h[header::ETAG], etag);
+    assert_eq!(call(&svc, ask("/", &[(header::IF_NONE_MATCH, "\"old\"")])).await.0, StatusCode::OK);
+
+    let (_, body, h) = call(&svc, ask("/small", std::slice::from_ref(&br))).await;
+    assert_eq!(body, "hi");
+    assert!(h.contains_key(header::ETAG) && !h.contains_key(header::CONTENT_ENCODING));
+    let h = svc.call(ask("/private", std::slice::from_ref(&br))).await.headers().clone();
+    assert!(!h.contains_key(header::ETAG) && h[header::CONTENT_ENCODING] == "br");
+    let h = svc.call(ask("/raw", std::slice::from_ref(&br))).await.headers().clone();
+    assert!(!h.contains_key(header::CONTENT_ENCODING));
+    let h = svc.call(ask("/own", std::slice::from_ref(&br))).await.headers().clone();
+    assert_eq!(h[header::ETAG], "W/\"v1\"");
+    assert_eq!(call(&svc, ask("/own", &[(header::IF_NONE_MATCH, "\"v1\"")])).await.0, StatusCode::NOT_MODIFIED);
+    assert!(!call(&svc, req("POST", "/")).await.2.contains_key(header::ETAG));
+    // HEAD has no body to make an ETag of.
+    assert!(!call(&svc, req("HEAD", "/")).await.2.contains_key(header::ETAG));
+
+    let off = App::bare().without_compression().without_etags().routes(routes).into_service().unwrap();
+    let (_, body, h) = call(&off, ask("/", &[br])).await;
+    assert_eq!(body.len(), 5000);
+    assert!(!h.contains_key(header::ETAG) && !h.contains_key(header::CONTENT_ENCODING));
+}
+
+#[tokio::test]
+async fn static_files_are_compressed_and_versioned() {
+    let dir = tempfile::tempdir().unwrap();
+    let css = dir.path().join("app.css");
+    std::fs::write(&css, "a{color:red}".repeat(500)).unwrap();
+    std::fs::write(dir.path().join("font.woff2"), "font").unwrap();
+    let views = tempfile::tempdir().unwrap();
+    std::fs::write(
+        views.path().join("home.chy.rs"),
+        "<link rel=\"stylesheet\" href=\"/assets/app.css\"><link rel=\"preload\" href=\"/assets/font.woff2\"><script src=\"/assets/none.js\"></script><a href=\"/assets/app.css\">css</a>",
+    )
+    .unwrap();
+    let svc = App::bare()
+        .views(Views::new(views.path()))
+        .static_files("/assets", dir.path())
+        .routes(|route| {
+            route.get("/", || async { view("home", ()) });
+        })
+        .into_service()
+        .unwrap();
+    let version = |html: &str| html.split("app.css?v=").nth(1).unwrap()[..16].to_string();
+
+    let (_, html, _) = call(&svc, req("GET", "/")).await;
+    let first = version(&html);
+    assert_eq!(html.matches("?v=").count(), 1, "{html}");
+
+    for encoding in ["br", "gzip"] {
+        let res = svc.call(ask(&format!("/assets/app.css?v={first}"), &[(header::ACCEPT_ENCODING, encoding)])).await;
+        let h = res.headers().clone();
+        assert_eq!(h[header::CONTENT_ENCODING], encoding);
+        assert_eq!(h[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
+        let body = res.into_body().to_bytes().await.unwrap();
+        assert_eq!(h[header::CONTENT_LENGTH], body.len().to_string());
+        assert!(body.len() < 200);
+    }
+    let (_, body, h) = call(&svc, req("GET", "/assets/app.css")).await;
+    assert_eq!((body.len(), &h[header::VARY]), (6000, &"accept-encoding".parse().unwrap()));
+    assert_eq!(h[header::CACHE_CONTROL], "public, max-age=3600");
+
+    // A change gives a new address, and the old one is no longer kept.
+    std::fs::write(&css, "b{color:blue}".repeat(500)).unwrap();
+    let (_, html, _) = call(&svc, req("GET", "/")).await;
+    assert_ne!(version(&html), first);
+    let res = svc.call(ask(&format!("/assets/app.css?v={first}"), &[(header::ACCEPT_ENCODING, "br")])).await;
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-cache");
+    assert!(unbrotli(&res.into_body().to_bytes().await.unwrap()).starts_with("b{color:blue}"));
+}
+
 #[tokio::test]
 async fn route_conflicts_are_reported() {
     let err = App::bare()
@@ -333,13 +441,16 @@ async fn real_server_http1_websocket_and_graceful_shutdown() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let svc = App::bare()
+        .state(Counter(Arc::new(Mutex::new(7))))
         .routes(|route| {
             route.get("/", || async { "hi" });
             route.get("/ws", |ws: WebSocketUpgrade| async move {
                 ws.on_upgrade(|mut socket| async move {
                     while let Some(Ok(msg)) = socket.recv().await {
                         if let chyabrung_core::ws::Message::Text(t) = msg {
-                            if socket.send_text(format!("echo:{t}")).await.is_err() {
+                            // The app's state is there, as in a request.
+                            let n = *chyabrung_core::extract::current_state::<Counter>().unwrap().0.lock().unwrap();
+                            if socket.send_text(format!("echo:{t}{n}")).await.is_err() {
                                 break;
                             }
                         }
@@ -367,7 +478,7 @@ async fn real_server_http1_websocket_and_graceful_shutdown() {
     let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws")).await.unwrap();
     ws.send(tokio_tungstenite::tungstenite::Message::Text("ping".into())).await.unwrap();
     let reply = ws.next().await.unwrap().unwrap();
-    assert_eq!(reply.into_text().unwrap(), "echo:ping");
+    assert_eq!(reply.into_text().unwrap(), "echo:ping7");
     drop(ws);
 
     // A page on another site may not open the socket (cookies would be sent).
@@ -472,4 +583,104 @@ fn route_table_lists_names_and_middleware() {
     assert_eq!(rows[1].path, "/admin/stats");
     assert_eq!(rows[1].name.as_deref(), Some("admin.stats"));
     assert_eq!(rows[1].middleware, vec!["cors".to_string(), "audit".to_string()]);
+}
+
+#[tokio::test]
+async fn a_panic_answers_with_500() {
+    async fn broken() -> &'static str {
+        panic!("secret detail")
+    }
+    let faulty = |req: Request, next: Next| async move {
+        assert!(req.uri().path() != "/middleware", "broken middleware");
+        next(req).await
+    };
+    let svc = App::bare()
+        .middleware(faulty)
+        .routes(|route| {
+            route.get("/handler", broken);
+            route.get("/middleware", || async { "never" });
+            route.get("/ok", || async { "ok" });
+        })
+        .into_service()
+        .unwrap();
+    assert_eq!(call(&svc, req("GET", "/handler")).await.0, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(call(&svc, req("GET", "/middleware")).await.0, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(call(&svc, req("GET", "/ok")).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn slash_redirects_stay_on_the_site() {
+    let svc = App::bare()
+        .routes(|route| {
+            route.get("/{*path}", || async { "page" });
+            route.get("/about", || async { "about" });
+        })
+        .into_service()
+        .unwrap();
+    for path in ["//evil.example/", "/\\evil.example/", "///evil.example/"] {
+        let Ok(uri) = path.parse::<http::Uri>() else { continue };
+        let mut r = req("GET", "/");
+        *r.uri_mut() = uri;
+        let (_, _, h) = call(&svc, r).await;
+        let to = h.get(header::LOCATION).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+        assert!(!to.starts_with("//") && !to.starts_with("/\\"), "{path} redirects to {to}");
+    }
+}
+
+#[tokio::test]
+async fn a_stalled_body_does_not_hold_the_connection() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let svc = App::bare()
+        .body_read_timeout(Duration::from_millis(300))
+        .routes(|route| {
+            route.post("/", |body: String| async move { body });
+        })
+        .into_service()
+        .unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(chyabrung_core::serve(listener, svc, async {
+        let _ = rx.await;
+    }));
+
+    // Slow, but it keeps coming: longer in all than the timeout.
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(b"POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 5\r\n\r\n").await.unwrap();
+    for b in b"hello" {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        s.write_all(&[*b]).await.unwrap();
+    }
+    let mut text = String::new();
+    s.read_to_string(&mut text).await.unwrap();
+    assert!(text.starts_with("HTTP/1.1 200") && text.ends_with("hello"), "{text}");
+
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\nhe").await.unwrap();
+    let mut first = [0u8; 12];
+    tokio::time::timeout(Duration::from_secs(5), s.read_exact(&mut first)).await.expect("the server waited for a stalled body").unwrap();
+    assert_eq!(&first[9..12], b"408");
+
+    let _ = tx.send(());
+    let _ = server.await;
+}
+
+#[tokio::test]
+async fn files_are_served_in_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.mp4"), "0123456789").unwrap();
+    let svc = App::bare().static_files("/v", dir.path()).into_service().unwrap();
+    for (range, status, body, says) in [
+        ("bytes=2-4", 206, "234", "bytes 2-4/10"),
+        ("bytes=7-", 206, "789", "bytes 7-9/10"),
+        ("bytes=-3", 206, "789", "bytes 7-9/10"),
+        ("bytes=8-99", 206, "89", "bytes 8-9/10"),
+        ("bytes=10-", 416, "", "bytes */10"),
+        ("bytes=0-1,4-5", 200, "0123456789", ""),
+        ("lines=1-2", 200, "0123456789", ""),
+    ] {
+        let (s, b, h) = call(&svc, ask("/v/a.mp4", &[(header::RANGE, range)])).await;
+        let got = h.get(header::CONTENT_RANGE).map(|v| v.to_str().unwrap()).unwrap_or_default();
+        assert_eq!((s.as_u16(), b.as_str(), got), (status, body, says), "{range}");
+    }
 }

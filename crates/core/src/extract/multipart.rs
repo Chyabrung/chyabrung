@@ -6,7 +6,6 @@ use crate::request::Request;
 use bytes::Bytes;
 use futures_util::StreamExt;
 use http::header;
-use http_body_util::BodyStream;
 use std::path::Path as FsPath;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -47,12 +46,7 @@ impl FromRequest for Multipart {
         let boundary = multer::parse_boundary(ct)
             .map_err(|e| Error::bad_request(format!("Invalid multipart request: {e}")))?;
         let limit = body_limit(&req) as u64;
-        let stream = BodyStream::new(req.into_body()).filter_map(|frame| async move {
-            match frame {
-                Ok(f) => f.into_data().ok().map(Ok::<Bytes, crate::body::BoxError>),
-                Err(e) => Some(Err(e)),
-            }
-        });
+        let stream = req.into_body().into_data_stream();
         let constraints = multer::Constraints::new()
             .size_limit(multer::SizeLimit::new().whole_stream(limit));
         Ok(Multipart { inner: multer::Multipart::with_constraints(stream, boundary, constraints) })
@@ -109,12 +103,7 @@ impl Multipart {
             .and_then(|ct| multer::parse_boundary(ct).ok());
         let Some(boundary) = boundary else { return (None, Request::from_parts(parts, body)) };
         let limit = crate::request::body_limit_of(&parts.extensions) as u64;
-        let src: DataStream = Box::pin(BodyStream::new(body).filter_map(|frame| async move {
-            match frame {
-                Ok(f) => f.into_data().ok().map(Ok),
-                Err(e) => Some(Err(e)),
-            }
-        }));
+        let src: DataStream = body.into_data_stream();
         let src = Arc::new(Mutex::new(Some(src)));
         let seen = Arc::new(Mutex::new(Seen::default()));
         let mut value = None;
@@ -153,6 +142,9 @@ fn map_err(e: multer::Error) -> Error {
         multer::Error::StreamSizeExceeded { .. } | multer::Error::FieldSizeExceeded { .. } => {
             Error::new(http::StatusCode::PAYLOAD_TOO_LARGE, e.to_string())
         }
+        multer::Error::StreamReadFailed(e) if e.is::<crate::body::StalledBody>() => {
+            Error::new(http::StatusCode::REQUEST_TIMEOUT, e.to_string())
+        }
         other => Error::bad_request(format!("Invalid multipart body: {other}")),
     }
 }
@@ -165,6 +157,15 @@ pub struct Field {
 impl std::fmt::Debug for Field {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Field").field("name", &self.name()).finish_non_exhaustive()
+    }
+}
+
+/// The field's bytes in chunks, so a file can be streamed on:
+/// `storage::write_stream("videos/1.mp4", field).await?`.
+impl futures_util::Stream for Field {
+    type Item = Result<Bytes>;
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.inner.poll_next_unpin(cx).map(|item| item.map(|r| r.map_err(map_err)))
     }
 }
 

@@ -108,5 +108,22 @@ impl_handler!([T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11], T12);
 
 /// Turn a handler into a type-erased [`Endpoint`].
 pub fn into_endpoint<H: Handler<T>, T: 'static>(handler: H) -> Endpoint {
-    Arc::new(move |req| handler.call(req))
+    Arc::new(move |req| {
+        let fut = handler.call(req);
+        Box::pin(catch_panic(async move { crate::response::finish(fut.await).await }))
+    })
+}
+
+/// Run `fut`; a panic in it becomes a `500` instead of a dropped connection.
+pub(crate) async fn catch_panic(fut: impl std::future::Future<Output = Response>) -> Response {
+    use futures_util::FutureExt;
+    match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
+        Ok(res) => res,
+        Err(panic) => {
+            let text = panic.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| panic.downcast_ref::<String>().cloned());
+            let text = text.unwrap_or_else(|| "no message".into());
+            tracing::error!("a request handler panicked: {text}");
+            crate::error::Error::internal(format!("The code answering this request panicked: {text}")).into_response()
+        }
+    }
 }

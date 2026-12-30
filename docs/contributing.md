@@ -7,7 +7,7 @@ on the approach.
 
 ## Set up
 
-You need Rust 1.80 or newer.
+You need Rust 1.94 or newer.
 
 ```sh
 git clone https://github.com/Chyabrung/chyabrung
@@ -23,14 +23,29 @@ cargo clippy --workspace --all-targets --all-features
 cargo fmt --all
 ```
 
-## Run the examples
+## Browser tests
+
+`browser-tests/` opens real pages in Chrome, Firefox and Safari (WebKit). Run them after
+a change to `browser.js`, `dev.js`, `sw.js`, the components or the Rust script crate. You
+need Node.js, once with the browsers:
 
 ```sh
-cargo run -p hello                            # routing, state, database, JSON
-cargo run -p rest-api                         # JSON API with JWT auth
-cargo run -p fullstack-app --bin fullstack    # HTML views with Rust scripts
-cargo run -p saas-multitenant                 # subdomain tenancy, roles, queued mail
+rustup target add wasm32-unknown-unknown
+cd browser-tests
+npm install
+npx playwright install chromium firefox webkit
 ```
+
+Then:
+
+```sh
+npm test                                    # everything, in all three
+npx playwright test --project=safari        # one browser, without building again
+npx playwright test -g "dialog" --headed    # one test, to watch
+```
+
+The pages are in `browser-tests/app`, a small app without a database. Every test uses
+its own `/{room}/…`, so tests can run at the same time.
 
 ## Benchmarks
 

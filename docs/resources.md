@@ -23,7 +23,7 @@ impl JsonResource for PostResource {
         json!({
             "id": self.id,                                      // `self` reads the Post's fields
             "title": self.title,
-            "excerpt": excerpt(&self.body),                     // computed, not a column
+            "excerpt": self.body.limit(120),                    // computed, not a column
             "author": UserResource::when_loaded(&self.author),  // left out unless loaded
             "body": when(self.published, &self.body),           // left out unless published
         })

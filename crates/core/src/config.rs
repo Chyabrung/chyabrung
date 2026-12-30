@@ -16,7 +16,7 @@
 //! port = 2007
 //!
 //! [database]
-//! url = "${DATABASE_URL:-sqlite://blog.db}"
+//! url = "${DATABASE_URL:-postgres://postgres@127.0.0.1/blog}"
 //!
 //! [environments.production.app]
 //! port = 8080
@@ -382,15 +382,18 @@ pub fn env_value(key: &str) -> Option<String> {
     std::env::var(key).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && !v.eq_ignore_ascii_case("null"))
 }
 
+/// The database when `DB_CONNECTION` is not set: PostgreSQL.
+pub const DEFAULT_CONNECTION: &str = "pgsql";
+
 /// The default SQLite file when `DB_CONNECTION=sqlite` has no `DB_DATABASE`.
 pub const DEFAULT_SQLITE_PATH: &str = "database/database.sqlite";
 
 /// The database URL, from (first match wins):
 ///
 /// 1. `DATABASE_URL`, e.g. `postgres://user:pass@host/db` (Docker, hosting providers);
-/// 2. `DB_CONNECTION` (`sqlite`, `pgsql`/`postgres`, `mysql`/`mariadb`) with
-///    `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`;
-/// 3. SQLite at `database/database.sqlite`.
+/// 2. `DB_CONNECTION` (`pgsql`/`postgres`, `mysql`/`mariadb`, `sqlite`) with
+///    `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`.
+///    Without `DB_CONNECTION` it is PostgreSQL.
 ///
 /// Loads `.env` first.
 pub fn database_url() -> std::result::Result<String, String> {
@@ -398,10 +401,8 @@ pub fn database_url() -> std::result::Result<String, String> {
     if let Some(url) = env_value("DATABASE_URL") {
         return Ok(url);
     }
-    if let Some(conn) = env_value("DB_CONNECTION") {
-        return database_url_from_parts(&conn, &env_value);
-    }
-    Ok(format!("sqlite://{DEFAULT_SQLITE_PATH}"))
+    let connection = env_value("DB_CONNECTION").unwrap_or_else(|| DEFAULT_CONNECTION.into());
+    database_url_from_parts(&connection, &env_value)
 }
 
 /// Build a URL from `DB_*` style parts (`get` looks a key up).
@@ -415,9 +416,9 @@ pub fn database_url_from_parts(connection: &str, get: &dyn Fn(&str) -> Option<St
         }
         "pgsql" | "postgres" | "postgresql" | "pg" => ("postgres", 5432),
         "mysql" | "mariadb" => ("mysql", 3306),
-        other => return Err(format!("unknown DB_CONNECTION `{other}`: use sqlite, pgsql or mysql")),
+        other => return Err(format!("unknown DB_CONNECTION `{other}`: use pgsql, mysql or sqlite")),
     };
-    let database = get("DB_DATABASE").ok_or_else(|| format!("DB_CONNECTION={connection} needs DB_DATABASE (the database name) in .env"))?;
+    let database = get("DB_DATABASE").ok_or_else(|| format!("no database is set: add DB_DATABASE (the name of the {connection} database) or DATABASE_URL to .env"))?;
     let host = get("DB_HOST").unwrap_or_else(|| "127.0.0.1".into());
     let port = get("DB_PORT").and_then(|p| p.parse::<u16>().ok()).unwrap_or(default_port);
     let auth = match (get("DB_USERNAME"), get("DB_PASSWORD")) {

@@ -57,6 +57,8 @@ impl std::fmt::Debug for Migrator {
 }
 
 const TABLE: &str = "chy_migrations";
+/// MySQL locks belong to the whole server, so the name has the database in it.
+const MYSQL_LOCK: &str = "CONCAT('chy_migrate_', MD5(DATABASE()))";
 
 impl Migrator {
     /// An empty migrator.
@@ -84,14 +86,47 @@ impl Migrator {
             Dialect::MySql => "BIGINT AUTO_INCREMENT PRIMARY KEY",
             Dialect::Sqlite => "INTEGER PRIMARY KEY AUTOINCREMENT",
         };
-        db.execute(
-            &format!(
-                "CREATE TABLE IF NOT EXISTS {TABLE} (id {id}, migration VARCHAR(255) NOT NULL UNIQUE, batch BIGINT NOT NULL, applied_at VARCHAR(40) NOT NULL)"
-            ),
-            Vec::<crate::Value>::new(),
-        )
+        let sql = format!(
+            "CREATE TABLE IF NOT EXISTS {TABLE} (id {id}, migration VARCHAR(255) NOT NULL UNIQUE, batch BIGINT NOT NULL, applied_at VARCHAR(40) NOT NULL)"
+        );
+        if db.dialect() != Dialect::Postgres {
+            return db.execute(&sql, Vec::<crate::Value>::new()).await.map(|_| ());
+        }
+        // PostgreSQL can fail when two servers create the same table at once.
+        db.transaction(|tx| async move {
+            Self::lock(&tx).await?;
+            tx.execute(&sql, Vec::<crate::Value>::new()).await.map(|_| ())
+        })
         .await
-        .map(|_| ())
+    }
+
+    /// Wait until no other server is migrating this database. The lock ends
+    /// with the transaction (on MySQL with [`unlock`](Self::unlock)).
+    async fn lock(tx: &Db) -> Result<()> {
+        let none = Vec::<crate::Value>::new;
+        match tx.dialect() {
+            Dialect::Postgres => tx.execute("SELECT pg_advisory_xact_lock(4853219077)", none()).await.map(|_| ()),
+            // The first write of a transaction takes SQLite's write lock.
+            Dialect::Sqlite => tx.execute(&format!("UPDATE {TABLE} SET batch = batch WHERE 1 = 0"), none()).await.map(|_| ()),
+            Dialect::MySql => {
+                let got: Vec<Option<i64>> = tx.select(&format!("SELECT GET_LOCK({MYSQL_LOCK}, 600)"), none()).await?;
+                match got.first() {
+                    Some(Some(1)) => Ok(()),
+                    _ => Err(Error::unavailable("Another server has been migrating this database for 10 minutes; try again later")),
+                }
+            }
+        }
+    }
+
+    /// End the transaction first, so the next server sees what this one did.
+    async fn unlock<T>(tx: &Db, done: Result<T>) -> Result<T> {
+        if tx.dialect() != Dialect::MySql {
+            return done;
+        }
+        let none = Vec::<crate::Value>::new;
+        let ended = tx.execute(if done.is_ok() { "COMMIT" } else { "ROLLBACK" }, none()).await;
+        let _: Result<Vec<Option<i64>>> = tx.select(&format!("SELECT RELEASE_LOCK({MYSQL_LOCK})"), none()).await;
+        done.and_then(|v| ended.map(|_| v))
     }
 
     async fn applied(db: &Db) -> Result<Vec<(String, i64)>> {
@@ -106,7 +141,8 @@ impl Migrator {
         Ok(rows.into_iter().map(|r| (r.migration, r.batch)).collect())
     }
 
-    async fn apply(db: &Db, entry: &Entry, up: bool, batch: i64) -> Result<()> {
+    /// Run one migration. Returns `false` if another server did it meanwhile.
+    async fn apply(db: &Db, entry: &Entry, up: bool, batch: i64) -> Result<bool> {
         let mut schema = Schema::new(db.dialect());
         if up {
             (entry.up)(&mut schema)
@@ -119,6 +155,10 @@ impl Migrator {
             let stmts = stmts.clone();
             let name = name.clone();
             async move {
+                let recorded = Self::applied(&tx).await?.iter().any(|(n, _)| *n == name);
+                if recorded == up {
+                    return Ok(false);
+                }
                 for s in &stmts {
                     tx.execute(s, Vec::<crate::Value>::new()).await?;
                 }
@@ -131,15 +171,18 @@ impl Migrator {
                 } else {
                     tx.execute(&format!("DELETE FROM {TABLE} WHERE migration = ?"), [name]).await?;
                 }
-                Ok(())
+                Ok(true)
             }
         };
-        let result = if db.dialect() == Dialect::MySql {
-            // MySQL DDL auto-commits; transactions would give a false sense of safety.
-            work(db.clone()).await
-        } else {
-            db.transaction(work).await
-        };
+        // MySQL commits after every schema change, so there the transaction
+        // undoes nothing; it only keeps the lock on one connection.
+        let result = db
+            .transaction(|tx| async move {
+                Self::lock(&tx).await?;
+                let done = work(tx.clone()).await;
+                Self::unlock(&tx, done).await
+            })
+            .await;
         result.map_err(|e| {
             Error::internal(format!(
                 "Migration `{}` failed while running {}: {}",
@@ -152,8 +195,8 @@ impl Migrator {
 
     /// Apply all pending migrations as a new batch. Returns applied names.
     ///
-    /// When the app is started by `chy migrate`, `chy migrate:rollback`,
-    /// `chy migrate:status` or `chy migrate:fresh` (the `CHY_MIGRATE`
+    /// When the app is started by `chy db:migrate`, `chy db:rollback`,
+    /// `chy db:status`, `chy db:fresh` or `chy db:refresh` (the `CHY_MIGRATE`
     /// variable), this performs that command instead, prints the result and
     /// exits, so the app's own startup code runs its migrations for the CLI.
     pub async fn run(&self, db: &Db) -> Result<Vec<String>> {
@@ -167,10 +210,13 @@ impl Migrator {
             };
             std::process::exit(code);
         }
+        if chyabrung_core::check::only_looking() {
+            return Ok(Vec::new());
+        }
         self.apply_pending(db).await
     }
 
-    /// Run a `chy migrate*` command (`run`, `rollback:<steps>`, `status`, `fresh`), printing the result.
+    /// Run a `chy db:*` command (`run`, `rollback:<steps>`, `status`, `fresh`, `refresh`), printing the result.
     pub async fn command(&self, db: &Db, cmd: &str) -> Result<()> {
         let tick = |s: String| println!("\x1b[32m✓\x1b[0m {s}");
         let (name, arg) = cmd.split_once(':').unwrap_or((cmd, ""));
@@ -198,13 +244,72 @@ impl Migrator {
                 }
             }
             "fresh" => {
-                self.reset(db).await?;
+                Self::drop_all_tables(db).await?;
                 let done = self.apply_pending(db).await?;
                 tick(format!("fresh database, {} migrations applied", done.len()));
+            }
+            "refresh" => {
+                let undone = self.reset(db).await?;
+                let done = self.apply_pending(db).await?;
+                tick(format!("{} migrations rolled back, {} applied", undone.len(), done.len()));
             }
             other => return Err(Error::internal(format!("unknown migration command `{other}`"))),
         }
         Ok(())
+    }
+
+    /// Drop every table and view of the database, also those no migration made.
+    async fn drop_all_tables(db: &Db) -> Result<()> {
+        let dialect = db.dialect();
+        let names = |sql: &'static str| db.select::<String>(sql, Vec::<crate::Value>::new());
+        let quoted = |names: Vec<String>| names.iter().map(|n| dialect.quote_ident(n)).collect::<Vec<_>>();
+        let drop = |kind: &str, names: Vec<String>| -> String {
+            quoted(names).iter().map(|n| format!("DROP {kind} IF EXISTS {n};\n")).collect()
+        };
+        // One script runs on one connection, so switching foreign keys off covers every drop.
+        let script = match dialect {
+            Dialect::Sqlite => {
+                let views = names("SELECT name FROM sqlite_master WHERE type = 'view'").await?;
+                // A search index owns its helper tables: dropping it drops them too.
+                let indexes = names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'").await?;
+                let tables = names(
+                    "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
+                )
+                .await?;
+                format!(
+                    "PRAGMA foreign_keys = OFF;\n{}{}{}PRAGMA foreign_keys = ON;",
+                    drop("VIEW", views),
+                    drop("TABLE", indexes),
+                    drop("TABLE", tables)
+                )
+            }
+            Dialect::MySql => {
+                let views = names("SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'VIEW'").await?;
+                let tables =
+                    names("SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'")
+                        .await?;
+                format!("SET FOREIGN_KEY_CHECKS = 0;\n{}{}SET FOREIGN_KEY_CHECKS = 1;", drop("VIEW", views), drop("TABLE", tables))
+            }
+            Dialect::Postgres => {
+                // Tables that belong to an extension (such as PostGIS) stay.
+                let rows = "SELECT c.relname::text AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                            WHERE n.nspname = current_schema() AND NOT EXISTS \
+                            (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')";
+                let mut script = String::new();
+                for (kind, relkind) in [("VIEW", "'v'"), ("MATERIALIZED VIEW", "'m'"), ("TABLE", "'r', 'p'")] {
+                    let found: Vec<String> =
+                        db.select(&format!("{rows} AND c.relkind IN ({relkind})"), Vec::<crate::Value>::new()).await?;
+                    for name in quoted(found) {
+                        script.push_str(&format!("DROP {kind} IF EXISTS {name} CASCADE;\n"));
+                    }
+                }
+                script
+            }
+        };
+        if script.is_empty() {
+            return Ok(());
+        }
+        db.execute_script(&script).await
     }
 
     async fn apply_pending(&self, db: &Db) -> Result<Vec<String>> {
@@ -216,7 +321,9 @@ impl Migrator {
             if applied.iter().any(|(n, _)| *n == entry.name) {
                 continue;
             }
-            Self::apply(db, entry, true, batch).await?;
+            if !Self::apply(db, entry, true, batch).await? {
+                continue;
+            }
             tracing::info!("migrated: {}", entry.name);
             done.push(entry.name.clone());
         }
@@ -243,7 +350,9 @@ impl Migrator {
             let entry = self.entries.iter().find(|e| e.name == name).ok_or_else(|| {
                 Error::internal(format!("Cannot roll back `{name}`: there is no migrations/{name}.rs any more"))
             })?;
-            Self::apply(db, entry, false, batch).await?;
+            if !Self::apply(db, entry, false, batch).await? {
+                continue;
+            }
             tracing::info!("rolled back: {name}");
             done.push(name);
         }

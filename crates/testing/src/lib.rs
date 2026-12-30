@@ -30,11 +30,12 @@
 #![forbid(unsafe_code)]
 
 use bytes::Bytes;
+use chyabrung_core::debug::{collect_queries, QueryLog};
 use chyabrung_core::{App, AppService, Body};
 
-/// Move the app clock forward (cache lifetimes, locks) in a
-/// `#[chyabrung::test]`, instead of sleeping: `travel(5.minutes())`.
-pub use chyabrung_core::clock::travel;
+/// Control the app clock in a `#[chyabrung::test]`, instead of sleeping:
+/// `travel(5.minutes())`, `travel_to(...)`, `freeze_time()`, `travel_back()`.
+pub use chyabrung_core::clock::{freeze_second, freeze_time, travel, travel_back, travel_to};
 use http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -82,6 +83,7 @@ impl TestClient {
             headers: HeaderMap::new(),
             body: Bytes::new(),
             extensions: http::Extensions::new(),
+            multipart: Vec::new(),
         }
     }
     /// `GET`.
@@ -123,6 +125,37 @@ impl TestClient {
     }
 }
 
+const BOUNDARY: &str = "chyabrung-test-form-boundary";
+
+/// A file for [`TestRequest::attach`].
+#[derive(Debug, Clone)]
+pub struct TestFile {
+    name: String,
+    data: Bytes,
+}
+
+impl TestFile {
+    /// A file with this name and contents.
+    pub fn new(name: &str, data: impl Into<Bytes>) -> Self {
+        Self { name: name.into(), data: data.into() }
+    }
+
+    /// A tiny PNG image.
+    pub fn image(name: &str) -> Self {
+        const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\xf8\xcf\xc0\xf0\x1f\0\x05\0\x01\xff\x89\x99=\x1d\0\0\0\0IEND\xaeB`\x82";
+        Self::new(name, PNG)
+    }
+
+    /// A file read from disk, for example from `tests/fixtures/`.
+    pub fn from_path(path: impl AsRef<std::path::Path>) -> Self {
+        let path = path.as_ref();
+        match std::fs::read(path) {
+            Ok(data) => Self::new(&path.file_name().unwrap_or_default().to_string_lossy(), data),
+            Err(e) => panic!("TestFile: can't read {}: {e}", path.display()),
+        }
+    }
+}
+
 /// A request being built.
 #[derive(Debug)]
 pub struct TestRequest {
@@ -132,6 +165,7 @@ pub struct TestRequest {
     headers: HeaderMap,
     body: Bytes,
     extensions: http::Extensions,
+    multipart: Vec<u8>,
 }
 
 impl TestRequest {
@@ -173,6 +207,22 @@ impl TestRequest {
         self.body = Bytes::from(serde_urlencoded::to_string(value).unwrap_or_default());
         self.header("content-type", "application/x-www-form-urlencoded")
     }
+    /// Add a text field to a form with files (`multipart/form-data`).
+    pub fn field(self, name: &str, value: &str) -> Self {
+        self.part(&format!("name=\"{name}\""), value.as_bytes())
+    }
+    /// Attach a file, like a file input in a form does:
+    /// `.attach("avatar", TestFile::image("me.png"))`. Call it again for more files.
+    pub fn attach(self, name: &str, file: TestFile) -> Self {
+        self.part(&format!("name=\"{name}\"; filename=\"{}\"", file.name.replace('"', "%22")), &file.data)
+    }
+    fn part(mut self, disposition: &str, data: &[u8]) -> Self {
+        let head = format!("--{BOUNDARY}\r\nContent-Disposition: form-data; {disposition}\r\n\r\n");
+        self.multipart.extend_from_slice(head.as_bytes());
+        self.multipart.extend_from_slice(data);
+        self.multipart.extend_from_slice(b"\r\n");
+        self.header("content-type", &format!("multipart/form-data; boundary={BOUNDARY}"))
+    }
     /// Send a raw body.
     pub fn body(mut self, body: impl Into<Bytes>) -> Self {
         self.body = body.into();
@@ -190,7 +240,11 @@ impl TestRequest {
     }
 
     /// Send the request.
-    pub async fn send(self) -> TestResponse {
+    pub async fn send(mut self) -> TestResponse {
+        if !self.multipart.is_empty() {
+            self.multipart.extend_from_slice(format!("--{BOUNDARY}--\r\n").as_bytes());
+            self.body = std::mem::take(&mut self.multipart).into();
+        }
         let jar_header = {
             let jar = self.client.lock();
             jar.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ")
@@ -205,7 +259,8 @@ impl TestRequest {
                 req.headers_mut().insert(header::COOKIE, v);
             }
         }
-        let res = self.client.svc.call(req).await;
+        let log = QueryLog::default();
+        let res = collect_queries(log.clone(), self.client.svc.call(req)).await;
         let (parts, body) = res.into_parts();
         {
             let mut jar = self.client.lock();
@@ -223,7 +278,7 @@ impl TestRequest {
             }
         }
         let body = body.to_bytes().await.unwrap_or_default();
-        TestResponse { status: parts.status, headers: parts.headers, body }
+        TestResponse { status: parts.status, headers: parts.headers, body, queries: log }
     }
 }
 
@@ -237,6 +292,7 @@ pub struct TestResponse {
     pub headers: HeaderMap,
     /// Body.
     pub body: Bytes,
+    queries: QueryLog,
 }
 
 impl TestResponse {
@@ -254,6 +310,33 @@ impl TestResponse {
     /// A header value.
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.get(name).and_then(|v| v.to_str().ok())
+    }
+
+    /// The SQL this request ran, in order.
+    pub fn queries(&self) -> Vec<String> {
+        self.queries.queries().all.into_iter().map(|q| q.sql).collect()
+    }
+
+    /// Assert that the request ran at most `max` queries.
+    #[track_caller]
+    pub fn assert_max_queries(self, max: usize) -> Self {
+        let queries = self.queries();
+        assert!(queries.len() <= max, "expected at most {max} queries, but {} ran:\n  {}", queries.len(), queries.join("\n  "));
+        self
+    }
+
+    /// Assert that the request did not run a query for every row of a list,
+    /// or the same query twice.
+    #[track_caller]
+    pub fn assert_no_repeated_queries(self) -> Self {
+        use chyabrung_core::performance::{check, Kind};
+        let found: Vec<String> = check(&self.queries.queries())
+            .iter()
+            .filter(|f| matches!(f.kind, Kind::PerRow | Kind::Duplicate))
+            .map(|f| f.text())
+            .collect();
+        assert!(found.is_empty(), "repeated queries:\n\n{}", found.join("\n\n"));
+        self
     }
 
     /// Assert the status code.

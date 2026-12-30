@@ -1,6 +1,6 @@
 //! AWS Signature Version 4 (used by S3, Cloudflare R2, MinIO, ...).
 
-use chrono::{DateTime, Utc};
+use chyabrung_core::time::Timestamp;
 use hmac::{Hmac, Mac};
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use sha2::{Digest, Sha256};
@@ -23,7 +23,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
 }
 
-fn hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
+pub(crate) fn hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
     match Hmac::<Sha256>::new_from_slice(key) {
         Ok(mut m) => {
             m.update(data);
@@ -44,6 +44,8 @@ pub struct Credentials {
     pub region: String,
     /// Service (`s3`).
     pub service: String,
+    /// Session token of temporary (role) credentials.
+    pub token: Option<String>,
 }
 
 impl std::fmt::Debug for Credentials {
@@ -81,7 +83,7 @@ pub fn signature(
     query: &[(String, String)],
     headers: &[(String, String)],
     payload_hash: &str,
-    at: DateTime<Utc>,
+    at: Timestamp,
 ) -> (String, String) {
     let mut h: Vec<(String, String)> =
         headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.split_whitespace().collect::<Vec<_>>().join(" "))).collect();
@@ -92,8 +94,8 @@ pub fn signature(
         "{method}\n{encoded_path}\n{}\n{canonical_headers}\n{signed_headers}\n{payload_hash}",
         canonical_query(query)
     );
-    let amz_date = at.format("%Y%m%dT%H%M%SZ").to_string();
-    let date = at.format("%Y%m%d").to_string();
+    let amz_date = at.format("%Y%m%dT%H%M%SZ");
+    let date = at.format("%Y%m%d");
     let string_to_sign = format!(
         "AWS4-HMAC-SHA256\n{amz_date}\n{}\n{}",
         creds.scope(&date),
@@ -111,10 +113,10 @@ pub fn authorization(
     query: &[(String, String)],
     headers: &[(String, String)],
     payload_hash: &str,
-    at: DateTime<Utc>,
+    at: Timestamp,
 ) -> String {
     let (sig, signed) = signature(creds, method, encoded_path, query, headers, payload_hash, at);
-    let date = at.format("%Y%m%d").to_string();
+    let date = at.format("%Y%m%d");
     format!(
         "AWS4-HMAC-SHA256 Credential={}/{},SignedHeaders={signed},Signature={sig}",
         creds.access_key,
@@ -122,29 +124,38 @@ pub fn authorization(
     )
 }
 
-/// Build presigned query parameters (including `X-Amz-Signature`) for a GET URL.
+/// Build presigned query parameters (including `X-Amz-Signature`), with
+/// `extra` ones. `headers` must include `host`; the request has to send all
+/// of them as they are here.
 pub fn presign_query(
     creds: &Credentials,
     method: &str,
-    host: &str,
     encoded_path: &str,
+    extra: Vec<(String, String)>,
+    headers: &[(String, String)],
     expires_secs: u64,
-    at: DateTime<Utc>,
+    at: Timestamp,
 ) -> Vec<(String, String)> {
-    let date = at.format("%Y%m%d").to_string();
-    let mut q = vec![
+    let date = at.format("%Y%m%d");
+    let mut names: Vec<String> = headers.iter().map(|(k, _)| k.to_ascii_lowercase()).collect();
+    names.sort();
+    let mut q = extra;
+    q.extend([
         ("X-Amz-Algorithm".to_string(), "AWS4-HMAC-SHA256".to_string()),
         ("X-Amz-Credential".to_string(), format!("{}/{}", creds.access_key, creds.scope(&date))),
-        ("X-Amz-Date".to_string(), at.format("%Y%m%dT%H%M%SZ").to_string()),
+        ("X-Amz-Date".to_string(), at.format("%Y%m%dT%H%M%SZ")),
         ("X-Amz-Expires".to_string(), expires_secs.to_string()),
-        ("X-Amz-SignedHeaders".to_string(), "host".to_string()),
-    ];
+        ("X-Amz-SignedHeaders".to_string(), names.join(";")),
+    ]);
+    if let Some(t) = &creds.token {
+        q.push(("X-Amz-Security-Token".to_string(), t.clone()));
+    }
     let (sig, _) = signature(
         creds,
         method,
         encoded_path,
         &q,
-        &[("host".to_string(), host.to_string())],
+        headers,
         "UNSIGNED-PAYLOAD",
         at,
     );
@@ -160,7 +171,6 @@ pub fn encode_query(q: &[(String, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     fn creds() -> Credentials {
         Credentials {
@@ -168,11 +178,12 @@ mod tests {
             secret_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into(),
             region: "us-east-1".into(),
             service: "s3".into(),
+            token: None,
         }
     }
 
-    fn at() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2013, 5, 24, 0, 0, 0).unwrap()
+    fn at() -> Timestamp {
+        "2013-05-24T00:00:00Z".parse().unwrap()
     }
 
     /// AWS documentation example: "GET Object" with a Range header.
@@ -193,7 +204,8 @@ mod tests {
     /// AWS documentation example: presigned URL valid for 86400 seconds.
     #[test]
     fn aws_presign_vector() {
-        let q = presign_query(&creds(), "GET", "examplebucket.s3.amazonaws.com", "/test.txt", 86400, at());
+        let host = [("host".to_string(), "examplebucket.s3.amazonaws.com".to_string())];
+        let q = presign_query(&creds(), "GET", "/test.txt", Vec::new(), &host, 86400, at());
         let sig = q.iter().find(|(k, _)| k == "X-Amz-Signature").map(|(_, v)| v.as_str());
         assert_eq!(sig, Some("aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"));
     }

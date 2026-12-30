@@ -15,7 +15,7 @@ use base64::Engine;
 use chyabrung_core::{Error, Result};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 /// JWT issuer / verifier (HS256).
 #[derive(Clone, Debug)]
@@ -27,7 +27,7 @@ pub struct Jwt {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    chyabrung_core::clock::now_ms().unsigned_abs() / 1000
 }
 
 impl Jwt {

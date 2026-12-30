@@ -21,6 +21,7 @@
 mod duration;
 mod element;
 mod http;
+mod scope;
 mod state;
 
 pub use duration::DurationExt;
@@ -28,6 +29,7 @@ pub use element::{create, find, find_all, Element, Event};
 pub use http::{delete, get, patch, post, put, Error, Result};
 pub use state::{state, State};
 
+use scope::Scope;
 use std::fmt::Display;
 use std::future::Future;
 use std::time::Duration;
@@ -37,7 +39,7 @@ use wasm_bindgen::{JsCast, JsValue};
 /// What every script can use without importing it.
 pub mod prelude {
     pub use crate::{
-        after, create, delete, every, find, find_all, get, go, log, patch, post, put, refresh, sleep, spawn, state, DurationExt, Element, Error,
+        after, create, delete, every, find, find_all, get, go, log, patch, post, put, refresh, sleep, spawn, state, toast, DurationExt, Element, Error,
         Event, Result, State,
     };
     pub use serde::{Deserialize, Serialize};
@@ -84,7 +86,7 @@ impl Outcome for Result<()> {
 /// }));
 /// ```
 pub fn spawn<T: Outcome>(task: impl Future<Output = T> + 'static) {
-    wasm_bindgen_futures::spawn_local(async move { task.await.report() });
+    wasm_bindgen_futures::spawn_local(Scope::current().hold(async move { task.await.report() }));
 }
 
 /// Call a function of `browser.js`.
@@ -112,9 +114,12 @@ pub fn refresh() {
     }
 }
 
-/// Changes when the page's content is replaced, so timers of the old page stop.
-fn page() -> Option<f64> {
-    js_sys::Reflect::get(&window(), &"__chyPage".into()).ok()?.as_f64()
+/// Show a short message in the corner of the page: `toast("Saved!")`.
+pub fn toast(message: impl Display) {
+    let message = message.to_string();
+    if !call("toast", &[message.as_str().into(), "success".into()]) {
+        log(message);
+    }
 }
 
 fn millis(time: Duration) -> i32 {
@@ -122,14 +127,15 @@ fn millis(time: Duration) -> i32 {
 }
 
 /// Run `f` again and again, until the user leaves the page:
-/// `every(5.seconds(), refresh)`.
+/// `every(5.seconds(), refresh)`. In a script of the layout it goes on, as
+/// long as the pages have that layout.
 pub fn every(time: Duration, mut f: impl FnMut() + 'static) {
-    let started = page();
+    let scope = Scope::current();
     let id = std::rc::Rc::new(std::cell::Cell::new(0));
     let timer = id.clone();
     let tick = Closure::<dyn FnMut()>::new(move || {
-        if page() == started {
-            f();
+        if scope.is_shown() {
+            scope.enter(&mut f);
         } else {
             window().clear_interval_with_handle(timer.get());
         }
@@ -142,10 +148,10 @@ pub fn every(time: Duration, mut f: impl FnMut() + 'static) {
 
 /// Run `f` once after `time`, unless the user has left the page.
 pub fn after(time: Duration, f: impl FnOnce() + 'static) {
-    let started = page();
+    let scope = Scope::current();
     spawn(async move {
         sleep(time).await;
-        if page() == started {
+        if scope.is_shown() {
             f();
         }
     });
@@ -164,9 +170,9 @@ pub async fn sleep(time: Duration) {
 pub fn run(place: &'static str, script: impl Future<Output = Result<()>> + 'static) {
     static HOOK: std::sync::Once = std::sync::Once::new();
     HOOK.call_once(|| std::panic::set_hook(Box::new(|info| warn(&format!("Rust script: {info}")))));
-    wasm_bindgen_futures::spawn_local(async move {
+    wasm_bindgen_futures::spawn_local(Scope::starting().hold(async move {
         if let Err(e) = script.await {
             warn(&format!("{place}: {e}"));
         }
-    });
+    }));
 }

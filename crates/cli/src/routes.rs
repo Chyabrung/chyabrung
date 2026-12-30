@@ -7,6 +7,7 @@
 use crate::util::{step, CliResult};
 use chyabrung_core::app::ROUTES_MARKER;
 use chyabrung_core::RouteInfo;
+use serde::de::DeserializeOwned;
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -17,8 +18,8 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 pub fn run(features: Option<&str>, json: bool) -> CliResult {
     crate::util::package_name()?;
     step("building the app to read its routes");
-    let exe = crate::dev::cargo_build(false, features)?;
-    let routes = collect(&exe)?;
+    let exe = crate::dev::cargo_build(crate::dev::Profile::Dev, features)?;
+    let routes: Vec<RouteInfo> = ask(&exe, "routes", "CHY_ROUTES", ROUTES_MARKER)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&routes).map_err(|e| e.to_string())?);
     } else {
@@ -27,9 +28,11 @@ pub fn run(features: Option<&str>, json: bool) -> CliResult {
     Ok(())
 }
 
-fn collect(exe: &std::path::Path) -> CliResult<Vec<RouteInfo>> {
+/// Start the app with `variable` set, and read the line it answers with.
+/// `command` is the `chy` command this is for.
+pub fn ask<T: DeserializeOwned>(exe: &std::path::Path, command: &str, variable: &str, marker: &str) -> CliResult<T> {
     let mut child = Command::new(exe)
-        .env("CHY_ROUTES", "1")
+        .env(variable, "1")
         .env("APP_ENV", std::env::var("APP_ENV").unwrap_or_else(|_| "development".into()))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -52,24 +55,24 @@ fn collect(exe: &std::path::Path) -> CliResult<Vec<RouteInfo>> {
             let _ = child.kill();
             let _ = child.wait();
             return Err(format!(
-                "the app did not report its routes within {}s. `chy routes` needs main() to reach `App::listen`/`serve`",
+                "the app did not answer within {}s. `chy {command}` needs main() to reach `App::listen`/`serve`",
                 TIMEOUT.as_secs()
             ));
         }
         std::thread::sleep(Duration::from_millis(50));
     };
     let out = reader.join().unwrap_or_default();
-    parse(&out).ok_or_else(|| {
+    parse(&out, marker).ok_or_else(|| {
         if status.success() {
-            "the app exited without printing its routes. `chy routes` needs main() to reach `App::listen`/`serve`".to_string()
+            format!("the app exited without an answer. `chy {command}` needs main() to reach `App::listen`/`serve`")
         } else {
             format!("the app exited with {status} before reaching `App::listen` (see the output above)")
         }
     })
 }
 
-fn parse(out: &str) -> Option<Vec<RouteInfo>> {
-    out.lines().find_map(|l| l.strip_prefix(ROUTES_MARKER)).and_then(|j| serde_json::from_str(j).ok())
+fn parse<T: DeserializeOwned>(out: &str, marker: &str) -> Option<T> {
+    out.lines().find_map(|l| l.strip_prefix(marker)).and_then(|j| serde_json::from_str(j).ok())
 }
 
 fn method_color(m: &str) -> &'static str {
@@ -152,10 +155,10 @@ mod tests {
     #[test]
     fn parses_marker_line_among_logs() {
         let out = "2026-01-01 INFO starting\nCHY_ROUTES_JSON:[{\"method\":\"GET\",\"path\":\"/\",\"name\":\"home\",\"middleware\":[\"logger\"]}]\n";
-        let r = parse(out).unwrap();
+        let r: Vec<RouteInfo> = parse(out, ROUTES_MARKER).unwrap();
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].name.as_deref(), Some("home"));
-        assert!(parse("no marker").is_none());
+        assert!(parse::<Vec<RouteInfo>>("no marker", ROUTES_MARKER).is_none());
     }
 
     #[test]

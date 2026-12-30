@@ -8,7 +8,7 @@ also get recovery codes for when they lose their phone.
 
 ```sh
 chy make:two-factor
-chy migrate
+chy db:migrate
 ```
 
 This needs the `auth` feature and a database. It creates the migration and

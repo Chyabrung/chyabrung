@@ -1,9 +1,0 @@
-/target
-*.db
-*.db-*
-*.sqlite
-*.sqlite-*
-.env
-/storage
-/dist
-public/app.css

@@ -1,0 +1,126 @@
+import http from "node:http";
+import { expect, mark, stayed, test } from "./app.js";
+
+test("a link opens the page without loading it again", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  await mark(page);
+  await page.click("text=Two >> nth=0");
+  await expect(page.locator("h1")).toHaveText("Two");
+  await expect(page).toHaveURL(`${room}/page/two`);
+  await expect(page).toHaveTitle("Two");
+  expect(await stayed(page)).toBe(true);
+});
+
+test("the layout stays, with what was typed and opened in it", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  await page.fill("#typed", "half a word");
+  await page.click("summary");
+  await page.evaluate(() => (document.querySelector("#nav").mine = true));
+  const ticks = () => page.locator("#ticks").textContent().then(Number);
+  await expect.poll(ticks).toBeGreaterThan(2);
+  const before = await ticks();
+  await page.evaluate((url) => chy.go(url), `${room}/page/two`);
+  await expect(page.locator("h1")).toHaveText("Two");
+  await expect(page.locator("#typed")).toHaveValue("half a word");
+  await expect(page.locator("#active")).toHaveText("two");
+  await expect(page.locator("details")).toHaveAttribute("open", "");
+  expect(await page.evaluate(() => document.querySelector("#nav").mine)).toBe(true);
+  await expect.poll(ticks).toBeGreaterThan(before);
+});
+
+test("scripts of the layout run once, scripts of the content every time", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  await page.click("text=Two >> nth=0");
+  await expect(page.locator("h1")).toHaveText("Two");
+  await page.click("text=One >> nth=0");
+  await expect(page.locator("h1")).toHaveText("One");
+  expect(await page.evaluate(() => [window.layoutRuns, window.contentRuns])).toEqual([1, 2]);
+});
+
+test("back and forward show the page where it was", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  await mark(page);
+  await page.locator("#down").scrollIntoViewIfNeeded();
+  const scroll = await page.evaluate(() => scrollY);
+  expect(scroll).toBeGreaterThan(500);
+  await page.click("#down");
+  await expect(page.locator("h1")).toHaveText("Two");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await page.goBack();
+  await expect(page.locator("h1")).toHaveText("One");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(scroll);
+  await page.goForward();
+  await expect(page.locator("h1")).toHaveText("Two");
+  expect(await stayed(page)).toBe(true);
+});
+
+test("an element with data-keep goes on", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  await page.locator("#player input").fill("playing");
+  await page.evaluate((url) => chy.go(url), `${room}/page/two`);
+  await expect(page.locator("h1")).toHaveText("Two");
+  await expect(page.locator("#player input")).toHaveValue("playing");
+});
+
+test("a page with another layout", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  await page.click("text=Plain");
+  await expect(page.locator("h1")).toHaveText("Plain");
+  await expect(page.locator("#nav")).toHaveCount(0);
+  await page.click("text=One");
+  await expect(page.locator("h1")).toHaveText("One");
+  await expect(page.locator("#nav")).toHaveCount(1);
+  await expect.poll(() => page.locator("#ticks").textContent().then(Number)).toBeGreaterThan(1);
+});
+
+test("a link is fetched early, but not one that logs out", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  const asked = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+  await page.hover("text=Log out");
+  await page.waitForTimeout(400);
+  await page.hover("text=Two >> nth=0");
+  await expect.poll(() => asked).toContain(`${room}/page/two`);
+  expect(asked).not.toContain(`${room}/page/logout`);
+  await page.click("text=Two >> nth=0");
+  await expect(page.locator("h1")).toHaveText("Two");
+  expect(asked.filter((p) => p === `${room}/page/two`)).toHaveLength(1);
+});
+
+test("a page can be left while it fades in", async ({ page, room }) => {
+  await page.goto(`${room}/page/fade-one`);
+  await mark(page);
+  // Clicks as a hand does them: the browser lays the fade over the page.
+  const press = async (name) => {
+    const box = await page.locator(`text=${name}`).boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  await press("Fade two");
+  await expect(page.locator("h1")).toHaveText("Faded two");
+  await press("Fade one");
+  await expect(page.locator("h1")).toHaveText("Faded one");
+  expect(await stayed(page)).toBe(true);
+});
+
+test("without a connection the offline page shows", async ({ page, room, baseURL }) => {
+  // The app through a server that can go away.
+  const app = new URL(baseURL);
+  const server = http.createServer((req, res) => {
+    const passed = http.request({ host: app.hostname, port: app.port, path: req.url, method: req.method, headers: req.headers }, (answer) => {
+      res.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(res);
+    });
+    req.pipe(passed);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    await page.goto(`http://127.0.0.1:${server.address().port}${room}/page/installable`);
+    await expect.poll(() => page.evaluate(() => caches.match("/_chy/offline").then(Boolean))).toBe(true);
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+  await page.reload();
+  await expect(page.locator("h1")).toHaveText("You are offline");
+});

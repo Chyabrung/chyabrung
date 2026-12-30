@@ -122,7 +122,7 @@ pub fn upgrade() -> CliResult {
         println!("  \x1b[33mnote:\x1b[0m pages in app/ are gone: move them to HTML views, see docs/views.md");
     }
     println!("  release notes: https://github.com/Chyabrung/chyabrung/releases");
-    println!("  new template features (e.g. `.openapi(...)`) are opt-in; run `cargo build` to check the app");
+    println!("  new features (e.g. `.openapi(...)`) are opt-in; run `cargo build` to check the app");
     Ok(())
 }
 

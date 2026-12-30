@@ -37,6 +37,10 @@ async fn create(db: TenantDb, input: NewProject) -> Result<StatusCode> {
 }
 ```
 
+The tenant always holds: `or_where` can't reach another tenant's rows, and
+inserts through `db.table(..)` get the `tenant_id` too. `upsert` needs
+`tenant_id` among its unique columns.
+
 **Database per tenant:**
 
 ```rust
@@ -59,9 +63,6 @@ App::new()
     .middleware(sessions(key))
     .middleware(tenant_guard())
 ```
-
-The `saas-multitenant` example shows the full pattern: signup, login, roles,
-isolation tests and DNS notes.
 
 For production, point a wildcard DNS record (`*.example.com`) at your server
 and issue a wildcard certificate (DNS challenge), or terminate TLS at a CDN.

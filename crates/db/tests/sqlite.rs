@@ -210,6 +210,71 @@ async fn models_and_relationships() {
 }
 
 #[tokio::test]
+async fn unique_slugs() {
+    #[derive(Debug, Clone, Serialize, Deserialize)]
+    struct Page {
+        id: i64,
+        site: i64,
+        slug: String,
+        deleted_at: Option<String>,
+    }
+    impl ModelHooks for Page {
+        fn global_scope(q: QueryBuilder) -> QueryBuilder {
+            q.where_("site", 1)
+        }
+    }
+    impl Model for Page {
+        const TABLE: &'static str = "pages";
+        const PRIMARY_KEY: &'static str = "id";
+        const SOFT_DELETES: bool = true;
+        fn columns() -> &'static [&'static str] {
+            &["id", "site", "slug", "deleted_at"]
+        }
+        fn primary_key_value(&self) -> Value {
+            self.id.into()
+        }
+    }
+    fn up(s: &mut Schema) {
+        s.create("pages", |t| {
+            t.id();
+            t.big_integer("site");
+            t.string("slug").unique();
+            t.soft_deletes();
+        });
+    }
+    fn down(s: &mut Schema) {
+        s.drop("pages");
+    }
+    let db = Db::memory().await.unwrap();
+    Migrator::new().add("20240101000000_create_pages", up, down).run(&db).await.unwrap();
+    let pages = Page::on(&db);
+    let add = |site: i64, slug: String| Page::on(&db).create(&json!({ "site": site, "slug": slug }));
+
+    for expected in ["hello-world", "hello-world-2", "hello-world-3"] {
+        let slug = pages.unique_slug("Hello World!").await.unwrap();
+        assert_eq!(slug, expected);
+        add(1, slug).await.unwrap();
+    }
+    assert_eq!(pages.unique_slug("Hello").await.unwrap(), "hello", "part of another slug is not taken");
+
+    // Deleted rows and rows of another scope still hold their slug.
+    pages.clone().where_("slug", "hello-world-2").first_or_fail().await.unwrap().delete_on(&db).await.unwrap();
+    assert_eq!(pages.unique_slug("Hello World").await.unwrap(), "hello-world-4");
+    db.table("pages").insert(&json!({ "site": 2, "slug": "other" })).await.unwrap();
+    assert_eq!(pages.unique_slug("Other").await.unwrap(), "other-2");
+    assert_eq!(pages.clone().where_("site", 1).unique_slug("Other").await.unwrap(), "other", "a query limits the rows");
+
+    assert_eq!(pages.unique_slug("!!!").await.unwrap(), "page", "a title without letters");
+    let long = pages.unique_slug(&"long title ".repeat(100)).await.unwrap();
+    assert!(long.chars().count() <= 200 && !long.ends_with('-'), "{long}");
+    db.scope(async { assert_eq!(Page::unique_slug("Hello World").await.unwrap(), "hello-world-4") }).await;
+
+    db.table("pages").insert_many(&(1..=50).map(|n| json!({ "site": 1, "slug": if n == 1 { "a".into() } else { format!("a-{n}") } })).collect::<Vec<_>>()).await.unwrap();
+    let random = pages.unique_slug("A").await.unwrap();
+    assert!(random.len() == 10 && random.starts_with("a-"), "{random}");
+}
+
+#[tokio::test]
 async fn factories_and_seeders() {
     let db = setup().await;
     let users = User::factory().count(5).state(|u| u.active = false).create(&db).await.unwrap();

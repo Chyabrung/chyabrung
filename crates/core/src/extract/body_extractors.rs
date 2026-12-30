@@ -1,5 +1,6 @@
 //! Query, Json and Form extractors.
 
+use super::fields::{read_urlencoded, FieldError};
 use super::{read_body, FromRequest, FromRequestParts};
 use crate::error::{Error, Result};
 use crate::form::SubmittedForm;
@@ -30,7 +31,7 @@ impl<T> std::ops::Deref for Query<T> {
 impl<T: DeserializeOwned + Send> FromRequestParts for Query<T> {
     async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
         let q = parts.uri.query().unwrap_or("");
-        serde_urlencoded::from_str(q)
+        read_urlencoded(q.as_bytes())
             .map(Query)
             .map_err(|e| Error::bad_request(format!("Invalid query string: {e}")))
     }
@@ -98,9 +99,7 @@ impl<T: DeserializeOwned + Send> FromRequest for Form<T> {
     async fn from_request(req: Request) -> Result<Self> {
         if req.method() == Method::GET || req.method() == Method::HEAD {
             let q = req.uri().query().unwrap_or("");
-            return serde_urlencoded::from_str(q)
-                .map(Form)
-                .map_err(|e| Error::unprocessable(format!("Invalid form data: {e}")));
+            return read_urlencoded(q.as_bytes()).map(Form).map_err(|e| e.into_invalid(|_| None));
         }
         let ok = content_type(&req)
             .map(|ct| ct.starts_with("application/x-www-form-urlencoded"))
@@ -111,15 +110,18 @@ impl<T: DeserializeOwned + Send> FromRequest for Form<T> {
                 "Expected request with `Content-Type: application/x-www-form-urlencoded`",
             ));
         }
-        let submitted = req.extensions().get::<SubmittedForm>().cloned();
-        let bytes = read_body(req).await?;
-        if let Some(s) = submitted {
-            s.remember(&bytes);
-        }
-        serde_urlencoded::from_bytes(&bytes)
-            .map(Form)
-            .map_err(|e| Error::unprocessable(format!("Invalid form data: {e}")))
+        read_urlencoded_body(req).await?.map(Form).map_err(|e| e.into_invalid(|_| None))
     }
+}
+
+/// Read a URL-encoded body, remembering what was typed.
+pub(crate) async fn read_urlencoded_body<T: DeserializeOwned>(req: Request) -> Result<std::result::Result<T, FieldError>> {
+    let submitted = req.extensions().get::<SubmittedForm>().cloned();
+    let bytes = read_body(req).await?;
+    if let Some(s) = submitted {
+        s.remember(&bytes);
+    }
+    Ok(read_urlencoded(&bytes))
 }
 
 #[cfg(test)]

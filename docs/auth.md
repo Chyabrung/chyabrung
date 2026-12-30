@@ -74,7 +74,7 @@ model by its id, and responds `401` when that account is gone.
 
 The roles and permissions in a session are the ones saved at login. To make
 a role change or a deleted account count right away, reload the user in a
-middleware on each request (the `saas` template's `current_member` does this).
+middleware on each request.
 
 To also ask for a code from an authenticator app, see
 [Two-factor authentication](two-factor.md).
@@ -96,6 +96,8 @@ have an `exp` claim (`issue` always adds one). Expired tokens return `401`
 with code `token_expired`. Without `JWT_SECRET`, a key derived from
 `APP_KEY` is used, so tokens and session cookies never share a key. Leave
 `JWT_SECRET` unset unless you need a separate secret.
+
+For tokens that users make, name and revoke themselves, see [API tokens](api-tokens.md).
 
 `.jwt_cookie("token")` also reads the token from a cookie. A missing,
 expired or invalid cookie just leaves the visitor logged out, so public
@@ -131,7 +133,7 @@ Inside a handler, `user.has_permission("posts.edit")` answers with a `bool`.
 For rules about one record ("only the author may edit this post"), write a
 policy: see [Authorization](authorization.md).
 
-Also available: `require_any_role(&[..])`, `guard(|id| ...)` for custom
+Also available: `require_any_role(&[..])`, `require_login()` (refuses [API tokens](api-tokens.md)), `guard(|id| ...)` for custom
 checks, and `guest_only("/dashboard")` for login pages. `.redirect_to(path)`
 sends browsers to the login page instead of returning `401`.
 

@@ -37,17 +37,22 @@ pub fn down(schema: &mut Schema) {
 ```
 
 ```sh
-chy migrate               # apply pending migrations (one batch)
-chy migrate:status        # applied and pending, with batch numbers
-chy migrate:rollback      # undo the last batch: runs `down` (--step 2 for more)
-chy migrate:fresh         # roll back everything, migrate again
+chy db:migrate            # apply pending migrations (one batch)
+chy db:status             # applied and pending, with batch numbers
+chy db:rollback           # undo the last batch: runs `down` (--step 2 for more)
+chy db:refresh            # roll back everything with `down`, migrate again
+chy db:fresh              # drop every table, migrate again
 ```
+
+`db:refresh` and `db:fresh` delete all data. When `APP_ENV` is `production` they
+stop unless you add `--force`. `db:fresh` also drops tables that no migration
+made, and works when a `down` is missing or broken.
 
 The app also applies pending migrations when it starts, so `chy dev` keeps
 the database up to date.
 
 The schema builder writes the right SQL for the database in `.env`
-(`DB_CONNECTION`), so the same migrations run on SQLite, PostgreSQL and MySQL.
+(`DB_CONNECTION`), so the same migrations run on PostgreSQL, MySQL and SQLite.
 
 ### Generating migrations
 
@@ -104,6 +109,20 @@ Other operations: `schema.rename("old", "new")`, `schema.drop("table")`,
 | `.constrained_to("users")` | foreign key to a table with another name |
 | `.cascade_on_delete()`, `.null_on_delete()`, `.restrict_on_delete()` | what happens when the referenced row is deleted |
 
+### When a model and its table differ
+
+`chy dev` compares your `#[model]` structs with the real tables each time the app
+has started, and shows what does not match and how to fix it:
+
+```
+! Post.subtitle (src/models/post.rs:4) — the table `posts` has no such column: run `chy make:migration add_subtitle_to_posts_table`, or mark the field #[not_column]
+```
+
+It finds missing tables and columns, fields of another type than their column, columns
+that can be NULL without an `Option` field, required columns the model does not have, and
+migrations that were changed after they had run. `chy doctor` makes the same check.
+Models of apps with one database for each tenant are left out.
+
 ### How it works
 
 `migrator()` in `src/lib.rs` is `Ok(chyabrung::db::migrations!())`. The macro
@@ -112,7 +131,7 @@ are part of the app and nothing is read from disk at runtime. Files run in
 name order (the timestamp prefix keeps that chronological), and the ones
 already applied are recorded in the `chy_migrations` table with a batch number.
 
-Because migrations are compiled into the app, `chy migrate` builds the app
+Because migrations are compiled into the app, `chy db:migrate` builds the app
 and runs it in a migration mode: `migrator().run(&db)` in `src/main.rs`
 performs the command and exits before the server starts. New projects
 include a `build.rs` so that a migration file you add by hand is picked up
@@ -120,7 +139,10 @@ on the next build. `chy make:migration` takes care of that itself.
 
 Each migration runs in a transaction on PostgreSQL and SQLite: if a step
 fails, none of it is applied. MySQL commits table changes immediately, so
-there it runs without one.
+a failed migration can stay half done.
+
+Several servers can migrate at the same time, for example when they start
+together: one runs each migration while the others wait.
 
 ## Seeders
 

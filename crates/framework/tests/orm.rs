@@ -198,7 +198,7 @@ async fn scenario(db: Db) {
     assert!(ann.active);
     assert_eq!(ann.settings, Some(json!({"theme": "dark", "n": 3})), "{d:?} json column");
     let created = ann.created_at.expect("created_at is set");
-    assert!(created <= Timestamp::now() && created.ago() == "just now", "{d:?} timestamp: {created}");
+    assert!(created <= now() && created.for_humans() == "just now", "{d:?} timestamp: {created}");
     let backdated = User::on(&db).create(&json!({"name": "Old", "email": "old@x.io", "created_at": "2001-01-01T00:00:00Z"})).await.unwrap();
     assert!(backdated.created_at.unwrap().format("%Y") != "2001", "created_at is not taken from input");
     backdated.force_delete_on(&db).await.unwrap();
@@ -413,7 +413,7 @@ async fn scenario(db: Db) {
     // The dev query log records what a request ran.
     let log = chyabrung::debug::QueryLog::default();
     chyabrung::debug::collect_queries(log.clone(), async { db.table("users").count().await.unwrap() }).await;
-    let queries = log.lock().unwrap().clone();
+    let queries = log.queries().all;
     assert!(queries.iter().any(|q| q.sql.contains("COUNT(*)")), "{queries:?}");
 
     if d == Dialect::Postgres {

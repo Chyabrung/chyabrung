@@ -1,0 +1,11 @@
+[package]
+name = "browser-tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The app the browser tests open"
+
+[dependencies]
+chyabrung = { workspace = true, features = ["auth", "images"] }
+serde.workspace = true
+tokio.workspace = true

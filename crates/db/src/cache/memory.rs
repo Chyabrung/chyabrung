@@ -12,7 +12,7 @@ struct Entry {
 
 impl Entry {
     fn live(&self, now: i64) -> bool {
-        self.expires.map_or(true, |e| e > now)
+        self.expires.is_none_or(|e| e > now)
     }
 }
 

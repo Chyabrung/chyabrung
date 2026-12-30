@@ -38,12 +38,18 @@ pub(crate) fn target_dir() -> String {
         .unwrap_or_else(|| "target".into())
 }
 
-/// `chy build`
-fn run_build(static_site: bool) -> CliResult {
+/// Build what the browser loads: minified CSS and the views' Rust scripts, compressed.
+pub(crate) fn assets() -> CliResult {
     build_css()?;
     crate::scripts::build(true)?;
+    crate::assets::build()
+}
+
+/// `chy build`
+fn run_build(static_site: bool) -> CliResult {
+    assets()?;
     step("building release binary");
-    let exe = crate::dev::cargo_build(true, None)?;
+    let exe = crate::dev::cargo_build(crate::dev::Profile::Release, None)?;
     ok(&format!("{}", exe.display()));
     if static_site {
         step("exporting static site to dist/site");
@@ -60,7 +66,8 @@ fn run_build(static_site: bool) -> CliResult {
 pub fn run(static_site: bool, only_scripts: bool) -> CliResult {
     crate::util::package_name()?;
     if only_scripts {
-        return crate::scripts::build(true);
+        crate::scripts::build(true)?;
+        return crate::assets::build();
     }
     run_build(static_site)
 }

@@ -26,6 +26,24 @@ async fn creating_a_post() {
 }
 ```
 
+## Running tests
+
+```sh
+chy test                     # every test
+chy test posts               # tests whose name contains "posts"
+chy test -- --nocapture      # also show what the tests print
+chy test --coverage          # how much of the code the tests cover
+```
+
+Coverage needs two tools, installed once:
+
+```sh
+rustup component add llvm-tools
+cargo install cargo-llvm-cov
+```
+
+## Requests
+
 Requests run **in-process**: no ports and no network, so they take microseconds.
 
 `#[chyabrung::test]` works like `#[tokio::test]`, and it also gives each test:
@@ -44,6 +62,10 @@ async fn reports_expire() {
 }
 ```
 
+Time stands still after `travel`, until `travel_back()`. There are also
+`travel_to(time)`, `freeze_time()` and `freeze_second()`: see
+[Dates and times](time.md#testing).
+
 Arguments go to `tokio::test`: `#[chyabrung::test(flavor = "multi_thread")]`.
 
 ## Request builder
@@ -61,7 +83,8 @@ cookies carry across requests just like in a browser.
 `assert_status(code)`, `assert_ok()`, `assert_not_found()`, `assert_unauthorized()`,
 `assert_forbidden()`, `assert_see(text)`, `assert_dont_see(text)`,
 `assert_header(name, value)`, `assert_redirect(location)`, `assert_json(value)`,
-`assert_json_path("data.0.name", value)` and `assert_invalid(field)`.
+`assert_json_path("data.0.name", value)`, `assert_invalid(field)`,
+`assert_max_queries(n)` and `assert_no_repeated_queries()` ([Performance](performance.md#in-tests)).
 On failure they print the response body. Read the body with `.text()`,
 `.json::<T>()` or `.header(name)`.
 
@@ -71,7 +94,9 @@ On failure they print the response body. Read the body with `.text()`,
 - Mail: `Mailer::memory(..)`, then assert on `mailer.sent()`.
 - Jobs: `Queue::memory()` (or a database queue on the test DB), then `worker.drain().await`.
 - Cache: nothing to do; `#[chyabrung::test]` gives each test an empty one.
-- Storage: `Storage::local(tempdir, "/storage")`.
+- Requests to other services: `client::fake()`, then `http.assert_sent(..)` ([HTTP client](http-client.md#testing)).
+- Storage: `storage::fake("public")`, then `disk.assert_exists(path).await` ([File storage](storage.md#testing)).
+- File uploads: `.attach("avatar", TestFile::image("me.png"))` and `.field("title", "Hi")` on a request.
 - Time-sensitive JWTs: `Jwt::new(secret)?.ttl(..)`.
 
 ## Real servers

@@ -1,24 +1,73 @@
-// Served at /_chy/app.js. Starts the Rust scripts of views, and moves between
-// pages without a full page load: links and forms are fetched, and the content
-// of the body is replaced.
+// Served at /_chy/app.js. Starts the Rust scripts of views, moves between pages
+// without a full page load, updates parts of a page (`data-update`,
+// `data-append`, `data-search`, `data-load`, `data-live`), and runs the small
+// widgets: toasts, dialogs, menus, tabs and the dark mode switch.
 (() => {
   const root = document.documentElement;
 
+  // The elements among `nodes` and inside them that match.
+  const all = (nodes, selector) =>
+    [...nodes].flatMap((n) => (n.nodeType === Node.ELEMENT_NODE ? [...(n.matches(selector) ? [n] : []), ...n.querySelectorAll(selector)] : []));
+  const find = (selector, doc = document) => {
+    try {
+      return doc.querySelector(selector);
+    } catch (_) {
+      console.error(`"${selector}" is not a CSS selector, e.g. #comments`);
+      return null;
+    }
+  };
+
+  // ---- default looks ----
+
+  // `:where` has no weight, so any rule of the app wins.
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`
+      :where(html[data-loading]:not([data-no-progress]))::before {
+        content: ""; position: fixed; inset: 0 auto auto 0; height: 3px; width: 100%; z-index: 2147483647;
+        background: var(--chy-progress, #2563eb); transform-origin: left; pointer-events: none;
+        animation: chy-progress 8s cubic-bezier(.1,.7,.1,1) .15s both;
+      }
+      @keyframes chy-progress { from { transform: scaleX(0) } to { transform: scaleX(.95) } }
+      :where(button[aria-busy=true]) { cursor: progress; opacity: .75 }
+      :where(button[aria-busy=true])::after {
+        content: ""; display: inline-block; width: .8em; height: .8em; margin-inline-start: .5em; vertical-align: -.1em;
+        border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
+        animation: chy-spin .7s linear infinite;
+      }
+      @keyframes chy-spin { to { transform: rotate(1turn) } }
+      :where(#chy-toasts) {
+        position: fixed; inset: auto 1rem 1rem auto; z-index: 2147483646; display: grid; gap: .5rem;
+        width: min(22rem, calc(100vw - 2rem)); margin: 0; padding: 0; border: 0; background: none; overflow: visible;
+      }
+      :where(#chy-toasts > *) {
+        padding: .75rem 1rem; border-radius: .5rem; background: #1c1917; color: #fff; cursor: pointer;
+        box-shadow: 0 8px 24px rgb(0 0 0 / .2); font: 500 .9rem/1.4 system-ui, sans-serif; animation: chy-toast .2s ease-out;
+      }
+      :where(#chy-toasts > [data-toast=success]) { background: #166534 }
+      :where(#chy-toasts > [data-toast=error]) { background: #991b1b }
+      @keyframes chy-toast { from { opacity: 0; transform: translateY(.5rem) } }
+      @media (prefers-reduced-motion: reduce) {
+        :where(#chy-toasts > *) { animation: none }
+        ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important }
+      }
+    `);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  } catch (_) {}
+
   // ---- Rust scripts ----
   let rust = null;
-  async function startRust(nodes) {
-    const names = new Set();
+  async function startRust(nodes, skip = () => false) {
+    // Whether each script belongs to the page or to its layout, which stays.
+    const names = new Map();
     let version = "0";
-    for (const node of nodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      for (const tag of [node, ...node.querySelectorAll("[data-rust]")]) {
-        if (!tag.dataset || !tag.dataset.rust) continue;
-        names.add(tag.dataset.rust);
-        version = tag.dataset.v;
-      }
+    for (const tag of all(nodes, "[data-rust]")) {
+      if (skip(tag)) continue;
+      names.set(tag.dataset.rust, inContent(tag) ? "__chyPage" : "__chyFrame");
+      version = tag.dataset.v;
     }
     if (!names.size) return;
-    const page = window.__chyPage;
+    const at = { __chyPage: window.__chyPage, __chyFrame: window.__chyFrame };
     rust ||= import(`/_chy/rust/scripts.js?v=${version}`).then(async (mod) => {
       await mod.default({ module_or_path: `/_chy/rust/scripts_bg.wasm?v=${version}` });
       return mod;
@@ -29,8 +78,9 @@
     } catch (e) {
       return console.error("The Rust scripts are not built. Run `chy dev` or `chy build`.", e);
     }
-    if (page !== window.__chyPage) return;
-    for (const name of names) {
+    for (const [name, scope] of names) {
+      if (at[scope] !== window[scope]) continue;
+      window.__chyScope = scope;
       if (mod[name]) mod[name]();
       else console.error("A Rust script of this page is not in the build. Fix the errors `chy dev` shows, or run `chy build`.");
     }
@@ -38,9 +88,9 @@
 
   const loaded = () => document.dispatchEvent(new CustomEvent("chy:load", { detail: { url: location.href } }));
 
+  // They change when the content, or the whole layout, is replaced.
   window.__chyPage = 1;
-  startRust([document.body]);
-  loaded();
+  window.__chyFrame = 1;
 
   // ---- replacing content ----
 
@@ -54,17 +104,62 @@
   }
 
   // Parsed scripts do not run; copies do.
-  function runScripts(nodes) {
-    for (const node of nodes) {
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
-      const scripts = node.matches("script") ? [node] : node.querySelectorAll("script");
-      for (const old of scripts) {
-        const copy = document.createElement("script");
-        for (const a of old.attributes) copy.setAttribute(a.name, a.value);
-        copy.textContent = old.textContent;
-        old.replaceWith(copy);
-      }
+  function runScripts(nodes, skip) {
+    for (const old of all(nodes, "script")) {
+      if (skip(old)) continue;
+      const copy = document.createElement("script");
+      for (const a of old.attributes) copy.setAttribute(a.name, a.value);
+      copy.textContent = old.textContent;
+      old.replaceWith(copy);
+      const i = nodes.indexOf(old);
+      if (i >= 0) nodes[i] = copy;
     }
+  }
+
+  // Put `mine` where `fresh` is. `moveBefore` keeps videos playing and iframes
+  // loaded, in browsers that have it.
+  function takePlace(mine, fresh) {
+    try {
+      fresh.parentNode.moveBefore(mine, fresh);
+    } catch (_) {
+      fresh.before(mine);
+    }
+    fresh.remove();
+  }
+
+  const twinOf = (field, nodes) =>
+    all(nodes, field.localName).find((el) => (field.id ? el.id === field.id : field.name && el.name === field.name && el.type === field.type));
+
+  // Put the nodes `next` before `end` and remove the nodes `old`. Elements with
+  // `data-keep` stay as they are, and with `typing` so does the field in use.
+  function exchange(old, next, end, parent, typing) {
+    const nodes = [...next].map((n) => document.adoptNode(n));
+    for (const node of nodes) parent.insertBefore(node, end);
+    const kept = [];
+    const keep = (mine, fresh) => {
+      if (!mine || !fresh || !fresh.isConnected || kept.some((k) => k.contains(mine))) return;
+      const i = nodes.indexOf(fresh);
+      if (i >= 0) nodes[i] = mine;
+      takePlace(mine, fresh);
+      kept.push(mine);
+    };
+    const mine = all(old, "[data-keep][id]");
+    for (const fresh of all(nodes, "[data-keep][id]")) keep(mine.find((el) => el.id === fresh.id), fresh);
+    const active = document.activeElement;
+    if (typing && active && active.matches("input, textarea, select") && old.some((n) => n.contains(active))) {
+      keep(active, twinOf(active, nodes));
+      if (document.activeElement !== active) active.focus({ preventScroll: true });
+    }
+    for (const node of old) if (!kept.includes(node)) node.remove();
+    if (mark && !mark.start.isConnected) mark = marks(document.body);
+    return { nodes, skip: (el) => kept.some((k) => k.contains(el)) };
+  }
+
+  // Start what is inside new content.
+  function begin({ nodes, skip }) {
+    runScripts(nodes, skip);
+    startRust(nodes, skip);
+    scan(nodes, skip);
   }
 
   // Pages can use another layout: its body class comes along, and styles or
@@ -77,20 +172,129 @@
     return assets(doc).every((url) => now.includes(url));
   }
 
+  // ---- layouts that stay ----
+
+  // The server marks the content of a layout. Between two pages with the same
+  // layout only the content is replaced, and around it only what the server
+  // changed, so menus, fields and players there go on.
+  function marks(tree) {
+    const walker = document.createTreeWalker(tree, NodeFilter.SHOW_COMMENT);
+    let start = null;
+    while (walker.nextNode()) {
+      const comment = walker.currentNode;
+      if (!start && comment.data.startsWith("chy:content ")) start = comment;
+      else if (start && comment.data === "/chy:content") return { start, end: comment, name: start.data };
+    }
+    return null;
+  }
+
+  function between(from, to) {
+    const nodes = [];
+    for (let n = from.nextSibling; n && n !== to; n = n.nextSibling) nodes.push(n);
+    return nodes;
+  }
+
+  let mark = marks(document.body);
+  function inContent(node) {
+    if (!mark) return true;
+    const after = mark.start.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING;
+    return Boolean(after && mark.end.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING);
+  }
+
+  // Images and scripts in this document do nothing.
+  const inert = document.implementation.createHTMLDocument("");
+
+  // Split a page as the server sent it into its layout and its content.
+  function split(nodes) {
+    const box = inert.createElement("div");
+    box.append(...nodes);
+    box.querySelectorAll("[data-toast]").forEach((el) => el.remove());
+    const place = marks(box);
+    const inside = place ? between(place.start, place.end) : [];
+    inside.forEach((n) => n.remove());
+    return { box, name: place && place.name, inside };
+  }
+
+  const first = content(document);
+  let shown = first && split(between(first.start, first.end).map((n) => inert.importNode(n, true)));
+
+  // Parts of the layout that were updated since the page was shown.
+  const touched = new Set();
+  const isTouched = (node) => [...touched].some((el) => node.contains(el));
+  const touch = (el) => inContent(el) || touched.add(el);
+
+  // The nodes of a layout, without those of the content.
+  function layoutNodes(nodes) {
+    const out = [];
+    let inside = false;
+    for (const n of nodes) {
+      if (n.nodeType === Node.COMMENT_NODE && n.data === "/chy:content") inside = false;
+      if (!inside) out.push(n);
+      if (n.nodeType === Node.COMMENT_NODE && n.data.startsWith("chy:content ")) inside = true;
+    }
+    return out;
+  }
+
+  // These start something or hold what was typed: new ones are needed.
+  const WHOLE = "input, textarea, select, option, script, [data-load], [data-live], [data-tabs]";
+
+  // Bring `live` from what the server sent before to what it sent now.
+  // False when that is not possible without replacing `parent`.
+  function tend(live, before, now, parent, added) {
+    const [a, b, c] = [live, before, now].map(layoutNodes);
+    const equal = b.length === c.length && b.every((n, i) => n.isEqualNode(c[i]));
+    if (equal && !a.some(isTouched)) return true;
+    if (a.length !== b.length || b.length !== c.length) return false;
+    return a.every((node, i) => {
+      const [old, fresh] = [b[i], c[i]];
+      if (old.isEqualNode(fresh) && !isTouched(node)) return true;
+      const isElement = node.nodeType === Node.ELEMENT_NODE;
+      if (isElement && node.matches("[data-keep][id]") && node.id === fresh.id) return true;
+      if (node.nodeName === old.nodeName && old.nodeName === fresh.nodeName) {
+        if (!isElement) {
+          node.data = fresh.data;
+          return true;
+        }
+        if (!touched.has(node) && !fresh.matches(WHOLE) && !node.matches(WHOLE)) {
+          for (const name of new Set([...old.getAttributeNames(), ...fresh.getAttributeNames()])) {
+            if (old.getAttribute(name) === fresh.getAttribute(name)) continue;
+            if (fresh.hasAttribute(name)) node.setAttribute(name, fresh.getAttribute(name));
+            else node.removeAttribute(name);
+          }
+          if (tend([...node.childNodes], [...old.childNodes], [...fresh.childNodes], node, added)) return true;
+        }
+      }
+      if (node.contains(mark.start)) return false;
+      added.push(exchange([node], [document.importNode(fresh, true)], node.nextSibling, parent));
+      return true;
+    });
+  }
+
+  // Show another page. Gives the new parts, to be started with `begin`.
   function show(doc) {
+    document.dispatchEvent(new CustomEvent("chy:show", { detail: { doc } }));
     window.__chyPage++;
     const { start, end } = content(document);
-    while (start.nextSibling !== end) start.nextSibling.remove();
-    const next = content(doc);
-    const added = [];
-    while (next.start.nextSibling !== next.end) {
-      const node = document.adoptNode(next.start.nextSibling);
-      end.before(node);
-      added.push(node);
+    const inBody = content(doc);
+    const next = split(between(inBody.start, inBody.end));
+    let added = [];
+    const live = between(start, end);
+    const stays = mark && shown && shown.name === next.name && tend(live, [...shown.box.childNodes], [...next.box.childNodes], end.parentNode, added);
+    if (stays) {
+      added.push(exchange(between(mark.start, mark.end), next.inside, mark.end, mark.end.parentNode));
+    } else {
+      window.__chyFrame++;
+      const whole = document.importNode(next.box, true);
+      const place = marks(whole);
+      if (place) place.end.before(...next.inside);
+      added = [exchange(between(start, end), whole.childNodes, end, end.parentNode)];
+      mark = marks(document.body);
     }
+    shown = next;
+    touched.clear();
     document.title = doc.title;
     if (doc.body.className !== bodyClass) document.body.className = bodyClass = doc.body.className;
-    const metas = "meta[name]:not([name=viewport])";
+    const metas = 'meta[name]:not([name=viewport]), meta[property], link[rel=canonical], script[type="application/ld+json"]';
     document.head.querySelectorAll(metas).forEach((m) => m.remove());
     document.head.append(...doc.head.querySelectorAll(metas));
     return added;
@@ -134,16 +338,211 @@
   // Screen readers do not notice replaced content, so say the new title.
   const status = document.createElement("div");
   status.setAttribute("role", "status");
-  const hidden = "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)";
-  status.style.cssText = hidden;
+  status.style.cssText = "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)";
   document.body.append(status);
+
+  // ---- requests ----
+
+  // Forms being sent. Live updates wait for them, so that they do not use up
+  // the messages meant for the page after the form.
+  let sendingForms = 0;
+
+  const prefetched = new Map();
+  const FRESH = 10000;
+
+  function send(url, options = {}) {
+    return fetch(url, { headers: { accept: "text/html", "x-chy-nav": "1" }, ...options });
+  }
+
+  // Fetch, and follow redirects. `null` when the browser left for another site.
+  async function request(url, { body, signal, background } = {}) {
+    url = new URL(url, location.href);
+    const isPost = body !== undefined;
+    const key = url.pathname + url.search;
+    const ready = prefetched.get(key);
+    let res = null;
+    if (isPost) {
+      prefetched.forEach((p) => p.abort.abort());
+      prefetched.clear();
+    } else if (ready && !background) {
+      prefetched.delete(key);
+      if (Date.now() - ready.at < FRESH) res = await ready.response;
+    }
+    res ||= await send(url, { method: isPost ? "POST" : "GET", body, signal });
+    const target = res.headers.get("x-chy-location");
+    if (!target) return { res, url, isPost };
+    const next = new URL(target, res.url);
+    if (next.origin !== location.origin) {
+      if (!background) location.assign(next);
+      return null;
+    }
+    return request(next, { signal, background });
+  }
+
+  const isHtml = (res) => (res.headers.get("content-type") || "").startsWith("text/html");
+
+  // Parts that take longer come after the page, in the same answer.
+  const LATER = "<!--chy:later-->";
+  const NEXT = "<!--chy:next-->";
+
+  // Read an answer up to its later parts. `follow` shows those as they come,
+  // and `whole` gives all of the HTML.
+  async function open(res) {
+    const nothing = { follow: () => {}, stop: () => {} };
+    if (!res.headers.has("x-chy-later")) {
+      const html = await res.text();
+      return { ...nothing, html, whole: async () => html };
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let text = "";
+    const more = async () => {
+      const { done, value } = await reader.read();
+      if (!done) text += value;
+      return !done;
+    };
+    while (!text.includes(LATER)) if (!(await more())) return { ...nothing, html: text, whole: async () => text };
+    const at = text.indexOf(LATER);
+    const html = text.slice(0, at);
+    const stop = () => reader.cancel().catch(() => {});
+    const whole = async () => {
+      while (await more());
+      return text;
+    };
+    const follow = async () => {
+      const page = window.__chyPage;
+      text = text.slice(at + LATER.length);
+      try {
+        for (;;) {
+          const end = text.indexOf(NEXT);
+          if (page !== window.__chyPage) return stop();
+          if (end >= 0) {
+            const part = document.createElement("template");
+            part.innerHTML = text.slice(0, end);
+            text = text.slice(end + NEXT.length);
+            settle(part.content.querySelector("template[data-later]"));
+          } else if (!(await more())) return;
+        }
+      } catch (e) {
+        if (page !== window.__chyPage || e.name === "AbortError") return;
+        console.error(e);
+        document.querySelectorAll("[data-later]:not(template)").forEach((el) => el.setAttribute("data-failed-load", ""));
+      }
+    };
+    return { html, follow, stop, whole };
+  }
+
+  // Put a later part in its place.
+  function settle(part) {
+    if (!part) return;
+    const place = [...document.querySelectorAll("[data-later]:not(template)")].find((el) => el.dataset.later === part.dataset.later);
+    if (!place) return;
+    if (part.hasAttribute("data-error") && !part.content.childNodes.length) place.setAttribute("data-failed-load", "");
+    else replaceWith(place, part.content.childNodes);
+  }
+
+  // The later parts of the first page arrive while the browser reads it.
+  function settleFirst() {
+    const arrived = () => {
+      for (const part of document.querySelectorAll("body > template[data-later]")) {
+        // What follows a part says that it is complete.
+        if (!part.nextSibling) continue;
+        part.remove();
+        if (window.__chyPage === 1) settle(part);
+      }
+    };
+    if (document.readyState === "loading") {
+      const observer = new MutationObserver(arrived);
+      observer.observe(document.body, { childList: true });
+      document.addEventListener("DOMContentLoaded", () => {
+        observer.disconnect();
+        arrived();
+      });
+    }
+    arrived();
+  }
+
+  // Where the browser is after this response.
+  function addressOf({ res, url, isPost }) {
+    const to = new URL(isPost && !res.redirected ? location.href : res.url);
+    if (!isPost || res.redirected) to.hash = to.hash || url.hash;
+    return to;
+  }
 
   // ---- visiting ----
   let visits = 0;
   let abort = null;
 
-  // options: body (a POST), back (from the history), form (that was submitted),
-  // keep (the scroll position)
+  // Show a whole page. options: back (from the history), form (that was
+  // submitted), element (that form itself), keep (the scroll position)
+  async function display(doc, url, options) {
+    const paint = () => {
+      const samePage = url.pathname + url.search === here;
+      setUrl(url, samePage || options.back);
+      showToasts(doc);
+      const added = show(doc);
+      if (options.form) refill(options.form);
+      if (!options.keep) document.querySelectorAll("dialog[open]").forEach((d) => d.closest("[data-keep]") || d.close());
+      added.forEach(begin);
+
+      const invalid = options.form && document.querySelector("[aria-invalid=true]");
+      const dialog = invalid && invalid.closest("dialog:not([open])");
+      if (dialog) dialog.showModal();
+      // A form in the layout is still there, with what was typed.
+      if (options.element && options.element.isConnected && !document.querySelector("[data-failed]")) options.element.reset();
+      const focus = invalid || all(added.flatMap((part) => part.nodes), "[autofocus]").find((el) => !el.closest("dialog:not([open])"));
+      const anchor = hashTarget(url);
+      if (options.back) scrollTo(...(scrolls[id] || [0, 0]));
+      else if (anchor) anchor.scrollIntoView();
+      else if (!((options.form || options.keep) && samePage)) scrollTo(0, 0);
+      if (focus) focus.focus();
+      status.textContent = document.title;
+      loaded();
+    };
+    if (!document.startViewTransition || !root.hasAttribute("data-transition") || options.keep) return paint();
+    const transition = (moving = document.startViewTransition(paint));
+    transition.ready.catch(() => {});
+    transition.finished.catch(() => {}).finally(() => moving === transition && (moving = null));
+    await transition.updateCallbackDone;
+  }
+
+  // While a transition runs, the browser gives clicks to nothing. A press ends
+  // it, and the click goes to what is there.
+  let moving = null;
+  let missed = false;
+  addEventListener("pointerdown", () => {
+    missed = Boolean(moving);
+    if (moving) moving.skipTransition();
+  });
+  addEventListener("click", (event) => {
+    if (!missed || event.target !== root) return;
+    missed = false;
+    const el = document.elementFromPoint(event.clientX, event.clientY);
+    if (!el || el === root) return;
+    const field = el.closest("a, button, input, textarea, select");
+    if (field) field.focus();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }));
+  });
+
+  // Show an answer as a page, however it was made.
+  async function showAnswer(answer, got, options) {
+    const doc = parse(got.html);
+    const url = addressOf(answer);
+    if (isOurs(doc)) {
+      await display(doc, url, options);
+      got.follow();
+      return;
+    }
+    if (!answer.isPost) {
+      got.stop();
+      return location.assign(url);
+    }
+    const html = await got.whole();
+    document.open();
+    document.write(html);
+    document.close();
+  }
+
+  // options: body (a POST), and those of `display`
   async function visit(url, options = {}) {
     const visitId = ++visits;
     const stale = () => visitId !== visits;
@@ -154,60 +553,20 @@
     abort = isPost ? null : controller;
     if (!options.back) saveScroll();
     root.toggleAttribute("data-loading", true);
-    status.style.cssText = hidden;
     status.textContent = "";
+    if (isPost) sendingForms++;
 
     try {
-      const res = await fetch(url, {
-        method: isPost ? "POST" : "GET",
-        body: options.body,
-        headers: { accept: "text/html", "x-chy-nav": "1" },
-        signal: controller.signal,
-      });
-      const target = res.headers.get("x-chy-location");
-      if (target) {
-        const next = new URL(target, res.url);
-        if (stale()) return;
-        if (next.origin !== location.origin) return location.assign(next);
-        return await visit(next, { form: options.form });
-      }
-      const finalUrl = new URL(isPost && !res.redirected ? location.href : res.url);
-      if (!isPost || res.redirected) finalUrl.hash = finalUrl.hash || new URL(url).hash;
-
-      const isHtml = (res.headers.get("content-type") || "").startsWith("text/html");
-      if (!isHtml) {
-        if (isPost) return await showOther(res);
+      const answer = await request(url, { body: options.body, signal: controller.signal });
+      if (!answer || stale()) return;
+      if (!isHtml(answer.res)) {
+        if (answer.isPost) return await showOther(answer.res);
         controller.abort();
-        return location.assign(url);
+        return location.assign(answer.url);
       }
-
-      const html = await res.text();
-      if (stale()) return;
-      const doc = parse(html);
-      if (!isOurs(doc)) {
-        if (!isPost) return location.assign(finalUrl);
-        document.open();
-        document.write(html);
-        document.close();
-        return;
-      }
-      const samePage = finalUrl.pathname + finalUrl.search === here;
-      setUrl(finalUrl, samePage || options.back);
-      const nodes = show(doc);
-      runScripts(nodes);
-      if (options.form) refill(options.form);
-
-      const invalid = options.form && document.querySelector("[aria-invalid=true]");
-      const focus = invalid || nodes.map((n) => n.querySelector && n.querySelector("[autofocus]")).find(Boolean);
-      const anchor = hashTarget(finalUrl);
-      if (options.back) scrollTo(...(scrolls[id] || [0, 0]));
-      else if (anchor) anchor.scrollIntoView();
-      else if (!((options.form || options.keep) && samePage)) scrollTo(0, 0);
-      if (focus) focus.focus();
-      status.textContent = document.title;
-
-      startRust(nodes);
-      loaded();
+      const got = await open(answer.res);
+      if (stale()) return got.stop();
+      await showAnswer(answer, got, options);
     } catch (e) {
       if (e.name === "AbortError" || stale()) return;
       // A GET is safe to repeat as a normal page load; a form is not.
@@ -215,9 +574,313 @@
       console.error(e);
       tellFailure();
     } finally {
+      if (isPost) sendingForms--;
       if (!stale()) root.removeAttribute("data-loading");
     }
   }
+
+  // ---- updating a part of the page ----
+
+  // A whole page, or a part of one. `<template>` keeps rows without a table.
+  function read(html) {
+    const doc = parse(html);
+    if (content(doc)) return { doc, isPage: true };
+    const part = document.createElement("template");
+    part.innerHTML = html;
+    return { doc: part.content, isPage: false };
+  }
+
+  const updated = (el) => el.dispatchEvent(new CustomEvent("chy:update", { bubbles: true }));
+
+  function replaceWith(mine, next, typing) {
+    const parent = mine.parentNode;
+    next = [...next];
+    document.dispatchEvent(new CustomEvent("chy:replace", { detail: { old: mine, nodes: next } }));
+    const added = exchange([mine], next, mine.nextSibling, parent, typing);
+    begin(added);
+    const el = added.nodes.find((n) => n.nodeType === Node.ELEMENT_NODE);
+    if (el) {
+      touch(el);
+      updated(el);
+    } else if (parent.nodeType === Node.ELEMENT_NODE) touch(parent);
+    return added;
+  }
+
+  function fill(mine, next, typing) {
+    begin(exchange([...mine.childNodes], next, null, mine, typing));
+    touch(mine);
+    updated(mine);
+  }
+
+  function add(mine, next, atStart) {
+    begin(exchange([], next, atStart ? mine.firstChild : null, mine));
+    touch(mine);
+    updated(mine);
+  }
+
+  // Replace the elements matching `target` with those of `got`. False when it
+  // has none of them.
+  function patch(got, target, typing) {
+    let done = false;
+    for (const selector of target.split(",").map((s) => s.trim()).filter(Boolean)) {
+      const mine = find(selector);
+      if (!mine) {
+        console.error(`This page has no "${selector}" to update`);
+        continue;
+      }
+      const fresh = find(selector, got.doc);
+      if (fresh) replaceWith(mine, [fresh], typing);
+      else if (!got.isPage) fill(mine, got.doc.childNodes, typing);
+      else continue;
+      done = true;
+    }
+    return done;
+  }
+
+  // Add the content of `target` in `got` to the end of `target` here. The
+  // "more" link that asked for it becomes the next one, or goes away.
+  function append(got, target, link) {
+    const mine = find(target);
+    if (!mine) return false;
+    const fresh = find(target, got.doc);
+    if (!fresh && got.isPage) return false;
+    const next = [...got.doc.querySelectorAll("[data-append]")].find((el) => el.dataset.append === target);
+    if (next) next.remove();
+    const inside = mine.contains(link);
+    if (!inside) next ? replaceWith(link, [next]) : link.remove();
+    else link.remove();
+    add(mine, (fresh || got.doc).childNodes);
+    if (inside && next) add(mine, [next]);
+    return true;
+  }
+
+  // The latest request for each target wins.
+  const turns = {};
+
+  // options: target, body, form, element (the submitted form), link (of an
+  // append), search, quiet
+  async function update(url, options) {
+    const { target, form, element } = options;
+    const turn = (turns[target] = (turns[target] || 0) + 1);
+    const page = window.__chyPage;
+    const isPost = options.body !== undefined;
+    const waiting = options.link || find(target);
+    if (waiting) waiting.setAttribute("aria-busy", "true");
+    if (isPost) sendingForms++;
+    try {
+      const answer = await request(url, { body: options.body });
+      if (!answer) return;
+      if (!isHtml(answer.res)) {
+        if (answer.isPost) return await showOther(answer.res);
+        return location.assign(answer.url);
+      }
+      const opened = await open(answer.res);
+      if (page !== window.__chyPage || turn !== turns[target]) return opened.stop();
+      const got = read(opened.html);
+      const wasActive = document.activeElement;
+
+      if (options.link) {
+        if (!answer.res.ok || !append(got, target, options.link)) return await showAnswer(answer, opened, {});
+        showToasts(got.doc);
+        opened.follow();
+        return;
+      }
+      const failed = Boolean(got.doc.querySelector("[data-failed]"));
+      // A form outside of the target shows its messages, or is empty again.
+      const outside = element && !find(target)?.contains(element);
+      const again = outside && got.isPage && sameForm(element, got.doc);
+      const lost = failed && outside && !again;
+      const dialog = element && element.closest("dialog[open]");
+      if (lost || (got.isPage && !answer.res.ok) || !patch(got, target, Boolean(options.search))) {
+        return await showAnswer(answer, opened, { form, element });
+      }
+      if (again && element.isConnected) replaceWith(element, [again]);
+      showToasts(got.doc);
+      opened.follow();
+      if (form) refill(form);
+      if (got.isPage && !answer.isPost && !form) {
+        const to = addressOf(answer);
+        saveScroll();
+        setUrl(to, options.search || to.pathname + to.search === here);
+        document.title = got.doc.title;
+      }
+      if (element) {
+        const after = document.querySelector(failed ? "[aria-invalid=true]" : "[autofocus]");
+        if (failed && after) after.focus();
+        else if (!wasActive.isConnected && find(target)) {
+          const twin = twinOf(wasActive, [find(target)]);
+          if (twin) twin.focus({ preventScroll: true });
+        }
+        if (!failed && element.isConnected) element.reset();
+        if (!failed && dialog) dialog.close();
+      }
+    } catch (e) {
+      if (page !== window.__chyPage || turn !== turns[target]) return;
+      if (!isPost && !options.search) return location.assign(url);
+      console.error(e);
+      tellFailure();
+    } finally {
+      if (isPost) sendingForms--;
+      if (waiting && turn === turns[target]) waiting.removeAttribute("aria-busy");
+    }
+  }
+
+  // The same form in another page: by id, or by where it is sent.
+  function sameForm(form, doc) {
+    if (form.id) return doc.querySelector(`#${CSS.escape(form.id)}`);
+    const alike = (page) => [...page.querySelectorAll("form")].filter((f) => f.getAttribute("action") === form.getAttribute("action"));
+    const [mine, others] = [alike(document), alike(doc)];
+    return mine.length === others.length ? others[mine.indexOf(form)] : null;
+  }
+
+  // What a link or form updates: its own attribute, or that of an area it is in.
+  function targetOf(el) {
+    const holder = el.closest("[data-update]");
+    if (!holder || (holder !== el && holder.matches("form, a, [data-live], [data-load]"))) return "";
+    return holder.dataset.update;
+  }
+
+  // ---- content that loads by itself ----
+
+  const seen = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        seen.unobserve(target);
+        load(target);
+      }
+    },
+    { rootMargin: "300px" },
+  );
+
+  async function load(el) {
+    const url = el.dataset.load || el.getAttribute("href");
+    if (!url || !el.isConnected) return;
+    el.setAttribute("aria-busy", "true");
+    try {
+      const answer = await request(url, { background: true });
+      if (!answer || !answer.res.ok || !isHtml(answer.res)) throw new Error(`${url} answered ${answer ? answer.res.status : "with another site"}`);
+      const opened = await open(answer.res);
+      const got = read(opened.html);
+      if (!el.isConnected) return opened.stop();
+      if (el.dataset.append) {
+        if (!append(got, el.dataset.append, el)) throw new Error(`${url} has no "${el.dataset.append}"`);
+      } else {
+        const fresh = el.id && got.doc.querySelector(`#${CSS.escape(el.id)}`);
+        if (got.isPage && !fresh) throw new Error(`${url} is a whole page: answer with a part, or give the element an id that the page has too`);
+        if (fresh) fresh.removeAttribute("data-load");
+        replaceWith(el, fresh ? [fresh] : got.doc.childNodes);
+      }
+      opened.follow();
+    } catch (e) {
+      console.error("data-load:", e.message);
+      el.setAttribute("data-failed-load", "");
+    } finally {
+      el.removeAttribute("aria-busy");
+    }
+  }
+
+  // One connection for each address, closed when its last element is gone.
+  const streams = new Map();
+  function closeStreams() {
+    for (const [url, source] of streams) {
+      if ([...document.querySelectorAll("[data-live]")].some((el) => el.dataset.live === url)) continue;
+      source.close();
+      streams.delete(url);
+    }
+  }
+
+  function listen(url) {
+    if (streams.has(url)) return;
+    const source = new EventSource(url);
+    streams.set(url, source);
+    const each = (f) => document.querySelectorAll("[data-live]").forEach((el) => el.dataset.live === url && f(el));
+    const part = (html) => read(html).doc.childNodes;
+    source.addEventListener("message", (e) => each((el) => fill(el, part(e.data), true)));
+    source.addEventListener("append", (e) => each((el) => add(el, part(e.data))));
+    source.addEventListener("prepend", (e) => each((el) => add(el, part(e.data), true)));
+    source.addEventListener("toast", (e) => toast(e.data));
+    let refreshes = false;
+    source.addEventListener("refresh", () => {
+      refreshes = true;
+      each(refreshPart);
+    });
+    // What was sent while the connection was lost is fetched after it.
+    let lost = false;
+    source.addEventListener("error", () => (lost = true));
+    source.addEventListener("open", () => {
+      if (lost && refreshes) each(refreshPart);
+      lost = false;
+    });
+  }
+
+  const refreshing = new Set();
+  function refreshPart(el) {
+    if (!el.id) return console.error("data-live: an element that is refreshed needs an id", el);
+    refreshing.add(el.id);
+    clearTimeout(refreshPart.timer);
+    refreshPart.timer = setTimeout(refreshNow, 50);
+  }
+  async function refreshNow() {
+    if (sendingForms || root.hasAttribute("data-loading")) {
+      refreshPart.timer = setTimeout(refreshNow, 100);
+      return;
+    }
+    const ids = [...refreshing];
+    refreshing.clear();
+    const page = window.__chyPage;
+    const address = here;
+    try {
+      const answer = await request(address, { background: true });
+      if (!answer || !answer.res.ok || !isHtml(answer.res)) return;
+      const opened = await open(answer.res);
+      const got = read(opened.html);
+      if (page !== window.__chyPage || address !== here) return opened.stop();
+      for (const name of ids) {
+        const [mine, fresh] = [document.getElementById(name), got.doc.querySelector(`#${CSS.escape(name)}`)];
+        if (mine && fresh) replaceWith(mine, [fresh], true);
+      }
+      opened.follow();
+      showToasts(got.doc);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  // Start the loading and live elements of new content.
+  function scan(nodes, skip = () => false) {
+    for (const el of all(nodes, "[data-load]")) if (!skip(el)) seen.observe(el);
+    for (const el of all(nodes, "[data-live]")) if (!skip(el)) listen(el.dataset.live);
+    closeStreams();
+    drawTabs(nodes);
+    drawTheme();
+  }
+
+  // ---- search as you type ----
+
+  const typing = new WeakMap();
+  document.addEventListener("input", (event) => {
+    const field = event.target;
+    if (!(field instanceof Element) || !field.dataset.search) return;
+    clearTimeout(typing.get(field));
+    const wait = field.matches("select, [type=checkbox], [type=radio]") ? 0 : 250;
+    typing.set(field, setTimeout(() => search(field), wait));
+  });
+
+  function search(field) {
+    if (!field.isConnected) return;
+    const form = field.form;
+    const isGet = form && form.method === "get";
+    const url = new URL((isGet && form.getAttribute("action")) || location.href, location.href);
+    const values = isGet ? [...new FormData(form)] : [[field.name || "q", field.type === "checkbox" && !field.checked ? "" : field.value]];
+    for (const name of new Set(isGet ? [...form.elements].map((el) => el.name) : [field.name || "q"])) url.searchParams.delete(name);
+    url.searchParams.delete("page");
+    for (const [name, value] of values) if (typeof value === "string" && value !== "") url.searchParams.append(name, value);
+    url.hash = "";
+    update(url, { target: field.dataset.search, search: true });
+  }
+
+  // ---- answers that are not pages ----
 
   // A form answered with something that is not a page.
   async function showOther(res) {
@@ -236,8 +899,7 @@
   }
 
   function tellFailure() {
-    status.style.cssText = "position:fixed;inset:auto 1rem 1rem;padding:.75rem 1rem;background:#7f1d1d;color:#fff;border-radius:.5rem;text-align:center;z-index:9999";
-    status.textContent = "Could not reach the server. Please try again.";
+    toast("Could not reach the server. Please try again.", "error");
     document.dispatchEvent(new CustomEvent("chy:error"));
   }
 
@@ -272,25 +934,45 @@
     const data = new FormData(form);
     if (button && button.name) data.append(button.name, button.value);
     const fields = [...data].map(([k, v]) => [k, typeof v === "string" ? v : v.name]);
+    const area = button && button.dataset.update !== undefined ? button.dataset.update : targetOf(form);
     if (method === "get") {
       url.search = new URLSearchParams(fields);
-      return visit(url);
+      return area ? update(url, { target: area }) : visit(url);
     }
     sending.add(form);
-    await visit(url, {
+    if (button) button.setAttribute("aria-busy", "true");
+    const options = {
       body: enctype === "multipart/form-data" ? data : new URLSearchParams(fields),
       form: { action: form.getAttribute("action"), data: [...data] },
-    });
+    };
+    await (area ? update(url, { ...options, target: area, element: form }) : visit(url, { ...options, element: form }));
+    if (button) button.removeAttribute("aria-busy");
     sending.delete(form);
   });
 
   // ---- links ----
+
+  // Whether we can fetch what this link opens.
+  function isPageLink(a) {
+    if (!(a instanceof HTMLAnchorElement) || a.hasAttribute("download") || a.closest("[data-reload]")) return false;
+    return (!a.target || a.target === "_self") && a.origin === location.origin;
+  }
+
   document.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const a = event.target.closest && event.target.closest("a[href]");
-    if (!(a instanceof HTMLAnchorElement) || a.hasAttribute("download") || a.closest("[data-reload]")) return;
-    if ((a.target && a.target !== "_self") || a.origin !== location.origin) return;
+    if (!isPageLink(a)) return;
     const url = new URL(a.href);
+    if (a.dataset.append) {
+      event.preventDefault();
+      if (a.getAttribute("aria-busy") !== "true") update(url, { target: a.dataset.append, link: a });
+      return;
+    }
+    const target = targetOf(a);
+    if (target) {
+      event.preventDefault();
+      return update(url, { target });
+    }
     if (url.hash && url.pathname + url.search === here) {
       const anchor = hashTarget(url);
       if (!anchor) return;
@@ -303,6 +985,161 @@
     event.preventDefault();
     visit(url);
   });
+
+  // ---- fetching a page before the click ----
+
+  // Links that do something should be forms, but some are not.
+  const ACTS = /log-?out|sign-?out|delete|remove|destroy|unsubscribe/i;
+  let resting = 0;
+
+  function prefetch(a) {
+    const url = new URL(a.href);
+    const key = url.pathname + url.search;
+    if (key === here || ACTS.test(key) || a.closest("[data-no-prefetch]") || a.dataset.append) return;
+    if (sendingForms || (navigator.connection && navigator.connection.saveData)) return;
+    const known = prefetched.get(key);
+    if (known && Date.now() - known.at < FRESH) return;
+    for (const [old, p] of prefetched) if (Date.now() - p.at >= FRESH) {
+      p.abort.abort();
+      prefetched.delete(old);
+    }
+    const abort = new AbortController();
+    const headers = { accept: "text/html", "x-chy-nav": "1", "x-chy-prefetch": "1" };
+    const response = send(url, { headers, signal: abort.signal }).then((res) => (res.ok ? res : null), () => null);
+    prefetched.set(key, { at: Date.now(), response, abort });
+  }
+
+  document.addEventListener("pointerover", (event) => {
+    clearTimeout(resting);
+    const a = event.target.closest && event.target.closest("a[href]");
+    if (event.pointerType === "mouse" && isPageLink(a)) resting = setTimeout(() => prefetch(a), 65);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    const a = event.target.closest && event.target.closest("a[href]");
+    if (!event.button && isPageLink(a)) prefetch(a);
+  });
+
+  // ---- toasts ----
+
+  // kind: "success", "error" or "info"
+  function toast(message, kind = "info") {
+    let box = document.getElementById("chy-toasts");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "chy-toasts";
+      box.setAttribute("aria-live", "polite");
+      box.popover = "manual";
+      document.body.append(box);
+    }
+    const el = document.createElement("div");
+    el.dataset.toast = kind;
+    if (kind === "error") el.setAttribute("role", "alert");
+    el.textContent = message;
+    const close = () => {
+      el.remove();
+      if (!box.children.length && box.matches(":popover-open")) box.hidePopover();
+    };
+    el.addEventListener("click", close);
+    box.append(el);
+    // Shown again, it is above dialogs too.
+    try {
+      if (box.matches(":popover-open")) box.hidePopover();
+      box.showPopover();
+    } catch (_) {}
+    setTimeout(close, kind === "error" ? 8000 : 4000);
+  }
+
+  // The server writes messages into the page; show them as toasts.
+  function showToasts(doc) {
+    for (const el of doc.querySelectorAll("[data-toast]")) {
+      if (el.closest("#chy-toasts")) continue;
+      toast(el.textContent, el.dataset.toast || "info");
+      el.remove();
+    }
+  }
+
+  // ---- dialogs, menus, tabs and dark mode ----
+
+  document.addEventListener("click", (event) => {
+    const at = event.target;
+    if (!(at instanceof Element)) return;
+    const open = at.closest("[data-open]");
+    if (open) {
+      const dialog = find(open.dataset.open);
+      if (dialog instanceof HTMLDialogElement && !dialog.open) dialog.showModal();
+    }
+    const close = at.closest("[data-close]");
+    if (close) close.closest("dialog")?.close();
+    // The dialog itself is only hit outside of its content.
+    if (at.matches("dialog[data-dismiss][open]")) {
+      const box = at.getBoundingClientRect();
+      const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+      if (!inside) at.close();
+    }
+    for (const menu of document.querySelectorAll("details[data-menu][open]")) {
+      const item = at.closest("a, button");
+      if (!menu.contains(at) || (item && !at.closest("summary"))) menu.open = false;
+    }
+    const tab = at.closest("[data-tab]");
+    if (tab) selectTab(tab);
+    if (at.closest("[data-theme-toggle]")) setTheme(isDark() ? "light" : "dark");
+  });
+
+  const tabsOf = (list) => [...list.querySelectorAll("[data-tab]")].filter((t) => t.closest("[data-tabs]") === list);
+
+  function selectTab(tab) {
+    const list = tab.closest("[data-tabs]");
+    if (!list) return;
+    for (const other of tabsOf(list)) {
+      const on = other === tab;
+      other.setAttribute("aria-selected", String(on));
+      other.tabIndex = on ? 0 : -1;
+      const panel = find(other.dataset.tab);
+      if (panel) panel.hidden = !on;
+    }
+  }
+
+  function drawTabs(nodes) {
+    for (const list of all(nodes, "[data-tabs]")) {
+      const tabs = tabsOf(list);
+      const chosen = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
+      if (chosen) selectTab(chosen);
+    }
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      const menu = document.querySelector("details[data-menu][open]");
+      if (menu) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    }
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const tab = step && event.target.closest && event.target.closest("[data-tab]");
+    const list = tab && tab.closest("[data-tabs]");
+    if (!list) return;
+    event.preventDefault();
+    const tabs = tabsOf(list);
+    const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+    selectTab(next);
+    next.focus();
+  });
+
+  // The choice is a cookie, so the server writes it into the page (`theme`)
+  // and a dark page never starts light.
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+  function setTheme(theme) {
+    root.dataset.theme = theme;
+    document.cookie = `chy_theme=${theme}; path=/; max-age=31536000; samesite=lax`;
+    drawTheme();
+  }
+  function drawTheme() {
+    for (const el of document.querySelectorAll("[data-theme-toggle]")) el.setAttribute("aria-pressed", String(isDark()));
+  }
+  // Pages saved as files do not have it.
+  const chosen = /(?:^|; )chy_theme=(dark|light)/.exec(document.cookie);
+  if (chosen && !root.dataset.theme) root.dataset.theme = chosen[1];
 
   addEventListener("popstate", (event) => {
     saveScroll();
@@ -325,5 +1162,28 @@
       return to.origin === location.origin ? visit(to) : location.assign(to);
     },
     refresh: () => visit(new URL(location.href), { keep: true }),
+    toast,
+    // For `dev.js`, which has brought the page to `doc` and put `nodes` in it.
+    updated: (doc, nodes) => {
+      const { start, end } = content(doc);
+      shown = split(between(start, end));
+      bodyClass = doc.body.className;
+      begin({ nodes, skip: () => false });
+      nodes.filter((n) => n.nodeType === Node.ELEMENT_NODE && n.isConnected).forEach(updated);
+    },
   };
+
+  // ---- start ----
+  startRust([document.body]);
+  scan([document.body]);
+  showToasts(document.body);
+  settleFirst();
+  // Scripts with `defer` are still to come while the page is being read.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loaded);
+  else loaded();
+
+  // An app with a manifest can be installed, and has a page for no connection.
+  if (navigator.serviceWorker && document.querySelector("link[rel=manifest]")) {
+    navigator.serviceWorker.register("/_chy/sw.js", { scope: "/" }).catch((e) => console.error(e));
+  }
 })();

@@ -155,7 +155,7 @@ mod tests {
         assert!(!html.contains("<script>"));
         let prod = render(&r, &Method::GET, "/x", false);
         assert!(prod.contains("404"));
-        let q = [crate::debug::QueryRecord { sql: "SELECT * FROM users WHERE id = $1".into(), ms: 1.5 }];
+        let q = [crate::debug::QueryRecord::new("SELECT * FROM users WHERE id = $1", 1, 1, 1.5)];
         let html = render_with_queries(&r, &Method::GET, "/x", true, &q);
         assert!(html.contains("Queries (1"));
         assert!(html.contains("SELECT * FROM users"));

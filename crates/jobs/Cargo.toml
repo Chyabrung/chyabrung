@@ -28,7 +28,7 @@ chrono.workspace = true
 redis = { workspace = true, optional = true }
 
 [dev-dependencies]
-chyabrung-db = { workspace = true, features = ["sqlite"] }
+chyabrung-db = { workspace = true, features = ["sqlite", "mysql", "postgres"] }
 
 [package.metadata.docs.rs]
 all-features = true

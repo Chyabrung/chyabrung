@@ -30,7 +30,7 @@ use std::sync::Arc;
 use crate::futures_util;
 
 /// A tenant.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tenant {
     /// Tenant id (used for `tenant_id` scoping).
     pub id: String,
@@ -38,12 +38,25 @@ pub struct Tenant {
     pub slug: String,
     /// Display name.
     pub name: String,
-    /// Optional dedicated database URL.
-    #[serde(default)]
+    /// Optional dedicated database URL. It holds a password, so it is left out
+    /// when a tenant is turned into JSON or printed.
+    #[serde(default, skip_serializing)]
     pub database_url: Option<String>,
     /// Any extra settings.
     #[serde(default)]
     pub data: serde_json::Value,
+}
+
+impl std::fmt::Debug for Tenant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tenant")
+            .field("id", &self.id)
+            .field("slug", &self.slug)
+            .field("name", &self.name)
+            .field("has_database", &self.database_url.is_some())
+            .field("data", &self.data)
+            .finish()
+    }
 }
 
 impl Tenant {
@@ -126,14 +139,14 @@ impl DbResolver {
 impl TenantResolver for DbResolver {
     async fn resolve(&self, slug: &str) -> Result<Option<Tenant>> {
         let row: Option<serde_json::Value> = self.db.table(&self.table).where_("slug", slug).first().await?;
-        Ok(row.map(|r| Tenant {
+        Ok(row.map(|mut r| Tenant {
             id: match &r["id"] {
                 serde_json::Value::String(s) => s.clone(),
                 other => other.to_string(),
             },
             slug: r["slug"].as_str().unwrap_or(slug).to_string(),
             name: r["name"].as_str().unwrap_or(slug).to_string(),
-            database_url: r.get("database_url").and_then(|v| v.as_str()).map(str::to_owned),
+            database_url: r.as_object_mut().and_then(|o| o.remove("database_url")).and_then(|v| v.as_str().map(str::to_owned)),
             data: r,
         }))
     }
@@ -364,21 +377,19 @@ mod scoped {
         pub fn unscoped(&self) -> &Db {
             &self.db
         }
-        /// A query on `table`, filtered to this tenant.
+        /// A query on `table`, kept to this tenant: it never sees or changes
+        /// another tenant's rows (also with `or_where`), and inserted rows get
+        /// the `tenant_id`.
         pub fn table(&self, table: &str) -> QueryBuilder {
             let q = self.db.table(table);
             match self.column {
-                Some(c) => q.where_(c, self.tenant.id.clone()),
+                Some(c) => q.scoped_to(c, self.tenant.id.clone()),
                 None => q,
             }
         }
         /// Insert a row, setting `tenant_id`. Returns the new id.
         pub async fn insert(&self, table: &str, data: &impl serde::Serialize) -> Result<i64> {
-            let mut v = serde_json::to_value(data)?;
-            if let (Some(c), Some(obj)) = (self.column, v.as_object_mut()) {
-                obj.insert(c.to_string(), serde_json::Value::String(self.tenant.id.clone()));
-            }
-            self.db.table(table).insert_get_id(&v).await
+            self.table(table).insert_get_id(data).await
         }
     }
 
@@ -400,6 +411,15 @@ mod scoped {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_database_password_stays_private() {
+        let url = "postgres://shop:s3cret@db/shop";
+        let t: Tenant = serde_json::from_value(serde_json::json!({ "id": "1", "slug": "a", "name": "A", "database_url": url })).unwrap();
+        assert_eq!(t.database_url.as_deref(), Some(url));
+        assert!(!format!("{t:?}").contains("s3cret"));
+        assert!(!serde_json::to_string(&t).unwrap().contains("s3cret"));
+    }
 
     #[test]
     fn slugs() {

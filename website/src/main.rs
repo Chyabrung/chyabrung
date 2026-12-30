@@ -8,7 +8,7 @@
 use chyabrung::prelude::*;
 use std::path::PathBuf;
 use std::sync::Arc;
-use website::{export, Site, CSS, JS};
+use website::{export, Site, CSS, FAVICON, JS};
 
 fn arg(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
@@ -44,7 +44,6 @@ async fn main() {
     let addr = std::env::var("DOCS_ADDR").unwrap_or_else(|_| "127.0.0.1:2008".into());
     App::new()
         .state(site)
-        .middleware(compression())
         .routes(|route| {
             route.get("/", move || {
                 let to = h1.clone();
@@ -62,6 +61,7 @@ async fn main() {
             });
             route.get("/_docs/site.css", || async { asset(CSS, "text/css; charset=utf-8") });
             route.get("/_docs/site.js", || async { asset(JS, "text/javascript; charset=utf-8") });
+            route.get("/_docs/favicon.svg", || async { asset(FAVICON, "image/svg+xml") });
         })
         .static_files("/docs/assets", dir.join("assets"))
         .listen(&addr)

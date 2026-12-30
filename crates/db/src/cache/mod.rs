@@ -33,6 +33,7 @@
 //! Every value is stored as JSON, so anything with `Serialize` and
 //! `Deserialize` can be cached.
 
+use chyabrung_core::duration::Lifetime;
 use chyabrung_core::{Error, Result};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -52,7 +53,7 @@ mod memory;
 mod null;
 mod rate;
 #[cfg(feature = "redis")]
-mod redis;
+pub(crate) mod redis;
 
 pub use config::{CacheConfig, StoreConfig};
 pub use database::{create_tables, drop_tables, DatabaseStore};
@@ -107,7 +108,8 @@ pub trait CacheDriver: Send + Sync + 'static {
     /// stored. This must be atomic.
     async fn add(&self, key: &str, value: String, ttl: Option<Duration>) -> Result<bool>;
     /// Add `by` to a whole number, keeping its expiry, and return the
-    /// result. `None` if the key is missing.
+    /// result. `None` if the key is missing. This must be atomic: shared
+    /// rate limits count with it.
     async fn increment(&self, key: &str, by: i64) -> Result<Option<i64>>;
     /// Give a key a new lifetime. Returns whether the key was there.
     async fn touch(&self, key: &str, ttl: Duration) -> Result<bool>;
@@ -117,11 +119,10 @@ pub trait CacheDriver: Send + Sync + 'static {
     async fn flush(&self) -> Result<()>;
 
     /// Store `value` only if the key currently holds `expected` (`None`:
-    /// only if it is missing). Returns whether it was stored. Shared rate
-    /// limits need it.
+    /// only if it is missing). Returns whether it was stored.
     async fn compare_and_swap(&self, key: &str, expected: Option<&str>, value: String, ttl: Option<Duration>) -> Result<bool> {
         let _ = (key, expected, value, ttl);
-        Err(Error::internal("This cache store can't compare and swap values, so it can't be used for shared rate limits"))
+        Err(Error::internal("This cache store can't compare and swap values"))
     }
 
     /// Take the lock `name` for `owner` if nobody holds it.
@@ -362,8 +363,10 @@ impl CacheStore {
         Ok(value)
     }
 
-    /// Keep a value for `ttl` (`10.minutes()`). A zero `ttl` removes the key.
-    pub async fn put(&self, key: &str, value: impl Serialize, ttl: Duration) -> Result<()> {
+    /// Keep a value for `ttl` (`10.minutes()`, `1.month()`) or until a moment
+    /// (`now().end_of_day()?`). A zero `ttl` removes the key.
+    pub async fn put(&self, key: &str, value: impl Serialize, ttl: impl Lifetime) -> Result<()> {
+        let ttl = ttl.time_left();
         if ttl.is_zero() {
             self.driver.forget(key).await?;
             return Ok(());
@@ -382,7 +385,8 @@ impl CacheStore {
 
     /// Keep a value only if the key is missing. Returns whether it was kept.
     /// Two requests doing this at once never both succeed.
-    pub async fn add(&self, key: &str, value: impl Serialize, ttl: Duration) -> Result<bool> {
+    pub async fn add(&self, key: &str, value: impl Serialize, ttl: impl Lifetime) -> Result<bool> {
+        let ttl = ttl.time_left();
         if ttl.is_zero() {
             return Ok(false);
         }
@@ -390,7 +394,8 @@ impl CacheStore {
     }
 
     /// Keep several values for `ttl`.
-    pub async fn put_many<K: AsRef<str>, V: Serialize>(&self, items: impl IntoIterator<Item = (K, V)>, ttl: Duration) -> Result<()> {
+    pub async fn put_many<K: AsRef<str>, V: Serialize>(&self, items: impl IntoIterator<Item = (K, V)>, ttl: impl Lifetime) -> Result<()> {
+        let ttl = ttl.time_left();
         for (key, value) in items {
             self.put(key.as_ref(), value, ttl).await?;
         }
@@ -399,7 +404,8 @@ impl CacheStore {
 
     /// Keep a value for `ttl` from now, without changing it. Returns whether
     /// the key was there.
-    pub async fn touch(&self, key: &str, ttl: Duration) -> Result<bool> {
+    pub async fn touch(&self, key: &str, ttl: impl Lifetime) -> Result<bool> {
+        let ttl = ttl.time_left();
         if ttl.is_zero() {
             return self.driver.forget(key).await;
         }
@@ -422,8 +428,8 @@ impl CacheStore {
     /// Add `by` to a counter, starting it (at `by`, for `ttl`) if it is
     /// missing, and return the new number: the building block of rate
     /// limits (`Cache::increment_or_add("hits:ip", 1, 1.minutes())`).
-    pub async fn increment_or_add(&self, key: &str, by: i64, ttl: Duration) -> Result<i64> {
-        let ttl = Some(ttl.max(Duration::from_millis(1)));
+    pub async fn increment_or_add(&self, key: &str, by: i64, ttl: impl Lifetime) -> Result<i64> {
+        let ttl = Some(ttl.time_left().max(Duration::from_millis(1)));
         for _ in 0..10 {
             if self.driver.add(key, by.to_string(), ttl).await? {
                 return Ok(by);
@@ -442,8 +448,9 @@ impl CacheStore {
         key: &str,
         expected: Option<E>,
         value: V,
-        ttl: Duration,
+        ttl: impl Lifetime,
     ) -> Result<bool> {
+        let ttl = ttl.time_left();
         let expected = expected.map(|e| encode(&e)).transpose()?;
         let ttl = (!ttl.is_zero()).then_some(ttl);
         self.driver.compare_and_swap(key, expected.as_deref(), encode(&value)?, ttl).await
@@ -463,12 +470,13 @@ impl CacheStore {
     /// ```
     ///
     /// When `compute` fails, its error is returned and nothing is kept.
-    pub async fn remember<T, F, Fut>(&self, key: &str, ttl: Duration, compute: F) -> Result<T>
+    pub async fn remember<T, F, Fut>(&self, key: &str, ttl: impl Lifetime, compute: F) -> Result<T>
     where
         T: Serialize + DeserializeOwned,
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<T>>,
     {
+        let ttl = ttl.time_left();
         if let Some(v) = self.get(key).await? {
             return Ok(v);
         }
@@ -507,12 +515,13 @@ impl CacheStore {
     /// .await?;
     /// # Ok(()) }
     /// ```
-    pub async fn flexible<T, F, Fut>(&self, key: &str, fresh: Duration, expire: Duration, compute: F) -> Result<T>
+    pub async fn flexible<T, F, Fut>(&self, key: &str, fresh: impl Lifetime, expire: impl Lifetime, compute: F) -> Result<T>
     where
         T: Serialize + DeserializeOwned + Send + 'static,
         F: FnOnce() -> Fut + Send + 'static,
         Fut: Future<Output = Result<T>> + Send + 'static,
     {
+        let (fresh, expire) = (fresh.time_left(), expire.time_left());
         let expire = expire.max(fresh);
         let value: Option<T> = self.get(key).await?;
         let fresh_until: Option<i64> = self.get(&format!("chy:flexible:{key}")).await?;
@@ -577,8 +586,8 @@ impl CacheStore {
 
     /// A lock named `name`, held for at most `ttl` once acquired. Only one
     /// holder at a time, across every process that shares this store.
-    pub fn lock(&self, name: &str, ttl: Duration) -> Lock {
-        Lock::new(self.clone(), name, ttl, random_token())
+    pub fn lock(&self, name: &str, ttl: impl Lifetime) -> Lock {
+        Lock::new(self.clone(), name, ttl.time_left(), random_token())
     }
 
     /// A lock acquired elsewhere (another request, a job), from its
@@ -642,7 +651,7 @@ impl Cache {
     }
 
     /// Keep a value for `ttl`: `Cache::put("user:42:name", "Ann", 10.minutes()).await?`.
-    pub async fn put(key: &str, value: impl Serialize, ttl: Duration) -> Result<()> {
+    pub async fn put(key: &str, value: impl Serialize, ttl: impl Lifetime) -> Result<()> {
         CacheStore::current()?.put(key, value, ttl).await
     }
 
@@ -652,17 +661,17 @@ impl Cache {
     }
 
     /// Keep a value only if the key is missing. Returns whether it was kept.
-    pub async fn add(key: &str, value: impl Serialize, ttl: Duration) -> Result<bool> {
+    pub async fn add(key: &str, value: impl Serialize, ttl: impl Lifetime) -> Result<bool> {
         CacheStore::current()?.add(key, value, ttl).await
     }
 
     /// Keep several values for `ttl`.
-    pub async fn put_many<K: AsRef<str>, V: Serialize>(items: impl IntoIterator<Item = (K, V)>, ttl: Duration) -> Result<()> {
+    pub async fn put_many<K: AsRef<str>, V: Serialize>(items: impl IntoIterator<Item = (K, V)>, ttl: impl Lifetime) -> Result<()> {
         CacheStore::current()?.put_many(items, ttl).await
     }
 
     /// Keep a value for `ttl` from now, without changing it.
-    pub async fn touch(key: &str, ttl: Duration) -> Result<bool> {
+    pub async fn touch(key: &str, ttl: impl Lifetime) -> Result<bool> {
         CacheStore::current()?.touch(key, ttl).await
     }
 
@@ -679,17 +688,17 @@ impl Cache {
     }
 
     /// Add `by` to a counter, starting it for `ttl` if it is missing.
-    pub async fn increment_or_add(key: &str, by: i64, ttl: Duration) -> Result<i64> {
+    pub async fn increment_or_add(key: &str, by: i64, ttl: impl Lifetime) -> Result<i64> {
         CacheStore::current()?.increment_or_add(key, by, ttl).await
     }
 
     /// Store `value` only if the key holds `expected` right now.
-    pub async fn compare_and_swap<E: Serialize, V: Serialize>(key: &str, expected: Option<E>, value: V, ttl: Duration) -> Result<bool> {
+    pub async fn compare_and_swap<E: Serialize, V: Serialize>(key: &str, expected: Option<E>, value: V, ttl: impl Lifetime) -> Result<bool> {
         CacheStore::current()?.compare_and_swap(key, expected, value, ttl).await
     }
 
     /// The value, or else run `compute`, keep its result for `ttl` and return it.
-    pub async fn remember<T, F, Fut>(key: &str, ttl: Duration, compute: F) -> Result<T>
+    pub async fn remember<T, F, Fut>(key: &str, ttl: impl Lifetime, compute: F) -> Result<T>
     where
         T: Serialize + DeserializeOwned,
         F: FnOnce() -> Fut,
@@ -710,7 +719,7 @@ impl Cache {
 
     /// Fresh for `fresh`; until `expire` the old value is served while a new
     /// one is computed in the background (see [`CacheStore::flexible`]).
-    pub async fn flexible<T, F, Fut>(key: &str, fresh: Duration, expire: Duration, compute: F) -> Result<T>
+    pub async fn flexible<T, F, Fut>(key: &str, fresh: impl Lifetime, expire: impl Lifetime, compute: F) -> Result<T>
     where
         T: Serialize + DeserializeOwned + Send + 'static,
         F: FnOnce() -> Fut + Send + 'static,
@@ -745,7 +754,7 @@ impl Cache {
     ///     .await?;
     /// # Ok(()) }
     /// ```
-    pub fn lock(name: &str, ttl: Duration) -> Result<Lock> {
+    pub fn lock(name: &str, ttl: impl Lifetime) -> Result<Lock> {
         Ok(CacheStore::current()?.lock(name, ttl))
     }
 

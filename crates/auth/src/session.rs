@@ -27,6 +27,7 @@ use crate::crypto::{random_token, Key};
 use crate::identity::{Identity, Roles};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use chyabrung_core::clock;
 use chyabrung_core::extract::app_context;
 use chyabrung_core::middleware::{Middleware, Next};
 use chyabrung_core::form::SubmittedForm;
@@ -49,7 +50,9 @@ type Data = serde_json::Map<String, serde_json::Value>;
 pub trait SessionStore: Send + Sync {
     /// Load `(session_id, data)` from the cookie value.
     async fn load(&self, cookie: &str) -> Option<(String, Data)>;
-    /// Persist and return the new cookie value.
+    /// Persist and return the new cookie value. A server-side store should
+    /// refuse an id that was [destroyed](Self::destroy), so a slow request
+    /// can't bring back a session the visitor logged out of.
     async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String>;
     /// Delete a session.
     async fn destroy(&self, id: &str) -> Result<()>;
@@ -69,10 +72,7 @@ impl CookieStore {
 }
 
 fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    clock::now_ms().unsigned_abs() / 1000
 }
 
 #[async_trait::async_trait]
@@ -103,6 +103,13 @@ impl SessionStore for CookieStore {
     }
 }
 
+/// How long [`MemoryStore`] remembers that a session ended, for requests that
+/// started before it did.
+const REMEMBER_ENDED: Duration = Duration::from_secs(60 * 60);
+
+/// The error code of a save after the session ended.
+const ENDED: &str = "session_ended";
+
 /// How often [`MemoryStore`] drops expired sessions.
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
@@ -123,6 +130,8 @@ const AUTH_KEY: &str = "_auth";
 pub struct MemoryStore {
     key: Key,
     map: Arc<Mutex<HashMap<String, (Data, Instant)>>>,
+    /// Sessions that were destroyed, and when.
+    ended: Arc<Mutex<HashMap<String, Instant>>>,
     last_sweep: Arc<Mutex<Instant>>,
     max: usize,
 }
@@ -139,7 +148,8 @@ impl MemoryStore {
         Self {
             key: key.derive("session-id"),
             map: Arc::new(Mutex::new(HashMap::new())),
-            last_sweep: Arc::new(Mutex::new(Instant::now())),
+            ended: Arc::default(),
+            last_sweep: Arc::new(Mutex::new(clock::instant())),
             max: DEFAULT_MAX_SESSIONS,
         }
     }
@@ -195,7 +205,7 @@ impl SessionStore for MemoryStore {
         let id = self.key.unsign(cookie)?;
         let mut m = self.lock();
         match m.get(&id) {
-            Some((_, exp)) if *exp < Instant::now() => {
+            Some((_, exp)) if *exp < clock::instant() => {
                 m.remove(&id);
                 None
             }
@@ -204,7 +214,7 @@ impl SessionStore for MemoryStore {
         }
     }
     async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String> {
-        let now = Instant::now();
+        let now = clock::instant();
         // Drop expired sessions at most once a minute, not on every request.
         let sweep = {
             let mut last = self.last_sweep.lock().unwrap_or_else(|p| p.into_inner());
@@ -215,9 +225,16 @@ impl SessionStore for MemoryStore {
             due
         };
         let mut m = self.lock();
+        let mut ended = self.ended.lock().unwrap_or_else(|p| p.into_inner());
         if sweep {
             m.retain(|_, (_, exp)| *exp > now);
+            ended.retain(|_, at| now.saturating_duration_since(*at) < REMEMBER_ENDED);
         }
+        // A request that began before the logout must not bring it back.
+        if ended.contains_key(id) {
+            return Err(Error::unauthorized("This session has ended").with_code(ENDED));
+        }
+        drop(ended);
         if m.len() >= self.max && !m.contains_key(id) {
             make_room(&mut m, self.max, now);
         }
@@ -225,7 +242,9 @@ impl SessionStore for MemoryStore {
         Ok(self.key.sign(id))
     }
     async fn destroy(&self, id: &str) -> Result<()> {
-        self.lock().remove(id);
+        let mut m = self.lock();
+        m.remove(id);
+        self.ended.lock().unwrap_or_else(|p| p.into_inner()).insert(id.to_string(), clock::instant());
         Ok(())
     }
 }
@@ -304,6 +323,30 @@ impl Session {
         }
         g.modified = true;
         Ok(())
+    }
+
+    /// Show a short message on the next page: `session.toast("Saved!")?`.
+    /// Every view with a `<body>` shows it, with nothing to add to the layout.
+    pub fn toast(&self, message: impl std::fmt::Display) -> Result<()> {
+        self.push_toast("success", &message.to_string())
+    }
+
+    /// Like [`toast`](Self::toast), for something that went wrong.
+    pub fn toast_error(&self, message: impl std::fmt::Display) -> Result<()> {
+        self.push_toast("error", &message.to_string())
+    }
+
+    fn push_toast(&self, kind: &str, message: &str) -> Result<()> {
+        let toast = serde_json::json!({ "kind": kind, "message": message });
+        let waiting = self.lock().data.get("_flash").and_then(|f| f.get("_toasts")).cloned();
+        let toasts = match waiting {
+            Some(serde_json::Value::Array(mut toasts)) => {
+                toasts.push(toast);
+                toasts
+            }
+            _ => vec![toast],
+        };
+        self.flash("_toasts", &toasts)
     }
 
     /// Read a value flashed by the previous request.
@@ -526,6 +569,7 @@ impl Middleware for SessionMiddleware {
                 let ttl = if data.contains_key(AUTH_KEY) { cfg.ttl } else { cfg.anonymous_ttl.min(cfg.ttl) };
                 match cfg.store.save(&id, &data, ttl).await {
                     Ok(value) => base(Cookie::new(cfg.cookie_name.clone(), value).max_age(ttl)).apply(&mut res),
+                    Err(e) if e.code() == ENDED => tracing::debug!("the session ended while this request ran"),
                     Err(e) => tracing::error!("failed to save session: {e}"),
                 }
             }
@@ -545,6 +589,17 @@ mod tests {
             d.insert(AUTH_KEY.into(), serde_json::json!({ "id": "1" }));
         }
         d
+    }
+
+    #[tokio::test]
+    async fn a_slow_request_cannot_undo_a_logout() {
+        let store = MemoryStore::new(Key::generate());
+        let ttl = Duration::from_secs(3600);
+        let cookie = store.save("a", &data(true), ttl).await.unwrap();
+        let (id, slow) = store.load(&cookie).await.unwrap();
+        store.destroy("a").await.unwrap();
+        assert_eq!(store.save(&id, &slow, ttl).await.unwrap_err().code(), ENDED);
+        assert!(store.load(&cookie).await.is_none());
     }
 
     #[tokio::test]

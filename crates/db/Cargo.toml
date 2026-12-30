@@ -9,11 +9,11 @@ authors.workspace = true
 rust-version.workspace = true
 
 [features]
-default = ["sqlite"]
+default = ["postgres"]
 sqlite = ["sqlx/sqlite"]
 postgres = ["sqlx/postgres"]
 mysql = ["sqlx/mysql"]
-redis = ["dep:redis"]
+redis = ["dep:redis", "dep:percent-encoding"]
 
 [dependencies]
 chyabrung-core.workspace = true
@@ -28,6 +28,8 @@ rand.workspace = true
 sha2.workspace = true
 hex.workspace = true
 redis = { workspace = true, optional = true }
+percent-encoding = { workspace = true, optional = true }
 
 [dev-dependencies]
+chyabrung-db = { path = ".", features = ["sqlite"] }
 tempfile.workspace = true

@@ -102,3 +102,310 @@ async fn worker_runs_until_shutdown() {
     worker.run_until(tokio::time::sleep(Duration::from_millis(200))).await;
     assert_eq!(counter.0.load(Ordering::SeqCst), 10);
 }
+
+/// Takes a while to hand out a job.
+struct SlowToTake(MemoryBackend);
+
+#[async_trait]
+impl QueueBackend for SlowToTake {
+    async fn push(&self, job: Envelope) -> Result<()> {
+        self.0.push(job).await
+    }
+    async fn pop(&self, queue: &str, lease: Duration) -> Result<Option<Envelope>> {
+        let job = self.0.pop(queue, lease).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        job
+    }
+    async fn extend(&self, job: &mut Envelope) -> Result<bool> {
+        self.0.extend(job).await
+    }
+    async fn ack(&self, job: &Envelope) -> Result<()> {
+        self.0.ack(job).await
+    }
+    async fn release(&self, job: Envelope) -> Result<()> {
+        self.0.release(job).await
+    }
+    async fn fail(&self, job: Envelope) -> Result<()> {
+        self.0.fail(job).await
+    }
+    async fn size(&self, queue: &str) -> Result<usize> {
+        self.0.size(queue).await
+    }
+    async fn failed(&self) -> Result<Vec<Envelope>> {
+        self.0.failed().await
+    }
+    async fn retry_failed(&self, id: &str) -> Result<bool> {
+        self.0.retry_failed(id).await
+    }
+    async fn forget_failed(&self, id: &str) -> Result<bool> {
+        self.0.forget_failed(id).await
+    }
+    async fn flush_failed(&self) -> Result<usize> {
+        self.0.flush_failed().await
+    }
+    async fn claim_run(&self, task: &str, time: u64) -> Result<bool> {
+        self.0.claim_run(task, time).await
+    }
+}
+
+#[tokio::test]
+async fn a_job_taken_during_shutdown_still_runs() {
+    let queue = Queue::new(SlowToTake(MemoryBackend::default()));
+    let counter = Counter::default();
+    queue.dispatch(Add { n: 1 }).await.unwrap();
+    let worker = Worker::new(queue).register::<Add>().state(counter.clone());
+    worker.run_until(tokio::time::sleep(Duration::from_millis(50))).await;
+    assert_eq!(counter.0.load(Ordering::SeqCst), 1);
+}
+
+const LEASE: Duration = Duration::from_millis(200);
+
+#[derive(Serialize, Deserialize)]
+struct Slow;
+
+#[async_trait]
+impl Job for Slow {
+    const NAME: &'static str = "slow";
+    async fn handle(&self, ctx: &JobContext) -> Result<()> {
+        tokio::time::sleep(LEASE * 4).await;
+        ctx.state::<Counter>()?.0.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct OneShot;
+
+#[async_trait]
+impl Job for OneShot {
+    const NAME: &'static str = "one_shot";
+    fn max_attempts(&self) -> u32 {
+        1
+    }
+    async fn handle(&self, _ctx: &JobContext) -> Result<()> {
+        Err(Error::internal("boom"))
+    }
+}
+
+async fn manage_failed(queue: Queue) {
+    let worker = Worker::new(queue.clone()).register::<OneShot>();
+    let mut ids = vec![];
+    for _ in 0..3 {
+        ids.push(queue.dispatch(OneShot).await.unwrap());
+        worker.drain().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(3)).await;
+    }
+    let failed = queue.failed().await.unwrap();
+    assert_eq!(failed.iter().map(|j| &j.id).collect::<Vec<_>>(), ids.iter().collect::<Vec<_>>(), "oldest first");
+    assert!(failed[0].failed_at.is_some());
+
+    assert!(!queue.retry_failed("nope").await.unwrap());
+    assert!(!queue.forget_failed("nope").await.unwrap());
+    assert!(queue.retry_failed(&ids[0]).await.unwrap());
+    assert!(!queue.retry_failed(&ids[0]).await.unwrap(), "it left the failed list");
+    assert_eq!((queue.failed().await.unwrap().len(), queue.size().await.unwrap()), (2, 1));
+    assert_eq!(worker.drain().await.unwrap(), 1, "the retried job runs again");
+    let failed = queue.failed().await.unwrap();
+    assert_eq!((failed.len(), failed[2].attempts), (3, 1));
+
+    assert!(queue.forget_failed(&ids[1]).await.unwrap());
+    assert_eq!(queue.retry_all_failed().await.unwrap(), 2);
+    assert_eq!(worker.drain().await.unwrap(), 2);
+    assert_eq!(queue.flush_failed().await.unwrap(), 2);
+    assert!(queue.failed().await.unwrap().is_empty());
+}
+
+/// A job whose worker disappears comes back, and counts the lost attempts.
+async fn survives_crashes(backend: impl QueueBackend + 'static) {
+    let backend = Arc::new(backend);
+    let queue = Queue::new(Shared(backend.clone()));
+    let id = queue.dispatch(AlwaysFails).await.unwrap();
+    let crashed = backend.pop("default", LEASE).await.unwrap().unwrap();
+    assert_eq!((&crashed.id, crashed.attempts), (&id, 1));
+    assert!(backend.pop("default", LEASE).await.unwrap().is_none(), "reserved");
+
+    tokio::time::sleep(LEASE * 2).await;
+    let mut second = backend.pop("default", LEASE).await.unwrap().unwrap();
+    assert_eq!((&second.id, second.attempts), (&id, 2));
+
+    let mut late = crashed.clone();
+    assert!(!backend.extend(&mut late).await.unwrap(), "the first worker lost the job");
+    backend.ack(&crashed).await.unwrap();
+    backend.fail(crashed.clone()).await.unwrap();
+    backend.release(crashed).await.unwrap();
+    assert!(queue.failed().await.unwrap().is_empty());
+    assert!(backend.pop("default", LEASE).await.unwrap().is_none());
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    assert!(backend.extend(&mut second).await.unwrap(), "the second worker still has it");
+
+    tokio::time::sleep(LEASE * 2).await;
+    assert_eq!(backend.pop("default", LEASE).await.unwrap().unwrap().attempts, 3);
+    tokio::time::sleep(LEASE * 2).await;
+    Worker::new(queue.clone()).register::<AlwaysFails>().recover_after(LEASE).drain().await.unwrap();
+    let failed = queue.failed().await.unwrap();
+    assert_eq!(failed.len(), 1, "no endless crash loop");
+    assert_eq!(failed[0].last_error.as_deref(), Some("The worker stopped before the job finished"));
+}
+
+struct Shared<B>(Arc<B>);
+
+#[async_trait]
+impl<B: QueueBackend> QueueBackend for Shared<B> {
+    async fn push(&self, job: Envelope) -> Result<()> {
+        self.0.push(job).await
+    }
+    async fn pop(&self, queue: &str, lease: Duration) -> Result<Option<Envelope>> {
+        self.0.pop(queue, lease).await
+    }
+    async fn extend(&self, job: &mut Envelope) -> Result<bool> {
+        self.0.extend(job).await
+    }
+    async fn ack(&self, job: &Envelope) -> Result<()> {
+        self.0.ack(job).await
+    }
+    async fn release(&self, job: Envelope) -> Result<()> {
+        self.0.release(job).await
+    }
+    async fn fail(&self, job: Envelope) -> Result<()> {
+        self.0.fail(job).await
+    }
+    async fn size(&self, queue: &str) -> Result<usize> {
+        self.0.size(queue).await
+    }
+    async fn failed(&self) -> Result<Vec<Envelope>> {
+        self.0.failed().await
+    }
+    async fn retry_failed(&self, id: &str) -> Result<bool> {
+        self.0.retry_failed(id).await
+    }
+    async fn forget_failed(&self, id: &str) -> Result<bool> {
+        self.0.forget_failed(id).await
+    }
+    async fn flush_failed(&self) -> Result<usize> {
+        self.0.flush_failed().await
+    }
+    async fn claim_run(&self, task: &str, time: u64) -> Result<bool> {
+        self.0.claim_run(task, time).await
+    }
+}
+
+/// Two workers, and a job that takes longer than `recover_after`.
+async fn long_job_runs_once(queue: Queue) {
+    let counter = Counter::default();
+    queue.dispatch(Slow).await.unwrap();
+    let worker = || {
+        Worker::new(queue.clone())
+            .register::<Slow>()
+            .state(counter.clone())
+            .recover_after(LEASE)
+            .poll_interval(Duration::from_millis(10))
+            .run_until(tokio::time::sleep(LEASE * 7))
+    };
+    tokio::join!(worker(), worker());
+    assert_eq!(counter.0.load(Ordering::SeqCst), 1);
+    assert_eq!(queue.size().await.unwrap(), 0);
+}
+
+async fn claims(backend: impl QueueBackend) {
+    let race = futures_util::future::join_all((0..5).map(|_| backend.claim_run("report", 1_700_000_000_000))).await;
+    assert_eq!(race.into_iter().filter(|r| *r.as_ref().unwrap()).count(), 1);
+    assert!(!backend.claim_run("report", 1_699_999_999_999).await.unwrap(), "a slow server is too late");
+    assert!(backend.claim_run("report", 1_700_000_000_001).await.unwrap());
+    assert!(backend.claim_run("other", 1_700_000_000_000).await.unwrap());
+}
+
+#[tokio::test]
+async fn memory_failed_jobs_and_claims() {
+    manage_failed(Queue::memory()).await;
+    claims(MemoryBackend::default()).await;
+}
+
+#[cfg(feature = "database")]
+async fn exercise_database(db: chyabrung_db::Db) {
+    let queue = Queue::database(db.clone()).await.unwrap();
+    manage_failed(queue.clone()).await;
+    survives_crashes(DatabaseBackend::new(db.clone()).await.unwrap()).await;
+    queue.flush_failed().await.unwrap();
+    long_job_runs_once(queue).await;
+    claims(DatabaseBackend::new(db.clone()).await.unwrap()).await;
+    skips_unreadable(db).await;
+}
+
+/// A stored job that can't be read goes to the failed jobs, and the queue goes on.
+#[cfg(feature = "database")]
+async fn skips_unreadable(db: chyabrung_db::Db) {
+    let queue = Queue::database(db.clone()).await.unwrap();
+    queue.flush_failed().await.unwrap();
+    for (id, payload) in [("bad-1", "not json"), ("bad-2", "{}")] {
+        db.table("chy_jobs")
+            .insert(&serde_json::json!({ "id": id, "queue": "default", "payload": payload, "available_at": 1 }))
+            .await
+            .unwrap();
+    }
+    one_good_job_after_two_bad(queue).await;
+}
+
+#[cfg(any(feature = "database", feature = "redis"))]
+async fn one_good_job_after_two_bad(queue: Queue) {
+    queue.dispatch(Add { n: 5 }).await.unwrap();
+    let counter = Counter::default();
+    Worker::new(queue.clone()).register::<Add>().state(counter.clone()).drain().await.unwrap();
+    assert_eq!(counter.0.load(Ordering::SeqCst), 5);
+    let failed = queue.failed().await.unwrap();
+    assert_eq!(failed.len(), 2);
+    assert!(failed.iter().all(|j| j.last_error.as_deref().unwrap().contains("can't be read")));
+    assert!(failed.iter().any(|j| j.payload == "not json"), "the stored text is kept");
+    assert_eq!(queue.size().await.unwrap(), 0);
+}
+
+#[cfg(feature = "database")]
+#[tokio::test]
+async fn database_reservations() {
+    exercise_database(chyabrung_db::Db::memory().await.unwrap()).await;
+}
+
+/// Runs on a real server when `CHY_TEST_MYSQL_URL` or `CHY_TEST_POSTGRES_URL`
+/// is set (the `chy_*` job tables are dropped and recreated).
+#[cfg(feature = "database")]
+#[tokio::test]
+async fn database_servers() {
+    for var in ["CHY_TEST_MYSQL_URL", "CHY_TEST_POSTGRES_URL"] {
+        let Ok(url) = std::env::var(var) else {
+            eprintln!("skipped: set {var} to run against that server");
+            continue;
+        };
+        let db = chyabrung_db::Db::connect(&url).await.unwrap();
+        for table in ["chy_jobs", "chy_failed_jobs", "chy_schedule"] {
+            db.execute_script(&format!("DROP TABLE IF EXISTS {table}")).await.unwrap();
+        }
+        exercise_database(db).await;
+    }
+}
+
+/// Runs on a real server when `CHY_TEST_REDIS_URL` is set.
+#[cfg(feature = "redis")]
+#[tokio::test]
+async fn redis_queue() {
+    let Ok(url) = std::env::var("CHY_TEST_REDIS_URL") else {
+        eprintln!("skipped: set CHY_TEST_REDIS_URL to run against Redis");
+        return;
+    };
+    let run = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let backend = |name: &str| {
+        let (url, prefix) = (url.clone(), format!("chy_test:{run}:{name}"));
+        async move { RedisBackend::connect(&url, &prefix).await.unwrap() }
+    };
+    exercise(Queue::new(backend("basic").await)).await;
+    manage_failed(Queue::new(backend("failed").await)).await;
+    survives_crashes(backend("crash").await).await;
+    long_job_runs_once(Queue::new(backend("long").await)).await;
+    claims(backend("claims").await).await;
+
+    // Text that isn't JSON, and a job without its fields.
+    let mut conn = redis::Client::open(url.as_str()).unwrap().get_multiplexed_async_connection().await.unwrap();
+    let key = format!("chy_test:{run}:bad:queue:default");
+    for bad in ["not json", r#"{"id":"bad-2"}"#] {
+        redis::cmd("LPUSH").arg(&key).arg(bad).query_async::<()>(&mut conn).await.unwrap();
+    }
+    one_good_job_after_two_bad(Queue::new(backend("bad").await)).await;
+}

@@ -28,15 +28,19 @@ use crate::de::from_row;
 use crate::query::{Page, QueryBuilder};
 use crate::relation::{self, RelationDef};
 use crate::value::Value;
+use chyabrung_core::str::Str;
 use chyabrung_core::{Error, Result};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
 use std::marker::PhantomData;
 
+/// The longest slug `unique_slug` makes, before the number: it fits a `string` column (255).
+const MAX_SLUG: usize = 200;
+
 /// Current UTC time as RFC 3339 text (the format used for timestamps).
-pub fn now() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+pub(crate) fn now() -> String {
+    chyabrung_core::now().to_string()
 }
 
 /// Lifecycle hooks and the global scope of a model.
@@ -50,8 +54,9 @@ pub fn now() -> String {
 ///
 /// impl ModelHooks for Post {
 ///     fn global_scope(q: QueryBuilder) -> QueryBuilder { q.where_("published", true) }
-///     async fn creating(data: &mut serde_json::Value, _db: &Db) -> Result<()> {
-///         if let Some(t) = data["title"].as_str() { data["slug"] = slugify(t).into(); }
+///     async fn creating(data: &mut serde_json::Value, db: &Db) -> Result<()> {
+///         let title = data["title"].as_str().unwrap_or_default().to_string();
+///         data["slug"] = Post::on(db).unique_slug(&title).await?.into();
 ///         Ok(())
 ///     }
 /// }
@@ -100,7 +105,7 @@ fn prepare_insert<M: Model>(value: &mut serde_json::Value) {
         if M::TIMESTAMPS {
             let n = now();
             for col in ["created_at", "updated_at"] {
-                if obj.get(col).map_or(true, serde_json::Value::is_null) {
+                if obj.get(col).is_none_or(serde_json::Value::is_null) {
                     obj.insert(col.into(), n.clone().into());
                 }
             }
@@ -234,6 +239,15 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     fn all() -> impl Future<Output = Result<Vec<Self>>> + Send {
         let q = Self::query();
         async move { q.get().await }
+    }
+
+    /// A slug for `text` that no other row has in its `slug` column:
+    /// `Post::unique_slug("Hello World").await?` is `hello-world`, then `hello-world-2`.
+    /// Keep the column `.unique()`: two requests at the same moment can get the same slug.
+    fn unique_slug(text: &str) -> impl Future<Output = Result<String>> + Send {
+        let q = Self::query();
+        let text = text.to_string();
+        async move { q.unique_slug(&text).await }
     }
 
     /// Insert a row from user data (respecting `FILLABLE`/`GUARDED`) and return the model.
@@ -571,8 +585,7 @@ impl<M: Model> ModelQuery<M> {
     /// Only soft-deleted rows.
     pub fn only_trashed(mut self) -> Self {
         self.with_trashed = true;
-        self.qb = self.qb.where_not_null(&format!("{}.deleted_at", M::TABLE));
-        self
+        self.where_always(|q| q.where_not_null(&format!("{}.deleted_at", M::TABLE)))
     }
 
     /// Skip the model's [`ModelHooks::global_scope`].
@@ -649,20 +662,29 @@ impl<M: Model> ModelQuery<M> {
         self.push_has(relation, true, false, |q| q)
     }
 
+    /// Conditions no `or_where` can get around (see [`QueryBuilder::where_always`]).
+    pub fn where_always(mut self, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
+        self.qb = self.qb.where_always(f);
+        self
+    }
+
     /// The underlying untyped builder (with global and soft-delete scopes applied).
     pub fn builder(&self) -> QueryBuilder {
         let mut q = self.qb.clone();
         if !self.no_global_scope {
-            q = M::global_scope(q);
+            q = q.apply_scope(M::global_scope);
         }
         if M::SOFT_DELETES && !self.with_trashed {
-            q = q.where_null(&format!("{}.deleted_at", M::TABLE));
+            q = q.where_always(|q| q.where_null(&format!("{}.deleted_at", M::TABLE)));
         }
         q
     }
 
     async fn load(&self, q: QueryBuilder) -> Result<Vec<M>> {
         let mut rows = q.get_rows().await?;
+        if rows.len() > 1 {
+            chyabrung_core::debug::record_model(|| relation::describe::<M>());
+        }
         relation::load(&self.db, M::TABLE, M::MORPH_NAME, M::relations(), &mut rows, &self.withs).await?;
         rows.into_iter().map(|r| from_row(r).map_err(crate::db::row_err::<M>)).collect()
     }
@@ -780,7 +802,7 @@ impl<M: Model> ModelQuery<M> {
     pub async fn find(&self, id: impl Into<Value>) -> Result<M> {
         let id = id.into();
         let shown = id.to_string();
-        let q = self.builder().where_(&format!("{}.{}", M::TABLE, M::PRIMARY_KEY), id).limit(1);
+        let q = self.builder().where_always(|q| q.where_(&format!("{}.{}", M::TABLE, M::PRIMARY_KEY), id)).limit(1);
         self.load(q)
             .await?
             .into_iter()
@@ -789,7 +811,7 @@ impl<M: Model> ModelQuery<M> {
     }
     /// Find several by primary key.
     pub async fn find_many<V: Into<Value>>(&self, ids: impl IntoIterator<Item = V>) -> Result<Vec<M>> {
-        self.load(self.builder().where_in(&format!("{}.{}", M::TABLE, M::PRIMARY_KEY), ids)).await
+        self.load(self.builder().where_always(|q| q.where_in(&format!("{}.{}", M::TABLE, M::PRIMARY_KEY), ids))).await
     }
     /// Count.
     pub async fn count(&self) -> Result<i64> {
@@ -799,12 +821,31 @@ impl<M: Model> ModelQuery<M> {
     pub async fn exists(&self) -> Result<bool> {
         self.builder().exists().await
     }
+    /// A slug for `text` that no row of this query has (see [`Model::unique_slug`]).
+    /// Soft-deleted rows and rows hidden by the global scope count too: they still hold their slug.
+    pub async fn unique_slug(&self, text: &str) -> Result<String> {
+        let full = text.slug();
+        let mut base: String = full.chars().take(MAX_SLUG).collect();
+        base.truncate(base.trim_end_matches('-').len());
+        if base.is_empty() {
+            base = singular(M::TABLE).slug();
+        }
+        let rows = self.clone().with_trashed().without_global_scope();
+        for n in 1..=50 {
+            let slug = if n == 1 { base.clone() } else { format!("{base}-{n}") };
+            if !rows.builder().where_always(|q| q.where_("slug", slug.as_str())).exists().await? {
+                return Ok(slug);
+            }
+        }
+        // A title used this often gets a random ending instead of more queries.
+        Ok(format!("{base}-{:08x}", rand::random::<u32>()))
+    }
     /// Paginate (relations from `with` are loaded for the page).
     pub async fn paginate(&self, page: u64, per_page: u64) -> Result<Page<M>> {
         let per_page = per_page.clamp(1, 1000);
         let page = page.max(1);
         let total = self.builder().reorder().count().await?;
-        let data = self.load(self.builder().limit(per_page).offset((page - 1) * per_page)).await?;
+        let data = self.load(self.builder().limit(per_page).offset(crate::query::page_offset(page, per_page))).await?;
         let last_page = (total.max(0) as u64).div_ceil(per_page).max(1);
         Ok(Page { data, total, per_page, current_page: page, last_page })
     }
@@ -822,7 +863,7 @@ impl<M: Model> ModelQuery<M> {
         loop {
             let mut q = self.builder().reorder().order_by(&pk).limit(size);
             if let Some(l) = &last {
-                q = q.where_op(&pk, ">", l.clone());
+                q = q.where_always(|q| q.where_op(&pk, ">", l.clone()));
             }
             let items = self.load(q).await?;
             let n = items.len() as u64;

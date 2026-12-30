@@ -40,7 +40,6 @@ async fn maintenance(req: Request, next: Next) -> Response {
 | `logger()` | one structured log line per request (method, path, status, latency, request id) |
 | `request_id()` | reads or creates `X-Request-Id`, echoes it, extractable as `RequestId` |
 | `cors()` | CORS + preflight. `.allow_origin("https://app.example")`, `.allow_credentials(true)` (requires explicit origins), `.allow_methods(..)`, `.max_age(..)` |
-| `compression()` | gzip/deflate for buffered text, JSON, JS, SVG and WASM responses ≥ 860 bytes |
 | `rate_limit(max, window)` | fixed window per client IP (IPv6 per /64 network). `.trust_proxy(true)`, `.key_by(|req| ...)`, `.store(cache_store)` to share counts between servers. Sends `X-RateLimit-*` and `Retry-After` |
 | `timeout(duration)` | aborts slow handlers with `408` |
 | `secure_headers()` | `nosniff`, `X-Frame-Options`, referrer policy, COOP, permissions policy; `.hsts(secs)`, `.csp(policy)` |
@@ -50,6 +49,8 @@ async fn maintenance(req: Request, next: Next) -> Response {
 | `require_auth()`, `require_role(..)`, `require_permission(..)` | guards (auth) |
 | `tenancy(domain, resolver)` | subdomain tenants (tenancy) |
 
+Responses are [compressed](performance.md) without middleware.
+
 A typical production stack:
 
 ```rust
@@ -58,10 +59,14 @@ App::new()
     .middleware(logger())
     .middleware(secure_headers().hsts(31_536_000))
     .middleware(cors().allow_origin("https://app.example.com"))
-    .middleware(compression())
     .middleware(timeout(Duration::from_secs(30)))
-    .middleware(rate_limit(300, Duration::from_secs(60)).trust_proxy(true))
+    .middleware(rate_limit(300, Duration::from_secs(60)))
 ```
+
+Behind a proxy, set `TRUST_PROXY` to the header it always writes, `x-real-ip` or
+`x-forwarded-for`, so visitors are counted by their own address and not the
+proxy's. `chy deploy` does this for you. `.trust_proxy(true)` and
+`.trust_proxy(false)` override the setting for one limit.
 
 The rate limiter keeps its counters in memory. When several servers run the
 app, keep them in a shared [cache store](cache.md) so the servers count

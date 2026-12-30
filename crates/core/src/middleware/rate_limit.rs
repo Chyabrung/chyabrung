@@ -12,11 +12,52 @@ use std::time::{Duration, Instant};
 /// Upper bound on tracked clients, so spoofed or rotating keys cannot exhaust memory.
 const MAX_TRACKED_CLIENTS: usize = 100_000;
 
+/// Which header of the reverse proxy names the visitor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrustedProxy {
+    /// There is no proxy: use the connection's address.
+    None,
+    /// `X-Real-IP`, or else `X-Forwarded-For`.
+    Any,
+    RealIp,
+    ForwardedFor,
+}
+
+impl TrustedProxy {
+    /// The `TRUST_PROXY` setting. `chy deploy` sets it to the header its own
+    /// proxy always overwrites.
+    pub(crate) fn from_env() -> Self {
+        crate::config::load_dotenv();
+        Self::parse(crate::config::env_value("TRUST_PROXY").as_deref())
+    }
+
+    fn parse(value: Option<&str>) -> Self {
+        match value.map(str::to_ascii_lowercase).as_deref() {
+            None | Some("false" | "0" | "no" | "off") => Self::None,
+            Some("true" | "1" | "yes" | "on") => Self::Any,
+            Some("x-real-ip") => Self::RealIp,
+            Some("x-forwarded-for") => Self::ForwardedFor,
+            Some(other) => {
+                tracing::warn!("TRUST_PROXY is `{other}`; use `x-real-ip`, `x-forwarded-for`, `true` or `false`. No proxy is trusted");
+                Self::None
+            }
+        }
+    }
+}
+
 /// The client IP as reported by a trusted reverse proxy.
-pub(crate) fn proxy_client_ip(headers: &http::HeaderMap) -> Option<String> {
+pub(crate) fn proxy_client_ip(headers: &http::HeaderMap, proxy: TrustedProxy) -> Option<String> {
+    if proxy == TrustedProxy::None {
+        return None;
+    }
     let real = headers.get("x-real-ip").and_then(|v| v.to_str().ok()).map(str::trim).filter(|v| !v.is_empty());
-    if let Some(ip) = real {
-        return Some(ip.to_string());
+    if proxy != TrustedProxy::ForwardedFor {
+        if let Some(ip) = real {
+            return Some(ip.to_string());
+        }
+        if proxy == TrustedProxy::RealIp {
+            return None;
+        }
     }
     headers
         .get_all("x-forwarded-for")
@@ -70,7 +111,7 @@ pub trait RateLimitStore: Send + Sync + 'static {
 pub struct RateLimit {
     max: u64,
     window: Duration,
-    trust_proxy: bool,
+    proxy: TrustedProxy,
     key: Option<KeyFn>,
     buckets: Arc<Mutex<Buckets>>,
     store: Option<Arc<dyn RateLimitStore>>,
@@ -93,7 +134,7 @@ pub fn rate_limit(max: u64, window: Duration) -> RateLimit {
     RateLimit {
         max,
         window,
-        trust_proxy: false,
+        proxy: TrustedProxy::from_env(),
         key: None,
         buckets: Arc::new(Mutex::new(Buckets::default())),
         store: None,
@@ -101,9 +142,12 @@ pub fn rate_limit(max: u64, window: Duration) -> RateLimit {
 }
 
 impl RateLimit {
-    /// Read the client IP set by a trusted reverse proxy (only enable behind one).
+    /// Read the client IP set by a trusted reverse proxy (only enable behind
+    /// one). Without this call the `TRUST_PROXY` setting decides, which
+    /// `chy deploy` sets for you: `x-real-ip`, `x-forwarded-for`, `true` (either
+    /// one) or `false`.
     ///
-    /// Uses `X-Real-IP` when present (Nginx sets it to the connecting address),
+    /// With `true` it uses `X-Real-IP` when present (Nginx sets it to the connecting address),
     /// otherwise the **last** `X-Forwarded-For` entry, the one appended by your
     /// proxy. Earlier entries are supplied by the client and never trusted.
     ///
@@ -112,7 +156,7 @@ impl RateLimit {
     /// appends `X-Forwarded-For` would let clients choose their own key by
     /// sending a fake `X-Real-IP`.
     pub fn trust_proxy(mut self, on: bool) -> Self {
-        self.trust_proxy = on;
+        self.proxy = if on { TrustedProxy::Any } else { TrustedProxy::None };
         self
     }
     /// Keep the counts in a shared store (a cache store such as Redis or the
@@ -133,13 +177,11 @@ impl RateLimit {
         if let Some(k) = &self.key {
             return k(req);
         }
-        if self.trust_proxy {
-            if let Some(ip) = proxy_client_ip(req.headers()) {
-                return match ip.parse::<IpAddr>() {
-                    Ok(ip) => client_key(ip),
-                    Err(_) => ip,
-                };
-            }
+        if let Some(ip) = proxy_client_ip(req.headers(), self.proxy) {
+            return match ip.parse::<IpAddr>() {
+                Ok(ip) => client_key(ip),
+                Err(_) => ip,
+            };
         }
         req.extensions()
             .get::<ConnectInfo>()
@@ -149,7 +191,7 @@ impl RateLimit {
 
     /// Record a hit; returns (allowed, remaining, reset_in).
     fn hit(&self, key: String) -> (bool, u64, Duration) {
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let mut b = match self.buckets.lock() {
             Ok(b) => b,
             Err(p) => p.into_inner(),
@@ -203,7 +245,7 @@ impl Middleware for RateLimit {
         Box::pin(async move {
             let (allowed, remaining, reset) = match (local, shared) {
                 (Some(hit), _) => hit,
-                (None, Some(store)) => match store.hit(format!("chy:rate:{key}"), window).await {
+                (None, Some(store)) => match store.hit(format!("chy:hits:{key}"), window).await {
                     Ok((hits, reset)) => (hits <= max, max.saturating_sub(hits), reset),
                     Err(e) => {
                         tracing::warn!("rate limit store failed, letting the request through: {}", e.message());
@@ -246,12 +288,29 @@ mod tests {
     fn proxy_ip_ignores_client_supplied_forwarded_entries() {
         // Nginx appends the real address; the spoofed first entry must be ignored.
         let h = headers(&[("x-forwarded-for", "6.6.6.6, 203.0.113.9")]);
-        assert_eq!(proxy_client_ip(&h).as_deref(), Some("203.0.113.9"));
+        assert_eq!(proxy_client_ip(&h, TrustedProxy::Any).as_deref(), Some("203.0.113.9"));
         let h = headers(&[("x-forwarded-for", "6.6.6.6"), ("x-forwarded-for", "203.0.113.9")]);
-        assert_eq!(proxy_client_ip(&h).as_deref(), Some("203.0.113.9"));
+        assert_eq!(proxy_client_ip(&h, TrustedProxy::Any).as_deref(), Some("203.0.113.9"));
         let h = headers(&[("x-forwarded-for", "6.6.6.6, 1.1.1.1"), ("x-real-ip", "203.0.113.9")]);
-        assert_eq!(proxy_client_ip(&h).as_deref(), Some("203.0.113.9"));
-        assert_eq!(proxy_client_ip(&headers(&[])), None);
+        assert_eq!(proxy_client_ip(&h, TrustedProxy::Any).as_deref(), Some("203.0.113.9"));
+        assert_eq!(proxy_client_ip(&headers(&[]), TrustedProxy::Any), None);
+    }
+
+    #[test]
+    fn only_the_chosen_proxy_header_counts() {
+        let h = headers(&[("x-forwarded-for", "6.6.6.6, 203.0.113.9"), ("x-real-ip", "7.7.7.7")]);
+        for (setting, ip) in [
+            (None, None),
+            (Some("false"), None),
+            (Some("nonsense"), None),
+            (Some("x-forwarded-for"), Some("203.0.113.9")),
+            (Some("X-Real-IP"), Some("7.7.7.7")),
+            (Some("true"), Some("7.7.7.7")),
+        ] {
+            assert_eq!(proxy_client_ip(&h, TrustedProxy::parse(setting)).as_deref(), ip, "{setting:?}");
+        }
+        let faked = headers(&[("x-forwarded-for", "6.6.6.6")]);
+        assert_eq!(proxy_client_ip(&faked, TrustedProxy::RealIp), None);
     }
 
     #[test]

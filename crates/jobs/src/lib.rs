@@ -41,16 +41,14 @@ pub use backend::RedisBackend;
 pub use scheduler::{normalize_cron, Scheduler};
 pub use worker::{Job, JobContext, Worker};
 
+use chyabrung_core::duration::Lifetime;
 use chyabrung_core::Result;
 use std::sync::Arc;
 use std::time::Duration;
 
 /// Current time in unix milliseconds.
 pub(crate) fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+    u64::try_from(chyabrung_core::clock::now_ms()).unwrap_or(0)
 }
 
 /// A queue handle used to dispatch jobs. Cheap to clone; register it as app state.
@@ -104,8 +102,9 @@ impl Queue {
         self.dispatch_later(job, Duration::ZERO).await
     }
 
-    /// Dispatch a job to run after `delay`.
-    pub async fn dispatch_later<J: Job>(&self, job: J, delay: Duration) -> Result<String> {
+    /// Dispatch a job to run later: after a while (`10.minutes()`) or at a
+    /// moment (`now().end_of_day()?`).
+    pub async fn dispatch_later<J: Job>(&self, job: J, delay: impl Lifetime) -> Result<String> {
         let env = Envelope {
             id: uuid::Uuid::new_v4().to_string(),
             queue: self.name.clone(),
@@ -113,8 +112,10 @@ impl Queue {
             payload: serde_json::to_value(&job)?,
             attempts: 0,
             max_attempts: job.max_attempts(),
-            available_at: now_ms() + delay.as_millis() as u64,
+            available_at: now_ms().saturating_add(delay.time_left().as_millis() as u64),
             last_error: None,
+            failed_at: None,
+            reserved_at: 0,
         };
         let id = env.id.clone();
         self.backend.push(env).await?;
@@ -126,9 +127,34 @@ impl Queue {
         self.backend.size(&self.name).await
     }
 
-    /// Jobs that exhausted their retries.
+    /// Jobs that exhausted their retries (from every queue), oldest first.
     pub async fn failed(&self) -> Result<Vec<Envelope>> {
         self.backend.failed().await
+    }
+
+    /// Put a failed job back on its queue, with all its attempts. Returns
+    /// `false` if no failed job has this id.
+    pub async fn retry_failed(&self, id: &str) -> Result<bool> {
+        self.backend.retry_failed(id).await
+    }
+
+    /// Put every failed job back on its queue. Returns how many.
+    pub async fn retry_all_failed(&self) -> Result<usize> {
+        let mut n = 0;
+        for job in self.failed().await? {
+            n += usize::from(self.retry_failed(&job.id).await?);
+        }
+        Ok(n)
+    }
+
+    /// Delete a failed job. Returns `false` if no failed job has this id.
+    pub async fn forget_failed(&self, id: &str) -> Result<bool> {
+        self.backend.forget_failed(id).await
+    }
+
+    /// Delete every failed job. Returns how many.
+    pub async fn flush_failed(&self) -> Result<usize> {
+        self.backend.flush_failed().await
     }
 }
 

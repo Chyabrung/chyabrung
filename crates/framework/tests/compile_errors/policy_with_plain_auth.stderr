@@ -1,18 +1,18 @@
-error[E0277]: this policy function does not check `Identity`
+error[E0277]: this policy function does not check `chyabrung::auth::Identity`
   --> tests/compile_errors/policy_with_plain_auth.rs:23:10
    |
 23 |     user.authorize(PostPolicy::update, &post).await
-   |          ^^^^^^^^^ pass a function of a `#[policy]` whose first argument is `&Identity`
+   |          ^^^^^^^^^ pass a function of a `#[policy]` whose first argument is `&chyabrung::auth::Identity`
    |
    = note: for a policy on `&User`, take the logged-in user as `user: Auth<User>` in the handler
    = note: `Auth` alone is an `Identity`: use it with policies on `&Identity`
-help: the trait `Ability<Identity>` is not implemented for `__chy_PostPolicy_update<for<'a> fn(&'a User, &'a Post) -> bool>`
+help: the trait `Ability<chyabrung::auth::Identity>` is not implemented for `__chy_PostPolicy_update<for<'a> fn(&'a User, &'a Post) -> bool>`
       but trait `Ability<User>` is implemented for it
   --> tests/compile_errors/policy_with_plain_auth.rs:15:1
    |
 15 | #[policy]
    | ^^^^^^^^^
-   = help: for that trait implementation, expected `User`, found `Identity`
+   = help: for that trait implementation, expected `User`, found `chyabrung::auth::Identity`
 note: required by a bound in `chyabrung::auth::Authorizable::authorize::{anon_assoc#0}`
   --> $WORKSPACE/crates/auth/src/policy.rs
    |
@@ -20,21 +20,21 @@ note: required by a bound in `chyabrung::auth::Authorizable::authorize::{anon_as
    |                         ^^^^^^^^^^^^^ required by this bound in `Authorizable::authorize::{anon_assoc#0}`
    = note: this error originates in the attribute macro `policy` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: this policy function does not check `Identity`
+error[E0277]: this policy function does not check `chyabrung::auth::Identity`
   --> tests/compile_errors/policy_with_plain_auth.rs:23:5
    |
 23 |     user.authorize(PostPolicy::update, &post).await
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ pass a function of a `#[policy]` whose first argument is `&Identity`
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ pass a function of a `#[policy]` whose first argument is `&chyabrung::auth::Identity`
    |
    = note: for a policy on `&User`, take the logged-in user as `user: Auth<User>` in the handler
    = note: `Auth` alone is an `Identity`: use it with policies on `&Identity`
-help: the trait `Ability<Identity>` is not implemented for `__chy_PostPolicy_update<for<'a> fn(&'a User, &'a Post) -> bool>`
+help: the trait `Ability<chyabrung::auth::Identity>` is not implemented for `__chy_PostPolicy_update<for<'a> fn(&'a User, &'a Post) -> bool>`
       but trait `Ability<User>` is implemented for it
   --> tests/compile_errors/policy_with_plain_auth.rs:15:1
    |
 15 | #[policy]
    | ^^^^^^^^^
-   = help: for that trait implementation, expected `User`, found `Identity`
+   = help: for that trait implementation, expected `User`, found `chyabrung::auth::Identity`
 note: required by a bound in `chyabrung::auth::Authorizable::authorize`
   --> $WORKSPACE/crates/auth/src/policy.rs
    |
@@ -42,21 +42,21 @@ note: required by a bound in `chyabrung::auth::Authorizable::authorize`
    |                         ^^^^^^^^^^^^^ required by this bound in `Authorizable::authorize`
    = note: this error originates in the attribute macro `policy` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: this policy function does not check `Identity`
+error[E0277]: this policy function does not check `chyabrung::auth::Identity`
   --> tests/compile_errors/policy_with_plain_auth.rs:23:47
    |
 23 |     user.authorize(PostPolicy::update, &post).await
-   |                                               ^^^^^ pass a function of a `#[policy]` whose first argument is `&Identity`
+   |                                               ^^^^^ pass a function of a `#[policy]` whose first argument is `&chyabrung::auth::Identity`
    |
    = note: for a policy on `&User`, take the logged-in user as `user: Auth<User>` in the handler
    = note: `Auth` alone is an `Identity`: use it with policies on `&Identity`
-help: the trait `Ability<Identity>` is not implemented for `__chy_PostPolicy_update<for<'a> fn(&'a User, &'a Post) -> bool>`
+help: the trait `Ability<chyabrung::auth::Identity>` is not implemented for `__chy_PostPolicy_update<for<'a> fn(&'a User, &'a Post) -> bool>`
       but trait `Ability<User>` is implemented for it
   --> tests/compile_errors/policy_with_plain_auth.rs:15:1
    |
 15 | #[policy]
    | ^^^^^^^^^
-   = help: for that trait implementation, expected `User`, found `Identity`
+   = help: for that trait implementation, expected `User`, found `chyabrung::auth::Identity`
 note: required by a bound in `chyabrung::auth::Authorizable::authorize`
   --> $WORKSPACE/crates/auth/src/policy.rs
    |

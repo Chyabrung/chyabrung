@@ -10,13 +10,14 @@
 //! ```
 
 use crate::body::Body;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::response::{IntoResponse, Response};
 use bytes::Bytes;
 use futures_util::stream::{BoxStream, StreamExt};
 use futures_util::Stream;
 use http::{header, HeaderValue};
 use std::convert::Infallible;
+use std::future::Future;
 use std::time::Duration;
 
 /// A single server-sent event.
@@ -28,9 +29,10 @@ pub struct Event {
 impl Event {
     /// Set the data (multi-line data is split into several `data:` lines).
     pub fn data(mut self, data: impl AsRef<str>) -> Self {
-        for line in data.as_ref().split('\n') {
+        // A lone `\r` ends a line too: left in, text could start its own fields.
+        for line in data.as_ref().replace("\r\n", "\n").split(['\n', '\r']) {
             self.buf.push_str("data: ");
-            self.buf.push_str(line.trim_end_matches('\r'));
+            self.buf.push_str(line);
             self.buf.push('\n');
         }
         self
@@ -57,7 +59,7 @@ impl Event {
     /// A comment line (ignored by clients; useful as keep-alive).
     pub fn comment(mut self, text: impl AsRef<str>) -> Self {
         self.buf.push_str(": ");
-        self.buf.push_str(&text.as_ref().replace('\n', " "));
+        self.buf.push_str(&text.as_ref().replace(['\n', '\r'], " "));
         self.buf.push('\n');
         self
     }
@@ -67,11 +69,48 @@ impl Event {
         self.buf.push_str(&value.replace(['\n', '\r'], ""));
         self.buf.push('\n');
     }
+    pub(crate) fn as_str(&self) -> &str {
+        &self.buf
+    }
+    pub(crate) fn from_wire(buf: String) -> Self {
+        Self { buf }
+    }
     /// The wire format of this event.
     pub fn to_bytes(&self) -> Bytes {
         let mut s = self.buf.clone();
         s.push('\n');
         Bytes::from(s)
+    }
+}
+
+impl From<&str> for Event {
+    fn from(data: &str) -> Self {
+        Event::default().data(data)
+    }
+}
+
+impl From<String> for Event {
+    fn from(data: String) -> Self {
+        Event::default().data(data)
+    }
+}
+
+/// Sends events to the visitor of an [`Sse::channel`].
+#[derive(Debug, Clone)]
+pub struct SseSender {
+    tx: tokio::sync::mpsc::Sender<Event>,
+}
+
+impl SseSender {
+    /// Send an [`Event`], or text as its data. Waits while the visitor's
+    /// connection is slower than you send.
+    pub async fn send(&self, event: impl Into<Event>) -> Result<()> {
+        self.tx.send(event.into()).await.map_err(|_| Error::internal("The event stream is closed"))
+    }
+
+    /// Send the HTML of a view: the new content of a `data-live` element.
+    pub async fn send_view(&self, view: crate::view::View) -> Result<()> {
+        self.send(view.render()?).await
     }
 }
 
@@ -111,6 +150,40 @@ impl Sse {
             })
             .filter_map(|r| std::future::ready(r.ok()));
         Self::new(s)
+    }
+
+    /// Write events from an async closure, as they come:
+    ///
+    /// ```
+    /// # use chyabrung_core::prelude::*;
+    /// async fn countdown() -> Sse {
+    ///     Sse::channel(|sender| async move {
+    ///         for n in (1..=3).rev() {
+    ///             sender.send(n.to_string()).await?;
+    ///             tokio::time::sleep(1.seconds()).await;
+    ///         }
+    ///         Ok(())
+    ///     })
+    /// }
+    /// ```
+    ///
+    /// The response ends when the closure returns; an error is logged. When
+    /// the visitor leaves, the closure is stopped.
+    pub fn channel<F, Fut>(write: F) -> Self
+    where
+        F: FnOnce(SseSender) -> Fut,
+        Fut: Future<Output = Result<()>> + Send + 'static,
+    {
+        let (tx, rx) = tokio::sync::mpsc::channel(16);
+        let events = futures_util::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|e| (e, rx)) });
+        let writer = crate::task::Context::capture().scope(write(SseSender { tx }));
+        let writer = futures_util::stream::once(writer).filter_map(|done| {
+            if let Err(e) = done {
+                tracing::error!("SSE stream stopped: {}", e.message());
+            }
+            std::future::ready(None)
+        });
+        Self::new(futures_util::stream::select(events, writer))
     }
 
     /// Send a comment every `interval` to keep proxies from closing the connection.
@@ -154,6 +227,12 @@ mod tests {
         assert_eq!(&e.to_bytes()[..], b"event: msg\nid: 1\ndata: a\ndata: b\n\n");
     }
 
+    #[test]
+    fn line_breaks_cannot_start_a_new_field() {
+        let e = Event::default().data("a\revent: fake\r\nb");
+        assert_eq!(&e.to_bytes()[..], b"data: a\ndata: event: fake\ndata: b\n\n");
+    }
+
     #[tokio::test]
     async fn stream_body() {
         let s = futures_util::stream::iter(vec![Event::default().data("x")]);
@@ -161,5 +240,19 @@ mod tests {
         assert_eq!(res.headers()[header::CONTENT_TYPE], "text/event-stream");
         let body = res.into_body().to_text().await.unwrap();
         assert_eq!(body, "data: x\n\n");
+    }
+
+    #[tokio::test]
+    async fn channel_sends_until_the_closure_ends() {
+        let sse = Sse::channel(|sender| async move {
+            for n in 0..40 {
+                sender.send(n.to_string()).await?;
+            }
+            sender.send(Event::default().event("end").data("bye")).await?;
+            Err(Error::internal("stops the stream"))
+        });
+        let body = sse.into_response().into_body().to_text().await.unwrap();
+        assert!(body.starts_with("data: 0\n\ndata: 1\n\n"), "{body}");
+        assert!(body.ends_with("data: 39\n\nevent: end\ndata: bye\n\n"), "{body}");
     }
 }

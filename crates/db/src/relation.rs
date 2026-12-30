@@ -116,18 +116,18 @@ pub(crate) fn related_subquery(base: &QueryBuilder, parent_table: &str, parent_m
     let mut sub = base.sub(rt);
     sub = match def.kind {
         RelationKind::HasMany | RelationKind::HasOne => {
-            sub.where_column(&q(rt, def.foreign_key), "=", &q(parent_table, def.local_key))
+            sub.where_always(|s| s.where_column(&q(rt, def.foreign_key), "=", &q(parent_table, def.local_key)))
         }
-        RelationKind::BelongsTo => sub.where_column(&q(rt, def.related_key), "=", &q(parent_table, def.foreign_key)),
+        RelationKind::BelongsTo => sub.where_always(|s| s.where_column(&q(rt, def.related_key), "=", &q(parent_table, def.foreign_key))),
         RelationKind::BelongsToMany { pivot, foreign_pivot_key, related_pivot_key } => sub
             .join(pivot, &q(pivot, related_pivot_key), "=", &q(rt, def.related_key))
-            .where_column(&q(pivot, foreign_pivot_key), "=", &q(parent_table, def.local_key)),
+            .where_always(|s| s.where_column(&q(pivot, foreign_pivot_key), "=", &q(parent_table, def.local_key))),
         RelationKind::MorphMany { name } | RelationKind::MorphOne { name } => sub
-            .where_column(&q(rt, &format!("{name}_id")), "=", &q(parent_table, def.local_key))
-            .where_(&q(rt, &format!("{name}_type")), parent_morph.to_string()),
+            .where_always(|s| s.where_column(&q(rt, &format!("{name}_id")), "=", &q(parent_table, def.local_key)))
+            .where_always(|s| s.where_(&q(rt, &format!("{name}_type")), parent_morph.to_string())),
     };
     if def.related_soft_deletes {
-        sub = sub.where_null(&q(rt, "deleted_at"));
+        sub = sub.where_always(|s| s.where_null(&q(rt, "deleted_at")));
     }
     sub
 }
@@ -281,17 +281,33 @@ pub(crate) fn load<'a>(
 // has-many / has-one / morph query fills the relation's keys.
 
 use crate::model::{Model, ModelQuery};
+use chyabrung_core::debug::{LoadedModel, LoadedRelation};
+
+/// How a query for each relation of `M` looks, to recognize one per row.
+pub(crate) fn describe<M: Model>() -> LoadedModel {
+    let relations = M::relations().iter().map(|r| {
+        let (table, column) = match r.kind {
+            RelationKind::HasMany | RelationKind::HasOne => (r.related_table, r.foreign_key.to_string()),
+            RelationKind::BelongsTo => (r.related_table, r.related_key.to_string()),
+            RelationKind::BelongsToMany { pivot, foreign_pivot_key, .. } => (pivot, foreign_pivot_key.to_string()),
+            RelationKind::MorphMany { name } | RelationKind::MorphOne { name } => (r.related_table, format!("{name}_id")),
+        };
+        LoadedRelation { name: r.name, table, column }
+    });
+    let name = std::any::type_name::<M>();
+    LoadedModel { name: name.rsplit("::").next().unwrap_or(name), relations: relations.collect() }
+}
 
 /// Rows of `R` whose `foreign_key` equals `key` (has-many / has-one).
 #[doc(hidden)]
 pub fn has<R: Model>(foreign_key: &str, key: Value) -> ModelQuery<R> {
-    R::query().where_(&q(R::TABLE, foreign_key), key.clone()).relation_key(foreign_key, key)
+    R::query().where_always(|s| s.where_(&q(R::TABLE, foreign_key), key.clone())).relation_key(foreign_key, key)
 }
 
 /// The `R` whose `owner_key` equals this model's foreign key value (belongs-to).
 #[doc(hidden)]
 pub fn belongs_to<R: Model>(owner_key: &str, foreign_key_value: Value) -> ModelQuery<R> {
-    R::query().where_(&q(R::TABLE, owner_key), foreign_key_value)
+    R::query().where_always(|s| s.where_(&q(R::TABLE, owner_key), foreign_key_value))
 }
 
 /// Rows of `R` linked to `key` through the `pivot` table (belongs-to-many).
@@ -300,7 +316,7 @@ pub fn belongs_to_many<R: Model>(pivot: &str, foreign_pivot_key: &str, related_p
     R::query()
         .select(&[&format!("{}.*", R::TABLE)])
         .join(pivot, &q(pivot, related_pivot_key), "=", &q(R::TABLE, R::PRIMARY_KEY))
-        .where_(&q(pivot, foreign_pivot_key), key.clone())
+        .where_always(|s| s.where_(&q(pivot, foreign_pivot_key), key.clone()))
         .through_pivot(pivot, foreign_pivot_key, related_pivot_key, key)
 }
 
@@ -309,8 +325,7 @@ pub fn belongs_to_many<R: Model>(pivot: &str, foreign_pivot_key: &str, related_p
 pub fn morph<R: Model>(name: &str, morph: &'static str, key: Value) -> ModelQuery<R> {
     let (id_col, type_col) = (format!("{name}_id"), format!("{name}_type"));
     R::query()
-        .where_(&q(R::TABLE, &type_col), morph)
-        .where_(&q(R::TABLE, &id_col), key.clone())
+        .where_always(|s| s.where_(&q(R::TABLE, &type_col), morph).where_(&q(R::TABLE, &id_col), key.clone()))
         .relation_key(&type_col, Value::from(morph))
         .relation_key(&id_col, key)
 }

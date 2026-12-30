@@ -1,0 +1,10 @@
+/target
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+.env
+.env.production
+/dist
+public/app.css
+/storage

@@ -7,10 +7,11 @@ chy --help
 
 | command | description |
 |---------|-------------|
-| `chy new <app> [--template api\|blog\|fullstack\|saas] [--chyabrung-path DIR]` | scaffold an app (with `.env`, a fresh `APP_KEY`, tests) |
-| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add auth sqlite`), adding `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings |
-| `chy dev [--features ..] [--reload-port 35729]` | build, run, watch `src/ views/ templates/ migrations/`, rebuild, restart and live-reload the browser (changes in `views/` and `templates/` only reload it); runs Tailwind in watch mode and compiles the Rust scripts of views |
-| `chy build [--static] [--scripts]` | minified CSS, Rust scripts (`dist/rust`), release binary; `--static` pre-renders to `dist/site`; `--scripts` only compiles the scripts |
+| `chy new <app> [--chyabrung-path DIR]` | scaffold an app (with `.env`, a fresh `APP_KEY`, tests) |
+| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add auth postgres`), adding `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings, and `storage` creates `src/config/filesystems.rs` |
+| `chy dev [--turbo] [--features ..] [--reload-port 35729]` | build, run, watch `src/ views/ templates/ migrations/ public/`, rebuild, restart and [update the page in the browser](views.md#development-and-production) without losing its state (changes in `views/`, `templates/` and `public/` need no rebuild); runs Tailwind in watch mode and compiles the Rust scripts of views; `--turbo` rebuilds faster ([below](#faster-rebuilds)) |
+| `chy test [name] [--coverage] [--features ..] [-- args]` | run the app's tests, or only those whose name contains `name`; `--coverage` shows how much of the code they cover ([Testing](testing.md#running-tests)) |
+| `chy build [--release] [--static] [--scripts]` | minified CSS, Rust scripts (`dist/rust`), compressed files (`dist/compressed`), release binary (always optimized, `--release` only spells it out); `--static` pre-renders to `dist/site`; `--scripts` leaves out the CSS and the binary |
 | `chy make:model Post [--fields "title,body:text"] [-m]` | `src/models/post.rs` with those columns (+ the migration that creates its table with `-m`) |
 | `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
 | `chy make:controller PostController` | a `#[controller]` with `index`, `store`, `show`, `update` and `destroy` |
@@ -18,31 +19,64 @@ chy --help
 | `chy make:search posts -c title,body` | migration that adds the full-text search index for your database ([Database](database.md#full-text-search)) |
 | `chy make:middleware EnsureAdmin` | middleware skeleton |
 | `chy make:policy Post` | `src/policies/post.rs`: who may view, create, update and delete a post ([Authorization](authorization.md)) |
+| `chy make:service Payment` | `src/services/payment_service.rs`: business logic that several controllers share ([below](#services)) |
 | `chy make:job SendWelcomeEmail` | job skeleton |
 | `chy make:mail OrderShipped` | `src/mail/order_shipped.rs` (the email) and `templates/mail/order_shipped.html` (its design) ([Mail](mail.md)) |
+| `chy make:api-tokens` | API tokens that users make and revoke: migration, routes, and a page or a controller (see [API tokens](api-tokens.md)) |
+| `chy make:lang ne` | a language file with the texts to translate (see [Localization](localization.md)) |
 | `chy make:two-factor` | two-factor authentication: migration, routes, and pages or a controller (see [Two-factor](two-factor.md)) |
 | `chy make:view posts.index` | `views/posts/index.chy.rs`, and `views/layouts/app.chy.rs` when missing |
 | `chy make:seeder users` | `database/seeds/users.sql` |
-| `chy migrate` / `migrate:rollback [--step N]` / `migrate:status` / `migrate:fresh` | SQL migrations in `migrations/` |
+| `chy db:migrate` | run the pending migrations in `migrations/` ([Migrations](migrations.md)) |
+| `chy db:rollback [--step N]` | undo the last batch, or the last `N` |
+| `chy db:status` | list applied and pending migrations |
+| `chy db:fresh [--force]` | drop every table, then run all migrations |
+| `chy db:refresh [--force]` | undo every migration with its `down`, then run them all again |
 | `chy db:seed` | `database/seeds/*.sql`, then `src/bin/seed.rs` if present |
 | `chy cache:clear [store]` | empty the cache (default: the `CACHE_STORE` store) ([Cache](cache.md)) |
 | `chy cache:prune [store]` | remove expired values from the cache now |
+| `chy queue:failed` / `queue:retry <id>\|all` / `queue:forget <id>` / `queue:flush` | list, run again or delete the jobs that ran out of attempts; `--redis` for the Redis queue ([Jobs](jobs.md#failed-jobs)) |
 | `chy key:generate [--show]` | write a random `APP_KEY` to `.env` |
 | `chy down [-m "msg"] [--retry 60] [--secret s] [--allow IP]` | maintenance mode: a 503 "back soon" page ([below](#maintenance-mode)) |
 | `chy up` | end maintenance mode |
 | `chy upgrade` | move this app to the chyabrung version matching `chy` (edits `Cargo.toml`, updates `Cargo.lock`) |
 | `chy self-update` | install the latest `chy`, even while another `chy dev` is running |
 | `chy routes [--json] [--features ..]` | table of every route: method, path, name and middleware |
-| `chy doctor` | check the setup: `APP_KEY`, database reachable, pending migrations, port free, tools installed |
-| `chy docker [--force]` | `Dockerfile`, `.dockerignore` and `docker-compose.yml` (app + PostgreSQL + Redis) |
-| `chy deploy [--dry-run]` | one-command VPS deploy ([Deployment](deployment.md)) |
+| `chy check [--json] [--features ..]` | find mistakes in the views without opening every page: syntax, missing views, unknown filters, functions and routes |
+| `chy inspect [--json]` | what the app is made of: settings, models, controllers, views, migrations... (reads the files, builds nothing) |
+| `chy optimize` | find queries in loops, missing indexes, unused handlers and dependencies ([Performance](performance.md)) |
+| `chy doctor` | check the setup: `APP_KEY`, database reachable, port free, tools installed |
+| `chy docker [--force]` | `Dockerfile`, `.dockerignore` and `docker-compose.yml` (the app and the services it uses) |
+| `chy deploy [--target docker\|vps\|aws\|cloudflare] [--dry-run]` | build, check, migrate and switch to the new version once it is healthy ([Deployment](deployment.md)) |
+| `chy deploy:rollback [--to <release>] [--migrations <batches>]` | go back to an earlier release |
+| `chy deploy:releases` | list the releases you can go back to |
 
 The database commands use the app's own settings: `DB_CONNECTION` and the
 other `DB_*` values in `.env`, or `DATABASE_URL`, or `[database] url` in
-`chyabrung.toml` (see [Configuration](configuration.md#database-settings)). They support SQLite, PostgreSQL and MySQL.
+`chyabrung.toml` (see [Configuration](configuration.md#database-settings)). They support PostgreSQL, MySQL and SQLite.
 
 Generators register new modules in the folder's `mod.rs` (for example
 `src/models/mod.rs`). Add `mod models;` to your crate root once.
+
+## Faster rebuilds
+
+`chy dev --turbo` leaves out debug symbols. The first run compiles everything
+once; after that each save rebuilds faster. Error messages still name the file and line, but a debugger
+can't step through the app, so leave `--turbo` out when you need one.
+
+## Services
+
+`chy make:service Payment` writes `PaymentService` and lists it in
+`src/services/mod.rs`. Register it once, then take it in any handler:
+
+```rust
+App::new().state(services::PaymentService::new())
+
+async fn pay(State(payment): State<PaymentService>) -> Result<NoContent> {
+    payment.handle().await?;
+    Ok(NoContent)
+}
+```
 
 ## Staying up to date
 
@@ -54,7 +88,7 @@ chy upgrade       # in each app: use the matching chyabrung version
 Each app pins its own chyabrung version in `Cargo.toml` (`"0.2"` means any
 0.2.x), so installing a new `chy` never changes your apps by itself. `chy dev`
 tells you when an app is behind the CLI. `chy upgrade` changes the
-version and the lockfile; new template features, such as `.openapi(...)`,
+version and the lockfile; new features, such as `.openapi(...)`,
 stay opt-in.
 
 `chy dev` stops the app it started whenever it ends: Ctrl-C, closing the
@@ -105,11 +139,37 @@ The API starter already lets admins through. `App::bare()` (used in tests)
 ignores the file unless you add `.maintenance(...)`, and
 `.without_maintenance()` turns it off for an `App::new()` app.
 
+## Checking views
+
+A mistake in a view shows when somebody opens that page. `chy check` finds it before:
+
+```text
+src/routes/web.rs:14: there is no view `hme`. Did you mean `home`? (`chy make:view hme` creates it)
+views/about.chy.rs:1: there is no view `layouts.main`. Did you mean `layouts.app`?
+views/home.chy.rs:18: there is no route named `post`
+views/posts/new.chy.rs:12: unexpected end of input, expected end of block
+```
+
+It looks at:
+
+- the syntax of every view, and the Rust scripts in them
+- the views named in `extends`, `include`, `import`, `view("…")` and `route.view(…)`,
+  and the macros taken from them
+- filters, functions and macros, with the ones you added to `Views`
+- `route("…")`: the name, and whether all its parameters are given
+
+It does not see whether a handler passes every value a view uses: open the page or
+[test it](testing.md) for that.
+
+The command ends with an error when something is wrong, so it fits before a commit or
+in CI. It builds the app and starts it with `CHY_CHECK=1` up to `App::listen` (or
+`serve`). No port is opened, and migrations do not run, so it needs no database unless `main()` reads from it.
+
 ## Listing routes
 
 `chy routes` builds your app and runs it with `CHY_ROUTES=1`. When `main()`
 reaches `App::listen` (or `serve`), the app prints its route table and exits
-without opening a port:
+without opening a port. Migrations do not run:
 
 ```text
 global middleware (every route): request_id, logger, cors
@@ -135,9 +195,9 @@ example, connect to its database).
 - `.env` exists; `APP_KEY` is set, decodes, and is at least 32 bytes
   (it is only required in production)
 - the configured `app.host`:`app.port` is free
-- the database answers within 5 seconds and no migrations are pending
+- the database answers within 5 seconds, and the [models match their tables](migrations.md#when-a-model-and-its-table-differ)
 - `cargo` and `rustc`, plus Tailwind, the browser target for Rust
-  scripts and `ssh`/`scp` when the project uses them
+  scripts and the programs your `[deploy]` target needs
 
 ## Docker
 
@@ -148,33 +208,35 @@ example, connect to its database).
   crate. Tailwind CSS (from `style/app.css`) and Rust scripts are built inside
   the image when the app has them. The runtime image is `gcr.io/distroless/cc-debian12:nonroot`
   (no shell, non-root, about 25 MB plus your binary), with `public/`,
-  `views/`, `migrations/`, `chyabrung.toml` and a writable `storage/`.
+  `views/`, `migrations/`, `chyabrung.toml`, a writable `storage/` and a
+  [health check](deployment.md#health-check).
 - **`.dockerignore`**: keeps `target/`, `.git`, `.env*`, local databases and
   build output out of the build context.
-- **`docker-compose.yml`**: the app on port 8000, PostgreSQL 17 and Redis 7,
-  with healthchecks so the app starts after both are ready. Data lives in named
-  volumes, and only the app's port is published.
+- **`docker-compose.yml`**: the app on port 8000 and the services it uses:
+  PostgreSQL 17 with the `postgres` feature, Redis 7 with the `redis` feature,
+  otherwise an SQLite file. Data lives in named volumes, and only the app's
+  port is published.
 
 ```sh
-chy add postgres redis     # the drivers the compose file uses
 chy docker
-docker compose up --build
+chy deploy --target docker     # build, check, migrate and start
 ```
 
-`APP_KEY` must be set in your shell or in the `.env` next to the compose
-file. The Postgres password defaults to `chyabrung`; set `POSTGRES_PASSWORD`
-for anything that isn't local. `chy docker` warns when the `postgres`/`redis`
-features are off, when `path = ...` dependencies can't be seen by the build,
-and when migrations use SQLite-only SQL. It refuses to overwrite existing
-files unless you pass `--force`.
+`chy deploy` writes these files itself when they are missing; run `chy docker`
+to change them first. Run it again with `--force` after adding a database or
+Redis: without it, existing files are never overwritten. The settings come
+from `.env.production` (see [Deployment](deployment.md#production-settings)).
 
 ## Adding features
 
 Instead of editing `Cargo.toml` by hand, enable framework features with `chy add`:
 
 ```sh
-chy add sqlite auth     # several at once
+chy add postgres auth   # several at once
 chy add testing         # chyabrung-testing as a dev-dependency
+chy add ui              # components for views, and dark mode
+chy add pwa             # makes the app installable
+chy add seo             # tags for search engines, sitemap.xml and robots.txt
 chy add --list          # everything you can add
 ```
 

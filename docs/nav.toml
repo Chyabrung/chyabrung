@@ -7,19 +7,19 @@ pages = ["overview", "features", "contributing"]
 
 [[section]]
 title = "Getting Started"
-pages = ["getting-started", "configuration", "cli", "deployment"]
+pages = ["getting-started", "configuration", "cli", "deployment", "performance"]
 
 [[section]]
 title = "The Basics"
-pages = ["routing", "middleware", "extractors", "validation", "openapi", "realtime"]
+pages = ["routing", "middleware", "extractors", "validation", "localization", "resources", "openapi", "realtime"]
 
 [[section]]
 title = "Frontend"
-pages = ["views"]
+pages = ["views", "interactive", "seo"]
 
 [[section]]
 title = "Security"
-pages = ["auth", "authorization", "two-factor"]
+pages = ["auth", "api-tokens", "authorization", "two-factor"]
 
 [[section]]
 title = "Database"
@@ -27,7 +27,7 @@ pages = ["database", "migrations", "cache"]
 
 [[section]]
 title = "Digging Deeper"
-pages = ["jobs", "mail", "storage", "tenancy"]
+pages = ["time", "strings", "http-client", "jobs", "mail", "storage", "tenancy"]
 
 [[section]]
 title = "Testing"

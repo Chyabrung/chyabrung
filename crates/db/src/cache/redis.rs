@@ -28,15 +28,23 @@ fn redis_err(e: redis::RedisError) -> Error {
 
 /// The Redis server from `.env`: `REDIS_URL`, or `REDIS_HOST`, `REDIS_PORT`
 /// and `REDIS_PASSWORD`.
-pub(super) fn redis_url() -> String {
+pub(crate) fn redis_url() -> String {
     if let Some(url) = env("REDIS_URL") {
         return url;
     }
     let host = env("REDIS_HOST").unwrap_or_else(|| "127.0.0.1".into());
     let port = env("REDIS_PORT").unwrap_or_else(|| "6379".into());
     match env("REDIS_PASSWORD") {
-        Some(p) => format!("redis://:{p}@{host}:{port}"),
+        Some(p) => format!("redis://:{}@{host}:{port}", percent_encoding::utf8_percent_encode(&p, percent_encoding::NON_ALPHANUMERIC)),
         None => format!("redis://{host}:{port}"),
+    }
+}
+
+/// `url` for messages and logs, without the user name and password.
+fn without_password(url: &str) -> String {
+    match (url.split_once("://"), url.rsplit_once('@')) {
+        (Some((scheme, _)), Some((_, host))) => format!("{scheme}://***@{host}"),
+        _ => url.to_string(),
     }
 }
 
@@ -105,9 +113,9 @@ impl Connection {
             .conn
             .get_or_try_init(|| async {
                 let client = redis::Client::open(self.url.as_str())
-                    .map_err(|e| Error::internal(format!("The Redis address `{}` is not valid: {e}", self.url)).with_source(e))?;
+                    .map_err(|e| Error::internal(format!("The Redis address `{}` is not valid: {e}", without_password(&self.url))).with_source(e))?;
                 ConnectionManager::new(client).await.map_err(|e| {
-                    Error::unavailable(format!("Couldn't connect to Redis at `{}`: {e}. Is it running?", self.url)).with_source(e)
+                    Error::unavailable(format!("Couldn't connect to Redis at `{}`: {e}. Is it running?", without_password(&self.url))).with_source(e)
                 })
             })
             .await?;
@@ -274,5 +282,17 @@ impl CacheDriver for RedisDriver {
     async fn lock_owner(&self, name: &str) -> Result<Option<String>> {
         let mut c = self.locks.get().await?;
         redis::cmd("GET").arg(self.key(&lock_key(name))).query_async(&mut c).await.map_err(redis_err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_password;
+
+    #[test]
+    fn messages_have_no_password() {
+        assert_eq!(without_password("redis://:s3cret@db:6379/1"), "redis://***@db:6379/1");
+        assert_eq!(without_password("rediss://user:a@b/c@db"), "rediss://***@db");
+        assert_eq!(without_password("redis://127.0.0.1:6379"), "redis://127.0.0.1:6379");
     }
 }

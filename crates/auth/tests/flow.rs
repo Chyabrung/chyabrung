@@ -125,7 +125,9 @@ async fn csrf_protection() {
                 }
                 n.to_string()
             });
+            route.put("/files/routed", || async { "routed" });
         })
+        .mount("/files", std::sync::Arc::new(|_| Box::pin(async { StatusCode::ACCEPTED.into_response() })))
         .into_service()
         .unwrap();
     let res = svc.call(get("/form", None)).await;
@@ -169,6 +171,12 @@ async fn csrf_protection() {
     // The handler still sees the whole form after the token was read.
     assert_eq!(res.into_body().to_text().await.unwrap(), "2");
     assert_eq!(svc.call(multipart("wrong")).await.status().as_u16(), 419);
+
+    // File mounts check signed URLs instead of the session.
+    let put = http::Request::builder().method("PUT").uri("/files/a.txt").body(Body::empty()).unwrap();
+    assert_eq!(svc.call(put).await.status(), StatusCode::ACCEPTED);
+    let put = http::Request::builder().method("PUT").uri("/files/routed").body(Body::empty()).unwrap();
+    assert_eq!(svc.call(put).await.status().as_u16(), 419);
 
     // A planted, malformed cookie is ignored and replaced with a fresh token.
     let mut r = get("/form", None);

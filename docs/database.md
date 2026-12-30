@@ -2,8 +2,8 @@
 
 Chyabrung's database layer uses SQLx's native driver for each database:
 **PostgreSQL**, **MySQL** and **SQLite**. The same query-builder and model
-code runs on all three. Enable drivers with the `sqlite`, `postgres` and
-`mysql` features.
+code runs on all three. Enable drivers with the `postgres`, `mysql` and
+`sqlite` features. New apps use PostgreSQL.
 
 ## Connecting
 
@@ -124,7 +124,7 @@ rows of the whole query.
 | `insert_get_id(&data)` | new id (`RETURNING` on Postgres/SQLite, `LAST_INSERT_ID` on MySQL) |
 | `insert_or_ignore(&[rows])` | skips rows that hit a unique constraint |
 | `upsert(&[rows], &["unique_col"], &["cols_to_update"])` | insert or update on conflict |
-| `update(&data)`, `delete()` | affected rows |
+| `update(&data)`, `delete()` | affected rows; `order_by` and `limit` count too |
 | `increment(col, n)`, `decrement(col, n)` | affected rows |
 | `lock_for_update()`, `shared_lock()` | `FOR UPDATE` / `FOR SHARE` (use in a transaction; ignored on SQLite) |
 | `to_select_sql()` | the generated SQL and bindings |
@@ -187,15 +187,16 @@ That is all a model needs. `#[model]` works the rest out from the struct:
 - a `deleted_at` field turns on soft deletes;
 - `Debug`, `Clone`, `Serialize` and `Deserialize` are derived for you.
 
-`Timestamp` is a point in time in UTC. It is sent as `2024-05-01T10:00:00Z`,
-compares with `<` and `>`, and formats for people:
+`Timestamp` is a point in time in UTC, and `Date` is a day without a time.
+They are sent as `2024-05-01T10:00:00Z` and `2024-05-01`. See
+[Dates and times](time.md):
 
 ```rust
 if let Some(t) = post.created_at {
     t.format("%d %b %Y");              // "01 May 2024"
-    t.ago();                           // "3 days ago"
-    t < Timestamp::now();              // true
-    t.datetime();                      // chrono's DateTime<Utc>, for date arithmetic
+    t.for_humans();                    // "3 days ago"
+    t < now();                         // true
+    t.plus(1.month());                 // a month later
 }
 ```
 
@@ -425,8 +426,31 @@ fn by(user: i64) -> impl FnOnce(ModelQuery<Post>) -> ModelQuery<Post> { move |q|
 let posts = Post::query().scope(published).scope(by(7)).latest().get().await?;
 ```
 
+Use `where_always` for a condition that must hold whatever comes later. A plain
+`where_` can be widened by `or_where`; this can't:
+
+```rust
+let mine = Post::query().where_always(|q| q.where_("user_id", me));
+let posts = mine.where_("pinned", true).or_where("title", "News").get().await?;
+// WHERE (user_id = ?) AND (pinned = ? OR title = ?)
+```
+
 A **global scope** applies to every query of a model. Skip it with
 `without_global_scope()`.
+
+### Unique slugs
+
+`unique_slug` turns a title into a slug no other row has:
+
+```rust
+let slug = Post::unique_slug("Hello World").await?;   // "hello-world", then "hello-world-2", ...
+Post::create(&json!({ "slug": slug, "title": "Hello World" })).await?;
+```
+
+It looks in the `slug` column and counts soft-deleted rows too. A query limits
+where it looks: `Post::query().where_("blog_id", 1).unique_slug(title)`. Keep the
+column `.unique()` in the migration: when two people save the same title at
+the same moment, the second one gets a `409` instead of a double slug.
 
 ### Hooks
 
@@ -439,9 +463,9 @@ pub struct Post { pub id: i64, pub title: String, pub slug: String, pub publishe
 impl ModelHooks for Post {
     fn global_scope(q: QueryBuilder) -> QueryBuilder { q.where_("published", true) }
 
-    async fn creating(data: &mut serde_json::Value, _db: &Db) -> Result<()> {
+    async fn creating(data: &mut serde_json::Value, db: &Db) -> Result<()> {
         let title = data["title"].as_str().unwrap_or_default().to_string();
-        data["slug"] = slugify(&title).into();
+        data["slug"] = Post::on(db).unique_slug(&title).await?.into();
         Ok(())
     }
     async fn created(&self, db: &Db) -> Result<()> { /* e.g. dispatch a job */ Ok(()) }
@@ -504,8 +528,9 @@ stay fast on large tables and don't skip rows when you update as you go.
 
 ## Query log
 
-In development, browser requests record every SQL statement they run. When
-such a request fails, the error page lists the queries and their timings.
+In development, requests record every SQL statement they run. When a page
+fails, the error page lists the queries and their timings, and queries that
+repeat or are slow are shown in the terminal ([Performance](performance.md)).
 Statements are also logged at `debug` level under the `chyabrung::sql`
 target (`RUST_LOG=chyabrung::sql=debug`).
 

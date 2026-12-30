@@ -4,6 +4,7 @@ use bytes::Bytes;
 use futures_util::{Stream, TryStreamExt};
 use http_body::{Body as HttpBody, Frame, SizeHint};
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Empty, Full, Limited, StreamBody};
+use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -28,6 +29,15 @@ impl Body {
         Self { inner: body.map_err(Into::into).boxed_unsync() }
     }
 
+    /// Wrap a body that fails when nothing arrives for `idle`.
+    pub(crate) fn with_idle_timeout<B>(body: B, idle: std::time::Duration) -> Self
+    where
+        B: HttpBody<Data = Bytes> + Send + Unpin + 'static,
+        B::Error: Into<BoxError>,
+    {
+        Self::new(IdleTimeout { body, idle, timer: None })
+    }
+
     /// An empty body.
     pub fn empty() -> Self {
         Self::new(Empty::<Bytes>::new())
@@ -41,6 +51,17 @@ impl Body {
     {
         let stream = stream.map_ok(Frame::data).map_err(Into::into);
         Self::new(StreamBody::new(stream))
+    }
+
+    /// The body's bytes as a stream of chunks.
+    pub fn into_data_stream(self) -> futures_util::stream::BoxStream<'static, Result<Bytes, BoxError>> {
+        use futures_util::StreamExt;
+        Box::pin(http_body_util::BodyStream::new(self).filter_map(|frame| async move {
+            match frame {
+                Ok(f) => f.into_data().ok().map(Ok),
+                Err(e) => Some(Err(e)),
+            }
+        }))
     }
 
     /// Collect the full body into memory.
@@ -57,6 +78,53 @@ impl Body {
     pub async fn to_text(self) -> Result<String, BoxError> {
         let bytes = self.to_bytes().await?;
         Ok(String::from_utf8(bytes.to_vec())?)
+    }
+}
+
+struct IdleTimeout<B> {
+    body: B,
+    idle: std::time::Duration,
+    /// Runs only while waiting for the client.
+    timer: Option<Pin<Box<tokio::time::Sleep>>>,
+}
+
+/// The client stopped sending the request body.
+#[derive(Debug)]
+pub(crate) struct StalledBody;
+
+impl std::fmt::Display for StalledBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the client stopped sending the request body")
+    }
+}
+
+impl std::error::Error for StalledBody {}
+
+impl<B> HttpBody for IdleTimeout<B>
+where
+    B: HttpBody<Data = Bytes> + Unpin,
+    B::Error: Into<BoxError>,
+{
+    type Data = Bytes;
+    type Error = BoxError;
+
+    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, BoxError>>> {
+        if let Poll::Ready(frame) = Pin::new(&mut self.body).poll_frame(cx) {
+            self.timer = None;
+            return Poll::Ready(frame.map(|f| f.map_err(Into::into)));
+        }
+        let idle = self.idle;
+        let timer = self.timer.get_or_insert_with(|| Box::pin(tokio::time::sleep(idle)));
+        std::task::ready!(timer.as_mut().poll(cx));
+        Poll::Ready(Some(Err(StalledBody.into())))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.body.size_hint()
     }
 }
 

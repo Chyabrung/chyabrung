@@ -1,0 +1,12 @@
+use chyabrung::prelude::*;
+
+pub fn routes(route: &mut Route) {
+    route.get("/robots.txt", seo::robots);
+    route.get("/sitemap.xml", sitemap);
+}
+
+async fn sitemap() -> Result<Sitemap> {
+    let mut map = Sitemap::new();
+    map.add("/");
+    Ok(map)
+}

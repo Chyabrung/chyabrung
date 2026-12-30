@@ -1,0 +1,212 @@
+# Dates and times
+
+```rust
+use chyabrung::prelude::*;
+
+let trial_ends = now().plus(2.weeks());
+
+trial_ends.is_future();                 // true
+trial_ends.for_humans();                // "in 2 weeks"
+trial_ends.format("%B %-d, %Y");        // "October 19, 2026"
+```
+
+`now()` is the current time and `today()` is today's date, both in UTC.
+Always use them instead of `SystemTime::now()`, so tests can
+[move the clock](#testing).
+
+There are three types, all in the prelude:
+
+| Type | For | Example |
+|---|---|---|
+| `Timestamp` | a moment, the same everywhere | `created_at`, `expires_at` |
+| `Date` | a day without a time | a birthday, a due date |
+| `ZonedDateTime` | a moment on the clocks of one timezone | what `now()` returns |
+
+Use `Timestamp` and `Date` for the fields of models and requests. The three
+share the methods below.
+
+## Formatting
+
+```rust
+let t = now();
+
+t.format("%d %b %Y");                   // "05 Oct 2026"
+t.format("%A at %H:%M");                // "Monday at 14:30"
+```
+
+| Write | Gives |
+|---|---|
+| `%Y`, `%m`, `%d` | year, month, day: `2026`, `10`, `05` |
+| `%-m`, `%-d` | without the zero: `10`, `5` |
+| `%b`, `%B` | month name: `Oct`, `October` |
+| `%a`, `%A` | weekday: `Mon`, `Monday` |
+| `%H:%M:%S` | time: `14:30:00` |
+| `%I:%M %p` | time: `02:30 PM` |
+| `%Z` | timezone: `UTC`, `CDT` |
+
+`format` panics if a directive doesn't exist. For a format that comes from
+outside, `try_format` returns an error instead.
+
+In [views](views.md):
+
+```html
+{{ post.created_at|date }}                                   05 Oct 2026
+{{ post.created_at|date("%b %-d, %H:%M") }}                  Oct 5, 14:30
+{{ post.created_at|date("%H:%M", tz="Asia/Kathmandu") }}     20:15
+{{ post.created_at|for_humans }}                             3 minutes ago
+```
+
+## In words
+
+```rust
+t.for_humans();                         // "just now", "3 minutes ago", "in 4 weeks"
+t.compact_for_humans();                 // "now", "3m ago", "in 4w"
+due_on.for_humans();                    // a Date: "today", "tomorrow", "3 days ago"
+```
+
+## Timezones
+
+Everything is stored and compared in UTC. Convert when you show a time to someone:
+
+```rust
+let local = post_time.in_tz("Asia/Kathmandu")?;
+local.format("%H:%M");
+```
+
+`in_tz` returns an error for a name that doesn't exist. Check names that
+users pick with the `timezone` [validation rule](validation.md#dates).
+
+For someone's own day, convert first: `now().in_tz(&user.timezone)?.date()`.
+
+## Adding and subtracting
+
+```rust
+now().plus(1.week());
+now().minus(3.days());
+now().plus(2.hours().minutes(30));
+now().plus(1.month());                  // January 31 → February 28
+today().plus(1.year());
+```
+
+Every unit from `seconds` to `years` works, in singular and plural.
+
+In a timezone, days, weeks, months and years keep the time on the clock, also
+when daylight saving time starts or ends in between. A whole number of days
+counts as days, so `24.hours()` is the same as `1.day()`.
+
+`plus` and `minus` panic if the result is outside the years -9999 to 9999.
+For a length of time that a user typed, use `checked_add` and `checked_sub`,
+which return an error.
+
+```rust
+now().start_of_day()?;
+now().end_of_day()?;
+now().first_of_month()?;                // same time, first day
+now().last_of_month()?;
+now().round(Unit::Minute)?;             // use chyabrung::time::Unit;
+```
+
+## Comparing
+
+```rust
+post.published_at < now()               // <, >, == work between Timestamp and ZonedDateTime
+
+t.is_past();      t.is_future();
+t.is_today();     t.is_tomorrow();     t.is_yesterday();
+t.is_weekend();   t.is_weekday();
+
+t.is_same_day(&other);
+t.is_between(&start, &end);             // both ends included
+```
+
+## Differences
+
+```rust
+now().diff_in_days(&trial_ends_at);     // 14, or -14 if it has passed
+birthday.diff_in_years(today());        // an age
+```
+
+There are `diff_in_years`, `_months`, `_days`, `_hours`, `_minutes` and
+`_seconds`. They count whole units. For a countdown:
+
+```rust
+let left = now().until(&sale_ends_at);
+format!("{} days, {} hours, {} minutes", left.get_days(), left.get_hours(), left.get_minutes());
+```
+
+## Making dates
+
+```rust
+let birthday = civil::date(2000, 6, 15);
+let meeting = civil::date(2026, 10, 5).at(14, 30, 0, 0).in_tz("America/Chicago")?;
+
+let day: Date = "2026-10-05".parse()?;
+let time: Timestamp = "2026-10-05T19:30:00Z".parse()?;
+let typed = Date::strptime("%d/%m/%Y", "05/10/2026")?;
+```
+
+`civil::date` panics if there is no such day. For numbers from outside use
+`Date::new(year, month, day)?`.
+
+## In models, requests and JSON
+
+```rust
+#[model]
+pub struct Invoice {
+    pub id: i64,
+    pub due_on: Date,
+    pub paid_at: Option<Timestamp>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+let late = Invoice::query().where_op("due_on", "<", today()).get().await?;
+let recent = Invoice::query().where_op("created_at", ">", now().minus(7.days())).get().await?;
+```
+
+A `Date` fits a `table.date(...)` column and a `Timestamp` fits
+`table.timestamp(...)`. In JSON they are `"2026-10-05"` and
+`"2026-10-05T14:30:00Z"`. A `Timestamp` is stored and sent to the second.
+
+`chy make:resource Invoice --fields "due_on:date,paid_at:timestamp?"` writes
+all of it for you. To check dates in a request, see
+[date rules](validation.md#dates).
+
+## How long to keep or wait
+
+The [cache](cache.md), [jobs](jobs.md) and [temporary file links](storage.md)
+take a length of time or the moment it ends:
+
+```rust
+Cache::put("report", &report, 10.minutes()).await?;
+Cache::put("report", &report, now().end_of_day()?).await?;
+
+queue.dispatch_later(SendReminder { id: 7 }, 1.month()).await?;
+```
+
+## Testing
+
+In a `#[chyabrung::test]` you control the clock:
+
+```rust
+use chyabrung_testing::travel;
+
+#[chyabrung::test]
+async fn trials_end() {
+    let trial_ends = now().plus(30.days());
+    travel(31.days());
+    assert!(trial_ends.is_past());
+}
+```
+
+| Call | Does |
+|---|---|
+| `travel(31.days())` | moves the clock forward |
+| `travel_to(time)` | moves it to a `Timestamp` or `ZonedDateTime` |
+| `freeze_time()` | stops it |
+| `freeze_second()` | stops it at a whole second, so a stored time equals `now()` |
+| `travel_back()` | returns to the present |
+
+After `travel`, `travel_to` and the freezes, time stands still until
+`travel_back()`. Models, the cache, rate limits, sessions, JWTs, jobs and
+temporary links all follow this clock. Each test has its own.

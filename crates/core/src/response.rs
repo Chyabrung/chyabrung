@@ -40,6 +40,43 @@ impl IntoResponse for Response {
     }
 }
 
+type Pending = std::sync::Arc<std::sync::Mutex<Option<futures_util::future::BoxFuture<'static, Response>>>>;
+
+#[derive(Clone)]
+struct Later(Pending);
+
+/// A response that takes some async work to make, such as opening a file.
+/// The router waits for it before middleware sees the response. A status or
+/// headers put on the returned response are added to the final one.
+pub fn later(fut: impl std::future::Future<Output = Response> + Send + 'static) -> Response {
+    let mut res = Response::new(Body::empty());
+    res.extensions_mut().insert(Later(std::sync::Arc::new(std::sync::Mutex::new(Some(Box::pin(fut))))));
+    res
+}
+
+/// Wait for a response made with [`later`]; others are returned as they are.
+pub(crate) async fn finish(mut res: Response) -> Response {
+    let Some(Later(slot)) = res.extensions_mut().remove::<Later>() else { return res };
+    let fut = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let Some(fut) = fut else { return res };
+    let mut done = fut.await;
+    if done.status() == StatusCode::OK {
+        *done.status_mut() = res.status();
+    }
+    let mut last = None;
+    for (name, value) in std::mem::take(res.headers_mut()) {
+        if let Some(name) = name {
+            done.headers_mut().remove(&name);
+            last = Some(name);
+        }
+        if let Some(name) = &last {
+            done.headers_mut().append(name.clone(), value);
+        }
+    }
+    done.extensions_mut().extend(std::mem::take(res.extensions_mut()));
+    done
+}
+
 impl IntoResponse for () {
     fn into_response(self) -> Response {
         Response::new(Body::empty())

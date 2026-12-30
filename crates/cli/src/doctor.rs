@@ -7,20 +7,21 @@ use std::process::Command;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Level {
+pub(crate) enum Level {
     Ok,
     Warn,
     Fail,
     Skip,
 }
 
-struct Report {
-    fails: usize,
-    warns: usize,
+#[derive(Default)]
+pub(crate) struct Report {
+    pub fails: usize,
+    pub warns: usize,
 }
 
 impl Report {
-    fn line(&mut self, level: Level, what: &str, detail: impl AsRef<str>) {
+    pub fn line(&mut self, level: Level, what: &str, detail: impl AsRef<str>) {
         let (icon, color) = match level {
             Level::Ok => ("✓", "\x1b[32m"),
             Level::Warn => {
@@ -41,14 +42,14 @@ impl Report {
         }
     }
 
-    fn section(&self, title: &str) {
+    pub fn section(&self, title: &str) {
         println!("\n\x1b[1m{title}\x1b[0m");
     }
 }
 
 /// `chy doctor`
 pub fn run() -> CliResult {
-    let mut r = Report { fails: 0, warns: 0 };
+    let mut r = Report::default();
     chyabrung_core::config::load_dotenv();
     let production = chyabrung_core::config::is_production();
     let cargo_toml = std::fs::read_to_string("Cargo.toml").ok();
@@ -84,7 +85,7 @@ pub fn run() -> CliResult {
     }
 }
 
-fn plural(n: usize) -> &'static str {
+pub(crate) fn plural(n: usize) -> &'static str {
     if n == 1 {
         ""
     } else {
@@ -123,7 +124,7 @@ fn env_file(r: &mut Report) {
 }
 
 /// Same rules as `chyabrung_auth::Key::from_env`.
-fn check_app_key(value: Option<&str>, production: bool) -> (Level, String) {
+pub(crate) fn check_app_key(value: Option<&str>, production: bool) -> (Level, String) {
     let Some(v) = value.filter(|v| !v.trim().is_empty()) else {
         return if production {
             (Level::Fail, "not set; required in production (run `chy key:generate`)".into())
@@ -198,11 +199,16 @@ fn database(r: &mut Report, cargo_toml: Option<&str>) {
             Ok(Err(e)) => return r.line(Level::Fail, "database", format!("{}: {e}", redact(&url))),
             Err(_) => return r.line(Level::Fail, "database", format!("{}: no answer within 5s", redact(&url))),
         };
-        let _ = db;
+        match crate::schema_check::doctor(&db).await {
+            Some(Ok(found)) if found.is_empty() => r.line(Level::Ok, "the models match their tables", ""),
+            Some(Ok(found)) => found.iter().for_each(|p| r.line(Level::Warn, &p.what, &p.detail)),
+            Some(Err(e)) => r.line(Level::Warn, "models", e),
+            None => {}
+        }
         if !Path::new("migrations").is_dir() {
             return r.line(Level::Skip, "migrations", "no migrations/ directory");
         }
-        r.line(Level::Skip, "migrations", "`chy migrate:status` lists applied and pending migrations (it builds the app)");
+        r.line(Level::Skip, "migrations", "`chy db:status` lists applied and pending migrations (it builds the app)");
     });
 }
 
@@ -260,7 +266,7 @@ fn models(r: &mut Report) {
     }
 }
 
-fn redact(url: &str) -> String {
+pub(crate) fn redact(url: &str) -> String {
     if let Some((scheme, rest)) = url.split_once("://") {
         if let Some((creds, host)) = rest.rsplit_once('@') {
             let user = creds.split(':').next().unwrap_or("");
@@ -303,11 +309,16 @@ fn tools(r: &mut Report) {
     }
 
     if crate::util::config().contains_key("deploy") {
-        for tool in ["ssh", "scp"] {
-            if which(tool) {
-                r.line(Level::Ok, tool, "");
-            } else {
-                r.line(Level::Warn, tool, "missing; `chy deploy` needs OpenSSH");
+        match crate::deploy::tools() {
+            Err(e) => r.line(Level::Fail, "chyabrung.toml", e),
+            Ok(tools) => {
+                for tool in tools {
+                    if which(tool) {
+                        r.line(Level::Ok, tool, "");
+                    } else {
+                        r.line(Level::Warn, tool, "missing; `chy deploy` needs it");
+                    }
+                }
             }
         }
     }

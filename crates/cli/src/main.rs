@@ -3,22 +3,33 @@
 #![forbid(unsafe_code)]
 
 mod add;
+mod assets;
 mod build;
+mod check;
 mod cache;
 mod db;
 mod deploy;
 mod dev;
 mod docker;
 mod doctor;
+mod inspect;
 mod maintenance;
 mod make;
 mod new;
+mod optimize;
 mod policy;
+mod queue;
 mod resource;
 mod upgrade;
 mod routes;
+mod schema_check;
 mod scripts;
+mod source;
+mod test;
+mod api_tokens;
+mod lang;
 mod two_factor;
+mod ui;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -32,18 +43,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Create a new app from a template (api, blog, fullstack, saas)
+    /// Create a new app
     New {
         /// App name (directory)
         name: String,
-        /// Template: api, blog, fullstack (views with Rust scripts) or saas
-        #[arg(short, long, default_value = "api")]
-        template: String,
         /// Path to a local Chyabrung checkout to depend on
         #[arg(long)]
         chyabrung_path: Option<String>,
     },
-    /// Turn on framework features in Cargo.toml (e.g. `chy add ui auth sqlite`)
+    /// Turn on framework features in Cargo.toml, or add components (e.g. `chy add ui auth postgres`)
     Add {
         /// Features to enable; run `chy add --list` to see them
         features: Vec<String>,
@@ -56,16 +64,36 @@ enum Cmd {
         /// Extra cargo features
         #[arg(long)]
         features: Option<String>,
+        /// Rebuild faster by leaving out debug symbols
+        #[arg(long)]
+        turbo: bool,
         /// Live-reload port
         #[arg(long, default_value_t = 35729)]
         reload_port: u16,
     },
-    /// Optimized release build (binary, CSS, Rust scripts, optional static export)
+    /// Run the app's tests
+    Test {
+        /// Only run tests whose name contains this
+        filter: Option<String>,
+        /// Show how much of the code the tests cover (needs cargo-llvm-cov)
+        #[arg(long)]
+        coverage: bool,
+        /// Extra cargo features
+        #[arg(long)]
+        features: Option<String>,
+        /// Arguments for the test program, e.g. `-- --nocapture`
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
+    /// Optimized release build (binary, CSS, Rust scripts, compressed files, optional static export)
     Build {
+        /// Build for production; this is what `chy build` always does
+        #[arg(long)]
+        release: bool,
         /// Also pre-render pages to dist/site
         #[arg(long = "static")]
         static_site: bool,
-        /// Only compile the Rust scripts of the views
+        /// Only compile the Rust scripts of the views and compress the files
         #[arg(long)]
         scripts: bool,
     },
@@ -75,7 +103,7 @@ enum Cmd {
         /// e.g. `Comment`
         name: String,
         /// Columns, e.g. "body:text,post_id:int,approved:bool,note:string?"
-        /// (types: string, text, int, float, bool; `?` = optional)
+        /// (types: string, text, int, float, bool, date, timestamp; `?` = optional)
         #[arg(short, long)]
         fields: Option<String>,
         /// Also create the migration for its table
@@ -91,7 +119,7 @@ enum Cmd {
         /// e.g. `Post` (makes `PostRequest`)
         name: String,
         /// Fields, e.g. "title,body:text,published:bool,note:string?"
-        /// (types: string, text, int, float, bool; `?` = optional). Default: "name:string"
+        /// (types: string, text, int, float, bool, date, timestamp; `?` = optional). Default: "name:string"
         #[arg(short, long)]
         fields: Option<String>,
     },
@@ -107,7 +135,7 @@ enum Cmd {
         /// e.g. `Comment`
         name: String,
         /// Columns, e.g. "body:text,post_id:int,approved:bool,note:string?"
-        /// (types: string, text, int, float, bool; `?` = optional). Default: "name:string"
+        /// (types: string, text, int, float, bool, date, timestamp; `?` = optional). Default: "name:string"
         #[arg(short, long)]
         fields: Option<String>,
     },
@@ -132,6 +160,12 @@ enum Cmd {
         /// The model, e.g. `Post` (makes `PostPolicy` in `src/policies/`)
         name: String,
     },
+    /// Generate a service: business logic shared by controllers, in `src/services/`
+    #[command(name = "make:service")]
+    MakeService {
+        /// e.g. `Payment` (makes `PaymentService`)
+        name: String,
+    },
     /// Generate a background job
     #[command(name = "make:job")]
     MakeJob { name: String },
@@ -147,6 +181,15 @@ enum Cmd {
     /// Add two-factor authentication (authenticator apps and recovery codes)
     #[command(name = "make:two-factor")]
     MakeTwoFactor,
+    /// Add API tokens that users make and revoke themselves
+    #[command(name = "make:api-tokens")]
+    MakeApiTokens,
+    /// Create a language file, e.g. `chy make:lang ne`
+    #[command(name = "make:lang")]
+    MakeLang {
+        /// The language code: `ne`, `en`, `pt-BR`
+        code: String,
+    },
     /// Generate a seeder SQL file
     #[command(name = "make:seeder")]
     MakeSeeder { name: String },
@@ -176,19 +219,32 @@ enum Cmd {
     #[command(name = "self-update")]
     SelfUpdate,
     /// Run pending migrations
-    Migrate,
+    #[command(name = "db:migrate")]
+    DbMigrate,
     /// Roll back the last batch of migrations
-    #[command(name = "migrate:rollback")]
-    MigrateRollback {
+    #[command(name = "db:rollback")]
+    DbRollback {
+        /// How many batches to undo
         #[arg(long, default_value_t = 1)]
         step: u32,
     },
     /// Show migration status
-    #[command(name = "migrate:status")]
-    MigrateStatus,
-    /// Roll back everything and migrate again
-    #[command(name = "migrate:fresh")]
-    MigrateFresh,
+    #[command(name = "db:status")]
+    DbStatus,
+    /// Drop every table, then run all migrations
+    #[command(name = "db:fresh")]
+    DbFresh {
+        /// Allow it when APP_ENV is production
+        #[arg(long)]
+        force: bool,
+    },
+    /// Roll back every migration (runs each `down`), then run them all again
+    #[command(name = "db:refresh")]
+    DbRefresh {
+        /// Allow it when APP_ENV is production
+        #[arg(long)]
+        force: bool,
+    },
     /// Run seeders (database/seeds/*.sql, then src/bin/seed.rs if present)
     #[command(name = "db:seed")]
     DbSeed,
@@ -203,6 +259,40 @@ enum Cmd {
     CachePrune {
         /// Store to prune: file, database, failover
         store: Option<String>,
+    },
+    /// List the jobs that ran out of attempts
+    #[command(name = "queue:failed")]
+    QueueFailed {
+        /// The app uses the Redis queue (REDIS_URL) instead of the database queue
+        #[arg(long)]
+        redis: bool,
+    },
+    /// Put a failed job back on its queue, or all of them with `all`
+    #[command(name = "queue:retry")]
+    QueueRetry {
+        /// Job ids from `chy queue:failed`, or `all`
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// The app uses the Redis queue (REDIS_URL) instead of the database queue
+        #[arg(long)]
+        redis: bool,
+    },
+    /// Delete a failed job
+    #[command(name = "queue:forget")]
+    QueueForget {
+        /// Job ids from `chy queue:failed`
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// The app uses the Redis queue (REDIS_URL) instead of the database queue
+        #[arg(long)]
+        redis: bool,
+    },
+    /// Delete every failed job
+    #[command(name = "queue:flush")]
+    QueueFlush {
+        /// The app uses the Redis queue (REDIS_URL) instead of the database queue
+        #[arg(long)]
+        redis: bool,
     },
     /// Generate APP_KEY in .env
     #[command(name = "key:generate")]
@@ -220,19 +310,62 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Find mistakes in the views: syntax, missing views, unknown filters, functions and routes
+    Check {
+        /// Extra cargo features
+        #[arg(long)]
+        features: Option<String>,
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show what the app is made of: settings, models, controllers, views, migrations...
+    Inspect {
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+    },
     /// Check the setup: APP_KEY, database, migrations, port and tools
     Doctor,
-    /// Generate a Dockerfile, .dockerignore and docker-compose.yml (app + PostgreSQL + Redis)
+    /// Find what could be faster: queries in loops, missing indexes, unused handlers and dependencies
+    Optimize,
+    /// Generate a Dockerfile, .dockerignore and docker-compose.yml (the app and the services it uses)
     Docker {
         /// Overwrite existing files
         #[arg(long)]
         force: bool,
     },
-    /// Deploy to a VPS: build, upload, systemd, Nginx and Let's Encrypt
+    /// Deploy the app: build it, check its settings, migrate and switch to the new version once it is healthy
     Deploy {
-        /// Print the plan and generated files without running anything
+        /// Where to deploy (default: `target` in [deploy] of chyabrung.toml, or docker)
+        #[arg(short, long, value_enum)]
+        target: Option<deploy::config::Target>,
+        /// Show what would happen without changing anything
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Go back to the release before the live one
+    #[command(name = "deploy:rollback")]
+    DeployRollback {
+        /// Where the app is deployed (default: like `chy deploy`)
+        #[arg(short, long, value_enum)]
+        target: Option<deploy::config::Target>,
+        /// The release to go back to (see `chy deploy:releases`)
+        #[arg(long)]
+        to: Option<String>,
+        /// Also undo this many batches of migrations (each deploy with new migrations is one batch)
+        #[arg(long, value_name = "BATCHES", default_value_t = 0)]
+        migrations: u32,
+        /// Show what would happen without changing anything
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// List the releases you can roll back to
+    #[command(name = "deploy:releases")]
+    DeployReleases {
+        /// Where the app is deployed (default: like `chy deploy`)
+        #[arg(short, long, value_enum)]
+        target: Option<deploy::config::Target>,
     },
 }
 
@@ -240,10 +373,11 @@ fn main() {
     upgrade::cleanup_old_exe();
     let cli = Cli::parse();
     let result = match cli.cmd {
-        Cmd::New { name, template, chyabrung_path } => new::run(&name, &template, chyabrung_path.as_deref()),
+        Cmd::New { name, chyabrung_path } => new::run(&name, chyabrung_path.as_deref()),
         Cmd::Add { features, list } => if list { add::list() } else { add::run_add(&features) },
-        Cmd::Dev { features, reload_port } => dev::run(features.as_deref(), reload_port),
-        Cmd::Build { static_site, scripts } => build::run(static_site, scripts),
+        Cmd::Dev { features, turbo, reload_port } => dev::run(features.as_deref(), turbo, reload_port),
+        Cmd::Test { filter, coverage, features, args } => test::run(test::TestOptions { filter, coverage, features, args }),
+        Cmd::Build { release: _, static_site, scripts } => build::run(static_site, scripts),
         Cmd::MakeModel { name, fields, migration } => make::model(&name, fields.as_deref(), migration),
         Cmd::MakeController { name } => make::controller(&name),
         Cmd::MakeResource { name, fields } => resource::run(&name, fields.as_deref()),
@@ -253,10 +387,13 @@ fn main() {
         Cmd::MakeSearch { table, columns } => make::search(&table, &columns),
         Cmd::MakeMiddleware { name } => make::middleware(&name),
         Cmd::MakePolicy { name } => policy::run(&name),
+        Cmd::MakeService { name } => make::service(&name),
         Cmd::MakeJob { name } => make::job(&name),
         Cmd::MakeMail { name } => make::mail(&name),
         Cmd::MakeView { name } => make::view(&name),
         Cmd::MakeTwoFactor => two_factor::run(),
+        Cmd::MakeApiTokens => api_tokens::run(),
+        Cmd::MakeLang { code } => lang::run(&code),
         Cmd::MakeSeeder { name } => make::seeder(&name),
         Cmd::Down { message, retry, secret, no_secret, allow } => {
             maintenance::down(maintenance::DownOptions { message, retry, secret, no_secret, allow })
@@ -264,18 +401,28 @@ fn main() {
         Cmd::Up => maintenance::up(),
         Cmd::Upgrade => upgrade::upgrade(),
         Cmd::SelfUpdate => upgrade::self_update(),
-        Cmd::Migrate => db::migrate(),
-        Cmd::MigrateRollback { step } => db::rollback(step),
-        Cmd::MigrateStatus => db::status(),
-        Cmd::MigrateFresh => db::fresh(),
+        Cmd::DbMigrate => db::migrate(),
+        Cmd::DbRollback { step } => db::rollback(step),
+        Cmd::DbStatus => db::status(),
+        Cmd::DbFresh { force } => db::fresh(force),
+        Cmd::DbRefresh { force } => db::refresh(force),
         Cmd::DbSeed => db::seed(),
         Cmd::CacheClear { store } => cache::clear(store.as_deref()),
         Cmd::CachePrune { store } => cache::prune(store.as_deref()),
+        Cmd::QueueFailed { redis } => queue::failed(redis),
+        Cmd::QueueRetry { ids, redis } => queue::retry(&ids, redis),
+        Cmd::QueueForget { ids, redis } => queue::forget(&ids, redis),
+        Cmd::QueueFlush { redis } => queue::flush(redis),
         Cmd::KeyGenerate { show } => util::key_generate(show),
         Cmd::Routes { features, json } => routes::run(features.as_deref(), json),
+        Cmd::Check { features, json } => check::run(features.as_deref(), json),
+        Cmd::Inspect { json } => inspect::run(json),
         Cmd::Doctor => doctor::run(),
+        Cmd::Optimize => optimize::run(),
         Cmd::Docker { force } => docker::run(force),
-        Cmd::Deploy { dry_run } => deploy::run(dry_run),
+        Cmd::Deploy { target, dry_run } => deploy::run(target, dry_run),
+        Cmd::DeployRollback { target, to, migrations, dry_run } => deploy::rollback(target, to.as_deref(), migrations, dry_run),
+        Cmd::DeployReleases { target } => deploy::releases(target),
     };
     if let Err(e) = result {
         eprintln!("\x1b[31merror:\x1b[0m {e}");

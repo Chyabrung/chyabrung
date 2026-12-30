@@ -4,6 +4,7 @@
 //!
 //! - [`password`]: Argon2id hashing
 //! - [`Jwt`]: HS256 tokens
+//! - `ApiToken`: named tokens users make and revoke themselves (with a database)
 //! - [`sessions`]: cookie-based sessions with flash data
 //! - [`Identity`] / [`Auth`]: the authenticated user and its extractor
 //! - [`authenticate`], [`require_auth`], [`require_role`], [`require_permission`]: middleware and guards
@@ -16,6 +17,8 @@
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "db")]
+pub mod api_tokens;
 pub mod crypto;
 pub mod csrf;
 pub mod guard;
@@ -27,10 +30,12 @@ pub mod policy;
 pub mod session;
 pub mod totp;
 
+#[cfg(feature = "db")]
+pub use api_tokens::ApiToken;
 pub use crypto::{random_token, Key};
 pub use csrf::{csrf, Csrf, CsrfToken};
-pub use guard::{authenticate, guard, guest_only, require_any_role, require_auth, require_permission, require_role, Authenticate, Guard};
-pub use identity::{has_permission, has_role, Auth, Identity, Roles};
+pub use guard::{authenticate, guard, guest_only, require_any_role, require_auth, require_login, require_permission, require_role, Authenticate, Guard};
+pub use identity::{has_permission, has_role, Auth, Identity, Roles, TokenGrant};
 pub use jwt::Jwt;
 pub use oauth::{OAuth, OAuthCallback, OAuthToken, OAuthUser};
 pub use policy::{Access, Authorizable, AuthorizeVisitor};

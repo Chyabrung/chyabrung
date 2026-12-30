@@ -35,6 +35,8 @@
 //! | `jobs` / `jobs-db` | [`jobs`]: queues and the cron scheduler          |
 //! | `mail`     | [`mail`]: SMTP with templates                            |
 //! | `storage`  | [`storage`]: local, S3 and R2 file storage               |
+//! | `http-client` | [`http::client`]: requests to other services and APIs    |
+//! | `images`   | `{{ image("/assets/cat.jpg", alt="A cat") }}` in views: pictures in several sizes |
 //! | `tenancy`  | [`tenancy`]: subdomain multi-tenancy                     |
 //! | `full`     | everything                                               |
 
@@ -43,7 +45,6 @@
 
 pub use chyabrung_core::*;
 pub use chyabrung_core::reexports::{bytes, futures_util, hyper, tokio, tracing};
-pub use http;
 pub use serde;
 pub use serde_json;
 
@@ -56,10 +57,26 @@ pub use chyabrung_macros::test;
 /// cache and test clock): `chyabrung::task::spawn(async { ... })`.
 pub mod task {
     pub use chyabrung_core::task::Context;
+    /// Wait for several futures at once, stopping at the first error:
+    /// `let (a, b) = task::try_join!(client::get(url1), client::get(url2))?;`
+    pub use tokio::try_join;
+    /// Wait for several futures at once: `let (a, b) = task::join!(one, two);`
+    pub use tokio::join;
     #[cfg(not(feature = "db"))]
     pub use chyabrung_core::task::spawn;
     #[cfg(feature = "db")]
     pub use chyabrung_db::task::spawn;
+}
+
+/// Streams: `use chyabrung::stream::{self, StreamExt, TryStreamExt};`
+pub use futures_util::stream;
+
+/// HTTP types (`StatusCode`, `Method`, `HeaderMap`...) and, with the
+/// `http-client` feature, the client for requests to other services.
+pub mod http {
+    pub use ::http::*;
+    #[cfg(feature = "http-client")]
+    pub use chyabrung_core::client;
 }
 
 #[doc(hidden)]
@@ -67,16 +84,12 @@ pub mod __private {
     pub async fn test_scope<F: std::future::Future>(fut: F) -> F::Output {
         #[cfg(feature = "db")]
         let fut = async move { chyabrung_db::CacheStore::memory().scope(fut).await };
-        chyabrung_core::clock::with_test_clock(fut).await
+        chyabrung_core::test_run::scope(fut).await
     }
 }
 
-/// Validation: the `Validate` trait, rules and (with `macros`) the derive.
-pub mod validation {
-    pub use chyabrung_core::validation::*;
-    #[cfg(feature = "macros")]
-    pub use chyabrung_macros::Validate;
-}
+pub mod live;
+pub mod validation;
 
 /// Maintenance mode: `chy down` / `chy up`.
 pub use chyabrung_core::maintenance;
@@ -116,7 +129,7 @@ pub mod mail {
     pub use chyabrung_mail::*;
 }
 
-/// File storage.
+/// File storage: `storage::put("reports/may.csv", data).await?`.
 #[cfg(feature = "storage")]
 pub mod storage {
     pub use chyabrung_storage::*;
@@ -142,14 +155,14 @@ pub mod prelude {
     #[cfg(feature = "db")]
     pub use chyabrung_db::{
         Cache, CacheStore, Db, Factory, Faker, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
-        Timestamp, Value,
+        Value,
     };
     #[cfg(all(feature = "db", feature = "macros"))]
     pub use chyabrung_macros::model;
 
     #[cfg(feature = "auth")]
     pub use chyabrung_auth::{
-        authenticate, csrf, password, require_auth, require_permission, require_role, sessions, Access, Auth, Authorizable, AuthorizeVisitor, CsrfToken,
+        authenticate, csrf, password, require_auth, require_login, require_permission, require_role, sessions, Access, Auth, Authorizable, AuthorizeVisitor, CsrfToken,
         Identity, Jwt, Key, Roles, Session,
     };
 
@@ -158,6 +171,8 @@ pub mod prelude {
 
     #[cfg(all(feature = "auth", feature = "db"))]
     pub use crate::two_factor::TwoFactor;
+    #[cfg(all(feature = "auth", feature = "db"))]
+    pub use chyabrung_auth::ApiToken;
 
     #[cfg(feature = "jobs")]
     pub use chyabrung_jobs::{Job, JobContext, Queue, Scheduler, Worker};
@@ -166,13 +181,14 @@ pub mod prelude {
     pub use chyabrung_mail::{Attachment, Mail, Mailable, Mailer, MailMessage};
 
     #[cfg(feature = "storage")]
-    pub use chyabrung_storage::Storage;
+    pub use crate::storage::{self, StorageApp, StoreUpload};
 
     #[cfg(feature = "tenancy")]
     pub use crate::tenancy::{tenancy, Tenant};
     #[cfg(all(feature = "tenancy", feature = "auth"))]
     pub use crate::tenancy::tenant_guard;
 
+    pub use crate::live;
     pub use crate::resource::{merge, merge_when, when, JsonResource, JsonValue, Resource, ResourceCollection};
     pub use async_trait::async_trait;
     pub use chyabrung_core::reexports::tracing;

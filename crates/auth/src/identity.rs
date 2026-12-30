@@ -25,6 +25,18 @@ pub struct Identity {
     /// Any extra data.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub extra: serde_json::Value,
+    /// The API token of this request, or `None` when the user logged in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<TokenGrant>,
+}
+
+/// What the API token of a request allows. See `ApiToken`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenGrant {
+    /// The id of the token.
+    pub id: i64,
+    /// The only permissions it has, or `None` for everything its owner may do.
+    pub permissions: Option<Vec<String>>,
 }
 
 impl Identity {
@@ -63,7 +75,17 @@ impl Identity {
     /// Whether the identity holds a permission (wildcards: `*`, `posts.*`).
     /// Roles can grant permissions through a [`Roles`] registry.
     pub fn has_permission(&self, permission: &str) -> bool {
-        self.permissions.iter().any(|p| permission_matches(p, permission))
+        let held = |all: &[String]| all.iter().any(|p| permission_matches(p, permission));
+        held(&self.permissions) && self.token.as_ref().and_then(|t| t.permissions.as_deref()).is_none_or(held)
+    }
+
+    /// Mark the request as made with an API token. One limited to some
+    /// permissions loses its owner's roles, so `require_role` refuses it.
+    pub(crate) fn limit(&mut self, token: TokenGrant) {
+        if token.permissions.is_some() {
+            self.roles.clear();
+        }
+        self.token = Some(token);
     }
     /// Return `403` unless the identity holds the permission.
     pub fn require_permission(&self, permission: &str) -> Result<()> {
@@ -200,5 +222,9 @@ mod tests {
         roles.expand(&mut id);
         assert!(id.has_permission("posts.publish"));
         assert!(id.require_permission("users.delete").is_err());
+        id.token = Some(TokenGrant { id: 1, permissions: Some(vec!["*.x".into(), "posts.read".into(), "users.*".into()]) });
+        assert!(id.has_permission("posts.read"));
+        assert!(!id.has_permission("posts.publish"), "the token does not allow it");
+        assert!(!id.has_permission("users.delete"), "the user may not do it");
     }
 }

@@ -22,8 +22,6 @@ templates/mail/layout.html     the frame around every email: logo, colors, foote
 .env, .env.example             the MAIL_* settings
 ```
 
-New `api` and `saas` projects start with all of this, plus a `WelcomeMail`.
-
 ## Make an email
 
 ```sh

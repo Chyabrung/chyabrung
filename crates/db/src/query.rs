@@ -39,6 +39,16 @@ impl Clause {
     }
 }
 
+/// Whether one of these conditions, side by side, is joined with `OR`.
+fn has_or(clauses: &[Clause]) -> bool {
+    clauses.iter().skip(1).any(Clause::is_or)
+}
+
+/// Rows before `page`, for any page number a visitor asks for.
+pub(crate) fn page_offset(page: u64, per_page: u64) -> u64 {
+    page.saturating_sub(1).saturating_mul(per_page).min(i64::MAX as u64)
+}
+
 #[derive(Debug, Clone)]
 enum Order {
     Column(String, bool),
@@ -50,6 +60,7 @@ enum Order {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Lock {
     Update,
+    UpdateSkipLocked,
     Share,
 }
 
@@ -249,6 +260,10 @@ pub struct QueryBuilder {
     distinct: bool,
     joins: Vec<(String, String, String, &'static str, String)>,
     wheres: Vec<Clause>,
+    /// Conditions that no `or_where` can get around.
+    always: Vec<Clause>,
+    /// Columns every inserted row gets, and no write may change.
+    fixed: Vec<(String, Value)>,
     groups: Vec<String>,
     havings: Vec<Clause>,
     orders: Vec<Order>,
@@ -277,6 +292,8 @@ impl QueryBuilder {
             distinct: false,
             joins: Vec::new(),
             wheres: Vec::new(),
+            always: Vec::new(),
+            fixed: Vec::new(),
             groups: Vec::new(),
             havings: Vec::new(),
             orders: Vec::new(),
@@ -419,10 +436,65 @@ impl QueryBuilder {
     fn push_group(mut self, or: bool, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
         let inner = f(self.sub(&self.table));
         self.absorb_error(&inner);
-        if !inner.wheres.is_empty() {
-            self.wheres.push(Clause::Group { or, clauses: inner.wheres });
+        let clauses = inner.conditions();
+        if !clauses.is_empty() {
+            self.wheres.push(Clause::Group { or, clauses });
         }
         self
+    }
+
+    /// Conditions that always apply, whatever `or_where` is added before or
+    /// after: `WHERE (a = 1 OR b = 2) AND (always)`. Use it for rules about
+    /// who may see a row.
+    ///
+    /// ```no_run
+    /// # use chyabrung_db::Db;
+    /// # fn f(db: Db) {
+    /// db.table("posts").where_always(|q| q.where_("team_id", 7)).where_("title", "a").or_where("title", "b");
+    /// # }
+    /// ```
+    pub fn where_always(mut self, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
+        let inner = f(self.sub(&self.table));
+        self.absorb_error(&inner);
+        self.push_always(inner.conditions());
+        self
+    }
+
+    /// Keep this query to the rows where `column` is `value`: reads, updates
+    /// and deletes see only those rows, and inserted rows get the value.
+    pub fn scoped_to(mut self, column: &str, value: impl Into<Value>) -> Self {
+        let value = value.into();
+        self.fixed.push((column.to_string(), value.clone()));
+        // Joined tables may have the column too.
+        let full = if self.table.contains(' ') { column.to_string() } else { format!("{}.{column}", self.table) };
+        self.where_always(|q| q.where_(&full, value))
+    }
+
+    /// Run `f` on this query and make the conditions it adds permanent.
+    pub(crate) fn apply_scope(mut self, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
+        let own = std::mem::take(&mut self.wheres);
+        let mut q = f(self);
+        let added = std::mem::replace(&mut q.wheres, own);
+        q.push_always(added);
+        q
+    }
+
+    fn push_always(&mut self, clauses: Vec<Clause>) {
+        if has_or(&clauses) {
+            self.always.push(Clause::Group { or: false, clauses });
+        } else {
+            self.always.extend(clauses);
+        }
+    }
+
+    /// Every condition of this query, with the permanent ones kept apart.
+    fn conditions(&self) -> Vec<Clause> {
+        let mut all = self.wheres.clone();
+        if !self.always.is_empty() && has_or(&all) {
+            all = vec![Clause::Group { or: false, clauses: all }];
+        }
+        all.extend(self.always.iter().cloned());
+        all
     }
 
     /// Compare two columns: `.where_column("updated_at", ">", "created_at")`.
@@ -721,6 +793,14 @@ impl QueryBuilder {
         self
     }
 
+    /// `SELECT ... FOR UPDATE SKIP LOCKED`: leave out rows another transaction
+    /// has locked, so workers don't wait for each other. PostgreSQL, MySQL 8
+    /// and MariaDB 10.6 or newer; ignored on SQLite.
+    pub fn lock_for_update_skip_locked(mut self) -> Self {
+        self.lock = Some(Lock::UpdateSkipLocked);
+        self
+    }
+
     /// Shared lock: `FOR SHARE` / `LOCK IN SHARE MODE` (ignored on SQLite).
     pub fn shared_lock(mut self) -> Self {
         self.lock = Some(Lock::Share);
@@ -729,7 +809,7 @@ impl QueryBuilder {
 
     /// Whether this query has any `WHERE` clause.
     pub fn has_wheres(&self) -> bool {
-        !self.wheres.is_empty()
+        !self.wheres.is_empty() || !self.always.is_empty()
     }
 
     fn check(&self) -> Result<()> {
@@ -762,6 +842,7 @@ impl QueryBuilder {
             }
         }
         walk(&self.wheres, out);
+        walk(&self.always, out);
         for (s, _) in &self.sub_selects {
             s.collect_tables(out);
         }
@@ -852,11 +933,47 @@ impl QueryBuilder {
     }
 
     fn render_wheres(&self, sql: &mut Sql) {
-        if self.wheres.is_empty() {
+        let conditions = self.conditions();
+        if conditions.is_empty() {
             return;
         }
         sql.push(" WHERE ");
-        self.render_clauses(&self.wheres, sql);
+        self.render_clauses(&conditions, sql);
+    }
+
+    /// The end of an `UPDATE` or `DELETE`: only the rows this query selects,
+    /// with its joins, order, limit and offset.
+    fn render_write_target(&self, sql: &mut Sql) -> Result<()> {
+        if !self.groups.is_empty() || !self.havings.is_empty() || !self.unions.is_empty() {
+            return Err(Error::internal(format!("An update or delete on `{}` can't use GROUP BY, HAVING or UNION", self.table)));
+        }
+        if self.limit.is_none() && self.offset.is_none() && self.joins.is_empty() {
+            self.render_wheres(sql);
+            return Ok(());
+        }
+        let d = self.d();
+        let name = d.quote_ident(self.table.split_whitespace().last().unwrap_or(&self.table));
+        // The database's own row address: works whatever the key is called.
+        let (row, select) = match d {
+            Dialect::Sqlite => ("rowid", format!("{name}.rowid")),
+            Dialect::Postgres => ("(tableoid, ctid)", format!("{name}.tableoid, {name}.ctid")),
+            Dialect::MySql if self.offset.is_some() || !self.joins.is_empty() => {
+                return Err(Error::internal(format!(
+                    "MySQL can't update or delete rows of `{}` with an offset or a join: fetch the keys first, then use `where_in`",
+                    self.table
+                )))
+            }
+            Dialect::MySql => {
+                self.render_wheres(sql);
+                self.render_tail(sql);
+                return Ok(());
+            }
+        };
+        sql.push(&format!(" WHERE {row} IN (SELECT {select}"));
+        self.render_from(sql);
+        self.render_tail(sql);
+        sql.push(")");
+        Ok(())
     }
 
     fn render_from(&self, sql: &mut Sql) {
@@ -942,6 +1059,7 @@ impl QueryBuilder {
         }
         match (self.lock, d) {
             (Some(Lock::Update), Dialect::Postgres | Dialect::MySql) => sql.push(" FOR UPDATE"),
+            (Some(Lock::UpdateSkipLocked), Dialect::Postgres | Dialect::MySql) => sql.push(" FOR UPDATE SKIP LOCKED"),
             (Some(Lock::Share), Dialect::Postgres) => sql.push(" FOR SHARE"),
             (Some(Lock::Share), Dialect::MySql) => sql.push(" LOCK IN SHARE MODE"),
             _ => {}
@@ -999,7 +1117,7 @@ impl QueryBuilder {
         let id = id.into();
         let shown = id.to_string();
         self.clone()
-            .where_(column, id)
+            .where_always(|q| q.where_(column, id))
             .first()
             .await?
             .ok_or_else(|| Error::not_found(format!("Record {shown} not found in `{}`", self.table)))
@@ -1080,7 +1198,7 @@ impl QueryBuilder {
         let mut counter = self.clone();
         counter.orders.clear();
         let total = counter.count().await?;
-        let data = self.clone().limit(per_page).offset((page - 1) * per_page).get().await?;
+        let data = self.clone().limit(per_page).offset(page_offset(page, per_page)).get().await?;
         let last_page = (total.max(0) as u64).div_ceil(per_page);
         Ok(Page { data, total, per_page, current_page: page, last_page: last_page.max(1) })
     }
@@ -1131,11 +1249,19 @@ impl QueryBuilder {
         }
     }
 
-    fn objects<T: Serialize>(rows: &[T]) -> Result<(Vec<String>, Vec<Vec<Value>>)> {
+    /// A row to insert, with the columns [`scoped_to`](Self::scoped_to) sets.
+    fn new_row(&self, data: &impl Serialize) -> Result<Vec<(String, Value)>> {
+        let mut row = Self::object(data)?;
+        row.retain(|(k, _)| !self.fixed.iter().any(|(f, _)| f == k));
+        row.extend(self.fixed.iter().cloned());
+        Ok(row)
+    }
+
+    fn objects<T: Serialize>(&self, rows: &[T]) -> Result<(Vec<String>, Vec<Vec<Value>>)> {
         let mut columns: Vec<String> = Vec::new();
         let mut maps = Vec::with_capacity(rows.len());
         for r in rows {
-            let obj = Self::object(r)?;
+            let obj = self.new_row(r)?;
             for (k, _) in &obj {
                 if !columns.contains(k) {
                     columns.push(k.clone());
@@ -1188,7 +1314,7 @@ impl QueryBuilder {
         if rows.is_empty() {
             return Ok(0);
         }
-        let (columns, values) = Self::objects(rows)?;
+        let (columns, values) = self.objects(rows)?;
         let mut sql = self.new_sql().await?;
         self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &values);
         Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
@@ -1200,7 +1326,7 @@ impl QueryBuilder {
         if rows.is_empty() {
             return Ok(0);
         }
-        let (columns, values) = Self::objects(rows)?;
+        let (columns, values) = self.objects(rows)?;
         let mut sql = self.new_sql().await?;
         match self.d() {
             Dialect::MySql => self.insert_values_sql(&mut sql, "INSERT IGNORE INTO", &columns, &values),
@@ -1234,7 +1360,13 @@ impl QueryBuilder {
         if unique_by.is_empty() {
             return Err(Error::internal("upsert needs at least one `unique_by` column"));
         }
-        let (columns, values) = Self::objects(rows)?;
+        if let Some((c, _)) = self.fixed.iter().find(|(c, _)| !unique_by.contains(&c.as_str())) {
+            return Err(Error::internal(format!(
+                "upsert on `{}` needs `{c}` in `unique_by` (and in the unique index), or it could change rows outside this scope",
+                self.table
+            )));
+        }
+        let (columns, values) = self.objects(rows)?;
         let d = self.d();
         let update: Vec<String> = if update.is_empty() {
             columns.iter().filter(|c| !unique_by.contains(&c.as_str())).cloned().collect()
@@ -1275,7 +1407,7 @@ impl QueryBuilder {
 
     pub(crate) async fn insert_get_key(&self, data: &impl Serialize, pk: &str) -> Result<i64> {
         self.check()?;
-        let cols: Vec<(String, Value)> = Self::object(data)?.into_iter().filter(|(_, v)| !v.is_null()).collect();
+        let cols: Vec<(String, Value)> = self.new_row(data)?.into_iter().filter(|(_, v)| !v.is_null()).collect();
         let (columns, values): (Vec<String>, Vec<Value>) = cols.into_iter().unzip();
         let mut sql = self.new_sql().await?;
         if columns.is_empty() {
@@ -1298,9 +1430,12 @@ impl QueryBuilder {
     }
 
     /// Update matching rows with the given fields. Returns affected rows.
+    /// Joins, `order_by`, `limit` and `offset` choose the rows, as in a select
+    /// (MySQL: `order_by` and `limit` only).
     pub async fn update(&self, data: &impl Serialize) -> Result<u64> {
         self.check()?;
-        let cols = Self::object(data)?;
+        let mut cols = Self::object(data)?;
+        cols.retain(|(k, _)| !self.fixed.iter().any(|(f, _)| f == k));
         if cols.is_empty() {
             return Ok(0);
         }
@@ -1315,7 +1450,7 @@ impl QueryBuilder {
             sql.push(&format!("{} = ", d.quote_ident(&k)));
             sql.bind_for(&table, &k, v);
         }
-        self.render_wheres(&mut sql);
+        self.render_write_target(&mut sql)?;
         Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }
 
@@ -1336,17 +1471,19 @@ impl QueryBuilder {
         let mut sql = self.new_sql().await?;
         sql.push(&format!("UPDATE {} SET {c} = {c} {sign} ", d.quote_ident(&self.table)));
         sql.bind(by);
-        self.render_wheres(&mut sql);
+        self.render_write_target(&mut sql)?;
         Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }
 
-    /// Delete matching rows. Returns affected rows.
+    /// Delete matching rows. Returns affected rows. Joins, `order_by`, `limit`
+    /// and `offset` choose the rows, as in a select (MySQL: `order_by` and
+    /// `limit` only).
     pub async fn delete(&self) -> Result<u64> {
         self.check()?;
         let d = self.d();
         let mut sql = self.new_sql().await?;
         sql.push(&format!("DELETE FROM {}", d.quote_ident(&self.table)));
-        self.render_wheres(&mut sql);
+        self.render_write_target(&mut sql)?;
         Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }
 }
