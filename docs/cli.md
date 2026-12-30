@@ -93,8 +93,8 @@ chy upgrade       # in each app: use the matching chyabrung version
 Each app pins its own chyabrung version in `Cargo.toml` (`"0.3"` means any
 0.3.x), so installing a new `chy` never changes your apps by itself. `chy dev`
 tells you when an app is behind the CLI. `chy upgrade` changes the
-version and the lockfile; new features, such as `.openapi(...)`,
-stay opt-in.
+version and the lockfile, not your code. See [Upgrading](upgrading.md) for the steps and
+for what changed in each version.
 
 `chy dev` stops the app it started whenever it ends: Ctrl-C, closing the
 terminal or the IDE, or a crash. If the port is still taken, it says which

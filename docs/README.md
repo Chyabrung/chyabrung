@@ -1,6 +1,6 @@
 # Chyabrung documentation
 
-**Start here:** [Getting started](getting-started.md), a tutorial from `chy new` to `chy deploy`.
+**Start here:** [Getting started](getting-started.md), a tutorial from `chy new` to `chy deploy`. Already have an app? See [Upgrading](upgrading.md).
 
 **Features:** [Feature list](features.md), Cargo features and the crate map.
 

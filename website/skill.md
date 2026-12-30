@@ -115,6 +115,7 @@ with `#[derive(Deserialize, Validate)]` as an argument is validated first. Retur
 | Limits on requests | https://chyabrung.com/docs/rate-limiting.md |
 | Tests | https://chyabrung.com/docs/testing.md |
 | Going live | https://chyabrung.com/docs/deployment.md |
+| Moving an app to a newer version | https://chyabrung.com/docs/upgrading.md |
 
 ## Rules
 
