@@ -1,4 +1,4 @@
-# Sidebar of the documentation website (`cargo run -p website`).
+# Sidebar of the documentation website (`website/`).
 # Each page is a file in this folder without the `.md` extension.
 
 [[section]]

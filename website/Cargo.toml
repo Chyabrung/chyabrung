@@ -1,9 +1,9 @@
 [package]
 name = "website"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 publish = false
-description = "The Chyabrung documentation website: renders docs/*.md with a sidebar, table of contents and highlighted code"
+description = "The Chyabrung website: the home page and the documentation"
 
 [dependencies]
 chyabrung.workspace = true

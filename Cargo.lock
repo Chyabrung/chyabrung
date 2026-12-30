@@ -4203,7 +4203,7 @@ dependencies = [
 
 [[package]]
 name = "website"
-version = "0.1.0"
+version = "0.2.9"
 dependencies = [
  "chyabrung",
  "pulldown-cmark",

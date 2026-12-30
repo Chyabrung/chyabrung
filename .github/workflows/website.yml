@@ -23,9 +23,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p website
-      - run: cargo run -p website -- --export dist/site
+      - run: cargo run --manifest-path ../Cargo.toml -p chyabrung-cli -- build --static
+        working-directory: website
+        env:
+          APP_URL: https://chyabrung.com
       - name: Upload
         env:
           SSH_KEY: ${{ secrets.WEBSITE_SSH_KEY }}
@@ -39,6 +44,10 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           rsync -az --delete --exclude .well-known --exclude .htaccess \
             -e "ssh -p $PORT -i ~/.ssh/website -o IdentitiesOnly=yes" \
-            dist/site/ "$USERNAME@$HOST:domains/chyabrung.com/public_html/"
+            website/dist/site/ "$USERNAME@$HOST:domains/chyabrung.com/public_html/"
       - name: Check the live site
-        run: curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://chyabrung.com/docs/getting-started/ | grep -q "Getting started"
+        run: |
+          get() { curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors "https://chyabrung.com$1"; }
+          get / | grep "Build with rhythm" > /dev/null
+          get /docs/getting-started/ | grep "Getting started" > /dev/null
+          get /_chy/rust/scripts_bg.wasm > /dev/null
