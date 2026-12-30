@@ -324,20 +324,29 @@ button.menu { display: none; margin-left: -8px; }
 
 /* ---- tables -------------------------------------------------------------- */
 
-.doc .table { overflow-x: auto; margin: 1.8em 0; border: 1px solid var(--line); border-radius: 12px; }
-.doc table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.6; }
+.doc .table { overflow-x: auto; margin: 1.6em 0 2em; }
+.doc table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.6; }
 .doc th {
-  text-align: left;
-  font-weight: 500;
-  color: var(--heading);
-  background: var(--bg-soft);
+  padding: 0 24px 10px 0;
   border-bottom: 1px solid var(--line);
-  padding: 10px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
   white-space: nowrap;
 }
-.doc td { padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.doc td { padding: 13px 24px 13px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.doc td:first-child { color: var(--heading); }
+.doc :is(th, td):last-child { padding-right: 0; }
 .doc tr:last-child td { border-bottom: 0; }
-.doc td code { white-space: nowrap; }
+.doc td code { padding: 0; background: none; white-space: nowrap; }
+.doc td a:not(.anchor) { text-decoration: none; }
+.doc td a code { color: inherit; }
+.doc td a:not(.anchor):hover { text-decoration: underline; }
+
+/* A table without headings is a list of things and what they are. */
+.doc table:has(th:empty) thead { display: none; }
+.doc table:has(th:empty) td:first-child { width: 200px; font-weight: 500; }
 
 /* ---- code blocks ------------------------------------------------------------ */
 
@@ -360,7 +369,7 @@ button.menu { display: none; margin-left: -8px; }
   display: block;
   min-width: max-content;
   color: var(--code-text);
-  font: 13.5px/1.75 var(--mono);
+  font: 300 13px/1.75 var(--mono);
   counter-reset: line;
 }
 .code .line { display: block; padding: 0 64px 0 24px; }
@@ -499,18 +508,19 @@ button.menu { display: none; margin-left: -8px; }
 .hero h1 {
   margin: 0;
   color: var(--heading);
-  font-size: clamp(2.5rem, 5vw, 3.75rem);
+  font-size: clamp(2.1rem, 4vw, 3rem);
   font-weight: 400;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
 }
-.lead { max-width: 30em; margin: 20px 0 28px; font-size: 1.1rem; line-height: 1.65; }
+.lead { max-width: 30em; margin: 16px 0 26px; font-size: 1rem; line-height: 1.7; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 0 0 32px; }
 .start {
   display: inline-flex;
   align-items: center;
-  min-height: 46px;
-  padding: 0 22px;
+  min-height: 42px;
+  padding: 0 20px;
+  font-size: 15px;
   border-radius: 10px;
   background: var(--heading);
   color: var(--bg);
@@ -572,13 +582,14 @@ button.menu { display: none; margin-left: -8px; }
   max-width: 16em;
   margin: 0 0 48px;
   color: var(--heading);
-  font-size: clamp(1.75rem, 3.4vw, 2.4rem);
+  font-size: clamp(1.5rem, 2.8vw, 1.9rem);
   font-weight: 400;
   line-height: 1.2;
   letter-spacing: -0.025em;
 }
-.tour h3 { margin: 0 0 8px; color: var(--heading); font-size: 1.25rem; font-weight: 500; }
-.tour p { margin: 0 0 12px; }
+.tour h3 { margin: 0 0 6px; color: var(--heading); font-size: 1.1rem; font-weight: 500; }
+.tour p { margin: 0 0 10px; font-size: 15px; line-height: 1.7; }
+.actions a { font-size: 15px; }
 .step {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -652,6 +663,8 @@ button.menu { display: none; margin-left: -8px; }
   .doc h1 { font-size: 2.1rem; }
   .doc h2 { font-size: 1.5rem; }
   .doc .anchor::before { display: none; }
+  .doc table:has(th:empty) td { display: block; padding: 0 0 12px; }
+  .doc table:has(th:empty) td:first-child { width: auto; padding: 12px 0 2px; border: 0; }
   .doc .code { margin-left: -22px; margin-right: -22px; border-radius: 0; border-left: 0; border-right: 0; }
 }
 
