@@ -192,8 +192,10 @@
   function likeness(a, b, keyA, keyB) {
     if (a.nodeName !== b.nodeName) return 0;
     if (!isElement(a)) return keyA === keyB ? 0.5 : a.nodeType === Node.TEXT_NODE ? 0.4 : 0;
-    if (a.id !== b.id) return 0;
-    if (a.id) return 4;
+    // `form.id` is the field with that name, if the form has one.
+    const [idA, idB] = [a, b].map((el) => el.getAttribute("id") || "");
+    if (idA !== idB) return 0;
+    if (idA) return 4;
     if (keyA === keyB) return 3;
     return a.className === b.className ? 1.2 : 1;
   }

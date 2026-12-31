@@ -13,6 +13,17 @@ use crate::navigation::{BROWSER_JS, BROWSER_JS_PATH};
 use crate::{AppService, Body, Error, Result};
 use std::path::{Path, PathBuf};
 
+/// A part of a path as the name of a file: servers look for `café`, not for
+/// `caf%C3%A9`. One that would leave the folder stays as it is.
+fn file_name(part: &str) -> String {
+    let name = percent_encoding::percent_decode_str(part).decode_utf8_lossy().into_owned();
+    if name.contains(['/', '\\', ':', '\0']) || name == ".." {
+        part.to_string()
+    } else {
+        name
+    }
+}
+
 /// Output file for a route path: `/` → `index.html`, `/about` → `about/index.html`.
 pub fn output_path(out_dir: &Path, route: &str) -> PathBuf {
     let trimmed = route.trim_matches('/');
@@ -21,7 +32,7 @@ pub fn output_path(out_dir: &Path, route: &str) -> PathBuf {
     } else {
         let mut p = out_dir.to_path_buf();
         for seg in trimmed.split('/') {
-            p.push(seg);
+            p.push(file_name(seg));
         }
         p.join("index.html")
     }
@@ -42,7 +53,7 @@ pub async fn export(service: &AppService, paths: &[String], out_dir: impl AsRef<
         let res = service.call(req).await;
         let status = res.status();
         let kind = res.headers().get(http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
-        let file = if kind.starts_with("text/html") { output_path(out_dir, path) } else { out_dir.join(path.trim_matches('/')) };
+        let file = if kind.starts_with("text/html") { output_path(out_dir, path) } else { path.trim_matches('/').split('/').fold(out_dir.to_path_buf(), |dir, part| dir.join(file_name(part))) };
         let body = res.into_body().to_bytes().await.map_err(|e| Error::internal(format!("Rendering {path} failed: {e}")))?;
         if !status.is_success() {
             return Err(Error::internal(format!("SSG: {path} returned {status}")));
@@ -98,5 +109,7 @@ mod tests {
         let o = Path::new("out");
         assert_eq!(output_path(o, "/"), Path::new("out/index.html"));
         assert_eq!(output_path(o, "/blog/hello"), Path::new("out").join("blog").join("hello").join("index.html"));
+        assert_eq!(output_path(o, "/caf%C3%A9"), Path::new("out").join("café").join("index.html"));
+        assert_eq!(output_path(o, "/%2e%2e/a%2Fb"), Path::new("out").join("%2e%2e").join("a%2Fb").join("index.html"));
     }
 }

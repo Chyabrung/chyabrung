@@ -51,16 +51,27 @@ async function page(event) {
   }
 }
 
-async function asset(request) {
+const versioned = (request) => /^\?v=[^&]*$/.test(new URL(request.url).search);
+
+// A changed file gets a new `?v=`: its older copies are not needed again.
+async function keep(request, res) {
+  const cache = await caches.open(CACHE);
+  await cache.put(request, res);
+  if (!versioned(request)) return;
+  for (const old of await cache.keys(request, { ignoreSearch: true })) {
+    if (old.url !== request.url && versioned(old)) await cache.delete(old);
+  }
+}
+
+async function asset(event) {
+  const { request } = event;
   try {
     const res = await fetch(request);
-    if (res.ok) {
-      const copy = res.clone();
-      caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
-    }
+    if (res.ok) event.waitUntil(keep(request, res.clone()).catch(() => {}));
     return res;
   } catch (e) {
-    const saved = await caches.match(request);
+    // A saved page may still ask for the version before.
+    const saved = (await caches.match(request)) || (versioned(request) && (await caches.match(request, { ignoreSearch: true })));
     if (saved) return saved;
     throw e;
   }
@@ -70,5 +81,5 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
   if (request.mode === "navigate") event.respondWith(page(event));
-  else if (["style", "script", "font"].includes(request.destination)) event.respondWith(asset(request));
+  else if (["style", "script", "font"].includes(request.destination)) event.respondWith(asset(event));
 });

@@ -142,6 +142,11 @@ pub fn plural(s: &str) -> String {
     }
 }
 
+/// Now, in UTC, as the names of migrations and releases have it: `20261230164500`.
+pub fn timestamp() -> String {
+    jiff::Timestamp::now().strftime("%Y%m%d%H%M%S").to_string()
+}
+
 /// Generate a random `base64:` key.
 pub fn new_key() -> String {
     let mut b = [0u8; 32];
@@ -177,14 +182,69 @@ pub fn key_generate(show: bool) -> CliResult {
         println!("{key}");
         return Ok(());
     }
+    if is_production() && chyabrung_core::config::env_value("APP_KEY").is_some() {
+        return Err("this is production, and APP_KEY is already set. A new key logs everybody out and makes encrypted data unreadable. \
+                    If you want that, remove APP_KEY from .env first"
+            .into());
+    }
     set_env_var(Path::new(".env"), "APP_KEY", &key)?;
     ok("APP_KEY written to .env");
+    Ok(())
+}
+
+/// Whether the settings of this folder are those of production. Without
+/// `APP_ENV` they are not: `chy` runs on the computer of a developer.
+pub fn is_production() -> bool {
+    use chyabrung_core::config::{env_value, load_dotenv, Environment};
+    load_dotenv();
+    env_value("APP_ENV").or_else(|| env_value("CHY_ENV")).is_some_and(|v| matches!(Environment::parse(&v), Environment::Production))
+}
+
+/// Words that cannot be a name in Rust, not even as `r#self`.
+const NEVER_NAMES: &[&str] = &["self", "super", "crate", "_"];
+const KEYWORDS: &[&str] = &[
+    "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "do", "dyn", "else", "enum", "extern", "false", "final", "fn",
+    "for", "gen", "if", "impl", "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref", "return", "static",
+    "struct", "trait", "true", "try", "type", "typeof", "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
+];
+
+pub fn is_keyword(name: &str) -> bool {
+    KEYWORDS.contains(&name) || NEVER_NAMES.contains(&name)
+}
+
+/// The name as Rust code: `r#type` for a field called `type`.
+pub fn rust_name(name: &str) -> String {
+    if KEYWORDS.contains(&name) {
+        format!("r#{name}")
+    } else {
+        name.to_string()
+    }
+}
+
+/// Check a name that becomes a file and a module: `file` is it in snake case.
+pub fn check_name(name: &str, file: &str) -> CliResult {
+    if !file.starts_with(|c: char| c.is_ascii_alphabetic()) || !file.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(format!("`{name}` is not a name for it: start with a letter, and use only letters, digits, `-` and `_`"));
+    }
+    if is_keyword(file) {
+        return Err(format!("`{name}` is a word of the Rust language; choose another name"));
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_become_modules() {
+        for good in ["Post", "blog-post", "User2"] {
+            check_name(good, &snake(good)).unwrap();
+        }
+        for bad in ["", "1st", "../x", "blog/Post", "a.b", "Type", "self"] {
+            assert!(check_name(bad, &snake(bad)).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn names() {

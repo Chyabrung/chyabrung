@@ -63,6 +63,10 @@ async fn values(store: CacheStore) {
     store.put("b", "x", 60.seconds()).await.unwrap();
     assert_eq!(store.pull::<String>("b").await.unwrap(), Some("x".into()));
     assert!(store.missing("b").await.unwrap());
+    store.put("once", 1, 60.seconds()).await.unwrap();
+    let pull = || store.pull::<i32>("once");
+    let (a, b, c) = tokio::join!(pull(), pull(), pull());
+    assert_eq!([a, b, c].into_iter().filter(|v| v.as_ref().unwrap().is_some()).count(), 1);
 
     store.put_many([("m1", 1), ("m2", 2)], 60.seconds()).await.unwrap();
     assert_eq!(store.many::<i32, _>(["m1", "nope", "m2"]).await.unwrap(), vec![Some(1), None, Some(2)]);
@@ -214,6 +218,24 @@ async fn memory_store() {
 async fn file_store() {
     let dir = tempfile::tempdir().unwrap();
     conformance(CacheStore::file(dir.path())).await;
+}
+
+#[tokio::test]
+async fn half_a_file_does_not_take_a_key_forever() {
+    fn files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let paths = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+        paths.flat_map(|p| if p.is_dir() { files(&p) } else { vec![p] }).collect()
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let store = CacheStore::file(dir.path());
+    assert!(store.add("x", &1, 60.seconds()).await.unwrap());
+    let path = files(dir.path()).pop().unwrap();
+    std::fs::write(&path, "").unwrap();
+    assert!(!store.add("x", &2, 60.seconds()).await.unwrap(), "another app may be writing it");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+    assert!(store.add("x", &2, 60.seconds()).await.unwrap());
+    assert_eq!(store.get::<i32>("x").await.unwrap(), Some(2));
 }
 
 #[tokio::test]

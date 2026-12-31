@@ -5,13 +5,13 @@ use crate::disk::Disk;
 use crate::driver::{file_path, ByteStream, FileOptions, NotFound};
 use crate::signing::Grant;
 use chyabrung_core::duration::Lifetime;
+use chyabrung_core::extract::unreadable_body;
 use chyabrung_core::reexports::http::{header, HeaderValue, Method, StatusCode};
 use chyabrung_core::{App, Body, Error, IntoResponse, Request, RequestExt, Response, Result};
 use futures_util::StreamExt;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// A file on its way to the browser, made by `storage::download` (saved) or
 /// `storage::response` (shown). Return it from a handler; a missing file
@@ -171,27 +171,28 @@ async fn serve(name: &str, public: bool, max_upload: u64, req: Request) -> Resul
                 return Err(Error::forbidden(format!("The upload must have the header `Content-Type: {expected}`")));
             }
         }
-        let too_large = || Error::new(StatusCode::PAYLOAD_TOO_LARGE, format!("The file is larger than {max_upload} bytes"));
+        let too_large = move || Error::new(StatusCode::PAYLOAD_TOO_LARGE, format!("The file is larger than {max_upload} bytes"));
         if req.header("content-length").and_then(|v| v.parse::<u64>().ok()).is_some_and(|n| n > max_upload) {
             return Err(too_large());
         }
         // The length may be missing, so count what arrives too.
-        let exceeded = Arc::new(AtomicBool::new(false));
-        let (mut left, over) = (max_upload, exceeded.clone());
+        // `refused` keeps what the client did wrong: it is not a failure of the disk.
+        let refused = Arc::new(Mutex::new(None));
+        let (mut left, reason) = (max_upload, refused.clone());
         let body = req.into_body().into_data_stream().map(move |r| {
-            let chunk = r.map_err(|e| std::io::Error::other(e.to_string()))?;
-            match left.checked_sub(chunk.len() as u64) {
-                Some(rest) => left = rest,
-                None => {
-                    over.store(true, Ordering::Relaxed);
-                    return Err(std::io::Error::other("the upload is too large"));
-                }
-            }
-            Ok(chunk)
+            let checked = r.map_err(|e| unreadable_body(&e)).and_then(|chunk| {
+                left = left.checked_sub(chunk.len() as u64).ok_or_else(too_large)?;
+                Ok(chunk)
+            });
+            checked.map_err(|e| {
+                let stopped = std::io::Error::other(e.message().to_string());
+                *reason.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+                stopped
+            })
         });
         let saved = disk.driver.write_stream(&path, ByteStream::new(body), options.content_type.as_deref().unwrap_or("")).await;
-        if exceeded.load(Ordering::Relaxed) {
-            return Err(too_large());
+        if let Some(e) = refused.lock().unwrap_or_else(|p| p.into_inner()).take() {
+            return Err(e);
         }
         saved?;
         return Ok(StatusCode::OK.into_response());

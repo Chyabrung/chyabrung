@@ -119,10 +119,13 @@ const FEATURES: &[(&str, &[&str])] = &[
     ("storage", &["storage", "Storage", "StorageApp", "StoreUpload"]),
     ("http-client", &["client"]),
     ("tenancy", &["tenancy", "Tenant", "tenant_guard"]),
+    ("graphql", &["graphql", "GraphQL"]),
+    ("services", &["service", "Service", "Messages"]),
+    ("grpc", &["Grpc"]),
 ];
 
 /// Features that settings choose, with the word to look for in them.
-const DRIVERS: &[(&str, &str)] = &[("sqlite", "sqlite"), ("postgres", "postgres"), ("mysql", "mysql"), ("redis", "redis")];
+const DRIVERS: &[(&str, &str)] = &[("sqlite", "sqlite"), ("postgres", "postgres"), ("mysql", "mysql"), ("redis", "redis"), ("nats", "nats"), ("mqtt", "mqtt"), ("rabbitmq", "amqp"), ("kafka", "kafka")];
 
 /// The settings files and the views in one text.
 fn settings_text() -> String {

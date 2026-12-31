@@ -47,3 +47,32 @@ async fn server_errors_hide_their_message_and_details() {
     own_page.get("/broken").send().await.assert_header("x-reported", "yes");
     own_page.get("/expired").html().send().await.assert_see("Coupon expired").assert_see("2024-05-01");
 }
+
+#[cfg(feature = "graphql")]
+struct Query;
+
+#[cfg(feature = "graphql")]
+#[graphql::object]
+impl Query {
+    async fn broken(&self) -> Result<i64> {
+        Err(Error::internal("secret message").with_details(json!({ "file": "secret detail" })))
+    }
+}
+
+#[cfg(feature = "graphql")]
+#[tokio::test]
+async fn graphql_hides_its_schema_and_server_errors() {
+    std::env::set_var("APP_ENV", "production");
+    let client = TestClient::new(App::bare().routes(|route| {
+        route.graphql("/graphql", GraphQL::new(Query));
+        route.graphql("/public", GraphQL::new(Query).public());
+    }));
+    let ask = |path: &str, query: &str| client.post(path).json(&json!({ "query": query })).send();
+    let broken = ask("/graphql", "{ broken }").await.assert_dont_see("secret");
+    broken.assert_json_path("errors.0.extensions.code", "internal_error").assert_see("Internal Server Error");
+    ask("/graphql", "{ __schema { queryType { name } } }").await.assert_dont_see("Query\"");
+    ask("/graphql", "{ broke }").await.assert_dont_see("broken");
+    client.get("/graphql").send().await.assert_status(405);
+    ask("/public", "{ __schema { queryType { name } } }").await.assert_json_path("data.__schema.queryType.name", "Query");
+    client.get("/public").send().await.assert_ok();
+}

@@ -11,11 +11,22 @@ use crate::query::QueryBuilder;
 use crate::value::Value;
 use chyabrung_core::{Error, Result};
 use serde::de::DeserializeOwned;
+#[allow(unused_imports)]
+use sqlx::types::time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
 use std::collections::HashMap;
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
+
+type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Hides the type of a driver's future. They are nested so deep that the async
+/// code of an app could otherwise reach the compiler's limit.
+fn boxed<'a, T>(future: impl Future<Output = T> + Send + 'a) -> Boxed<'a, T> {
+    Box::pin(future)
+}
 
 tokio::task_local! {
     static SCOPED_DB: Db;
@@ -231,13 +242,78 @@ fn json_text<T: serde::Serialize>(v: T) -> Value {
 }
 
 #[allow(dead_code)]
-fn rfc3339(v: chrono::DateTime<chrono::Utc>) -> Value {
-    Value::Text(v.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))
+fn rfc3339(v: OffsetDateTime) -> Value {
+    let utc = v.to_offset(sqlx::types::time::UtcOffset::UTC);
+    Value::Text(format!("{}T{}Z", date_text(utc.date()), time_text(utc.time())))
 }
 
 #[allow(dead_code)]
-fn naive_dt(v: chrono::NaiveDateTime) -> Value {
-    Value::Text(v.format("%Y-%m-%dT%H:%M:%S%.f").to_string())
+fn date_text(d: Date) -> String {
+    format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
+}
+
+/// `08:30:00`, with 3, 6 or 9 decimals when there are any.
+#[allow(dead_code)]
+fn time_text(t: Time) -> String {
+    let whole = format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second());
+    match t.nanosecond() {
+        0 => whole,
+        n if n % 1_000_000 == 0 => format!("{whole}.{:03}", n / 1_000_000),
+        n if n % 1_000 == 0 => format!("{whole}.{:06}", n / 1_000),
+        n => format!("{whole}.{n:09}"),
+    }
+}
+
+#[allow(dead_code)]
+fn naive_dt(v: PrimitiveDateTime) -> Value {
+    Value::Text(format!("{}T{}", date_text(v.date()), time_text(v.time())))
+}
+
+/// A PostgreSQL `NUMERIC` as text, with every digit it has.
+#[cfg(feature = "postgres")]
+fn numeric_text(row: &sqlx::postgres::PgRow, i: usize) -> Option<String> {
+    use sqlx::Row as _;
+    let raw = row.try_get_raw(i).ok()?;
+    if raw.format() == sqlx::postgres::PgValueFormat::Text {
+        return raw.as_str().ok().map(str::to_owned);
+    }
+    numeric_digits(raw.as_bytes().ok()?)
+}
+
+/// Count of digits, weight of the first, sign and decimals, then the digits in base 10000.
+#[cfg(feature = "postgres")]
+fn numeric_digits(raw: &[u8]) -> Option<String> {
+    let mut parts = raw.as_chunks::<2>().0.iter().map(|b| u16::from_be_bytes(*b));
+    let (_, weight, sign, decimals) = (parts.next()?, parts.next()? as i16, parts.next()?, parts.next()?);
+    let mut out = match sign {
+        0 => String::new(),
+        0x4000 => "-".to_string(),
+        0xC000 => return Some("NaN".into()),
+        0xD000 => return Some("Infinity".into()),
+        0xF000 => return Some("-Infinity".into()),
+        _ => return None,
+    };
+    let digits: Vec<u16> = parts.collect();
+    let digit = |at: i32| usize::try_from(at).ok().and_then(|at| digits.get(at)).copied().unwrap_or(0);
+    let weight = i32::from(weight);
+    out.push_str(&digit(if weight < 0 { -1 } else { 0 }).to_string());
+    (1..=weight).for_each(|at| out.push_str(&format!("{:04}", digit(at))));
+    if decimals > 0 {
+        let groups = i32::from(decimals.div_ceil(4));
+        let all: String = (1..=groups).map(|n| format!("{:04}", digit(weight + n))).collect();
+        out.push('.');
+        out.push_str(&all[..usize::from(decimals)]);
+    }
+    Some(out)
+}
+
+/// A MySQL `TIME` that is not a time of the day: `-01:30:00` or `100:00:00`.
+#[cfg(feature = "mysql")]
+fn long_time(v: sqlx::mysql::types::MySqlTime) -> Value {
+    let text = v.to_string();
+    let (sign, text) = text.strip_prefix('-').map_or(("", text.as_str()), |rest| ("-", rest));
+    let zero = if text.find(':') == Some(1) { "0" } else { "" };
+    Value::Text(format!("{sign}{zero}{text}"))
 }
 
 fn is_null<R: sqlx::Row>(row: &R, i: usize) -> bool
@@ -289,7 +365,7 @@ impl NativeRow for sqlx::sqlite::SqliteRow {
 #[cfg(feature = "postgres")]
 impl NativeRow for sqlx::postgres::PgRow {
     fn convert(&self) -> Row {
-        use sqlx::types::{chrono as ch, Decimal, Uuid};
+        use sqlx::types::Uuid;
         use sqlx::{Column, Row as _, TypeInfo};
         let mut out = Vec::with_capacity(self.columns().len());
         for (i, col) in self.columns().iter().enumerate() {
@@ -306,15 +382,15 @@ impl NativeRow for sqlx::postgres::PgRow {
                 "OID" => try_decode!(self, i, sqlx::postgres::types::Oid => |v: sqlx::postgres::types::Oid| Value::Int(v.0.into())),
                 "FLOAT4" | "REAL" => try_decode!(self, i, f32 => |v: f32| Value::Float(v.into())),
                 "FLOAT8" | "DOUBLE PRECISION" => try_decode!(self, i, f64 => Value::Float),
-                "NUMERIC" => try_decode!(self, i, Decimal => |v: Decimal| Value::Text(v.to_string())),
+                "NUMERIC" => numeric_text(self, i).map(Value::Text),
                 "BOOL" | "BOOLEAN" => try_decode!(self, i, bool => Value::Bool),
                 "BYTEA" => try_decode!(self, i, Vec<u8> => Value::Bytes),
                 "UUID" => try_decode!(self, i, Uuid => |v: Uuid| Value::Text(v.to_string())),
                 "JSON" | "JSONB" => try_decode!(self, i, serde_json::Value => |v: serde_json::Value| Value::Text(v.to_string())),
-                "TIMESTAMPTZ" => try_decode!(self, i, ch::DateTime<ch::Utc> => rfc3339),
-                "TIMESTAMP" => try_decode!(self, i, ch::NaiveDateTime => naive_dt),
-                "DATE" => try_decode!(self, i, ch::NaiveDate => |v: ch::NaiveDate| Value::Text(v.to_string())),
-                "TIME" => try_decode!(self, i, ch::NaiveTime => |v: ch::NaiveTime| Value::Text(v.to_string())),
+                "TIMESTAMPTZ" => try_decode!(self, i, OffsetDateTime => rfc3339),
+                "TIMESTAMP" => try_decode!(self, i, PrimitiveDateTime => naive_dt),
+                "DATE" => try_decode!(self, i, Date => |v: Date| Value::Text(date_text(v))),
+                "TIME" => try_decode!(self, i, Time => |v: Time| Value::Text(time_text(v))),
                 "TEXT[]" | "VARCHAR[]" | "BPCHAR[]" | "NAME[]" => try_decode!(self, i, Vec<String> => json_text),
                 "INT2[]" => try_decode!(self, i, Vec<i16> => json_text),
                 "INT4[]" => try_decode!(self, i, Vec<i32> => json_text),
@@ -322,6 +398,9 @@ impl NativeRow for sqlx::postgres::PgRow {
                 "FLOAT4[]" => try_decode!(self, i, Vec<f32> => json_text),
                 "FLOAT8[]" => try_decode!(self, i, Vec<f64> => json_text),
                 "BOOL[]" => try_decode!(self, i, Vec<bool> => json_text),
+                _ if matches!(col.type_info().kind(), sqlx::postgres::PgTypeKind::Enum(_)) => {
+                    self.try_get_unchecked::<String, _>(i).ok().map(Value::Text)
+                }
                 "UUID[]" => try_decode!(self, i, Vec<Uuid> => |v: Vec<Uuid>| json_text(v.iter().map(Uuid::to_string).collect::<Vec<_>>())),
                 "JSONB[]" | "JSON[]" => try_decode!(self, i, Vec<serde_json::Value> => json_text),
                 _ => None,
@@ -337,7 +416,6 @@ impl NativeRow for sqlx::postgres::PgRow {
 #[cfg(feature = "mysql")]
 impl NativeRow for sqlx::mysql::MySqlRow {
     fn convert(&self) -> Row {
-        use sqlx::types::{chrono as ch, Decimal};
         use sqlx::{Column, Row as _, TypeInfo};
         let mut out = Vec::with_capacity(self.columns().len());
         for (i, col) in self.columns().iter().enumerate() {
@@ -359,12 +437,12 @@ impl NativeRow for sqlx::mysql::MySqlRow {
                 "BIGINT UNSIGNED" => try_decode!(self, i, u64 => |v: u64| i64::try_from(v).map(Value::Int).unwrap_or(Value::Text(v.to_string()))),
                 "FLOAT" => try_decode!(self, i, f32 => |v: f32| Value::Float(v.into())),
                 "DOUBLE" => try_decode!(self, i, f64 => Value::Float),
-                "DECIMAL" => try_decode!(self, i, Decimal => |v: Decimal| Value::Text(v.to_string())),
+                "DECIMAL" => self.try_get_unchecked::<String, _>(i).ok().map(Value::Text),
                 "JSON" => try_decode!(self, i, serde_json::Value => |v: serde_json::Value| Value::Text(v.to_string())),
-                "DATETIME" => try_decode!(self, i, ch::NaiveDateTime => naive_dt),
-                "TIMESTAMP" => try_decode!(self, i, ch::DateTime<ch::Utc> => rfc3339),
-                "DATE" => try_decode!(self, i, ch::NaiveDate => |v: ch::NaiveDate| Value::Text(v.to_string())),
-                "TIME" => try_decode!(self, i, ch::NaiveTime => |v: ch::NaiveTime| Value::Text(v.to_string())),
+                "DATETIME" => try_decode!(self, i, PrimitiveDateTime => naive_dt),
+                "TIMESTAMP" => try_decode!(self, i, OffsetDateTime => rfc3339),
+                "DATE" => try_decode!(self, i, Date => |v: Date| Value::Text(date_text(v))),
+                "TIME" => try_decode!(self, i, Time => |v: Time| Value::Text(time_text(v)), sqlx::mysql::types::MySqlTime => long_time),
                 "YEAR" => try_decode!(self, i, u16 => |v: u16| Value::Int(v.into())),
                 "BLOB" | "TINYBLOB" | "MEDIUMBLOB" | "LONGBLOB" | "BINARY" | "VARBINARY" | "BIT" => {
                     try_decode!(self, i, Vec<u8> => Value::Bytes)
@@ -396,7 +474,19 @@ fn log_query(log: bool, sql: &str, binds: &[Value], rows: usize, started: Instan
 }
 
 impl Executor {
-    pub(crate) async fn execute(&self, sql: &str, binds: &[Value], log: bool) -> Result<ExecResult> {
+    pub(crate) fn execute<'a>(&'a self, sql: &'a str, binds: &'a [Value], log: bool) -> Boxed<'a, Result<ExecResult>> {
+        boxed(self.run_execute(sql, binds, log))
+    }
+
+    pub(crate) fn fetch<'a>(&'a self, sql: &'a str, binds: &'a [Value], log: bool) -> Boxed<'a, Result<Vec<Row>>> {
+        boxed(self.run_fetch(sql, binds, log))
+    }
+
+    pub(crate) fn execute_script<'a>(&'a self, sql: &'a str) -> Boxed<'a, Result<()>> {
+        boxed(self.run_script(sql))
+    }
+
+    async fn run_execute(&self, sql: &str, binds: &[Value], log: bool) -> Result<ExecResult> {
         let started = Instant::now();
         let r = on_executor!(self, e => {
             bind_all!(sqlx::query::<Driver>(sqlx::AssertSqlSafe(sql.to_owned())), binds).execute(e).await.map(NativeResult::into_exec).map_err(db_err)
@@ -405,7 +495,7 @@ impl Executor {
         r
     }
 
-    pub(crate) async fn fetch(&self, sql: &str, binds: &[Value], log: bool) -> Result<Vec<Row>> {
+    async fn run_fetch(&self, sql: &str, binds: &[Value], log: bool) -> Result<Vec<Row>> {
         let started = Instant::now();
         let r = on_executor!(self, e => {
             bind_all!(sqlx::query::<Driver>(sqlx::AssertSqlSafe(sql.to_owned())), binds)
@@ -418,7 +508,7 @@ impl Executor {
         r
     }
 
-    pub(crate) async fn execute_script(&self, sql: &str) -> Result<()> {
+    async fn run_script(&self, sql: &str) -> Result<()> {
         on_executor!(self, e => {
             sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_owned())).execute(e).await.map(|_| ()).map_err(db_err)
         })
@@ -556,15 +646,15 @@ impl Db {
         let exec = match dialect {
             #[cfg(feature = "sqlite")]
             Dialect::Sqlite => Executor::Sqlite(
-                pool_options!(sqlx::sqlite::SqlitePoolOptions, &opts, memory).connect(&target).await.map_err(fail)?,
+                boxed(pool_options!(sqlx::sqlite::SqlitePoolOptions, &opts, memory).connect(&target)).await.map_err(fail)?,
             ),
             #[cfg(feature = "postgres")]
             Dialect::Postgres => Executor::Pg(
-                pool_options!(sqlx::postgres::PgPoolOptions, &opts, memory).connect(&target).await.map_err(fail)?,
+                boxed(pool_options!(sqlx::postgres::PgPoolOptions, &opts, memory).connect(&target)).await.map_err(fail)?,
             ),
             #[cfg(feature = "mysql")]
             Dialect::MySql => Executor::MySql(
-                pool_options!(sqlx::mysql::MySqlPoolOptions, &opts, memory).connect(&target).await.map_err(fail)?,
+                boxed(pool_options!(sqlx::mysql::MySqlPoolOptions, &opts, memory).connect(&target)).await.map_err(fail)?,
             ),
             #[allow(unreachable_patterns)]
             other => {
@@ -679,6 +769,14 @@ impl Db {
     /// # }
     /// ```
     pub async fn scope<F: Future>(&self, fut: F) -> F::Output {
+        // A WebSocket opened in here keeps using this database.
+        static CARRIED: std::sync::Once = std::sync::Once::new();
+        CARRIED.call_once(|| {
+            chyabrung_core::task::carry(|| {
+                let db = scoped_db()?;
+                Some(Box::new(move |fut| Box::pin(SCOPED_DB.scope(db, fut))))
+            })
+        });
         SCOPED_DB.scope(self.clone(), fut).await
     }
 
@@ -828,11 +926,11 @@ impl Db {
     pub async fn begin(&self) -> Result<Tx> {
         let exec = match &self.exec {
             #[cfg(feature = "sqlite")]
-            Executor::Sqlite(p) => Executor::SqliteTx(Arc::new(Mutex::new(Some(p.begin().await.map_err(db_err)?)))),
+            Executor::Sqlite(p) => Executor::SqliteTx(Arc::new(Mutex::new(Some(boxed(p.begin()).await.map_err(db_err)?)))),
             #[cfg(feature = "postgres")]
-            Executor::Pg(p) => Executor::PgTx(Arc::new(Mutex::new(Some(p.begin().await.map_err(db_err)?)))),
+            Executor::Pg(p) => Executor::PgTx(Arc::new(Mutex::new(Some(boxed(p.begin()).await.map_err(db_err)?)))),
             #[cfg(feature = "mysql")]
-            Executor::MySql(p) => Executor::MySqlTx(Arc::new(Mutex::new(Some(p.begin().await.map_err(db_err)?)))),
+            Executor::MySql(p) => Executor::MySqlTx(Arc::new(Mutex::new(Some(boxed(p.begin()).await.map_err(db_err)?)))),
             Executor::Disconnected(why) => return Err(not_connected(why)),
             #[allow(unreachable_patterns)]
             _ => return Err(Error::internal("Nested transactions are not supported")),
@@ -873,6 +971,24 @@ impl Db {
         }
     }
 
+    /// Run `f` so that all of its writes count or none: in a transaction, or
+    /// in the one that is already open.
+    pub(crate) async fn atomically<T, F, Fut>(&self, f: F) -> Result<T>
+    where
+        F: FnOnce(Db) -> Fut,
+        Fut: Future<Output = Result<T>>,
+    {
+        match &self.exec {
+            #[cfg(feature = "sqlite")]
+            Executor::SqliteTx(_) => f(self.clone()).await,
+            #[cfg(feature = "postgres")]
+            Executor::PgTx(_) => f(self.clone()).await,
+            #[cfg(feature = "mysql")]
+            Executor::MySqlTx(_) => f(self.clone()).await,
+            _ => self.transaction(f).await,
+        }
+    }
+
     /// Close the pool.
     pub async fn close(&self) {
         match &self.exec {
@@ -909,11 +1025,11 @@ macro_rules! finish_tx {
     ($self:expr, $method:ident) => {
         match &$self.db.exec {
             #[cfg(feature = "sqlite")]
-            Executor::SqliteTx(t) => t.lock().await.take().ok_or_else(tx_done)?.$method().await.map_err(db_err),
+            Executor::SqliteTx(t) => boxed(t.lock().await.take().ok_or_else(tx_done)?.$method()).await.map_err(db_err),
             #[cfg(feature = "postgres")]
-            Executor::PgTx(t) => t.lock().await.take().ok_or_else(tx_done)?.$method().await.map_err(db_err),
+            Executor::PgTx(t) => boxed(t.lock().await.take().ok_or_else(tx_done)?.$method()).await.map_err(db_err),
             #[cfg(feature = "mysql")]
-            Executor::MySqlTx(t) => t.lock().await.take().ok_or_else(tx_done)?.$method().await.map_err(db_err),
+            Executor::MySqlTx(t) => boxed(t.lock().await.take().ok_or_else(tx_done)?.$method()).await.map_err(db_err),
             _ => Err(Error::internal("Not a transaction")),
         }
     };
@@ -937,7 +1053,12 @@ impl Tx {
 }
 
 pub(crate) fn row_err<T>(e: crate::de::RowError) -> Error {
-    Error::internal(format!("Failed to map database row to `{}`: {e}", std::any::type_name::<T>()))
+    let hint = if e.to_string().contains("missing field `") {
+        ". Select that column too; if JSON leaves it out, write `#[serde(skip_serializing, default)]` on the field"
+    } else {
+        ""
+    };
+    Error::internal(format!("Failed to map database row to `{}`: {e}{hint}", std::any::type_name::<T>()))
 }
 
 fn redact(url: &str) -> String {
@@ -950,6 +1071,15 @@ fn redact(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_field_says_what_to_do() {
+        use serde::de::Error as _;
+        let missing = row_err::<String>(crate::de::RowError::missing_field("password")).to_string();
+        assert!(missing.contains("missing field `password`") && missing.contains("skip_serializing, default"), "{missing}");
+        let other = row_err::<String>(crate::de::RowError::custom("invalid number")).to_string();
+        assert!(!other.contains("skip_serializing"), "{other}");
+    }
 
     #[test]
     fn redacts_passwords() {

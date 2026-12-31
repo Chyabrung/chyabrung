@@ -34,7 +34,7 @@ use crate::de::{from_row, Row, RowError};
 use crate::query::QueryBuilder;
 use crate::value::Value;
 use chyabrung_core::{Error, Result};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 
@@ -217,9 +217,10 @@ pub(crate) fn load<'a>(
                 _ => def.local_key,
             };
             let mut keys: Vec<Value> = Vec::new();
+            let mut seen = HashSet::new();
             for r in rows.iter() {
                 if let Some(v) = column(r, parent_key).filter(|v| !v.is_null()) {
-                    if !keys.iter().any(|k| k.key() == v.key()) {
+                    if seen.insert(v.key()) {
                         keys.push(v.clone());
                     }
                 }
@@ -273,6 +274,23 @@ pub(crate) fn load<'a>(
     })
 }
 
+/// Load `paths` for several models at once, with one query per relation.
+#[doc(hidden)]
+pub async fn load_all<M: Model>(db: &Db, models: &mut [M], paths: &[String]) -> Result<()> {
+    let mut rows = Vec::with_capacity(models.len());
+    for model in models.iter() {
+        rows.push(match serde_json::to_value(model)? {
+            serde_json::Value::Object(o) => o.into_iter().map(|(k, v)| (k, Value::from_json(v))).collect(),
+            _ => Vec::new(),
+        });
+    }
+    load(db, M::TABLE, M::MORPH_NAME, M::relations(), &mut rows, paths).await?;
+    for (model, row) in models.iter_mut().zip(rows) {
+        *model = crate::de::from_row(row).map_err(crate::db::row_err::<M>)?;
+    }
+    Ok(())
+}
+
 // ---- relation queries -----------------------------------------------------------
 //
 // `#[model]` turns each relation field into a method returning one of these
@@ -298,16 +316,25 @@ pub(crate) fn describe<M: Model>() -> LoadedModel {
     LoadedModel { name: name.rsplit("::").next().unwrap_or(name), relations: relations.collect() }
 }
 
+/// `column = key`. Without a key nothing is linked: not the rows that have no
+/// key either, which `IS NULL` would find.
+fn linked(s: crate::QueryBuilder, column: &str, key: Value) -> crate::QueryBuilder {
+    match key {
+        Value::Null => s.where_in(column, Vec::<Value>::new()),
+        key => s.where_(column, key),
+    }
+}
+
 /// Rows of `R` whose `foreign_key` equals `key` (has-many / has-one).
 #[doc(hidden)]
 pub fn has<R: Model>(foreign_key: &str, key: Value) -> ModelQuery<R> {
-    R::query().where_always(|s| s.where_(&q(R::TABLE, foreign_key), key.clone())).relation_key(foreign_key, key)
+    R::query().where_always(|s| linked(s, &q(R::TABLE, foreign_key), key.clone())).relation_key(foreign_key, key)
 }
 
 /// The `R` whose `owner_key` equals this model's foreign key value (belongs-to).
 #[doc(hidden)]
 pub fn belongs_to<R: Model>(owner_key: &str, foreign_key_value: Value) -> ModelQuery<R> {
-    R::query().where_always(|s| s.where_(&q(R::TABLE, owner_key), foreign_key_value))
+    R::query().where_always(|s| linked(s, &q(R::TABLE, owner_key), foreign_key_value))
 }
 
 /// Rows of `R` linked to `key` through the `pivot` table (belongs-to-many).

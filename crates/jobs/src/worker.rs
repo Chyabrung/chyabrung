@@ -1,7 +1,7 @@
 //! The [`Job`] trait and the [`Worker`] that runs jobs with retries.
 
 use crate::backend::{Envelope, QueueBackend};
-use crate::{now_ms, Queue};
+use crate::{ms_from_now, now_ms, Queue};
 use chyabrung_core::rate_limit::TooManyAttempts;
 use chyabrung_core::{Error, Result, StateMap};
 use futures_util::future::BoxFuture;
@@ -196,7 +196,7 @@ impl Worker {
                     // Waiting for a rate limit is not a failed attempt.
                     let delay = limited.retry_after();
                     job.attempts = job.attempts.saturating_sub(1);
-                    job.available_at = now_ms() + delay.as_millis() as u64;
+                    job.available_at = ms_from_now(delay);
                     tracing::debug!(job = %job.name, id = %job.id, "job waits {delay:?} for its rate limit");
                     if let Err(e) = backend.release(job).await {
                         tracing::error!("failed to requeue a job: {e}");
@@ -204,7 +204,7 @@ impl Worker {
                 } else if job.attempts < job.max_attempts {
                     job.last_error = Some(e.message().to_string());
                     let delay = (reg.backoff)(job.attempts);
-                    job.available_at = now_ms() + delay.as_millis() as u64;
+                    job.available_at = ms_from_now(delay);
                     tracing::warn!(job = %job.name, id = %job.id, attempt = job.attempts, "job failed, retrying in {:?}: {}", delay, e.message());
                     let id = job.id.clone();
                     if let Err(e) = backend.release(job).await {

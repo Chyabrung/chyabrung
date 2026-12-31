@@ -8,6 +8,7 @@ members = [
     "crates/auth",
     "crates/browser",
     "crates/jobs",
+    "crates/services",
     "crates/mail",
     "crates/storage",
     "crates/testing",
@@ -18,7 +19,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Chyabrung/chyabrung"
@@ -29,16 +30,17 @@ keywords = ["web", "framework", "http", "fullstack", "async"]
 categories = ["web-programming::http-server", "asynchronous"]
 
 [workspace.dependencies]
-chyabrung = { path = "crates/framework", version = "0.3.1" }
-chyabrung-core = { path = "crates/core", version = "0.3.1" }
-chyabrung-macros = { path = "crates/macros", version = "0.3.1" }
-chyabrung-db = { path = "crates/db", version = "0.3.1", default-features = false }
-chyabrung-auth = { path = "crates/auth", version = "0.3.1" }
-chyabrung-browser = { path = "crates/browser", version = "0.3.1" }
-chyabrung-jobs = { path = "crates/jobs", version = "0.3.1" }
-chyabrung-mail = { path = "crates/mail", version = "0.3.1" }
-chyabrung-storage = { path = "crates/storage", version = "0.3.1" }
-chyabrung-testing = { path = "crates/testing", version = "0.3.1" }
+chyabrung = { path = "crates/framework", version = "0.4.0" }
+chyabrung-core = { path = "crates/core", version = "0.4.0" }
+chyabrung-macros = { path = "crates/macros", version = "0.4.0" }
+chyabrung-db = { path = "crates/db", version = "0.4.0", default-features = false }
+chyabrung-auth = { path = "crates/auth", version = "0.4.0" }
+chyabrung-browser = { path = "crates/browser", version = "0.4.0" }
+chyabrung-jobs = { path = "crates/jobs", version = "0.4.0" }
+chyabrung-services = { path = "crates/services", version = "0.4.0" }
+chyabrung-mail = { path = "crates/mail", version = "0.4.0" }
+chyabrung-storage = { path = "crates/storage", version = "0.4.0" }
+chyabrung-testing = { path = "crates/testing", version = "0.4.0" }
 
 tokio = { version = "1", features = ["full"] }
 hyper = { version = "1", features = ["server", "http1", "http2"] }
@@ -69,8 +71,16 @@ imagesize = "0.15"
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 percent-encoding = "2"
 httpdate = "1"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "chrono", "uuid", "json", "rust_decimal"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "time", "uuid", "json"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+async-nats = { version = "0.53", default-features = false, features = ["ring", "nkeys", "nuid"] }
+rumqttc = { package = "rumqttc-v5-next", version = "0.35", default-features = false, features = ["use-rustls-ring"] }
+lapin = { version = "4.13", default-features = false, features = ["default-runtime", "rustls--ring", "rustls-webpki-roots-certs"] }
+krafka = { version = "0.44", default-features = false, features = ["ring"] }
+tonic = { version = "0.14", default-features = false, features = ["transport", "tls-ring", "tls-webpki-roots"] }
+protox = "0.10"
+prost-reflect = { version = "0.16", features = ["serde"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 argon2 = "0.5"
 hmac = "0.12"
 sha2 = "0.10"
@@ -78,7 +88,7 @@ sha1 = "0.10"
 chacha20poly1305 = "0.10"
 qrcodegen = "1.8"
 webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui", "danger-allow-state-serialisation"] }
-p256 = "0.13"
+p256 = "0.14"
 hex = "0.4"
 base64 = "0.22"
 rand = "0.8"
@@ -86,7 +96,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 minijinja = { version = "2", features = ["json", "loader", "loop_controls", "urlencode"] }
-chrono = { version = "0.4", features = ["serde"] }
+async-graphql = { version = "7.2", default-features = false, features = ["dataloader", "tokio-timer", "uuid"] }
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 deunicode = "1"
 clap = { version = "4", features = ["derive"] }

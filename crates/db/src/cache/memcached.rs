@@ -1,7 +1,7 @@
 use super::{not_a_number, CacheDriver};
 use chyabrung_core::{Error, Result};
 use std::io;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufStream};
 use tokio::net::TcpStream;
@@ -9,6 +9,7 @@ use tokio::net::TcpStream;
 type Conn = BufStream<TcpStream>;
 
 const MAX_IDLE: usize = 16;
+const TIMEOUT: Duration = Duration::from_secs(5);
 const THIRTY_DAYS: u64 = 60 * 60 * 24 * 30;
 
 pub(super) struct MemcachedDriver {
@@ -44,7 +45,18 @@ async fn read_line(c: &mut Conn) -> io::Result<String> {
     Ok(line.trim_end_matches(['\r', '\n']).to_string())
 }
 
+/// Whether the server closed the connection, as it does with idle ones and
+/// when it restarts.
+fn is_closed(e: &io::Error) -> bool {
+    use io::ErrorKind::*;
+    matches!(e.kind(), UnexpectedEof | BrokenPipe | ConnectionReset | ConnectionAborted)
+}
+
 async fn exchange(c: &mut Conn, request: &[u8], fetch: bool) -> io::Result<Reply> {
+    tokio::time::timeout(TIMEOUT, talk(c, request, fetch)).await.map_err(|_| io::Error::other("it did not answer in time"))?
+}
+
+async fn talk(c: &mut Conn, request: &[u8], fetch: bool) -> io::Result<Reply> {
     c.write_all(request).await?;
     c.flush().await?;
     let line = read_line(c).await?;
@@ -88,10 +100,7 @@ impl MemcachedDriver {
     }
 
     async fn connect(&self) -> Result<Conn> {
-        if let Some(c) = self.idle.lock().unwrap_or_else(|e| e.into_inner()).pop() {
-            return Ok(c);
-        }
-        let stream = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&self.address))
+        let stream = tokio::time::timeout(TIMEOUT, TcpStream::connect(&self.address))
             .await
             .map_err(|_| self.failed("connecting timed out"))?
             .map_err(|e| self.failed(e))?;
@@ -99,10 +108,26 @@ impl MemcachedDriver {
         Ok(BufStream::new(stream))
     }
 
+    fn idle(&self) -> MutexGuard<'_, Vec<Conn>> {
+        self.idle.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     async fn roundtrip(&self, request: &[u8], fetch: bool) -> Result<Reply> {
-        let mut c = self.connect().await?;
-        let reply = exchange(&mut c, request, fetch).await.map_err(|e| self.failed(e))?;
-        let mut idle = self.idle.lock().unwrap_or_else(|e| e.into_inner());
+        let waiting = self.idle().pop();
+        let used = waiting.is_some();
+        let mut c = match waiting {
+            Some(c) => c,
+            None => self.connect().await?,
+        };
+        let mut reply = exchange(&mut c, request, fetch).await;
+        if used && reply.as_ref().is_err_and(is_closed) {
+            // The others have waited at least as long.
+            self.idle().clear();
+            c = self.connect().await?;
+            reply = exchange(&mut c, request, fetch).await;
+        }
+        let reply = reply.map_err(|e| self.failed(e))?;
+        let mut idle = self.idle();
         if idle.len() < MAX_IDLE {
             idle.push(c);
         }
@@ -199,5 +224,30 @@ impl CacheDriver for MemcachedDriver {
             Some(Item { value: current, cas: Some(cas) }) if current == expected => self.store("cas", &k, &value, ttl, Some(cas)).await,
             _ => Ok(false),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_closed_connection_is_replaced() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        // Answers one request on each connection, then closes it.
+        let server = tokio::spawn(async move {
+            loop {
+                let mut c = BufStream::new(listener.accept().await.unwrap().0);
+                read_line(&mut c).await.unwrap();
+                c.write_all(b"DELETED\r\n").await.unwrap();
+                c.flush().await.unwrap();
+            }
+        });
+        let driver = MemcachedDriver::new(&address, String::new());
+        for _ in 0..3 {
+            assert!(driver.forget("a").await.unwrap());
+        }
+        server.abort();
     }
 }

@@ -350,6 +350,29 @@ mod docs_api {
     }
 }
 
+#[derive(serde::Serialize, chyabrung::openapi::ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum Problem {
+    HTTPError,
+    NotFound,
+    V2Only,
+}
+
+#[test]
+fn documented_names_are_the_sent_ones() {
+    use chyabrung::openapi::{Components, ToSchema};
+    let mut c = Components::default();
+    Problem::schema(&mut c);
+    let sent = [Problem::HTTPError, Problem::NotFound, Problem::V2Only].map(|p| serde_json::to_value(p).unwrap());
+    assert_eq!(c.schemas()["Problem"]["enum"], serde_json::json!(sent));
+}
+
+#[tokio::test]
+#[should_panic(expected = "is not a valid path")]
+async fn a_test_of_a_mistyped_path_fails() {
+    TestClient::new(docs_api::app()).get("/plain/two words").send().await;
+}
+
 #[tokio::test]
 async fn openapi_spec_and_docs_page() {
     let c = TestClient::new(docs_api::app());
@@ -366,6 +389,8 @@ async fn openapi_spec_and_docs_page() {
     assert_eq!(index["parameters"][0]["in"], "query");
     assert_eq!(index["parameters"][0]["required"], false);
     assert!(index["responses"]["422"].is_object());
+    let invalid = &spec["components"]["schemas"]["ValidationError"]["properties"]["error"]["properties"];
+    assert_eq!(invalid["details"]["properties"]["fields"]["additionalProperties"]["type"], "array");
     assert_eq!(index["responses"]["200"]["content"]["application/json"]["schema"]["items"]["$ref"], "#/components/schemas/Article");
 
     let store = &spec["paths"]["/articles"]["post"];

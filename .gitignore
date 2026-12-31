@@ -9,7 +9,6 @@
 **/dist/
 **/storage/public/
 **/public/app.css
-.claude
 **/storage/cache/
 node_modules/
 /browser-tests/test-results/

@@ -40,6 +40,7 @@ pub fn model(name: &str, fields: Option<&str>, with_migration: bool) -> CliResul
     if n.ty.is_empty() {
         return Err("give the model a name, e.g. `chy make:model Comment`".into());
     }
+    crate::util::check_name(name, &n.file)?;
     let fields = match fields {
         Some(spec) => crate::resource::parse_fields(Some(spec))?,
         None => Vec::new(),
@@ -48,7 +49,7 @@ pub fn model(name: &str, fields: Option<&str>, with_migration: bool) -> CliResul
     crate::resource::register_module(Path::new("src/models"), &n.file, Some(&n.ty))?;
     declare_mod("models")?;
     if with_migration {
-        let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
+        let ts = crate::util::timestamp();
         let base = format!("{ts}_create_{}_table", n.table);
         write_new(&PathBuf::from(format!("migrations/{base}.rs")), &crate::resource::migration_rs(&n, &fields))?;
         crate::resource::rebuild_migrations();
@@ -176,6 +177,7 @@ pub fn mail(name: &str) -> CliResult {
     if ty.is_empty() {
         return Err("give the email a name, e.g. `chy make:mail OrderShipped`".into());
     }
+    crate::util::check_name(name, &file)?;
     let view = PathBuf::from(format!("templates/mail/{file}.html"));
     if view.exists() {
         return Err(format!("{} already exists; nothing was created", view.display()));
@@ -200,6 +202,7 @@ pub fn mail(name: &str) -> CliResult {
 /// `chy make:controller PostController`
 pub fn controller(name: &str) -> CliResult {
     let base = snake(name).trim_end_matches("_controller").to_string();
+    crate::util::check_name(name, &base)?;
     let file = format!("{base}_controller");
     let ty = format!("{}Controller", pascal(&base));
     let table = plural(&base);
@@ -247,7 +250,8 @@ impl {ty} {{
 
 /// `chy make:migration create_posts_table` → returns the base name.
 pub fn migration(name: &str) -> CliResult<String> {
-    let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
+    crate::util::check_name(name, &snake(name))?;
+    let ts = crate::util::timestamp();
     let base = format!("{ts}_{}", snake(name));
     write_new(&PathBuf::from(format!("migrations/{base}.rs")), &migration_rs(name))?;
     crate::resource::rebuild_migrations();
@@ -313,6 +317,7 @@ pub fn down(schema: &mut Schema) {{
 /// `chy make:middleware EnsureAdmin`
 pub fn middleware(name: &str) -> CliResult {
     let file = snake(name);
+    crate::util::check_name(name, &file)?;
     let src = format!(
         r#"use chyabrung::prelude::*;
 
@@ -335,14 +340,15 @@ pub fn service(name: &str) -> CliResult {
     if base.is_empty() || base == "service" {
         return Err("give the service a name, e.g. `chy make:service Payment`".into());
     }
+    crate::util::check_name(name, &base)?;
     let file = format!("{base}_service");
     let dir = Path::new("src/services");
     write_new(&dir.join(format!("{file}.rs")), &service_source(&ty))?;
     crate::resource::register_module(dir, &file, Some(&ty))?;
     declare_mod("services")?;
+    crate::module::register_state(&format!("services::{ty}::new()"))?;
     println!();
-    println!("  register it: add `.state(services::{ty}::new())` to your `App::new()`");
-    println!("  use it:      take `State({base}): State<{ty}>` in a handler");
+    println!("  use it: take `State({base}): State<{ty}>` in a handler");
     Ok(())
 }
 
@@ -369,6 +375,7 @@ impl {ty} {{
 /// `chy make:job SendWelcomeEmail`
 pub fn job(name: &str) -> CliResult {
     let file = snake(name);
+    crate::util::check_name(name, &file)?;
     let ty = pascal(name);
     let src = format!(
         r#"use chyabrung::prelude::*;
@@ -453,6 +460,7 @@ pub fn live(name: &str) -> CliResult {
     if ty.is_empty() || !ty.starts_with(|c: char| c.is_ascii_alphabetic()) {
         return Err("give the live page a name, e.g. `chy make:live TodoList`".into());
     }
+    crate::util::check_name(name, &file)?;
     let manifest = std::fs::read_to_string("Cargo.toml")
         .map_err(|_| "no Cargo.toml here: run `chy make:live` inside a Chyabrung app")?;
     let page = PathBuf::from(format!("views/live/{file}.chy.rs"));
@@ -520,6 +528,9 @@ pub fn view(name: &str) -> CliResult {
 /// `chy make:seeder users`
 pub fn seeder(name: &str) -> CliResult {
     let n = snake(name);
+    if n.is_empty() || !n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err("give the seeder a name with letters, digits and `_`, e.g. `chy make:seeder users`".into());
+    }
     write_new(
         &PathBuf::from(format!("database/seeds/{n}.sql")),
         &format!("-- Seed data for {n}\n-- INSERT INTO {n} (name) VALUES ('example');\n"),
@@ -602,7 +613,7 @@ pub fn search(table: &str, columns: &str) -> CliResult {
     let table = snake(table);
     let cols: Vec<&str> = columns.split(',').map(str::trim).filter(|c| !c.is_empty()).collect();
     let src = search_migration_rs(&table, &cols)?;
-    let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
+    let ts = crate::util::timestamp();
     write_new(&PathBuf::from(format!("migrations/{ts}_add_search_to_{table}.rs")), &src)?;
     crate::resource::rebuild_migrations();
     println!("  next: add `searchable = \"{}\"` to the model's #[model(...)] and run `chy db:migrate`", cols.join(", "));

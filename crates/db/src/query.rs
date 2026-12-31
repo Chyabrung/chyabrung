@@ -78,6 +78,10 @@ pub struct Sql {
 /// Postgres types that never need a cast for the values we bind.
 const NATIVE_PG: &[&str] = &["int2", "int4", "int8", "float4", "float8", "bool", "text", "varchar", "bpchar", "name", "bytea"];
 
+/// A list with more values than this is sent as one value: a statement can
+/// only bind so many (see [`Dialect::max_binds`]).
+const LONG_LIST: usize = 1000;
+
 /// Convert a JSON array (as text) into a Postgres array literal.
 fn pg_array_literal(json: &str) -> Option<String> {
     let items: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
@@ -131,6 +135,39 @@ impl Sql {
                 }
             }
             _ => self.bind(v),
+        }
+    }
+    /// The values inside `IN (...)`.
+    fn bind_list(&mut self, table: &str, column: &str, values: &[Value]) {
+        let ints = values.iter().all(|v| matches!(v, Value::Int(_)));
+        let texts = values.iter().all(|v| matches!(v, Value::Text(_)));
+        if values.len() > LONG_LIST && (ints || texts) {
+            let json = || Value::Text(serde_json::to_string(values).unwrap_or_default());
+            match self.dialect {
+                Dialect::Sqlite => {
+                    self.push("SELECT value FROM json_each(");
+                    self.bind(json());
+                    self.push(")");
+                }
+                Dialect::Postgres => {
+                    let udt = self.pg_type(table, column).filter(|t| texts && !NATIVE_PG.contains(&t.as_str()));
+                    let udt = udt.unwrap_or_else(|| if ints { "int8" } else { "text" }.into());
+                    self.push(&format!("SELECT value::\"{}\" FROM jsonb_array_elements_text(", udt.replace('"', "")));
+                    self.bind(json());
+                    self.push("::jsonb) AS list(value)");
+                }
+                Dialect::MySql => {
+                    let all: Vec<String> = values.iter().map(|v| self.dialect.literal(v)).collect();
+                    self.push(&all.join(", "));
+                }
+            }
+            return;
+        }
+        for (i, v) in values.iter().enumerate() {
+            if i > 0 {
+                self.push(", ");
+            }
+            self.bind_for(table, column, v.clone());
         }
     }
     fn pg_type(&self, table: &str, column: &str) -> Option<String> {
@@ -885,12 +922,7 @@ impl QueryBuilder {
                     }
                     sql.push(&d.quote_ident(column));
                     sql.push(if *not { " NOT IN (" } else { " IN (" });
-                    for (j, v) in values.iter().enumerate() {
-                        if j > 0 {
-                            sql.push(", ");
-                        }
-                        sql.bind_for(&table, column, v.clone());
-                    }
+                    sql.bind_list(&table, column, values);
                     sql.push(")");
                 }
                 Clause::Null { column, not, .. } => {
@@ -1138,10 +1170,20 @@ impl QueryBuilder {
         Ok(!self.exists().await?)
     }
 
-    /// `SUM(column)`.
-    pub async fn sum(&self, column: &str) -> Result<f64> {
+    /// `SUM(column)`, 0 without rows. Read whole numbers as `i64`, and money
+    /// in a `DECIMAL` column as `String`: an `f64` rounds large totals.
+    ///
+    /// ```no_run
+    /// # use chyabrung_db::Db;
+    /// # async fn run(db: Db) -> chyabrung_core::Result<()> {
+    /// let cents: i64 = db.table("orders").sum("cents").await?;
+    /// let total: String = db.table("orders").sum("total").await?;
+    /// # Ok(()) }
+    /// ```
+    pub async fn sum<T: DeserializeOwned>(&self, column: &str) -> Result<T> {
         let c = self.d().quote_ident(column);
-        self.aggregate::<f64>(&format!("SUM({c})")).await.map(|v| v.unwrap_or(0.0))
+        let sum = self.aggregate(&format!("COALESCE(SUM({c}), 0)")).await?;
+        sum.ok_or_else(|| Error::internal(format!("The sum of `{column}` in `{}` could not be read", self.table)))
     }
 
     /// `AVG(column)`.
@@ -1203,8 +1245,20 @@ impl QueryBuilder {
         Ok(Page { data, total, per_page, current_page: page, last_page: last_page.max(1) })
     }
 
+    /// The query's own limit and offset.
+    pub(crate) fn window(&self) -> (Option<u64>, u64) {
+        (self.limit, self.offset.unwrap_or(0))
+    }
+
+    pub(crate) fn with_window(mut self, limit: u64, offset: u64) -> Self {
+        self.limit = Some(limit);
+        self.offset = (offset > 0).then_some(offset);
+        self
+    }
+
     /// Process results in chunks of `size` rows (by `LIMIT`/`OFFSET`; give the
-    /// query a stable `order_by`). Stops at the first error.
+    /// query a stable `order_by`). A `limit` and `offset` of the query choose
+    /// the rows, as in a select. Stops at the first error.
     ///
     /// ```no_run
     /// # use chyabrung_db::Db;
@@ -1222,10 +1276,14 @@ impl QueryBuilder {
         Fut: Future<Output = Result<()>>,
     {
         let size = size.max(1);
-        let mut offset = 0;
+        let (most, mut offset) = self.window();
         let mut total = 0;
         loop {
-            let rows: Vec<T> = self.clone().limit(size).offset(offset).get().await?;
+            let size = most.map_or(size, |most| size.min(most - total));
+            if size == 0 {
+                break;
+            }
+            let rows: Vec<T> = self.clone().with_window(size, offset).get().await?;
             let n = rows.len() as u64;
             if n == 0 {
                 break;
@@ -1315,9 +1373,31 @@ impl QueryBuilder {
             return Ok(0);
         }
         let (columns, values) = self.objects(rows)?;
-        let mut sql = self.new_sql().await?;
-        self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &values);
-        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
+        self.insert_values("INSERT INTO", &columns, &values, "").await
+    }
+
+    /// Insert in as many statements as the database needs for so many values.
+    /// All rows are inserted, or none.
+    async fn insert_values(&self, verb: &str, columns: &[String], rows: &[Vec<Value>], end: &str) -> Result<u64> {
+        let mut statements = Vec::new();
+        for rows in rows.chunks((self.d().max_binds() / columns.len().max(1)).max(1)) {
+            let mut sql = self.new_sql().await?;
+            self.insert_values_sql(&mut sql, verb, columns, rows);
+            sql.push(end);
+            statements.push(sql);
+        }
+        if let [sql] = &statements[..] {
+            return Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected);
+        }
+        self.db
+            .atomically(|db| async move {
+                let mut affected = 0;
+                for sql in &statements {
+                    affected += db.exec.execute(&sql.text, &sql.binds, db.log).await?.rows_affected;
+                }
+                Ok(affected)
+            })
+            .await
     }
 
     /// Insert rows, silently skipping ones that violate a unique constraint.
@@ -1327,15 +1407,10 @@ impl QueryBuilder {
             return Ok(0);
         }
         let (columns, values) = self.objects(rows)?;
-        let mut sql = self.new_sql().await?;
         match self.d() {
-            Dialect::MySql => self.insert_values_sql(&mut sql, "INSERT IGNORE INTO", &columns, &values),
-            _ => {
-                self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &values);
-                sql.push(" ON CONFLICT DO NOTHING");
-            }
+            Dialect::MySql => self.insert_values("INSERT IGNORE INTO", &columns, &values, "").await,
+            _ => self.insert_values("INSERT INTO", &columns, &values, " ON CONFLICT DO NOTHING").await,
         }
-        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }
 
     /// Insert rows or update them when `unique_by` already exists.
@@ -1373,9 +1448,7 @@ impl QueryBuilder {
         } else {
             update.iter().map(|s| s.to_string()).collect()
         };
-        let mut sql = self.new_sql().await?;
-        self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &values);
-        match d {
+        let end = match d {
             Dialect::MySql => {
                 let sets: Vec<String> = if update.is_empty() {
                     let c = d.quote_ident(unique_by[0]);
@@ -1383,20 +1456,20 @@ impl QueryBuilder {
                 } else {
                     update.iter().map(|c| format!("{0} = VALUES({0})", d.quote_ident(c))).collect()
                 };
-                sql.push(&format!(" ON DUPLICATE KEY UPDATE {}", sets.join(", ")));
+                format!(" ON DUPLICATE KEY UPDATE {}", sets.join(", "))
             }
             _ => {
                 let target: Vec<String> = unique_by.iter().map(|c| d.quote_ident(c)).collect();
                 if update.is_empty() {
-                    sql.push(&format!(" ON CONFLICT ({}) DO NOTHING", target.join(", ")));
+                    format!(" ON CONFLICT ({}) DO NOTHING", target.join(", "))
                 } else {
                     let sets: Vec<String> =
                         update.iter().map(|c| format!("{0} = excluded.{0}", d.quote_ident(c))).collect();
-                    sql.push(&format!(" ON CONFLICT ({}) DO UPDATE SET {}", target.join(", "), sets.join(", ")));
+                    format!(" ON CONFLICT ({}) DO UPDATE SET {}", target.join(", "), sets.join(", "))
                 }
             }
-        }
-        Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
+        };
+        self.insert_values("INSERT INTO", &columns, &values, &end).await
     }
 
     /// Insert a row and return the new `id`. Fields that are `null` are skipped

@@ -50,7 +50,7 @@ const NEPALI_UNITS: &Units =
 fn spell(n: u128, units: &Units, small: fn(usize) -> String) -> String {
     let Some(&(size, name)) = units.iter().find(|(size, _)| n >= *size) else { return small(n as usize) };
     let mut out = format!("{} {name}", spell(n / size, units, small));
-    if n % size > 0 {
+    if !n.is_multiple_of(size) {
         out = format!("{out} {}", spell(n % size, units, small));
     }
     out
@@ -268,15 +268,64 @@ macro_rules! decimal {
     ($($t:ty),*) => {$(
         impl Num for $t {
             fn text(&self, decimals: Option<usize>) -> String {
+                let text = self.to_string();
                 match decimals {
-                    Some(n) => format!("{self:.n$}"),
-                    None => self.to_string(),
+                    Some(n) => round(&text, n).unwrap_or(text),
+                    None => text,
                 }
             }
         }
     )*};
 }
 decimal!(f32, f64);
+
+/// Rounds `2.675` to `2.68` the way people do, half away from zero, on the
+/// digits as written. `format!("{:.2}")` gives `2.67`, because the closest
+/// `f64` is a little less. Nothing if `text` is not a plain number.
+fn round(text: &str, decimals: usize) -> Option<String> {
+    let p = Parts::read(text)?;
+    let kept = p.fraction.get(..decimals).unwrap_or(&p.fraction);
+    let up = p.fraction.as_bytes().get(decimals).is_some_and(|d| *d >= b'5');
+    let mut digits = format!("{}{kept:0<decimals$}", p.whole).into_bytes();
+    if up {
+        match digits.iter().rposition(|d| *d != b'9') {
+            Some(i) => {
+                digits[i] += 1;
+                digits[i + 1..].fill(b'0');
+            }
+            None => {
+                digits.fill(b'0');
+                digits.insert(0, b'1');
+            }
+        }
+    }
+    let digits: String = digits.into_iter().map(char::from).collect();
+    let (whole, fraction) = digits.split_at(digits.len() - decimals);
+    let point = if decimals > 0 { "." } else { "" };
+    Some(format!("{}{whole}{point}{fraction}", p.minus()))
+}
+
+/// A decimal number as text, such as a `DECIMAL` column: every digit counts,
+/// also those an `f64` has no room for.
+pub(crate) struct DecimalText(String);
+
+impl DecimalText {
+    /// Reads `-1250.50`. Nothing for other text.
+    pub(crate) fn read(text: &str) -> Option<Self> {
+        let p = Parts::read(text)?;
+        let whole = p.whole.trim_start_matches('0');
+        let whole = if whole.is_empty() { "0" } else { whole };
+        let fraction = p.fraction.trim_end_matches('0');
+        let point = if fraction.is_empty() { "" } else { "." };
+        Some(Self(format!("{}{whole}{point}{fraction}", p.minus())))
+    }
+}
+
+impl Num for DecimalText {
+    fn text(&self, decimals: Option<usize>) -> String {
+        decimals.and_then(|n| round(&self.0, n)).unwrap_or_else(|| self.0.clone())
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -335,5 +384,38 @@ mod tests {
         assert_eq!(125000.75.rupees_in_words(), "one lakh twenty-five thousand rupees and seventy-five paisa only");
         assert_eq!(125000.75.rupees_in_nepali_words(), "एक लाख पच्चीस हजार रुपैयाँ पचहत्तर पैसा मात्र");
         assert_eq!(19.999.rupees_in_words(), "twenty rupees only");
+    }
+
+    #[test]
+    fn money_rounds_half_up() {
+        for (n, usd, jpy) in [
+            (1.005, "$1.01", "¥1"),
+            (2.675, "$2.68", "¥3"),
+            (0.125, "$0.13", "¥0"),
+            (0.5, "$0.50", "¥1"),
+            (2.5, "$2.50", "¥3"),
+            (1.004999, "$1.00", "¥1"),
+            (999.995, "$1,000.00", "¥1,000"),
+            (-1.005, "-$1.01", "-¥1"),
+            (-0.004, "$0.00", "¥0"),
+            (1e21, "$1,000,000,000,000,000,000,000.00", "¥1,000,000,000,000,000,000,000"),
+        ] {
+            assert_eq!((n.money("USD").as_str(), n.money("JPY").as_str()), (usd, jpy), "{n}");
+        }
+        assert_eq!(1.005_f32.money("USD"), "$1.01");
+        assert_eq!(f64::NAN.money("USD"), "$NaN");
+    }
+
+    #[test]
+    fn decimal_text_keeps_every_digit() {
+        let read = |s| DecimalText::read(s).unwrap();
+        assert_eq!(read("12345678901234567890.125").money("USD"), "$12,345,678,901,234,567,890.13");
+        assert_eq!(read("9007199254740993.10").comma(), "9,007,199,254,740,993.1");
+        assert_eq!(read("10.00").in_words(), "ten");
+        assert_eq!(read("-0.00").money("USD"), "$0.00");
+        assert_eq!(read("007.50").comma(), "7.5");
+        for bad in ["", "-", "1e3", "x", "1.2.3", ".5"] {
+            assert!(DecimalText::read(bad).is_none(), "{bad}");
+        }
     }
 }

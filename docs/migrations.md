@@ -80,6 +80,10 @@ pub fn down(schema: &mut Schema) {
 }
 ```
 
+A new column that is not `.nullable()` needs a `.default(..)` when the table already has
+rows. SQLite asks for one even on an empty table: without it, the column allows `NULL`
+there, and Chyabrung warns about it.
+
 Other operations: `schema.rename("old", "new")`, `schema.drop("table")`,
 `schema.raw("CREATE VIEW ...")` for SQL the builder doesn't cover.
 

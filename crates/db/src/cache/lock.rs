@@ -162,7 +162,10 @@ impl Lock {
         let mut guard = ReleaseOnDrop { lock: self, armed: true };
         let out = work().await;
         guard.armed = false;
-        self.release().await?;
+        // The work is done: its result counts, and the lock ends by itself.
+        if let Err(e) = self.release().await {
+            tracing::warn!("the lock `{}` could not be released: {}", self.name, e.message());
+        }
         out
     }
 }

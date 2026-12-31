@@ -84,7 +84,7 @@ impl Ctx {
         if let Some(new) = env::gitignore_with(&ignore, file) {
             std::fs::write(".gitignore", new).map_err(|e| format!("cannot write .gitignore: {e}"))?;
         }
-        std::fs::write(file, &content).map_err(|e| format!("cannot write {file}: {e}"))?;
+        shell::create_private(Path::new(file), &content)?;
         ok(&format!("created {file} with a new APP_KEY. Keep a copy: it is not in git"));
         Ok(content)
     }
@@ -197,7 +197,7 @@ pub fn tools() -> CliResult<&'static [&'static str]> {
 /// `chy deploy`
 pub fn run(target: Option<Target>, dry_run: bool) -> CliResult {
     let (mut ctx, target) = Ctx::new(target, dry_run)?;
-    let release = chrono::Utc::now().format("%Y%m%d%H%M%S").to_string();
+    let release = crate::util::timestamp();
     step(&format!("deploying {} to {} as release {release}{}", ctx.app, target.name(), if dry_run { " (dry run: nothing is changed)" } else { "" }));
     match target {
         Target::Docker => docker::deploy(&mut ctx, &release),
@@ -235,7 +235,7 @@ pub fn releases(target: Option<Target>) -> CliResult {
         println!("nothing is deployed to {} yet", target.name());
     }
     for r in &all {
-        let at = chrono::NaiveDateTime::parse_from_str(r, "%Y%m%d%H%M%S").map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default();
+        let at = jiff::civil::DateTime::strptime("%Y%m%d%H%M%S", r).map(|t| t.strftime("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default();
         println!("{r}  {at}{}", if Some(r) == live.as_ref() { "  \x1b[32mlive\x1b[0m" } else { "" });
     }
     Ok(())

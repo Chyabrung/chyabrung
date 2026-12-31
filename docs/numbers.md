@@ -50,7 +50,7 @@ number::plain_digits("९८-४१००");        // "98-4100"
 ```
 
 `money` takes any currency code. `NPR`, `INR`, `USD`, `EUR`, `GBP` and `JPY` have their
-sign, others their code: `AED 1,250.00`.
+sign, others their code: `AED 1,250.00`. Amounts round half up: `2.675` is `$2.68`.
 
 For bills and cheques in rupees:
 
@@ -84,6 +84,8 @@ The methods are filters with the same names:
 {{ visitors|comma }}                                  1,250,000
 {{ visitors|lakh_comma|nepali_digits }}               १२,५०,०००
 ```
+
+A `DECIMAL` column given to a view as text keeps all its digits, however large it is.
 
 For dates, add `nepali=true`, `words=true` or both:
 

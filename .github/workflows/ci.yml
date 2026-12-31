@@ -55,11 +55,13 @@ jobs:
       CHY_TEST_POSTGRES_URL: postgres://chy:chy@localhost:5432/chyabrung_test
       CHY_TEST_MYSQL_URL: mysql://root:chy@127.0.0.1:3306/chyabrung_test
       REDIS_URL: redis://127.0.0.1:6379
+      CHY_TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p chyabrung --features full --test orm --test search -- --nocapture
+      - run: cargo test -p chyabrung --features full --test orm --test search --test testing -- --nocapture
+      - run: cargo test -p chyabrung-services --all-features
 
   wasm:
     name: Browser (wasm32) build

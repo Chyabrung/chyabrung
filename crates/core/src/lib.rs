@@ -25,6 +25,8 @@ pub mod duration;
 pub mod error;
 pub mod extract;
 pub mod form;
+#[cfg(feature = "graphql")]
+pub mod graphql;
 pub mod handler;
 pub mod health;
 pub mod logging;

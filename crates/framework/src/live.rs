@@ -58,6 +58,13 @@ pub fn listen(name: &str) -> Sse {
     live::listen(name)
 }
 
+/// Gives `()` each time something is sent to `name`, from now on. For your
+/// own streams, such as GraphQL subscriptions.
+pub fn changes(name: &str) -> crate::futures_util::stream::BoxStream<'static, ()> {
+    connect();
+    live::changes(name)
+}
+
 /// Everybody listening to `name` fetches the element again from their page.
 pub fn refresh(name: &str) {
     connect();

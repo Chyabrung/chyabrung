@@ -7,11 +7,15 @@ pages = ["overview", "features", "contributing"]
 
 [[section]]
 title = "Getting Started"
-pages = ["getting-started", "upgrading", "configuration", "cli", "deployment", "performance"]
+pages = ["getting-started", "upgrading", "support", "configuration", "cli", "deployment", "performance"]
+
+[[section]]
+title = "Chyabrung Architecture"
+pages = ["architecture", "architecture-choosing", "architecture-folders", "architecture-modules", "architecture-patterns", "architecture-lifecycle", "architecture-state", "architecture-frontend", "architecture-extending"]
 
 [[section]]
 title = "The Basics"
-pages = ["routing", "middleware", "extractors", "validation", "error-handling", "localization", "openapi", "realtime"]
+pages = ["routing", "middleware", "extractors", "validation", "error-handling", "localization", "openapi", "graphql", "realtime"]
 
 [[section]]
 title = "Frontend"
@@ -31,11 +35,15 @@ pages = ["models", "relationships", "collections", "casts", "resources", "serial
 
 [[section]]
 title = "Digging Deeper"
-pages = ["rate-limiting", "scheduling", "jobs", "concurrency", "mail", "http-client", "storage", "images", "time", "bs-date", "numbers", "strings", "tenancy"]
+pages = ["rate-limiting", "idempotency", "scheduling", "jobs", "concurrency", "mail", "http-client", "storage", "images", "time", "bs-date", "numbers", "strings", "tenancy"]
+
+[[section]]
+title = "Microservices"
+pages = ["services", "services-redis", "services-mqtt", "services-nats", "services-rabbitmq", "services-kafka", "services-grpc", "services-transports", "services-errors", "services-validation", "services-middleware"]
 
 [[section]]
 title = "Testing"
-pages = ["testing", "benchmarks"]
+pages = ["testing", "testing-requests", "testing-database", "testing-fakes", "testing-live", "testing-snapshots", "testing-browser", "testing-sockets", "testing-load", "benchmarks"]
 
 [[section]]
 title = "AI Agents"

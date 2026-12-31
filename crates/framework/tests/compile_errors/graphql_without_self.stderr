@@ -1,0 +1,5 @@
+error: `mine` needs `&self` first: `async fn mine(&self, ...)`
+ --> tests/compile_errors/graphql_without_self.rs:7:14
+  |
+7 |     async fn mine(session: Session) -> Result<bool> {
+  |              ^^^^

@@ -1,0 +1,12 @@
+200 OK
+
+{
+  "id": "[hidden]",
+  "title": "Milk",
+  "tags": [
+    {
+      "id": "[hidden]",
+      "name": "a"
+    }
+  ]
+}

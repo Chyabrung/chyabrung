@@ -483,7 +483,7 @@ mod tests {
                     1,
                     "{slug}: active link"
                 );
-                assert!(html.contains(&format!("edit/main/docs/{slug}.md")));
+                assert!(!html.contains("Edit this page") && !html.contains("View as Markdown"), "{slug}");
             }
             for link in html.split("href=\"/docs/").skip(1) {
                 let link = link.split(['"', '#', '?']).next().unwrap();

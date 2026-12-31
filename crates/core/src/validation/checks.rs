@@ -188,9 +188,12 @@ pub fn compare_numbers(a: &impl Number, b: &impl Number, ok: fn(f64, f64) -> boo
 /// `value` is `step` some whole number of times.
 pub fn multiple_of(value: &impl Number, step: f64) -> bool {
     value.measure().is_none_or(|n| {
+        if n.fract() == 0.0 && step.fract() == 0.0 {
+            return n % step == 0.0;
+        }
         let times = n / step;
         // 0.3 / 0.1 is 2.9999999999999996.
-        (times - times.round()).abs() <= 1e-9 * times.abs().max(1.0)
+        (times - times.round()).abs() <= 4.0 * f64::EPSILON * times.abs().max(1.0)
     })
 }
 

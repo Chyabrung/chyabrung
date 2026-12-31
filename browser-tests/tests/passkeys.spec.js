@@ -38,9 +38,8 @@ test("adds a passkey, logs in with it and removes it", async ({ page, room, brow
   await page.click("text=Log in with a passkey");
   await expect(page.locator("#chy-toasts")).toContainText("No passkey was used");
   await finger(true);
-  const home = page.waitForRequest((r) => new URL(r.url()).pathname === "/");
   await page.click("text=Log in with a passkey");
-  await home;
+  await page.waitForURL((url) => url.pathname === "/");
   await page.goto("/settings/passkeys");
   await expect(page.locator("li")).toContainText("Last used");
 

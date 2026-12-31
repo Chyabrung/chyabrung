@@ -244,6 +244,11 @@ struct SerdeAttrs {
     flatten: bool,
 }
 
+/// Whether serde leaves the field out of the JSON (a password hash).
+pub fn hidden_in_json(attrs: &[Attribute]) -> bool {
+    serde_attrs(attrs).skip_ser
+}
+
 fn serde_attrs(attrs: &[Attribute]) -> SerdeAttrs {
     let mut s = SerdeAttrs::default();
     for a in attrs.iter().filter(|a| a.path().is_ident("serde")) {
@@ -302,22 +307,19 @@ fn serde_attrs(attrs: &[Attribute]) -> SerdeAttrs {
     s
 }
 
+/// Every capital letter starts a word, as in serde: `HTTPError` is `h_t_t_p_error`.
 fn words(name: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut cur = String::new();
-    let mut prev_lower = false;
     for c in name.chars() {
         if c == '_' || c == '-' {
             if !cur.is_empty() {
                 out.push(std::mem::take(&mut cur));
             }
-            prev_lower = false;
-        } else if c.is_uppercase() && prev_lower {
-            out.push(std::mem::take(&mut cur));
-            cur.extend(c.to_lowercase());
-            prev_lower = false;
         } else {
-            prev_lower = c.is_lowercase() || c.is_ascii_digit();
+            if c.is_uppercase() && !cur.is_empty() {
+                out.push(std::mem::take(&mut cur));
+            }
             cur.extend(c.to_lowercase());
         }
     }

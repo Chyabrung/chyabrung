@@ -50,8 +50,7 @@ impl Report {
 /// `chy doctor`
 pub fn run() -> CliResult {
     let mut r = Report::default();
-    chyabrung_core::config::load_dotenv();
-    let production = chyabrung_core::config::is_production();
+    let production = crate::util::is_production();
     let cargo_toml = std::fs::read_to_string("Cargo.toml").ok();
 
     r.section("Project");
@@ -218,7 +217,7 @@ const SENSITIVE: &[&str] = &[
     "role", "roles", "is_admin", "admin", "permissions", "is_staff", "balance", "credits", "email_verified_at", "verified", "tenant_id",
 ];
 
-/// Models in `src/models/` with a sensitive column that `create`/`fill`
+/// Models with a sensitive column that `create`/`fill`
 /// would take from request data: `(model, column)`.
 fn unguarded_columns(source: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -246,13 +245,14 @@ fn unguarded_columns(source: &str) -> Vec<(String, String)> {
 }
 
 fn models(r: &mut Report) {
-    let Ok(dir) = std::fs::read_dir("src/models") else { return };
-    let mut found = Vec::new();
-    for entry in dir.flatten() {
-        if let Ok(src) = std::fs::read_to_string(entry.path()) {
-            found.extend(unguarded_columns(&src));
-        }
+    let mut sources: Vec<String> = Vec::new();
+    for dir in ["src/models", "src/modules"] {
+        sources.extend(crate::source::files(Path::new(dir), "rs").iter().filter_map(|f| std::fs::read_to_string(f).ok()));
     }
+    if sources.is_empty() {
+        return;
+    }
+    let mut found: Vec<_> = sources.iter().flat_map(|src| unguarded_columns(src)).collect();
     found.sort();
     if found.is_empty() {
         r.line(Level::Ok, "models", "no sensitive column is open to request data");

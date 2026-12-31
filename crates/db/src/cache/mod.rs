@@ -354,13 +354,14 @@ impl CacheStore {
         Ok(out)
     }
 
-    /// The value, removed from the cache.
+    /// The value, removed from the cache. When several ask at once, only one
+    /// gets it.
     pub async fn pull<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
         let value = self.get(key).await?;
-        if value.is_some() {
-            self.driver.forget(key).await?;
+        if value.is_some() && self.driver.forget(key).await? {
+            return Ok(value);
         }
-        Ok(value)
+        Ok(None)
     }
 
     /// Keep a value for `ttl` (`10.minutes()`, `1.month()`) or until a moment

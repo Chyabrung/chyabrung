@@ -60,6 +60,7 @@ pub struct App {
     lang: Option<crate::lang::Lang>,
     health: Vec<crate::health::Check>,
     on_serve: Vec<OnServe>,
+    on_listen: Vec<OnServe>,
 }
 
 /// Starts something that runs next to the server until the signal is `true`.
@@ -108,6 +109,7 @@ impl App {
             lang: None,
             health: Vec::new(),
             on_serve: Vec::new(),
+            on_listen: Vec::new(),
         }
     }
 
@@ -192,6 +194,19 @@ impl App {
             + 'static,
     ) -> Self {
         self.on_serve.push(Box::new(start));
+        self
+    }
+
+    /// Like [`App::on_serve`], but only when the server really starts, not
+    /// for `chy schedule:list` and `chy schedule:run`.
+    #[doc(hidden)]
+    pub fn on_listen(
+        mut self,
+        start: impl FnOnce(AppService, tokio::sync::watch::Receiver<bool>) -> Result<BoxFuture<'static, ()>>
+            + Send
+            + 'static,
+    ) -> Self {
+        self.on_listen.push(Box::new(start));
         self
     }
 
@@ -433,6 +448,7 @@ impl App {
             std::process::exit(1);
         }
         let on_serve = std::mem::take(&mut self.on_serve);
+        let on_listen = std::mem::take(&mut self.on_listen);
         let service = self.into_service()?;
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let mut beside = Vec::new();
@@ -447,6 +463,9 @@ impl App {
             }
             futures_util::future::join_all(beside).await;
             std::process::exit(0);
+        }
+        for start in on_listen {
+            beside.push(start(service.clone(), stopped.clone())?);
         }
         exit_with_dev_parent();
         let listener = TcpListener::bind(addr)
@@ -644,6 +663,21 @@ impl AppService {
         crate::extract::with_app_context(self.inner.ctx.clone(), fut).await
     }
 
+    /// Call a handler with a request made by the framework, such as a message
+    /// from another service.
+    #[doc(hidden)]
+    pub async fn handle(&self, handler: &Endpoint, mut req: Request) -> Response {
+        req.extensions_mut().insert(self.inner.ctx.clone());
+        self.scope(async {
+            let lang = &self.inner.ctx.lang;
+            if lang.is_used() {
+                crate::lang::start_request(lang, req.headers());
+            }
+            crate::handler::catch_panic(handler(req)).await
+        })
+        .await
+    }
+
     /// Call a handler without a request. Its arguments come from the app.
     #[doc(hidden)]
     pub async fn run(&self, handler: &Endpoint) -> Result<()> {
@@ -760,7 +794,7 @@ pub async fn serve(
                 });
                 let conn = builder.serve_connection_with_upgrades(TokioIo::new(stream), hyper_svc);
                 let conn = graceful.watch(conn.into_owned());
-                tokio::spawn(async move {
+                crate::task::spawn(async move {
                     let _permit = permit;
                     if let Err(e) = conn.await {
                         tracing::debug!("connection error: {e}");

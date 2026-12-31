@@ -47,7 +47,7 @@ pub fn down(o: DownOptions) -> CliResult {
         let _ = dotenvy::dotenv();
         let host = app.and_then(|a| a.get("host")).and_then(|h| h.as_str()).map(chyabrung_core::config::interpolate);
         let host = host.filter(|h| !h.is_empty() && h != "0.0.0.0").unwrap_or_else(|| "127.0.0.1".into());
-        let port = app.and_then(|a| a.get("port")).and_then(|p| p.as_integer()).unwrap_or(2007);
+        let port = crate::upgrade::app_port();
         println!("  bypass: open /{s} once (e.g. http://{host}:{port}/{s}) to use the site normally");
     }
     if !state.allow.is_empty() {

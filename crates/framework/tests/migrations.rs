@@ -36,7 +36,7 @@ async fn migrations_run_in_order() {
 #[test]
 fn constrained_names_the_table_from_the_column() {
     for (dialect, id, fk) in [
-        (Dialect::Sqlite, "INTEGER PRIMARY KEY AUTOINCREMENT", r#"FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE"#),
+        (Dialect::Sqlite, "INTEGER PRIMARY KEY AUTOINCREMENT", r#""user_id" INTEGER NOT NULL REFERENCES "users" ("id") ON DELETE CASCADE"#),
         (Dialect::Postgres, "BIGSERIAL PRIMARY KEY", r#"FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE"#),
         (Dialect::MySql, "BIGINT AUTO_INCREMENT PRIMARY KEY", "FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE"),
     ] {

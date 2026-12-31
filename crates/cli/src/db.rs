@@ -51,10 +51,7 @@ pub fn status() -> CliResult {
 
 /// Commands that delete all data need `--force` when `APP_ENV` is production.
 fn check_production(command: &str, force: bool) -> CliResult {
-    use chyabrung_core::config::{env_value, load_dotenv, Environment};
-    load_dotenv();
-    let production = env_value("APP_ENV").is_some_and(|v| matches!(Environment::parse(&v), Environment::Production));
-    if production && !force {
+    if crate::util::is_production() && !force {
         return Err(format!("`chy {command}` deletes all data, and APP_ENV is production. Add --force if you are sure"));
     }
     Ok(())

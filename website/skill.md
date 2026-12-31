@@ -52,9 +52,13 @@ chy make:model Tag --fields "name" -m               # model and migration
 chy make:view posts.index                           # views/posts/index.chy.rs
 chy make:live TodoList                              # a page whose buttons call Rust
 chy make:react Chart                                # a React component, after `chy add react`
+chy make:service Payment                            # rules that several handlers share
+chy make:repository Post                            # the queries of a model in one place
+chy make:module Orders --fields "title,total:int"   # a whole subject in src/modules/orders/
 chy make:job SendInvoice
 chy make:schedule
-chy add mail storage                                # turn on more features
+chy make:messages                                   # questions and events between services
+chy add mail storage graphql redis                  # turn on more features
 ```
 
 `chy --help` lists the rest.
@@ -84,6 +88,13 @@ A model as an argument is loaded from the URL, or the visitor gets a 404. A type
 with `#[derive(Deserialize, Validate)]` as an argument is validated first. Return
 `Result` and use `?`; errors become the right page or JSON.
 
+Totals need a type: `let cents: i64 = Order::query().sum("cents").await?;`. Use `String`
+for a `DECIMAL` column, which keeps it exact.
+
+A column that must never reach JSON or GraphQL, such as a password, gets
+`#[serde(skip_serializing, default)]` on its field. Write both words: without
+`default`, loading the model fails.
+
 ```html
 {% extends "layouts.app" %}
 
@@ -97,6 +108,20 @@ with `#[derive(Deserialize, Validate)]` as an argument is validated first. Retur
     {% endfor %}
 {% endblock %}
 ```
+
+## GraphQL, services and repeated requests
+
+```rust
+route.graphql("/graphql", GraphQL::new(Query));              // `chy add graphql`; models: #[model(graphql)]
+route.post("/orders", store).middleware(idempotency());      // a repeat with the same Idempotency-Key runs once
+
+let total: i64 = service::ask("orders.total", data! { order: 7 }).await?;    // wait for an answer
+service::emit("orders.paid", data! { order: 7 }).await?;                     // tell every service
+```
+
+Start with one app. Split it into services only when the user asks for it. They
+reach each other through the server in `MESSAGES_URL`; without one, messages stay
+inside the app. An event can arrive twice, so its handler must be able to run twice.
 
 ## Which page for what
 
@@ -117,13 +142,36 @@ with `#[derive(Deserialize, Validate)]` as an argument is validated first. Retur
 | Lists in pages | https://chyabrung.com/docs/pagination.md |
 | Tables | https://chyabrung.com/docs/migrations.md |
 | Rows to start with, fake data | https://chyabrung.com/docs/seeding.md, https://chyabrung.com/docs/factories.md |
-| Login and roles | https://chyabrung.com/docs/auth.md |
+| Login, roles, JWT, CSRF | https://chyabrung.com/docs/auth.md |
+| Who may do what | https://chyabrung.com/docs/authorization.md |
+| Codes from an authenticator app, passkeys | https://chyabrung.com/docs/two-factor.md, https://chyabrung.com/docs/passkeys.md |
+| Tokens for apps and scripts | https://chyabrung.com/docs/api-tokens.md |
+| CORS and other middleware | https://chyabrung.com/docs/middleware.md |
+| JSON answers, OpenAPI | https://chyabrung.com/docs/resources.md, https://chyabrung.com/docs/openapi.md |
+| Which fields JSON shows | https://chyabrung.com/docs/serialization.md |
+| Calling other APIs | https://chyabrung.com/docs/http-client.md |
+| Mail, uploads and files, images | https://chyabrung.com/docs/mail.md, https://chyabrung.com/docs/storage.md, https://chyabrung.com/docs/images.md |
+| Cache, Redis | https://chyabrung.com/docs/cache.md, https://chyabrung.com/docs/redis.md |
+| WebSockets, server-sent events | https://chyabrung.com/docs/realtime.md |
+| Money and numbers, dates, text | https://chyabrung.com/docs/numbers.md, https://chyabrung.com/docs/time.md, https://chyabrung.com/docs/strings.md |
+| Several languages | https://chyabrung.com/docs/localization.md |
+| Many customers in one app | https://chyabrung.com/docs/tenancy.md |
+| Titles and previews for search engines | https://chyabrung.com/docs/seo.md |
 | Work in the background, regular tasks | https://chyabrung.com/docs/jobs.md, https://chyabrung.com/docs/scheduling.md |
 | Several things at once, locks | https://chyabrung.com/docs/concurrency.md |
 | Limits on requests | https://chyabrung.com/docs/rate-limiting.md |
-| Tests | https://chyabrung.com/docs/testing.md |
+| A GraphQL API | https://chyabrung.com/docs/graphql.md |
+| Several services that send each other messages | https://chyabrung.com/docs/services.md |
+| Errors and retries between services | https://chyabrung.com/docs/services-errors.md |
+| Redis, NATS, RabbitMQ, Kafka, MQTT or gRPC between services | https://chyabrung.com/docs/services-redis.md, https://chyabrung.com/docs/services-nats.md, https://chyabrung.com/docs/services-rabbitmq.md, https://chyabrung.com/docs/services-kafka.md, https://chyabrung.com/docs/services-mqtt.md, https://chyabrung.com/docs/services-grpc.md |
+| Orders or payments sent twice | https://chyabrung.com/docs/idempotency.md |
+| Tests: which kind to use, requests, fakes | https://chyabrung.com/docs/testing.md, https://chyabrung.com/docs/testing-requests.md, https://chyabrung.com/docs/testing-fakes.md |
+| Tests on PostgreSQL, in a browser, snapshots, load | https://chyabrung.com/docs/testing-database.md, https://chyabrung.com/docs/testing-browser.md, https://chyabrung.com/docs/testing-snapshots.md, https://chyabrung.com/docs/testing-load.md |
+| How an app is built up, and what happens in a request | https://chyabrung.com/docs/architecture.md, https://chyabrung.com/docs/architecture-lifecycle.md |
+| Modules, services, repositories and other patterns | https://chyabrung.com/docs/architecture-choosing.md, https://chyabrung.com/docs/architecture-modules.md, https://chyabrung.com/docs/architecture-patterns.md |
 | Going live | https://chyabrung.com/docs/deployment.md |
 | Moving an app to a newer version | https://chyabrung.com/docs/upgrading.md |
+| Which versions get fixes, reporting a security problem | https://chyabrung.com/docs/support.md |
 
 ## Rules
 
@@ -131,6 +179,8 @@ with `#[derive(Deserialize, Validate)]` as an argument is validated first. Retur
 - `{{ value }}` is escaped. Use `|safe` only for HTML you made yourself.
 - New routes are open to everyone. Add `.middleware(require_auth())` or a policy
   where a login is needed, and check in every action who may do it.
+- `cors()` alone lets every website call the app. Name the frontend's address with
+  `.allow_origin("https://...")`, and do not turn off CSRF protection to fix a `419`.
 - Keep passwords and keys in `.env`. Never print them or commit them.
 - Change tables with a new migration, never by editing one that has run.
 - Do not deploy, or drop tables with `chy db:fresh`, unless the user asks.

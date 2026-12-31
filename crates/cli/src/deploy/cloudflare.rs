@@ -41,7 +41,7 @@ fn configured(ctx: &Ctx, config: Option<Value>, account: &str) -> Value {
     let mut c = config.unwrap_or_else(|| {
         json!({
             "main": "worker.js",
-            "compatibility_date": chrono::Utc::now().format("%Y-%m-%d").to_string(),
+            "compatibility_date": jiff::Timestamp::now().strftime("%Y-%m-%d").to_string(),
             "observability": {"enabled": true},
             "containers": [{"class_name": "AppContainer", "scheduling_policy": "durable_object", "images": {}}],
             "durable_objects": {"bindings": [{"name": "APP", "class_name": "AppContainer"}]},

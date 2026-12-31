@@ -65,6 +65,7 @@ async fn exercise(queue: Queue) {
     queue.dispatch(Flaky).await.unwrap();
     queue.dispatch(AlwaysFails).await.unwrap();
     queue.dispatch_later(Add { n: 1000 }, Duration::from_secs(3600)).await.unwrap();
+    queue.dispatch_later(Add { n: 1000 }, Duration::MAX).await.unwrap();
 
     let worker = Worker::new(queue.clone())
         .register::<Add>()
@@ -77,7 +78,7 @@ async fn exercise(queue: Queue) {
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0].attempts, 3);
     assert_eq!(failed[0].last_error.as_deref(), Some("boom"));
-    assert_eq!(queue.size().await.unwrap(), 1, "delayed job still waiting");
+    assert_eq!(queue.size().await.unwrap(), 2, "delayed jobs still waiting");
 }
 
 #[tokio::test]

@@ -51,7 +51,8 @@ let total = db.table("orders").count().await?;                        // i64
 let any = db.table("orders").where_("status", "open").exists().await?;
 let none = db.table("orders").where_("status", "open").doesnt_exist().await?;
 
-let sum = db.table("orders").sum("total").await?;                     // f64, 0.0 without rows
+let cents: i64 = db.table("orders").sum("cents").await?;              // 0 without rows
+let total: String = db.table("orders").sum("total").await?;           // a DECIMAL column, exact
 let average = db.table("orders").avg("total").await?;                 // Option<f64>
 let highest: Option<i64> = db.table("orders").max("total").await?;
 let lowest: Option<i64> = db.table("orders").min("total").await?;

@@ -209,6 +209,7 @@ fn routes(route: &mut Route) {
     route.get("/{room}/todos", todos);
     route.post("/{room}/todos", store);
     route.get("/{room}/say", say);
+    route.get("/{room}/loop", |Path(room): Path<String>| async move { Redirect::to(format!("/{room}/loop")) });
     route.get("/{room}/live", |Path(room): Path<String>| async move { live::listen(&room) });
     route.get("/{room}/list", list);
     route.get("/{room}/stream", stream);

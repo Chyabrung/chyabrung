@@ -564,8 +564,12 @@ fn operation(doc: &RouteDoc, method: &str, path_names: &[String], c: &mut Compon
                 "type": "object",
                 "description": "The input did not pass validation: one list of messages per field.",
                 "properties": {
-                    "message": { "type": "string" },
-                    "errors": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
+                    "error": { "type": "object", "properties": {
+                        "status": { "type": "integer" }, "code": { "type": "string" }, "message": { "type": "string" },
+                        "details": { "type": "object", "properties": {
+                            "fields": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
+                        } }
+                    } }
                 }
             })
         });

@@ -59,7 +59,7 @@ type DataStream = futures_util::stream::BoxStream<'static, std::result::Result<B
 #[derive(Default)]
 struct Seen {
     chunks: Vec<Bytes>,
-    error: Option<String>,
+    error: Option<crate::body::BoxError>,
 }
 
 /// A stream that hands chunks from a shared source to the parser and keeps a
@@ -75,14 +75,20 @@ impl futures_util::Stream for Tee {
         let mut src = self.src.lock().unwrap_or_else(|p| p.into_inner());
         let Some(s) = src.as_mut() else { return Poll::Ready(None) };
         let item = s.poll_next_unpin(cx);
-        if let Poll::Ready(Some(r)) = &item {
-            let mut seen = self.seen.lock().unwrap_or_else(|p| p.into_inner());
-            match r {
-                Ok(b) => seen.chunks.push(b.clone()),
-                Err(e) => seen.error = Some(e.to_string()),
+        let mut seen = self.seen.lock().unwrap_or_else(|p| p.into_inner());
+        match item {
+            Poll::Ready(Some(Ok(chunk))) => {
+                seen.chunks.push(chunk.clone());
+                Poll::Ready(Some(Ok(chunk)))
             }
+            // The error itself is for the handler, which answers by its kind.
+            Poll::Ready(Some(Err(e))) => {
+                let copy = std::io::Error::other(e.to_string());
+                seen.error = Some(e);
+                Poll::Ready(Some(Err(copy.into())))
+            }
+            other => other,
         }
-        item
     }
 }
 
@@ -120,7 +126,7 @@ impl Multipart {
         }
         let rest = src.lock().unwrap_or_else(|p| p.into_inner()).take();
         let seen = std::mem::take(&mut *seen.lock().unwrap_or_else(|p| p.into_inner()));
-        let failed = seen.error.map(|e| Err::<Bytes, crate::body::BoxError>(std::io::Error::other(e).into()));
+        let failed = seen.error.map(Err::<Bytes, crate::body::BoxError>);
         let replay = futures_util::stream::iter(seen.chunks.into_iter().map(Ok::<Bytes, crate::body::BoxError>))
             .chain(futures_util::stream::iter(failed))
             .chain(rest.unwrap_or_else(|| Box::pin(futures_util::stream::empty())));
@@ -146,6 +152,17 @@ fn map_err(e: multer::Error) -> Error {
             Error::new(http::StatusCode::REQUEST_TIMEOUT, e.to_string())
         }
         other => Error::bad_request(format!("Invalid multipart body: {other}")),
+    }
+}
+
+/// Removes the file unless all of it arrived.
+struct Unfinished<'a>(Option<&'a FsPath>);
+
+impl Drop for Unfinished<'_> {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take() {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
@@ -202,12 +219,14 @@ impl Field {
             tokio::fs::create_dir_all(parent).await?;
         }
         let mut file = tokio::fs::File::create(path).await?;
+        let mut unfinished = Unfinished(Some(path));
         let mut written = 0u64;
         while let Some(chunk) = self.chunk().await? {
             file.write_all(&chunk).await?;
             written += chunk.len() as u64;
         }
         file.flush().await?;
+        unfinished.0 = None;
         Ok(written)
     }
 
@@ -277,6 +296,31 @@ mod tests {
         let rebuilt = req.into_body().to_bytes().await.unwrap();
         assert_eq!(rebuilt.len(), body.len());
         assert_eq!(&rebuilt[..], body.as_bytes());
+    }
+
+    fn stalled(start: &'static str) -> Request {
+        let first = futures_util::stream::iter([Ok(Bytes::from(start))]);
+        let then = futures_util::stream::once(async {
+            tokio::task::yield_now().await;
+            Err::<Bytes, crate::body::BoxError>(crate::body::StalledBody.into())
+        });
+        let body = Body::from_stream(first.chain(then));
+        http::Request::builder().method("POST").header("content-type", "multipart/form-data; boundary=XX").body(body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_broken_upload_says_why_and_leaves_no_file() {
+        let start = "--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.bin\"\r\n\r\nhalf of it";
+        let (token, req) = Multipart::peek_field(stalled(start), "_token").await;
+        assert_eq!(token, None);
+        let error = Multipart::from_request(req).await.unwrap().next_field().await.err().unwrap();
+        assert_eq!(error.status(), http::StatusCode::REQUEST_TIMEOUT);
+
+        let field = Multipart::from_request(stalled(start)).await.unwrap().next_field().await.unwrap().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let error = field.save_to_dir(dir.path()).await.unwrap_err();
+        assert_eq!(error.status(), http::StatusCode::REQUEST_TIMEOUT);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     #[tokio::test]

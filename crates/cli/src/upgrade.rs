@@ -8,6 +8,8 @@ use std::process::Command;
 /// This CLI's version, e.g. `0.2.0`.
 pub const CLI_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+const GUIDE: &str = "https://chyabrung.com/docs/upgrading/";
+
 /// `major.minor` of a version (`0.2.3` → `(0, 2)`).
 fn series(v: &str) -> Option<(u64, u64)> {
     let mut it = v.trim().trim_start_matches(['^', '~', '=']).split('.');
@@ -29,6 +31,35 @@ fn requirement(v: &str) -> String {
     }
 }
 
+/// The series an app asks for in its Cargo.toml, if it names one.
+fn wanted_series(manifest: &str) -> Option<(u64, u64)> {
+    let manifest: toml::Value = toml::from_str(manifest).ok()?;
+    let dep = manifest.get("dependencies")?.get("chyabrung")?;
+    series(dep.as_str().or_else(|| dep.get("version")?.as_str())?)
+}
+
+/// What `chy upgrade` does with an app.
+#[derive(Debug, PartialEq)]
+enum Plan {
+    /// Ask for the series of this `chy`.
+    Move,
+    /// Stay on the app's major version and take its newest release.
+    Stay,
+    /// The app is newer than this `chy`: nothing may go back.
+    ChyIsOlder,
+}
+
+fn plan(app: (u64, u64), chy: (u64, u64), major: bool) -> Plan {
+    let zero = app.0 == 0 && chy.0 == 0;
+    if app.0 > chy.0 || (zero && app.1 > chy.1) {
+        Plan::ChyIsOlder
+    } else if app.0 == chy.0 || major {
+        Plan::Move
+    } else {
+        Plan::Stay
+    }
+}
+
 /// The resolved `chyabrung` version in `Cargo.lock`, if any.
 pub fn locked_version(lock: &str) -> Option<String> {
     let mut lines = lock.lines();
@@ -46,8 +77,9 @@ pub fn locked_version(lock: &str) -> Option<String> {
 /// dependencies are left alone.
 pub fn bump_manifest(manifest: &str, req: &str) -> (String, bool) {
     let mut changed = false;
-    let out: Vec<String> = manifest
-        .lines()
+    // With their line ends, so a file from Windows keeps `\r\n`.
+    let out = manifest
+        .split_inclusive('\n')
         .map(|line| {
             let t = line.trim_start();
             let is_dep = ["chyabrung =", "chyabrung=", "chyabrung-testing =", "chyabrung-testing="].iter().any(|p| t.starts_with(p));
@@ -59,11 +91,7 @@ pub fn bump_manifest(manifest: &str, req: &str) -> (String, bool) {
             new
         })
         .collect();
-    let mut s = out.join("\n");
-    if manifest.ends_with('\n') {
-        s.push('\n');
-    }
-    (s, changed)
+    (out, changed)
 }
 
 /// `chyabrung = "0.1"` or `chyabrung = { version = "0.1", ... }` → `req`.
@@ -73,8 +101,8 @@ fn replace_version(line: &str, req: &str) -> String {
         None => return line.to_string(),
     };
     let rest_t = rest.trim_start();
-    if rest_t.starts_with('"') {
-        return format!("{key}= \"{req}\"");
+    if let Some((_, after)) = rest_t.strip_prefix('"').and_then(|r| r.split_once('"')) {
+        return format!("{key}= \"{req}\"{after}");
     }
     if let Some(i) = line.find("version") {
         let after = &line[i..];
@@ -87,12 +115,21 @@ fn replace_version(line: &str, req: &str) -> String {
     line.to_string()
 }
 
-/// `chy upgrade`: move the app to the chyabrung version matching this CLI.
-pub fn upgrade() -> CliResult {
+/// `chy upgrade`: move the app to the chyabrung version matching this CLI. A
+/// new major version can break the app's code, so it needs `--major`.
+pub fn upgrade(major: bool) -> CliResult {
     let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy upgrade` in your app's folder".to_string())?;
     let req = requirement(CLI_VERSION);
     let before = std::fs::read_to_string("Cargo.lock").ok().and_then(|l| locked_version(&l));
-    let (new, changed) = bump_manifest(&manifest, &req);
+    let app = wanted_series(&manifest).or_else(|| before.as_deref().and_then(series));
+    let plan = match (app, series(CLI_VERSION)) {
+        (Some(app), Some(chy)) => plan(app, chy, major),
+        _ => Plan::Move,
+    };
+    if plan == Plan::ChyIsOlder {
+        return Err(format!("this app uses a newer chyabrung than chy {CLI_VERSION}: run `chy self-update` first"));
+    }
+    let (new, changed) = if plan == Plan::Move { bump_manifest(&manifest, &req) } else { (manifest.clone(), false) };
     if changed {
         std::fs::write("Cargo.toml", new).map_err(|e| format!("cannot write Cargo.toml: {e}"))?;
         ok(&format!("Cargo.toml now asks for chyabrung \"{req}\""));
@@ -121,16 +158,33 @@ pub fn upgrade() -> CliResult {
     if Path::new("app").is_dir() || manifest.contains("leptos") {
         println!("  \x1b[33mnote:\x1b[0m pages in app/ are gone: move them to HTML views, see docs/views.md");
     }
+    if let (Plan::Stay, Some((major, minor))) = (&plan, app) {
+        println!("  chyabrung {req} is out. This app stays on version {}, because a new major version can need changes in your code.", requirement(&format!("{major}.{minor}")));
+        println!("  To move: read {GUIDE}, then run `chy upgrade --major`");
+        return Ok(());
+    }
     println!("  release notes: https://github.com/Chyabrung/chyabrung/releases");
     println!("  new features (e.g. `.openapi(...)`) are opt-in; run `cargo build` to check the app");
     Ok(())
+}
+
+/// The `chyabrung-cli` that fits an app, as `cargo install --version` wants
+/// it: the newest one of the app's series.
+fn install_version(app: &str) -> String {
+    format!("^{}", requirement(app))
 }
 
 /// Warn when the app and the CLI are on different release series.
 pub fn check_app_version() {
     let Some(app) = std::fs::read_to_string("Cargo.lock").ok().and_then(|l| locked_version(&l)) else { return };
     let (Some(a), Some(c)) = (triple(&app), triple(CLI_VERSION)) else { return };
-    if a < c {
+    if a.0 < c.0 {
+        println!(
+            "\x1b[33m!\x1b[0m this app uses chyabrung {app}, but chy is {CLI_VERSION} and writes code for version {}.\n  Move the app: `chy upgrade --major` (first read {GUIDE})\n  Or stay: `cargo install chyabrung-cli --locked --version {}`",
+            c.0,
+            install_version(&app)
+        );
+    } else if a < c {
         println!("\x1b[33m!\x1b[0m this app uses chyabrung {app}, chy is {CLI_VERSION}: run `chy upgrade` to update the app");
     } else if (a.0, a.1) > (c.0, c.1) {
         println!("\x1b[33m!\x1b[0m this app uses chyabrung {app}, but chy is {CLI_VERSION}: run `chy self-update`");
@@ -251,6 +305,31 @@ mod tests {
     }
 
     #[test]
+    fn a_new_major_version_is_asked_for() {
+        assert_eq!(plan((0, 3), (0, 4), false), Plan::Move);
+        assert_eq!(plan((1, 2), (1, 5), false), Plan::Move);
+        assert_eq!(plan((1, 0), (1, 5), true), Plan::Move, "`--major` without a new one is a normal upgrade");
+        assert_eq!(plan((0, 9), (1, 0), false), Plan::Stay);
+        assert_eq!(plan((1, 0), (2, 0), false), Plan::Stay, "\"1\" in Cargo.toml reads as 1.0");
+        assert_eq!(plan((1, 4), (2, 0), true), Plan::Move);
+        for major in [false, true] {
+            assert_eq!(plan((2, 0), (1, 9), major), Plan::ChyIsOlder);
+            assert_eq!(plan((0, 4), (0, 3), major), Plan::ChyIsOlder);
+        }
+        assert_eq!(install_version("1.4.2"), "^1");
+        assert_eq!(install_version("0.9.1"), "^0.9");
+    }
+
+    #[test]
+    fn reads_the_series_of_an_app() {
+        let of = |dep: &str| wanted_series(&format!("[dependencies]\n{dep}\n"));
+        assert_eq!(of("chyabrung = \"1\""), Some((1, 0)));
+        assert_eq!(of("chyabrung = { version = \"0.3\", features = [\"postgres\"] }"), Some((0, 3)));
+        assert_eq!(of("chyabrung = { path = \"../chyabrung\" }"), None);
+        assert_eq!(of("serde = \"1\""), None);
+    }
+
+    #[test]
     fn bumps_manifest() {
         let m = "[dependencies]\nchyabrung = { version = \"0.1\", features = [\"sqlite\"] }\nchyabrung-core = \"0.1\"\nserde = \"1\"\n\n[dev-dependencies]\nchyabrung-testing = \"0.1\"\nlocal = { path = \"x\" }\n";
         let (out, changed) = bump_manifest(m, "0.2");
@@ -262,5 +341,9 @@ mod tests {
         assert!(!again);
         let (_, path) = bump_manifest("chyabrung = { path = \"../chyabrung\" }\n", "0.2");
         assert!(!path);
+        let (kept, _) = bump_manifest("chyabrung = \"0.1\" # the framework\n", "0.2");
+        assert_eq!(kept, "chyabrung = \"0.2\" # the framework\n");
+        let (windows, _) = bump_manifest("[dependencies]\r\nchyabrung = \"0.1\"\r\n", "0.2");
+        assert_eq!(windows, "[dependencies]\r\nchyabrung = \"0.2\"\r\n");
     }
 }

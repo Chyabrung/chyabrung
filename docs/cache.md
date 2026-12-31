@@ -119,7 +119,7 @@ let theme: String = Cache::get_or("theme", "light".to_string()).await?;
 if Cache::has("user:42:name").await? { /* ... */ }
 if Cache::missing("report").await? { /* ... */ }
 
-let token: Option<String> = Cache::pull("invite:42").await?;     // read, then remove
+let token: Option<String> = Cache::pull("invite:42").await?;     // read, then remove: only one caller gets it
 
 let names: Vec<Option<String>> = Cache::many(["user:1:name", "user:2:name"]).await?;
 ```

@@ -57,7 +57,15 @@ impl Dialect {
             .join(".")
     }
 
-    /// Render a value as an SQL literal (for DDL defaults only; queries use bindings).
+    /// How many values one statement can bind.
+    pub(crate) fn max_binds(&self) -> usize {
+        match self {
+            Dialect::Sqlite => 32_766,
+            _ => 65_535,
+        }
+    }
+
+    /// Render a value as an SQL literal (for DDL defaults, and lists too long to bind).
     pub fn literal(&self, v: &Value) -> String {
         match v {
             Value::Null => "NULL".into(),
@@ -83,6 +91,7 @@ impl Dialect {
     }
 
     /// Convert `?` placeholders (outside of quotes) into this dialect's style.
+    /// `??` becomes a real `?`, e.g. for PostgreSQL's JSONB operator.
     pub fn convert_placeholders(&self, sql: &str) -> String {
         if *self != Dialect::Postgres {
             return sql.to_string();
@@ -90,7 +99,8 @@ impl Dialect {
         let mut out = String::with_capacity(sql.len() + 8);
         let mut n = 0;
         let mut quote: Option<char> = None;
-        for c in sql.chars() {
+        let mut chars = sql.chars().peekable();
+        while let Some(c) = chars.next() {
             match (quote, c) {
                 (None, '\'' | '"' | '`') => {
                     quote = Some(c);
@@ -99,6 +109,10 @@ impl Dialect {
                 (Some(q), c) if c == q => {
                     quote = None;
                     out.push(c);
+                }
+                (None, '?') if chars.peek() == Some(&'?') => {
+                    chars.next();
+                    out.push('?');
                 }
                 (None, '?') => {
                     n += 1;
@@ -159,6 +173,7 @@ mod tests {
             "a = $1 AND b = '?' AND c = $2"
         );
         assert_eq!(Dialect::MySql.convert_placeholders("a = ?"), "a = ?");
+        assert_eq!(Dialect::Postgres.convert_placeholders("tags ?? ? AND b = '??'"), "tags ? $1 AND b = '??'");
     }
 
     #[test]

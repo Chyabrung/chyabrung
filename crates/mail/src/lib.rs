@@ -816,7 +816,9 @@ pub fn html_to_text(html: &str) -> String {
 /// The value of `name="..."` in a tag's text.
 fn attribute(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_ascii_lowercase();
-    let at = lower.find(&format!("{name}="))? + name.len() + 1;
+    // A space before it, so that `data-href` is not `href`.
+    let found = lower.match_indices(&format!("{name}=")).find(|(i, _)| lower[..*i].ends_with(char::is_whitespace))?;
+    let at = found.0 + name.len() + 1;
     let v = &tag[at..];
     let value = match v.chars().next() {
         Some(q @ ('"' | '\'')) => v[1..].split(q).next().unwrap_or_default(),
@@ -952,6 +954,7 @@ mod tests {
             "Hi Ann & Co\n\nYour order\nis on its way.\n\n- Drum\n- Sticks\n\nTrack it (https://shop.test/orders/1) \u{2014} thanks!"
         );
         assert_eq!(html_to_text("a &unknown; b & c"), "a &unknown; b & c");
+        assert_eq!(html_to_text(r#"<a data-href="/track" href="https://a.b">Open</a>"#), "Open (https://a.b)");
     }
 
     #[test]

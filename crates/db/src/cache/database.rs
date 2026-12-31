@@ -195,7 +195,8 @@ fn check_name(table: &str) -> Result<()> {
 }
 
 fn explain(table: &str, e: Error) -> Error {
-    if e.message().contains(table) {
+    let m = e.message();
+    if m.contains(table) && ["no such table", "does not exist", "doesn't exist"].iter().any(|s| m.contains(s)) {
         return Error::internal(format!(
             "The cache table `{table}` doesn't exist yet. Make it with `chy make:migration create_cache_table`, then run `chy db:migrate`"
         ));

@@ -106,6 +106,11 @@ impl_handler!([T1, T2, T3, T4, T5, T6, T7, T8, T9], T10);
 impl_handler!([T1, T2, T3, T4, T5, T6, T7, T8, T9, T10], T11);
 impl_handler!([T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11], T12);
 
+/// Answers a message as if another service sent it (for tests).
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct MessageTest(pub Arc<dyn Fn(crate::AppService, Request) -> BoxFuture<'static, Response> + Send + Sync>);
+
 /// Turn a handler into a type-erased [`Endpoint`].
 pub fn into_endpoint<H: Handler<T>, T: 'static>(handler: H) -> Endpoint {
     Arc::new(move |req| {

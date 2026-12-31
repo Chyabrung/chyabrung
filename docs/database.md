@@ -140,7 +140,9 @@ target (`RUST_LOG=chyabrung::sql=debug`).
 
 ## Testing against real databases
 
-The ORM and search test suites (`crates/framework/tests/orm.rs`, `search.rs`) always run on SQLite.
+To run the tests of your app on PostgreSQL or MySQL, see
+[Testing with a database](testing-database.md#the-same-database-as-in-production).
+This part is about the tests of Chyabrung itself. The ORM and search test suites (`crates/framework/tests/orm.rs`, `search.rs`) always run on SQLite.
 They also run on real servers when these variables are set:
 
 ```sh

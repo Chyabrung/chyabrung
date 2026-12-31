@@ -199,7 +199,8 @@ async fn adds_a_todo() {
 ```
 
 `call("delete", 5)` passes one value and `call("move_to", (5, "done"))` several.
-`refresh()` sends what was `set` without an action.
+`refresh()` sends what was `set` without an action. See [Testing live pages](testing-live.md), and
+[browser tests](testing-browser.md) to see the page react.
 
 ## Live page or Rust script?
 

@@ -44,6 +44,8 @@ async fn chat(ws: WebSocketUpgrade) -> Response {
 `.allow_any_origin()` accepts every site; use it only when the socket does
 not rely on cookies to know who is connected.
 
+To test one, use [`client.socket("/ws")`](testing-sockets.md).
+
 ## Server-Sent Events
 
 ```rust

@@ -455,9 +455,6 @@ button.menu { display: none; margin-left: -8px; }
 .pager a:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: var(--shadow); }
 .doc .pager a { color: var(--heading); }
 
-.edit { margin-top: 28px; font-size: 14px; }
-.doc .edit a { color: var(--muted); text-decoration: none; }
-.doc .edit a:hover { color: var(--accent); }
 
 /* ---- on this page -------------------------------------------------------------- */
 

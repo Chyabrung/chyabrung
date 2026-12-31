@@ -2,7 +2,7 @@
 
 use crate::error::{Error, Result};
 use crate::handler::{into_endpoint, Endpoint, Handler};
-use crate::middleware::{chain_names, wrap, BoxMiddleware, Middleware};
+use crate::middleware::{chain_names, wrap, BoxMiddleware, Cors, Middleware};
 use crate::openapi::RouteDoc;
 use crate::request::{MatchedPath, PathParams, Request};
 use crate::response::{IntoResponse, Redirect, Response};
@@ -24,6 +24,13 @@ pub(crate) struct RouteEntry {
     pub(crate) middleware: Vec<String>,
     /// Kinds of group middleware this route leaves out.
     pub(crate) without: Vec<std::any::TypeId>,
+    /// The outermost `cors()` around `endpoint`; it answers preflights.
+    pub(crate) cors: Option<BoxMiddleware>,
+}
+
+/// The outermost `cors()` of a middleware chain.
+fn find_cors(chain: &[BoxMiddleware]) -> Option<BoxMiddleware> {
+    chain.iter().find(|m| m.kind() == std::any::TypeId::of::<Cors>()).cloned()
 }
 
 impl RouteEntry {
@@ -148,6 +155,9 @@ impl Router {
     pub(crate) fn middleware_at(&mut self, idx: usize, m: BoxMiddleware) {
         if let Some(r) = self.routes.get_mut(idx) {
             r.middleware.extend(chain_names(std::slice::from_ref(&m)));
+            if r.cors.is_none() {
+                r.cors = find_cors(std::slice::from_ref(&m));
+            }
             r.endpoint = wrap(vec![m], r.endpoint.clone());
         }
     }
@@ -213,7 +223,7 @@ impl Router {
         if let Err(e) = check_path(&path) {
             self.errors.push(e);
         }
-        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, middleware: Vec::new(), without: Vec::new() });
+        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, middleware: Vec::new(), without: Vec::new(), cors: None });
         self
     }
 
@@ -231,8 +241,9 @@ impl Router {
             let own = r.chain(&chain);
             let mut middleware = chain_names(&own);
             middleware.append(&mut r.middleware);
+            let cors = find_cors(&own).or(r.cors);
             let endpoint = wrap(own, r.endpoint);
-            self.routes.push(RouteEntry { method: r.method, path: r.path, endpoint, doc: r.doc, name: r.name, middleware, without: r.without });
+            self.routes.push(RouteEntry { method: r.method, path: r.path, endpoint, doc: r.doc, name: r.name, middleware, without: r.without, cors });
         }
         self.names.extend(child.names);
         self.errors.extend(child.errors);
@@ -292,6 +303,7 @@ impl Router {
         let mut index: HashMap<String, usize> = HashMap::new();
         let mut table: Vec<MethodTable> = Vec::new();
         for r in self.routes {
+            let cors = find_cors(&chain).or(r.cors);
             let endpoint = wrap(chain.clone(), r.endpoint);
             let idx = match index.get(&r.path) {
                 Some(i) => *i,
@@ -301,11 +313,14 @@ impl Router {
                         Error::internal(format!("Route conflict for `{}`: {e}", r.path))
                     })?;
                     index.insert(r.path.clone(), i);
-                    table.push(MethodTable { pattern: Arc::from(r.path.as_str()), methods: Vec::new(), any: None });
+                    table.push(MethodTable { pattern: Arc::from(r.path.as_str()), methods: Vec::new(), any: None, cors: Vec::new() });
                     i
                 }
             };
             let entry = &mut table[idx];
+            if let Some(cors) = cors {
+                entry.cors.push((r.method.clone(), cors));
+            }
             match r.method {
                 Some(m) => {
                     if entry.methods.iter().any(|(em, _)| *em == m) {
@@ -337,11 +352,37 @@ struct MethodTable {
     pattern: Arc<str>,
     methods: Vec<(Method, Endpoint)>,
     any: Option<Endpoint>,
+    /// The `cors()` of each method's route (`None`: any method).
+    cors: Vec<(Option<Method>, BoxMiddleware)>,
 }
 
 impl MethodTable {
     fn find(&self, m: &Method) -> Option<&Endpoint> {
         self.methods.iter().find(|(em, _)| em == m).map(|(_, e)| e).or(self.any.as_ref())
+    }
+    /// The `cors()` that answers this request, if it is a browser's preflight
+    /// for a route that has one. Routes with their own `OPTIONS` handler
+    /// answer it themselves.
+    fn preflight(&self, req: &Request) -> Option<BoxMiddleware> {
+        if req.method() != Method::OPTIONS || !req.headers().contains_key(header::ORIGIN) {
+            return None;
+        }
+        let wanted = req.headers().get(header::ACCESS_CONTROL_REQUEST_METHOD)?;
+        let wanted = Method::from_bytes(wanted.as_bytes()).ok()?;
+        let has = |m: &Method| self.methods.iter().any(|(em, _)| em == m);
+        if has(&Method::OPTIONS) {
+            return None;
+        }
+        let route = if has(&wanted) {
+            Some(wanted)
+        } else if self.any.is_some() {
+            None
+        } else if wanted == Method::HEAD {
+            Some(Method::GET)
+        } else {
+            return None;
+        };
+        self.cors.iter().find(|(m, _)| *m == route).map(|(_, c)| c.clone())
     }
     fn allow(&self) -> String {
         let mut v: Vec<&str> = self.methods.iter().map(|(m, _)| m.as_str()).collect();
@@ -399,7 +440,7 @@ impl CompiledRouter {
             }
             let path = req.uri().path();
             // Browsers read `//host` and `/\host` as another site.
-            let leaves_site = path[1..].starts_with(['/', '\\']);
+            let leaves_site = path.get(1..).is_some_and(|rest| rest.starts_with(['/', '\\']));
             if path.len() > 1 && !leaves_site && path.ends_with('/') && self.matcher.at(path.trim_end_matches('/')).is_ok() {
                 let mut target = path.trim_end_matches('/').to_string();
                 if let Some(q) = req.uri().query() {
@@ -418,6 +459,9 @@ impl CompiledRouter {
             req.extensions_mut().insert(PathParams(params));
         }
         req.extensions_mut().insert(MatchedPath(entry.pattern.clone()));
+        if let Some(cors) = entry.preflight(&req) {
+            return cors.handle(req, Box::new(|_| Box::pin(async { StatusCode::NO_CONTENT.into_response() }))).await;
+        }
         let method = req.method().clone();
         if let Some(ep) = entry.find(&method) {
             return ep(req).await;

@@ -111,6 +111,7 @@ async fn jwt_bearer_and_guards() {
 #[tokio::test]
 async fn csrf_protection() {
     let svc = App::bare()
+        .body_limit(4096)
         .middleware(csrf().exempt("/webhooks"))
         .routes(|route| {
             route.get("/form", |t: CsrfToken| async move { t.0 });
@@ -146,6 +147,8 @@ async fn csrf_protection() {
     };
     assert_eq!(svc.call(post("title=x".into(), Some(&cookie))).await.status().as_u16(), 419);
     assert_eq!(svc.call(post(format!("title=x&_token={token}"), None)).await.status().as_u16(), 419);
+    let large = format!("_token={token}&title={}", "x".repeat(5000));
+    assert_eq!(svc.call(post(large, Some(&cookie))).await.status(), StatusCode::PAYLOAD_TOO_LARGE);
     let res = svc.call(post(format!("title=hello&_token={token}"), Some(&cookie))).await;
     assert_eq!(res.status(), StatusCode::OK);
     assert_eq!(res.into_body().to_text().await.unwrap(), "hello");

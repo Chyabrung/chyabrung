@@ -78,6 +78,7 @@ Settings you add when you need them:
 | Setting | Does |
 |---|---|
 | `APP_LOCALE`, `APP_FALLBACK_LOCALE` | the default language, and the one for missing texts ([Localization](localization.md)) |
+| `MESSAGES_URL` | where messages between [services](services.md) travel, such as `redis://127.0.0.1:6379` |
 | `LIVE_CONNECTION` | `redis` or `pgsql`: live updates reach the visitors of every server ([Live updates](interactive.md#several-servers)) |
 
 ### Database settings

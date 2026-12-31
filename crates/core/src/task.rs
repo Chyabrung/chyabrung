@@ -7,7 +7,8 @@
 use crate::extract::state::{capture_request, scope_request, RequestScope};
 use crate::test_run::TestRun;
 use std::future::Future;
-use std::sync::Arc;
+use futures_util::future::BoxFuture;
+use std::sync::{Arc, RwLock};
 use tokio::task::JoinHandle;
 
 /// What a task carries over from where it was started: the app handling
@@ -39,6 +40,28 @@ impl Context {
             None => fut.await,
         }
     }
+}
+
+/// Runs a task inside what an extension of the framework keeps for the current
+/// code, such as the database chosen for this request.
+#[doc(hidden)]
+pub type Carrier = Box<dyn FnOnce(BoxFuture<'static, ()>) -> BoxFuture<'static, ()> + Send>;
+
+type Capture = fn() -> Option<Carrier>;
+
+static CARRIERS: RwLock<Vec<Capture>> = RwLock::new(Vec::new());
+
+/// Add something that WebSocket connections keep from the request that opened them.
+#[doc(hidden)]
+pub fn carry(capture: fn() -> Option<Carrier>) {
+    CARRIERS.write().unwrap_or_else(|e| e.into_inner()).push(capture);
+}
+
+/// [`spawn`], also with what [`carry`] added.
+pub(crate) fn spawn_carried(fut: impl Future<Output = ()> + Send + 'static) {
+    let carriers = CARRIERS.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let fut: BoxFuture<'static, ()> = Box::pin(fut);
+    spawn(carriers.into_iter().filter_map(|capture| capture()).fold(fut, |fut, carrier| carrier(fut)));
 }
 
 /// Start a background task that keeps the current request's context.

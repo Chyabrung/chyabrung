@@ -130,9 +130,9 @@ pub async fn serve_file(root: &Path, rel: &str, headers: &http::HeaderMap) -> Re
         };
     }
     let mtime = meta.modified().ok();
-    let secs = mtime.and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    let changed = mtime.and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
     // Weak (`W/`): the compressed and the plain file share it.
-    let etag = format!("W/\"{:x}-{:x}\"", meta.len(), secs);
+    let etag = format!("W/\"{:x}-{:x}\"", meta.len(), changed);
     let not_modified = has_version(headers, &etag)
         || match (headers.get(header::IF_MODIFIED_SINCE).and_then(|v| v.to_str().ok()), mtime) {
             (Some(since), Some(m)) if !headers.contains_key(header::IF_NONE_MATCH) => httpdate::parse_http_date(since)

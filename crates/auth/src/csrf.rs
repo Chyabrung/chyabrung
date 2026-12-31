@@ -123,9 +123,9 @@ impl Middleware for Csrf {
                         if ct.starts_with("application/x-www-form-urlencoded") {
                             let (parts, body) = req.into_parts();
                             let limit = chyabrung_core::request::body_limit_of(&parts.extensions);
-                            let bytes = match body.to_bytes_limited(limit).await {
+                            let bytes = match chyabrung_core::extract::read_limited(body, limit).await {
                                 Ok(b) => b,
-                                Err(_) => return Error::bad_request("Unreadable form body").into_response(),
+                                Err(e) => return e.into_response(),
                             };
                             let field = serde_urlencoded::from_bytes::<Vec<(String, String)>>(&bytes)
                                 .ok()

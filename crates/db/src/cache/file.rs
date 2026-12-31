@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
+/// Writing a value never takes this long.
+const UNFINISHED: Duration = Duration::from_secs(60);
+
 pub(super) struct FileDriver {
     dir: PathBuf,
     guard: tokio::sync::Mutex<()>,
@@ -62,6 +65,20 @@ impl FileDriver {
         }
         Ok(())
     }
+
+    /// Tells whether it was there. The caller holds the guard.
+    async fn remove(&self, path: &Path) -> Result<bool> {
+        // Only one can rename a file, but on Windows several can delete it.
+        let gone = path.with_extension(format!("tmp{}", super::random_token()));
+        match tokio::fs::rename(path, &gone).await {
+            Ok(()) => {
+                let _ = tokio::fs::remove_file(&gone).await;
+                Ok(true)
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(io_err(path, e)),
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -82,6 +99,12 @@ impl CacheDriver for FileDriver {
         }
         if let Some(parent) = path.parent() {
             tokio::fs::create_dir_all(parent).await.map_err(|e| io_err(parent, e))?;
+        }
+        // Half a file, left by an app that was stopped while writing it, would
+        // take the key forever. A new one is still being written.
+        let old = |m: std::fs::Metadata| m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNFINISHED);
+        if tokio::fs::metadata(&path).await.is_ok_and(old) && self.read(&path).await?.is_none() {
+            let _ = tokio::fs::remove_file(&path).await;
         }
         let mut file = match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&path).await {
             Ok(f) => f,
@@ -115,12 +138,9 @@ impl CacheDriver for FileDriver {
     }
 
     async fn forget(&self, key: &str) -> Result<bool> {
+        let _g = self.guard.lock().await;
         let path = self.path(key);
-        match tokio::fs::remove_file(&path).await {
-            Ok(()) => Ok(true),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
-            Err(e) => Err(io_err(&path, e)),
-        }
+        self.remove(&path).await
     }
 
     async fn flush(&self) -> Result<()> {
@@ -153,9 +173,9 @@ impl CacheDriver for FileDriver {
 
     async fn release_lock(&self, name: &str, owner: &str) -> Result<bool> {
         let _g = self.guard.lock().await;
-        let key = lock_key(name);
-        match self.read(&self.path(&key)).await? {
-            Some(s) if s.value == owner => self.forget(&key).await,
+        let path = self.path(&lock_key(name));
+        match self.read(&path).await? {
+            Some(s) if s.value == owner => self.remove(&path).await,
             _ => Ok(false),
         }
     }

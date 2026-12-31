@@ -252,6 +252,8 @@ When there is more to check than one query can do, use a transaction and
 [lock the row](query-builder.md#locking-rows). For values that may exist only once, such
 as an email address, make the column unique: the second visitor then gets a `409`.
 
+When one visitor sends the same request twice, use [`idempotency()`](idempotency.md).
+
 ## One at a time
 
 A cache lock lets one request or job do something while the others wait or skip it:

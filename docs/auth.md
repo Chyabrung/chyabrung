@@ -141,21 +141,107 @@ sends browsers to the login page instead of returning `401`.
 
 ## CSRF
 
+A browser sends your cookies with a request, even when the request comes from
+another website. So a bad website could hide a form that posts to your app, and
+your app would think the logged-in user sent it. This is called cross-site
+request forgery (CSRF).
+
+`csrf()` stops this. Each visitor gets a secret token, and every `POST`, `PUT`,
+`PATCH` and `DELETE` must send it back. Other websites can't read the token, so
+their requests get a `419`.
+
 ```rust
-App::new().middleware(sessions(key)).middleware(csrf().exempt("/webhooks"))
+App::new()
+    .middleware(sessions(key))
+    .middleware(csrf())
 ```
 
-Unsafe requests (POST/PUT/PATCH/DELETE) must send the token from the
-`chy_csrf` cookie, as a `_token` form field or an `X-CSRF-Token` header;
-otherwise they get `419`. Add `sessions()` **before** `csrf()`: the token is
-then kept in the session, so a `chy_csrf` cookie planted by another
-subdomain is never trusted, and `session.login()` issues a fresh token. Multipart (file upload) forms can carry `_token`
-as a field too. Requests with a `Bearer` token (APIs) are exempt (they don't
-use the session login, only the token), and
-`.exempt("/webhooks")` skips `/webhooks` and everything below it.
-Read the token in handlers with the `CsrfToken` extractor (`token.field()`
-renders the hidden input), in views with `{{ csrf_field() }}` (see [Views](views.md#forms)).
-Requests from Rust scripts in views send the header automatically.
+New apps have this already. Keep `sessions()` **before** `csrf()`: the token is
+then kept in the session, and logging in makes a new one.
+
+`GET` requests are not checked, so a `GET` route should never change anything.
+
+### In a form
+
+Put `csrf_field()` in every form that is not a `GET`:
+
+```html
+<form method="post" action="/posts">
+    {{ csrf_field() }}
+    <input name="title">
+    <button>Publish</button>
+</form>
+```
+
+It adds a hidden `_token` field. In a form that uploads files, keep it above the
+file inputs.
+
+### In JavaScript
+
+These send the token for you: `api` in [React components](react.md#save-and-load-data),
+requests from [Rust scripts](views.md#calling-your-api) and [live pages](live.md).
+
+With your own `fetch`, put the token in the page and send it as a header:
+
+```html
+<meta name="csrf-token" content="{{ csrf_token() }}">
+```
+
+```js
+const token = document.querySelector('meta[name="csrf-token"]').content;
+
+await fetch("/posts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify({ title: "Hello" }),
+});
+```
+
+The token is also in the `chy_csrf` cookie, which JavaScript can read.
+
+### In a handler
+
+```rust
+async fn form(token: CsrfToken) -> Html<String> {
+    Html(format!("<form method=\"post\">{}<button>Save</button></form>", token.field()))
+}
+```
+
+### Routes without the check
+
+Some requests come from other servers, such as a payment service calling your
+webhook. They have no token, so leave those paths out:
+
+```rust
+csrf().exempt("/webhooks").exempt("/api/login")
+```
+
+This covers `/webhooks` and everything below it. Check such requests in another
+way, such as the signature the service sends.
+
+Requests with an `Authorization: Bearer` token are not checked either. Browsers
+never add that header on their own, and the session login is ignored for them.
+
+### When you get a `419`
+
+- **The form has no token**: add `{{ csrf_field() }}` inside the `<form>`.
+- **Your `fetch` fails**: send the `X-CSRF-Token` header.
+- **The page was open for a long time**: the session ended, and the token with
+  it. Reload the page. For visitors who are not logged in this takes 2 hours;
+  change it with `.anonymous_ttl()` on [`sessions`](#sessions).
+- **The user logged in from another tab**: that makes a new token. Reload the page.
+- **It only fails on a server without `https`**: outside local development the
+  cookies are only sent over `https`.
+- **Another server calls the route**: use `.exempt(..)`, or a Bearer token.
+
+### In tests
+
+Open a page first, so the client has a token, then send it with `.csrf()`:
+
+```rust
+client.get("/posts/create").send().await.assert_ok();
+client.post("/posts").csrf().form(&json!({ "title": "Hello" })).send().await;
+```
 
 ## OAuth (Google, GitHub)
 

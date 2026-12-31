@@ -30,8 +30,15 @@ const FEATURES: &[Feature] = &[
     Feature { name: "storage", about: "file storage on disk, S3 and Cloudflare R2: src/config/filesystems.rs" },
     Feature { name: "http-client", about: "requests to other services and APIs" },
     Feature { name: "images", about: "pictures in several sizes: {{ image(\"/assets/cat.jpg\", alt=\"A cat\") }} in views" },
+    Feature { name: "graphql", about: "a GraphQL API: route.graphql(\"/graphql\", GraphQL::new(Query))" },
     Feature { name: "tenancy", about: "subdomain multi-tenancy" },
-    Feature { name: "full", about: "everything above" },
+    Feature { name: "services", about: "messages between services: src/messages.rs with `chy make:messages`" },
+    Feature { name: "nats", about: "messages between services over NATS" },
+    Feature { name: "mqtt", about: "messages between services and devices over MQTT 5" },
+    Feature { name: "rabbitmq", about: "messages between services over RabbitMQ" },
+    Feature { name: "kafka", about: "messages between services over Kafka (needs Rust 1.95)" },
+    Feature { name: "grpc", about: "questions between services over gRPC, from a .proto file" },
+    Feature { name: "full", about: "everything above but nats, mqtt, rabbitmq, kafka and grpc" },
 ];
 
 /// Print the features `chy add` accepts.
@@ -93,7 +100,7 @@ pub fn run_add(features: &[String]) -> CliResult {
     }
     if testing {
         step("adding chyabrung-testing as a dev-dependency");
-        run(Command::new("cargo").args(["add", "--dev", "chyabrung-testing"]))?;
+        run(Command::new("cargo").args(["add", "--dev", "chyabrung-testing", "--features", "db,auth"]))?;
     }
     let app = std::path::Path::new(".");
     for name in &files {

@@ -12,7 +12,9 @@ What Chyabrung gives you, and where to read more about each part.
 | [Error handling](error-handling.md) | Return an error, and browsers get a page and API clients get JSON. |
 | [Middleware](middleware.md) | Logging, CORS, timeouts and secure headers. Your own is a plain function. |
 | [Rate limiting](rate-limiting.md) | One line on a route, or around anything in your code. |
+| [Idempotency](idempotency.md) | An order or payment sent twice is made once. |
 | [API docs](openapi.md) | An OpenAPI page made from your routes and types. |
+| [GraphQL](graphql.md) | Models as GraphQL types, with their relations in one query each. |
 | [API resources](resources.md) | Choose what your JSON shows, and to whom. |
 | [Realtime](realtime.md) | WebSockets and server-sent events. |
 
@@ -66,13 +68,21 @@ What Chyabrung gives you, and where to read more about each part.
 | [Numbers and money](numbers.md) | `125000.money("NPR")`, and numbers in words, in English and Nepali. |
 | [Dates](time.md) and [strings](strings.md) | Readable helpers like `now().plus(1.week())` and `"Hello World".slug()`. |
 
+## Several services
+
+| | |
+|---|---|
+| [Microservices](services.md) | Services ask each other questions and send events, with the handlers and validation you know from routes. |
+| [Message servers](services.md#choose-a-message-server) | Redis, NATS, RabbitMQ, Kafka or MQTT: one line in `.env`. |
+| [gRPC](services-grpc.md) | Services in other languages, from a `.proto` file and without generated code. |
+
 ## Tools
 
 | | |
 |---|---|
 | [The `chy` command](cli.md) | Creates apps, generates code, reloads while you work and finds mistakes in views. |
 | [Configuration](configuration.md) | Settings from `.env` and `chyabrung.toml`, for each environment. |
-| [Testing](testing.md) | Call your app in tests without a server, with a database in memory. |
+| [Testing](testing.md) | Requests, databases, fakes, snapshots, WebSockets, load tests and a real browser, all from Rust. |
 | [Performance](performance.md) | Compressed files, HTTP/2, and hints for slow queries. |
 | [AI agents](ai-agents.md) | A skill and an MCP server, so an AI assistant knows the framework. |
 | [Deployment](deployment.md) | Docker, your own server, AWS or Cloudflare, with health checks and rollback. |
@@ -97,21 +107,7 @@ Turn on only what your app uses, or everything with `full`.
 
 ## Architecture
 
-Chyabrung is a Cargo workspace. Most apps depend only on the `chyabrung`
-facade crate, which re-exports everything behind feature flags.
-
-| Crate | Purpose |
-|---|---|
-| [`chyabrung`](https://crates.io/crates/chyabrung) | Facade crate: prelude and feature flags |
-| [`chyabrung-core`](https://crates.io/crates/chyabrung-core) | Server, router, extractors, middleware, config, HTTP client |
-| [`chyabrung-macros`](https://crates.io/crates/chyabrung-macros) | Macros for controllers, validation and models |
-| [`chyabrung-db`](https://crates.io/crates/chyabrung-db) | Query builder, models, migrations, seeders, cache |
-| [`chyabrung-auth`](https://crates.io/crates/chyabrung-auth) | Sessions, JWT, Argon2, guards, CSRF, OAuth |
-| [`chyabrung-browser`](https://crates.io/crates/chyabrung-browser) | What Rust scripts in views can use |
-| [`chyabrung-jobs`](https://crates.io/crates/chyabrung-jobs) | Background jobs |
-| [`chyabrung-mail`](https://crates.io/crates/chyabrung-mail) | SMTP and templates |
-| [`chyabrung-storage`](https://crates.io/crates/chyabrung-storage) | Local, S3, R2 |
-| [`chyabrung-testing`](https://crates.io/crates/chyabrung-testing) | `TestClient` and fakes |
-| [`chyabrung-cli`](https://crates.io/crates/chyabrung-cli) | The `chy` command-line tool |
+How the parts work together, and which crate has what, is in the
+[architecture overview](architecture.md).
 
 For speed measurements, see [benchmarks](benchmarks.md).

@@ -19,6 +19,8 @@
 <label><input type="checkbox" id="done" chy:model="done"> Done</label>
 <i id="is-done">{{ "done" if done else "open" }}</i>
 
+<form id="odd"><input name="id"><input name="type"><input name="reset"></form>
+
 <button id="open" data-open="#dialog">Dialog</button>
 <dialog id="dialog">
     <form chy:submit="save"><input id="dialog-title" chy:model="title" aria-invalid="{{ has_errors() }}"><button id="dialog-save">Save</button></form>

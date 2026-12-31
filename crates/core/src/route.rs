@@ -91,6 +91,26 @@ impl Route {
         options
     }
 
+    /// Add a [`GraphQL`](crate::graphql::GraphQL) API:
+    /// `route.graphql("/graphql", GraphQL::new(Query))`. Queries are sent with
+    /// `POST`; `GET` opens subscriptions and, in development, a page to try
+    /// queries on. `.middleware(...)` protects all of them.
+    #[cfg(feature = "graphql")]
+    pub fn graphql<Q, M, S>(&mut self, path: &str, api: crate::graphql::GraphQL<Q, M, S>) -> RouteOptions<'_>
+    where
+        Q: async_graphql::ObjectType + 'static,
+        M: async_graphql::ObjectType + 'static,
+        S: async_graphql::SubscriptionType + 'static,
+    {
+        let api = api.build();
+        let page = api.clone();
+        self.get(path, move |req: crate::Request| page.clone().get(req)).doc(|d| d.hidden());
+        let actions = Some(self.router.len() - 1);
+        let mut options = self.post(path, move |req: crate::Request| api.clone().post(req)).doc(|d| d.hidden());
+        options.actions = actions;
+        options
+    }
+
     /// Add a route that answers every HTTP method.
     pub fn any<H: Handler<T>, T: 'static>(&mut self, path: &str, handler: H) -> RouteOptions<'_> {
         self.add(None, path, handler)

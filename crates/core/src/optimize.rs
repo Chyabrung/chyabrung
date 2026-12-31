@@ -102,19 +102,32 @@ impl Encoding {
 
 fn negotiate(accept: &str) -> Option<Encoding> {
     let mut best: Option<(f32, Encoding)> = None;
+    // `*` stands for what is not named: `gzip;q=0, *` still refuses gzip.
+    let mut any = None;
+    let mut gzip_named = false;
     for part in accept.split(',') {
         let mut it = part.split(';');
         let name = it.next().unwrap_or("").trim().to_ascii_lowercase();
         let q = it.find_map(|p| p.trim().strip_prefix("q=")?.trim().parse::<f32>().ok()).unwrap_or(1.0);
         let enc = match name.as_str() {
             "br" => Encoding::Brotli,
-            "gzip" | "x-gzip" | "*" => Encoding::Gzip,
+            "gzip" | "x-gzip" => {
+                gzip_named = true;
+                Encoding::Gzip
+            }
+            "*" => {
+                any = Some(q);
+                continue;
+            }
             _ => continue,
         };
         // On a tie, Brotli wins: it makes smaller files.
         if q > 0.0 && best.is_none_or(|(b, _)| q > b || (q == b && enc == Encoding::Brotli)) {
             best = Some((q, enc));
         }
+    }
+    if let Some(q) = any.filter(|q| !gzip_named && *q > 0.0 && best.is_none_or(|(b, _)| *q > b)) {
+        best = Some((q, Encoding::Gzip));
     }
     best.map(|(_, e)| e)
 }
@@ -279,6 +292,8 @@ mod tests {
         assert_eq!(negotiate("br;q=0.5, gzip"), Some(Encoding::Gzip));
         assert_eq!(negotiate("br;q=0, *"), Some(Encoding::Gzip));
         assert_eq!(negotiate("gzip;q=0"), None);
+        assert_eq!(negotiate("gzip;q=0, *"), None, "`*` is for what is not named");
+        assert_eq!(negotiate("*, gzip;q=0, br;q=0.1"), Some(Encoding::Brotli));
         assert_eq!(negotiate("deflate"), None);
     }
 

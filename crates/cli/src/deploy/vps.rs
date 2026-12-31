@@ -114,7 +114,9 @@ server {{
     listen 80{default};
     listen [::]:80{default};
     server_name {name};
-    client_max_body_size 20m;
+    # The app has its own limits: `body_limit`, and `max_upload` of a disk.
+    client_max_body_size 0;
+    proxy_request_buffering off;
 
     location / {{
         proxy_pass http://{app}_upstream;
@@ -323,6 +325,7 @@ mod tests {
     fn nginx_with_and_without_a_domain() {
         let site = nginx_site("shop", Some("example.com"));
         assert!(site.contains("server_name example.com;") && site.contains("Upgrade $http_upgrade") && !site.contains("default_server"));
+        assert!(site.contains("client_max_body_size 0;"), "uploads would stop before the limits of the app");
         assert!(nginx_site("shop", None).contains("listen 80 default_server;"));
     }
 

@@ -108,6 +108,15 @@ async fn uploads_have_a_size_limit_and_downloads_have_parts() {
     let to = c.get("/start").send().await.assert_ok().text();
     c.put(&to).body("0123456789").send().await.assert_ok();
     c.put(&to).body("0123456789!").send().await.assert_status(413);
+    // What the client did wrong is not a failure of the server, and the file
+    // from before stays.
+    let send = |chunks: Vec<std::io::Result<&'static str>>| {
+        let chunks = chunks.into_iter().map(|c| c.map(chyabrung::bytes::Bytes::from));
+        let body = chyabrung::Body::from_stream(chyabrung::futures_util::stream::iter(chunks));
+        c.service().call(chyabrung::http::Request::put(&to).body(body).unwrap())
+    };
+    assert_eq!(send(vec![Ok("new"), Ok("too large")]).await.status(), 413, "its length is not known before");
+    assert_eq!(send(vec![Ok("new"), Err(std::io::Error::other("connection lost"))]).await.status(), 400);
     let url = c.get("/watch").send().await.assert_ok().text();
     c.get(&url).send().await.assert_ok().assert_see("0123456789");
     let part = c.get(&url).header("range", "bytes=3-5").send().await.assert_status(206).assert_header("content-range", "bytes 3-5/10");

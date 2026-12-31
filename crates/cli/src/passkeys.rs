@@ -50,7 +50,7 @@ pub fn run() -> CliResult {
     for (path, content) in files {
         write_new(Path::new(path), content)?;
     }
-    let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
+    let ts = crate::util::timestamp();
     write_new(Path::new(&format!("migrations/{ts}_create_passkeys_table.rs")), "chyabrung::auth::passkeys::tables!();\n")?;
     rebuild_migrations();
 

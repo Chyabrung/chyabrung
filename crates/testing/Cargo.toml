@@ -1,6 +1,6 @@
 [package]
 name = "chyabrung-testing"
-description = "Test helpers for Chyabrung apps: in-process requests, fluent assertions and test databases"
+description = "Testing for Chyabrung apps: requests, databases, snapshots, WebSockets, load tests and a real browser"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -23,6 +23,9 @@ serde_urlencoded.workspace = true
 http.workspace = true
 bytes.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+base64.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true

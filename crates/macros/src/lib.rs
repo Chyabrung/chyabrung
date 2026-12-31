@@ -11,6 +11,7 @@
 use proc_macro::TokenStream;
 
 mod controller;
+mod graphql;
 mod live;
 mod migrations;
 mod model;
@@ -324,4 +325,42 @@ pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
         #f
     )
     .into()
+}
+
+/// A GraphQL type: `#[graphql::object]`.
+///
+/// - On an `impl` block, every `async fn` is a field, and its arguments are the
+///   arguments of the field. `Auth<User>`, `Session`, `State<T>`, `Db` and the
+///   like come from the request; mark other extractors with `#[request]`.
+///   Inputs with `#[validate]` rules are checked first.
+/// - On a struct, every struct field is a field.
+#[proc_macro_attribute]
+pub fn graphql_object(attr: TokenStream, item: TokenStream) -> TokenStream {
+    graphql::object(attr.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// Data a GraphQL client sends: `#[graphql::input]` on a struct.
+#[proc_macro_attribute]
+pub fn graphql_input(attr: TokenStream, item: TokenStream) -> TokenStream {
+    graphql::input(attr.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// A GraphQL enum: `#[graphql::choices]` on an enum without data.
+#[proc_macro_attribute]
+pub fn graphql_choices(attr: TokenStream, item: TokenStream) -> TokenStream {
+    graphql::choices(attr.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// GraphQL subscriptions: `#[graphql::subscription]` on an `impl` block whose
+/// `async fn`s return a stream.
+#[proc_macro_attribute]
+pub fn graphql_subscription(attr: TokenStream, item: TokenStream) -> TokenStream {
+    graphql::subscription(attr.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// More GraphQL fields for a model with `#[model(graphql(fields))]`:
+/// `#[graphql::fields]` on `impl Post { ... }`, in the file of the model.
+#[proc_macro_attribute]
+pub fn graphql_fields(attr: TokenStream, item: TokenStream) -> TokenStream {
+    graphql::fields(attr.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }

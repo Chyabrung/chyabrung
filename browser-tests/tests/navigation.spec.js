@@ -103,6 +103,15 @@ test("a page can be left while it fades in", async ({ page, room }) => {
 });
 
 test("without a connection the offline page shows", async ({ page, room, baseURL }) => {
+  const style = (version) =>
+    page.evaluate(
+      (href) =>
+        new Promise((done) => {
+          const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href, onload: () => done(true), onerror: () => done(false) });
+          document.head.append(link);
+        }),
+      `/assets/site.css?v=${version}`,
+    );
   // The app through a server that can go away.
   const app = new URL(baseURL);
   const server = http.createServer((req, res) => {
@@ -117,10 +126,45 @@ test("without a connection the offline page shows", async ({ page, room, baseURL
     await page.goto(`http://127.0.0.1:${server.address().port}${room}/page/installable`);
     await expect.poll(() => page.evaluate(() => caches.match("/_chy/offline").then(Boolean))).toBe(true);
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    for (const version of ["old", "new"]) {
+      expect(await style(version)).toBe(true);
+      const kept = async () => {
+        for (const name of await caches.keys()) {
+          const found = await (await caches.open(name)).keys("/assets/site.css", { ignoreSearch: true });
+          if (found.length) return found.map((r) => new URL(r.url).search);
+        }
+      };
+      await expect.poll(() => page.evaluate(kept)).toEqual([`?v=${version}`]);
+    }
   } finally {
     server.close();
     server.closeAllConnections();
   }
   await page.reload();
   await expect(page.locator("h1")).toHaveText("You are offline");
+  expect(await style("old"), "a page from before gets the copy there is").toBe(true);
+});
+
+test("a redirect without end stops", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  let asked = 0;
+  page.on("request", (r) => r.url().endsWith("/loop") && asked++);
+  await page.evaluate((url) => void chy.go(url), `${room}/loop`);
+  await expect.poll(() => asked).toBeGreaterThan(20);
+  await expect
+    .poll(async () => {
+      const before = asked;
+      await new Promise((done) => setTimeout(done, 500));
+      return asked - before;
+    })
+    .toBe(0);
+  expect(asked).toBeLessThan(80);
+});
+
+test("an address with a % that means nothing", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  await mark(page);
+  await page.evaluate((url) => chy.go(url), `${room}/page/two#100%`);
+  await expect(page.locator("h1")).toHaveText("Two");
+  expect(await stayed(page)).toBe(true);
 });

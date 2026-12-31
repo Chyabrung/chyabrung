@@ -14,8 +14,10 @@ mod docker;
 mod doctor;
 mod inspect;
 mod maintenance;
+mod messages;
 mod make;
 mod mcp;
+mod module;
 mod new;
 mod optimize;
 mod policy;
@@ -82,6 +84,12 @@ enum Cmd {
         /// Show how much of the code the tests cover (needs cargo-llvm-cov)
         #[arg(long)]
         coverage: bool,
+        /// Save the snapshots again, after a change you meant to make
+        #[arg(long)]
+        update_snapshots: bool,
+        /// Build the app like for production, for load tests
+        #[arg(long)]
+        release: bool,
         /// Extra cargo features
         #[arg(long)]
         features: Option<String>,
@@ -170,6 +178,24 @@ enum Cmd {
         /// e.g. `Payment` (makes `PaymentService`)
         name: String,
     },
+    /// Generate a repository: the queries of a model in one place, in `src/repositories/`
+    #[command(name = "make:repository")]
+    MakeRepository {
+        /// The model, e.g. `Post` (makes `PostRepository`)
+        name: String,
+    },
+    /// Generate a module: everything about one subject in one folder, in `src/modules/`
+    #[command(name = "make:module")]
+    MakeModule {
+        /// e.g. `Orders`
+        name: String,
+        /// Columns, like for `make:resource`, e.g. "title,total:int,paid:bool"
+        #[arg(short, long)]
+        fields: Option<String>,
+        /// Also make a repository, which the service uses for all queries
+        #[arg(short, long)]
+        repository: bool,
+    },
     /// Generate a background job
     #[command(name = "make:job")]
     MakeJob { name: String },
@@ -188,6 +214,9 @@ enum Cmd {
     /// Create the schedule: `src/schedule.rs`, for tasks that run at certain times
     #[command(name = "make:schedule")]
     MakeSchedule,
+    /// Create `src/messages.rs`: what this app answers and listens to as a service
+    #[command(name = "make:messages")]
+    MakeMessages,
     /// Create a React component, e.g. `chy make:react Chart`
     #[command(name = "make:react")]
     MakeReact { name: String },
@@ -230,7 +259,11 @@ enum Cmd {
     /// End maintenance mode
     Up,
     /// Move this app to the chyabrung version matching this `chy` (edits Cargo.toml, updates Cargo.lock)
-    Upgrade,
+    Upgrade {
+        /// Also move to a new major version (1 to 2), which can need changes in your code
+        #[arg(long)]
+        major: bool,
+    },
     /// Install the latest `chy` (works even while another `chy dev` is running)
     #[command(name = "self-update")]
     SelfUpdate,
@@ -412,7 +445,9 @@ fn main() {
         Cmd::New { name, chyabrung_path } => new::run(&name, chyabrung_path.as_deref()),
         Cmd::Add { features, list } => if list { add::list() } else { add::run_add(&features) },
         Cmd::Dev { features, turbo, reload_port } => dev::run(features.as_deref(), turbo, reload_port),
-        Cmd::Test { filter, coverage, features, args } => test::run(test::TestOptions { filter, coverage, features, args }),
+        Cmd::Test { filter, coverage, update_snapshots, release, features, args } => {
+            test::run(test::TestOptions { filter, coverage, update_snapshots, release, features, args })
+        }
         Cmd::Build { release: _, static_site, scripts } => build::run(static_site, scripts),
         Cmd::MakeModel { name, fields, migration } => make::model(&name, fields.as_deref(), migration),
         Cmd::MakeController { name } => make::controller(&name),
@@ -424,12 +459,15 @@ fn main() {
         Cmd::MakeMiddleware { name } => make::middleware(&name),
         Cmd::MakePolicy { name } => policy::run(&name),
         Cmd::MakeService { name } => make::service(&name),
+        Cmd::MakeRepository { name } => module::repository(&name),
+        Cmd::MakeModule { name, fields, repository } => module::run(&name, fields.as_deref(), repository),
         Cmd::MakeJob { name } => make::job(&name),
         Cmd::MakeMail { name } => make::mail(&name),
         Cmd::MakeView { name } => make::view(&name),
         Cmd::MakeLive { name } => make::live(&name),
         Cmd::MakeReact { name } => react::make(&name),
         Cmd::MakeSchedule => schedule::make(),
+        Cmd::MakeMessages => messages::make(),
         Cmd::MakeTwoFactor => two_factor::run(),
         Cmd::MakePasskeys => passkeys::run(),
         Cmd::MakeApiTokens => api_tokens::run(),
@@ -439,7 +477,7 @@ fn main() {
             maintenance::down(maintenance::DownOptions { message, retry, secret, no_secret, allow })
         }
         Cmd::Up => maintenance::up(),
-        Cmd::Upgrade => upgrade::upgrade(),
+        Cmd::Upgrade { major } => upgrade::upgrade(major),
         Cmd::SelfUpdate => upgrade::self_update(),
         Cmd::DbMigrate => db::migrate(),
         Cmd::DbRollback { step } => db::rollback(step),

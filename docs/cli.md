@@ -10,7 +10,7 @@ chy --help
 | `chy new <app> [--chyabrung-path DIR]` | scaffold an app (with `.env`, a fresh `APP_KEY`, tests) |
 | `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add auth postgres`), adding `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings, `storage` creates `src/config/filesystems.rs`, and `react` sets up [React components](react.md) |
 | `chy dev [--turbo] [--features ..] [--reload-port 35729]` | build, run, watch `src/ views/ templates/ migrations/ public/`, rebuild, restart and [update the page in the browser](views.md#development-and-production) without losing its state (changes in `views/`, `templates/` and `public/` need no rebuild); runs Tailwind in watch mode and builds the Rust scripts and React components of views; `--turbo` rebuilds faster ([below](#faster-rebuilds)) |
-| `chy test [name] [--coverage] [--features ..] [-- args]` | run the app's tests, or only those whose name contains `name`; `--coverage` shows how much of the code they cover ([Testing](testing.md#running-tests)) |
+| `chy test [name] [--coverage] [--update-snapshots] [--release] [--features ..] [-- args]` | run the app's tests, or only those whose name contains `name`; `--coverage` shows how much of the code they cover, `--update-snapshots` saves [snapshots](testing-snapshots.md) again and `--release` is for [load tests](testing-load.md) ([Testing](testing.md#running-tests)) |
 | `chy build [--release] [--static] [--scripts]` | minified CSS, Rust scripts (`dist/rust`), React components (`dist/react`), compressed files (`dist/compressed`), release binary (always optimized, `--release` only spells it out); `--static` pre-renders to `dist/site`; `--scripts` leaves out the CSS and the binary |
 | `chy make:model Post [--fields "title,body:text"] [-m]` | `src/models/post.rs` with those columns (+ the migration that creates its table with `-m`) |
 | `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
@@ -20,6 +20,8 @@ chy --help
 | `chy make:middleware EnsureAdmin` | middleware skeleton |
 | `chy make:policy Post` | `src/policies/post.rs`: who may view, create, update and delete a post ([Authorization](authorization.md)) |
 | `chy make:service Payment` | `src/services/payment_service.rs`: business logic that several controllers share ([below](#services)) |
+| `chy make:repository Post` | `src/repositories/post_repository.rs`: the queries of a model in one place ([Patterns](architecture-patterns.md#repository)) |
+| `chy make:module Orders [--fields "title,total:int"] [--repository]` | everything about one subject in `src/modules/orders/`, with migration, routes and a test ([Modules](architecture-modules.md)) |
 | `chy make:job SendWelcomeEmail` | job skeleton |
 | `chy make:mail OrderShipped` | `src/mail/order_shipped.rs` (the email) and `templates/mail/order_shipped.html` (its design) ([Mail](mail.md)) |
 | `chy make:api-tokens` | API tokens that users make and revoke: migration, routes, and a page or a controller (see [API tokens](api-tokens.md)) |
@@ -29,6 +31,7 @@ chy --help
 | `chy make:view posts.index` | `views/posts/index.chy.rs`, and `views/layouts/app.chy.rs` when missing |
 | `chy make:live TodoList` | a [live page](live.md): `src/live/todo_list.rs` and `views/live/todo_list.chy.rs` |
 | `chy make:react Chart` | a [React component](react.md): `views/react/Chart.jsx` |
+| `chy make:messages` | `src/messages.rs`: questions and events between [services](services.md) |
 | `chy make:schedule` | `src/schedule.rs`: tasks that run at certain times ([Scheduling](scheduling.md)) |
 | `chy make:seeder users` | `database/seeds/users.sql` |
 | `chy db:migrate` | run the pending migrations in `migrations/` ([Migrations](migrations.md)) |
@@ -44,7 +47,7 @@ chy --help
 | `chy key:generate [--show]` | write a random `APP_KEY` to `.env` |
 | `chy down [-m "msg"] [--retry 60] [--secret s] [--allow IP]` | maintenance mode: a 503 "back soon" page ([below](#maintenance-mode)) |
 | `chy up` | end maintenance mode |
-| `chy upgrade` | move this app to the chyabrung version matching `chy` (edits `Cargo.toml`, updates `Cargo.lock`) |
+| `chy upgrade [--major]` | move this app to the chyabrung version matching `chy` (edits `Cargo.toml`, updates `Cargo.lock`); a new major version only with `--major` |
 | `chy self-update` | install the latest `chy`, even while another `chy dev` is running |
 | `chy routes [--json] [--features ..]` | table of every route: method, path, name and middleware |
 | `chy check [--json] [--features ..]` | find mistakes in the views without opening every page: syntax, missing views, unknown filters, functions and routes |
@@ -72,12 +75,10 @@ can't step through the app, so leave `--turbo` out when you need one.
 
 ## Services
 
-`chy make:service Payment` writes `PaymentService` and lists it in
-`src/services/mod.rs`. Register it once, then take it in any handler:
+`chy make:service Payment` writes `PaymentService` in `src/services/` and adds it to your
+app in `src/lib.rs`. Take it in any handler:
 
 ```rust
-App::new().state(services::PaymentService::new())
-
 async fn pay(State(payment): State<PaymentService>) -> Result<NoContent> {
     payment.handle().await?;
     Ok(NoContent)
@@ -91,10 +92,11 @@ chy self-update   # the newest chy
 chy upgrade       # in each app: use the matching chyabrung version
 ```
 
-Each app pins its own chyabrung version in `Cargo.toml` (`"0.3"` means any
-0.3.x), so installing a new `chy` never changes your apps by itself. `chy dev`
+Each app pins its own chyabrung version in `Cargo.toml` (`"0.4"` means any
+0.4.x), so installing a new `chy` never changes your apps by itself. `chy dev`
 tells you when an app is behind the CLI. `chy upgrade` changes the
-version and the lockfile, not your code. See [Upgrading](upgrading.md) for the steps and
+version and the lockfile, not your code. It never moves an app to a new major version
+(1 to 2) unless you add `--major`. See [Upgrading](upgrading.md) for the steps and
 for what changed in each version.
 
 `chy dev` stops the app it started whenever it ends: Ctrl-C, closing the

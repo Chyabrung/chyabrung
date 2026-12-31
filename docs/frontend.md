@@ -95,7 +95,8 @@ const posts = await fetch("https://api.example.com/api/posts").then((res) => res
    ```
 
    While you develop, use the address of its development server, such as
-   `http://localhost:5173`. Mobile apps do not need this.
+   `http://localhost:5173`. Mobile apps do not need this. See [CORS](middleware.md#cors)
+   for several addresses, cookies and common errors.
 2. **Log in with a token.** Your login route answers with a [JWT](auth.md#jwt), and the
    frontend sends it with every request as `Authorization: Bearer <token>`.
    The login route itself has no token yet, so leave it out of the

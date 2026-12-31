@@ -79,7 +79,6 @@ pub fn run(name: &str, features: Option<&str>) -> CliResult {
     let exe = crate::dev::cargo_build(crate::dev::Profile::Dev, features)?;
     let status = Command::new(&exe)
         .env("CHY_SCHEDULE", format!("run:{name}"))
-        .env("APP_ENV", std::env::var("APP_ENV").unwrap_or_else(|_| "development".into()))
         .status()
         .map_err(|e| format!("failed to start {}: {e}", exe.display()))?;
     if !status.success() {

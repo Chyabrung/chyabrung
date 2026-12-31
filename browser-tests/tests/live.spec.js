@@ -151,3 +151,13 @@ test("the layout stays when moving to and from a live page", async ({ page, room
   await expect(page.locator("#count")).toHaveText("2");
   expect(await stayed(page)).toBe(true);
 });
+
+test("a form keeps what was typed, whatever its fields are called", async ({ page, room }) => {
+  await open(page, room);
+  await page.fill("#odd [name=type]", "typed");
+  await page.evaluate(() => (document.querySelector("#odd").mine = true));
+  await page.click("#add");
+  await expect(page.locator("#count")).toHaveText("2");
+  await expect(page.locator("#odd [name=type]")).toHaveValue("typed");
+  expect(await page.evaluate(() => document.querySelector("#odd").mine)).toBe(true);
+});

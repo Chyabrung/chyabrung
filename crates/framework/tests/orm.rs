@@ -187,6 +187,9 @@ async fn reset(db: &Db) {
 // ---- the scenario ------------------------------------------------------------------
 
 async fn scenario(db: Db) {
+    // The hooks count for all databases together, so one at a time.
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = TURN.lock().await;
     reset(&db).await;
     let d = db.dialect();
 
@@ -319,6 +322,8 @@ async fn scenario(db: Db) {
         assert_eq!(names, ["admin", "editor"]);
         bob.roles().sync([writer.id]).await.unwrap();
         assert_eq!(bob.roles().get().await.unwrap().into_iter().map(|r| r.name).collect::<Vec<_>>(), ["writer"]);
+        assert!(bob.roles().sync([editor.id.into(), Value::Null]).await.is_err());
+        assert_eq!(bob.roles().get().await.unwrap().into_iter().map(|r| r.name).collect::<Vec<_>>(), ["writer"], "half a sync was kept");
         let err = bob.posts().attach(1).await.unwrap_err();
         assert!(err.message().contains("many-to-many"), "{}", err.message());
         admin_role.force_delete().await.unwrap();
@@ -427,9 +432,223 @@ async fn scenario(db: Db) {
     }
 }
 
+/// More values than one statement can bind, sums an `f64` can't hold, and
+/// how the native date types read.
+async fn big(db: Db) {
+    let mut s = Schema::new(db.dialect());
+    s.drop_if_exists("big_items");
+    s.create("big_items", |t| {
+        t.big_integer("id").unique();
+        t.string("name").unique();
+        t.uuid("code");
+        t.decimal("price", 20, 2);
+        t.date("day");
+    });
+    for q in s.statements() {
+        db.execute(q, Vec::<Value>::new()).await.unwrap();
+    }
+    let items = || db.table("big_items");
+    assert_eq!(items().sum::<i64>("id").await.unwrap(), 0);
+    let name = |n: i64| format!("n{n} it's \\ \"ü\" ?");
+    let code = |n: i64| format!("00000000-0000-4000-8000-{n:012}");
+    let row = |n: i64| json!({ "id": n, "name": name(n), "code": code(n), "price": "10.25", "day": "2026-10-05" });
+    let rows: Vec<_> = (1..=40_000).map(row).collect();
+    assert_eq!(items().insert_many(&rows).await.unwrap(), 40_000);
+
+    let late: Vec<_> = (50_001..=80_000).map(row).chain([row(1)]).collect();
+    assert!(items().insert_many(&late).await.is_err());
+    assert_eq!(items().count().await.unwrap(), 40_000, "a part of the failed rows was kept");
+    assert_eq!(items().insert_or_ignore(&late[..20_000]).await.unwrap(), 20_000);
+    assert_eq!(items().where_op("id", ">", 40_000).delete().await.unwrap(), 20_000);
+    items().upsert(&rows, &["id"], &["day"]).await.unwrap();
+    assert_eq!(items().count().await.unwrap(), 40_000);
+
+    let found = |q: QueryBuilder| async move { q.where_op("id", ">", 1).count().await.unwrap() };
+    assert_eq!(found(items().where_in("id", 1..=70_000_i64)).await, 39_999);
+    assert_eq!(found(items().where_not_in("id", 3..=70_000_i64)).await, 1);
+    assert_eq!(found(items().where_in("name", (1..=70_000).map(name))).await, 39_999);
+    assert_eq!(found(items().where_not_in("name", (3..=70_000).map(name))).await, 1);
+    assert_eq!(found(items().where_in("code", (1..=70_000).map(code))).await, 39_999);
+
+    assert_eq!(items().sum::<f64>("price").await.unwrap(), 410_000.0);
+    items().where_op("id", ">", 2).delete().await.unwrap();
+    items().where_("id", 1).update(&json!({ "id": 9_007_199_254_740_993_i64 })).await.unwrap();
+    assert_eq!(items().sum::<i64>("id").await.unwrap(), 9_007_199_254_740_995);
+    if db.dialect() != Dialect::Sqlite {
+        items().where_("id", 2).update(&json!({ "price": "123456789012345678.10" })).await.unwrap();
+        assert_eq!(items().sum::<String>("price").await.unwrap(), "123456789012345688.35");
+        let day: String = items().select(&["day"]).first().await.unwrap().unwrap();
+        assert_eq!(day, "2026-10-05");
+        let types = if db.dialect() == Dialect::Postgres { ["TIMESTAMPTZ '", "TIMESTAMP '", "TIME '"] } else { ["TIMESTAMP '", "TIMESTAMP '", "TIME '"] };
+        for (sql, want) in [
+            (format!("{}2026-01-02 03:04:05.120000'", types[1]), "2026-01-02T03:04:05.120"),
+            (format!("{}2026-01-02 03:04:05'", types[1]), "2026-01-02T03:04:05"),
+            (format!("{}03:04:05.000007'", types[2]), "03:04:05.000007"),
+        ] {
+            let got: Vec<String> = db.select(&format!("SELECT {sql}"), Vec::<Value>::new()).await.unwrap();
+            assert_eq!(got, [want], "{sql}");
+        }
+        if db.dialect() == Dialect::Postgres {
+            let got: Vec<String> = db.select(&format!("SELECT {}2026-01-02 03:04:05.5+05:45'", types[0]), Vec::<Value>::new()).await.unwrap();
+            assert_eq!(got, ["2026-01-01T21:19:05.500Z"]);
+        }
+    }
+    db.execute("DROP TABLE big_items", Vec::<Value>::new()).await.unwrap();
+}
+
+#[model(table = "shelves")]
+struct Shelf {
+    id: i64,
+    code: Option<String>,
+    #[has_many(foreign_key = "shelf_code", local_key = "code")]
+    volumes: Vec<Volume>,
+}
+
+#[model]
+struct Volume {
+    id: i64,
+    shelf_code: Option<String>,
+    #[belongs_to(foreign_key = "shelf_code", owner_key = "code")]
+    shelf: Option<Shelf>,
+}
+
+#[tokio::test]
+async fn without_a_key_nothing_is_linked() {
+    let db = Db::memory().await.unwrap();
+    db.execute_script(
+        "CREATE TABLE shelves (id INTEGER PRIMARY KEY, code TEXT); CREATE TABLE volumes (id INTEGER PRIMARY KEY, shelf_code TEXT);
+         INSERT INTO shelves VALUES (1, NULL), (2, 'a'); INSERT INTO volumes VALUES (1, NULL), (2, 'a');",
+    )
+    .await
+    .unwrap();
+    db.scope(async {
+        let (none, a) = (Shelf::find(1).await.unwrap(), Shelf::find(2).await.unwrap());
+        assert_eq!(none.volumes().get().await.unwrap().len(), 0);
+        assert_eq!(a.volumes().get().await.unwrap().len(), 1);
+        let (none, a) = (Volume::find(1).await.unwrap(), Volume::find(2).await.unwrap());
+        assert!(none.shelf().first().await.unwrap().is_none());
+        assert_eq!(a.shelf().first().await.unwrap().unwrap().id, 2);
+    })
+    .await;
+}
+
+/// Columns with a foreign key, a unique value and an index can be added and dropped.
+async fn changed_tables(db: Db) {
+    let none = Vec::<Value>::new;
+    let mut s = Schema::new(db.dialect());
+    ["chy_migrations", "alter_cars", "alter_owners"].into_iter().for_each(|t| s.drop_if_exists(t));
+    for q in s.statements() {
+        db.execute(q, none()).await.unwrap();
+    }
+    let tables = Migrator::new().add(
+        "1_tables",
+        |s| {
+            s.create("alter_owners", |t| {
+                t.id();
+            });
+            s.create("alter_cars", |t| {
+                t.id();
+                t.foreign_id("first_owner_id").nullable().constrained_to("alter_owners");
+            });
+        },
+        |_| {},
+    );
+    tables.run(&db).await.unwrap();
+    db.execute("INSERT INTO alter_owners (id) VALUES (1)", none()).await.unwrap();
+    db.execute("INSERT INTO alter_cars (id) VALUES (1)", none()).await.unwrap();
+    let all = tables
+        .add(
+            "2_columns",
+            |s| {
+                s.alter("alter_cars", |t| {
+                    t.foreign_id("owner_id").nullable().constrained_to("alter_owners").cascade_on_delete();
+                    t.string("plate").nullable().unique();
+                    t.string("color").default("red").index();
+                })
+            },
+            |s| {
+                s.alter("alter_cars", |t| {
+                    t.drop_column("owner_id");
+                    t.drop_column("plate");
+                    t.drop_column("color");
+                })
+            },
+        );
+    let cars = || db.table("alter_cars");
+    all.run(&db).await.unwrap();
+    cars().insert(&json!({ "id": 2, "owner_id": 1, "plate": "A 1" })).await.unwrap();
+    assert!(cars().insert(&json!({ "id": 3, "owner_id": 99 })).await.is_err(), "an unknown owner was accepted");
+    assert!(cars().insert(&json!({ "id": 3, "plate": "A 1" })).await.is_err(), "the same plate was accepted twice");
+    db.table("alter_owners").where_("id", 1).delete().await.unwrap();
+    assert_eq!(cars().pluck::<i64>("id").await.unwrap(), [1], "the car of a deleted owner stayed");
+    all.rollback_steps(&db, 1).await.unwrap();
+    assert!(db.execute("SELECT color FROM alter_cars", none()).await.is_err(), "the column is still there");
+    all.add("3_drop", |s| s.alter("alter_cars", |t| t.drop_column("first_owner_id")), |_| {}).run(&db).await.unwrap();
+}
+
+/// `chunk` keeps to the `limit` and `offset` of its query.
+async fn pieces(db: Db) {
+    let mut s = Schema::new(db.dialect());
+    s.drop_if_exists("pieces");
+    s.create("pieces", |t| {
+        t.id();
+    });
+    for q in s.statements() {
+        db.execute(q, Vec::<Value>::new()).await.unwrap();
+    }
+    let rows: Vec<_> = (1..=10).map(|id| json!({ "id": id })).collect();
+    db.table("pieces").insert_many(&rows).await.unwrap();
+    for (limit, offset, size, expected) in [(5, 2, 2, 3..=7), (4, 0, 4, 1..=4), (50, 7, 2, 8..=10), (3, 0, 100, 1..=3)] {
+        let expected: Vec<i64> = expected.collect();
+        let seen = std::sync::Mutex::new(Vec::new());
+        let q = db.table("pieces").order_by("id").limit(limit).offset(offset);
+        let total = q
+            .chunk(size, |rows: Vec<Piece>| {
+                seen.lock().unwrap().extend(rows.iter().map(|r| r.id));
+                async { Ok(()) }
+            })
+            .await
+            .unwrap();
+        assert_eq!((total, &*seen.lock().unwrap()), (expected.len() as u64, &expected));
+        seen.lock().unwrap().clear();
+        db.scope(async {
+            let q = Piece::query().limit(limit).offset(offset);
+            q.chunk(size, |rows| {
+                seen.lock().unwrap().extend(rows.iter().map(|r| r.id));
+                async { Ok(()) }
+            })
+            .await
+            .unwrap();
+        })
+        .await;
+        assert_eq!(*seen.lock().unwrap(), expected);
+    }
+}
+
+#[model]
+struct Piece {
+    id: i64,
+}
+
+async fn one_value(db: &Db, sql: &str) -> Option<String> {
+    db.select_one::<Option<String>>(sql, Vec::<Value>::new()).await.unwrap().unwrap()
+}
+
+/// Exact numbers stay exact, whatever their size.
+async fn long_numbers(db: &Db, ty: &str) {
+    for n in ["0", "-0.5", "1.50", "10000", "-12345678.00010", "0.00001", "123456789012345678901234567890.123456789012345678901234567891"] {
+        let decimals = n.split_once('.').map_or(0, |(_, d)| d.len());
+        assert_eq!(one_value(db, &format!("SELECT CAST('{n}' AS {ty}(65, {decimals})) AS n")).await.as_deref(), Some(n));
+    }
+}
+
 #[tokio::test]
 async fn orm_on_sqlite() {
-    scenario(Db::memory().await.unwrap()).await;
+    let db = Db::memory().await.unwrap();
+    big(db.clone()).await;
+    changed_tables(db.clone()).await;
+    pieces(db.clone()).await;
+    scenario(db).await;
 }
 
 #[tokio::test]
@@ -438,7 +657,19 @@ async fn orm_on_postgres() {
         eprintln!("skipped: set CHY_TEST_POSTGRES_URL to run against PostgreSQL");
         return;
     };
-    scenario(Db::connect(&url).await.unwrap()).await;
+    let db = Db::connect(&url).await.unwrap();
+    long_numbers(&db, "NUMERIC").await;
+    assert_eq!(one_value(&db, "SELECT 'NaN'::numeric AS n").await.as_deref(), Some("NaN"));
+    assert_eq!(one_value(&db, "SELECT 1e40::numeric AS n").await, Some(format!("1{}", "0".repeat(40))));
+    db.execute_script("DROP TABLE IF EXISTS moods; DROP TYPE IF EXISTS mood; CREATE TYPE mood AS ENUM ('sad', 'happy'); CREATE TABLE moods (now mood)")
+        .await
+        .unwrap();
+    db.table("moods").insert(&json!({ "now": "happy" })).await.unwrap();
+    assert_eq!(one_value(&db, "SELECT now FROM moods").await.as_deref(), Some("happy"));
+    big(db.clone()).await;
+    changed_tables(db.clone()).await;
+    pieces(db.clone()).await;
+    scenario(db).await;
 }
 
 #[tokio::test]
@@ -447,5 +678,13 @@ async fn orm_on_mysql() {
         eprintln!("skipped: set CHY_TEST_MYSQL_URL to run against MySQL");
         return;
     };
-    scenario(Db::connect(&url).await.unwrap()).await;
+    let db = Db::connect(&url).await.unwrap();
+    long_numbers(&db, "DECIMAL").await;
+    for time in ["08:30:00", "100:00:00", "-01:30:00"] {
+        assert_eq!(one_value(&db, &format!("SELECT CAST('{time}' AS TIME) AS t")).await.as_deref(), Some(time));
+    }
+    big(db.clone()).await;
+    changed_tables(db.clone()).await;
+    pieces(db.clone()).await;
+    scenario(db).await;
 }

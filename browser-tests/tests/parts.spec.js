@@ -120,3 +120,11 @@ test("a page can be left before its slow parts are there", async ({ page, room }
   await expect(page.locator(".part")).toHaveCount(0);
   await expect(page.locator("h1")).toHaveText("Two");
 });
+
+test("a form is emptied, also with a field called reset", async ({ page, room }) => {
+  await page.goto(`${room}/page/odd`);
+  await page.fill("[name=title]", "Eggs");
+  await page.click("text=Save");
+  await expect(page.locator("#rows li")).toHaveCount(3);
+  await expect(page.locator("[name=title]")).toHaveValue("");
+});

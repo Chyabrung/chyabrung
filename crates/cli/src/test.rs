@@ -7,6 +7,8 @@ use std::process::Command;
 pub struct TestOptions {
     pub filter: Option<String>,
     pub coverage: bool,
+    pub update_snapshots: bool,
+    pub release: bool,
     pub features: Option<String>,
     pub args: Vec<String>,
 }
@@ -14,6 +16,9 @@ pub struct TestOptions {
 /// The cargo arguments for these options.
 fn cargo_args(o: &TestOptions) -> Vec<String> {
     let mut args = vec![if o.coverage { "llvm-cov" } else { "test" }.to_string()];
+    if o.release {
+        args.push("--release".into());
+    }
     if let Some(f) = &o.features {
         args.extend(["--features".into(), f.clone()]);
     }
@@ -34,7 +39,11 @@ pub fn run(o: TestOptions) -> CliResult {
             .into());
     }
     step(if o.coverage { "running the tests and measuring coverage" } else { "running the tests" });
-    let status = Command::new("cargo").args(cargo_args(&o)).status().map_err(|e| format!("failed to run cargo: {e}"))?;
+    let mut command = Command::new("cargo");
+    if o.update_snapshots {
+        command.env("CHY_UPDATE_SNAPSHOTS", "1");
+    }
+    let status = command.args(cargo_args(&o)).status().map_err(|e| format!("failed to run cargo: {e}"))?;
     if status.success() {
         Ok(())
     } else {
@@ -48,12 +57,14 @@ mod tests {
 
     #[test]
     fn builds_the_cargo_command() {
-        let mut o = TestOptions { filter: None, coverage: false, features: None, args: vec![] };
+        let mut o = TestOptions { filter: None, coverage: false, update_snapshots: false, release: false, features: None, args: vec![] };
         assert_eq!(cargo_args(&o), ["test"]);
         o.filter = Some("posts".into());
         o.features = Some("extra".into());
         o.args = vec!["--nocapture".into()];
         assert_eq!(cargo_args(&o), ["test", "--features", "extra", "posts", "--", "--nocapture"]);
+        o.release = true;
+        assert_eq!(cargo_args(&o)[..2], ["test", "--release"]);
         o.coverage = true;
         assert_eq!(cargo_args(&o)[0], "llvm-cov");
     }

@@ -369,17 +369,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     fn load_on(&mut self, db: &Db, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
         let db = db.clone();
         let paths: Vec<String> = relations.iter().map(|r| r.to_string()).collect();
-        let row = serde_json::to_value(&*self).map(|v| match v {
-            serde_json::Value::Object(o) => o.into_iter().map(|(k, v)| (k, Value::from_json(v))).collect(),
-            _ => Vec::new(),
-        });
-        async move {
-            let mut rows = vec![row?];
-            relation::load(&db, Self::TABLE, Self::MORPH_NAME, Self::relations(), &mut rows, &paths).await?;
-            let row = rows.pop().unwrap_or_default();
-            *self = from_row(row).map_err(crate::db::row_err::<Self>)?;
-            Ok(())
-        }
+        async move { relation::load_all(&db, std::slice::from_mut(self), &paths).await }
     }
 
     /// Re-fetch this model from the database.
@@ -778,17 +768,22 @@ impl<M: Model> ModelQuery<M> {
     }
 
     /// Make exactly these rows linked: `user.roles().sync([1, 2]).await?` links
-    /// roles 1 and 2 and unlinks every other role of this user.
+    /// roles 1 and 2 and unlinks every other role of this user. If one can't be
+    /// linked, nothing changes.
     pub async fn sync<V: Into<Value>>(&self, ids: impl IntoIterator<Item = V>) -> Result<()> {
         let p = self.pivot("sync")?;
         let ids: Vec<Value> = ids.into_iter().map(Into::into).collect();
-        let stale = self.pivot_rows(p);
-        let stale = if ids.is_empty() { stale } else { stale.where_not_in(&p.related_column, ids.clone()) };
-        stale.delete().await?;
-        for id in ids {
-            self.attach(id).await?;
-        }
-        Ok(())
+        self.db
+            .atomically(|db| async move {
+                let mut relation = self.clone();
+                relation.db = db;
+                relation.pivot_rows(p).where_not_in(&p.related_column, ids.clone()).delete().await?;
+                for id in ids {
+                    relation.attach(id).await?;
+                }
+                Ok(())
+            })
+            .await
     }
     /// Fetch the first.
     pub async fn first(&self) -> Result<Option<M>> {
@@ -850,7 +845,8 @@ impl<M: Model> ModelQuery<M> {
         Ok(Page { data, total, per_page, current_page: page, last_page })
     }
     /// Process all matching models in chunks, paging by primary key (stable and
-    /// fast on big tables). Stops at the first error. Returns the total processed.
+    /// fast on big tables). A `limit` and `offset` count rows in that order.
+    /// Stops at the first error. Returns the total processed.
     pub async fn chunk<F, Fut>(&self, size: u64, mut f: F) -> Result<u64>
     where
         F: FnMut(Vec<M>) -> Fut,
@@ -860,8 +856,13 @@ impl<M: Model> ModelQuery<M> {
         let pk = format!("{}.{}", M::TABLE, M::PRIMARY_KEY);
         let mut last: Option<Value> = None;
         let mut total = 0;
+        let (most, skip) = self.builder().window();
         loop {
-            let mut q = self.builder().reorder().order_by(&pk).limit(size);
+            let size = most.map_or(size, |most| size.min(most - total));
+            if size == 0 {
+                break;
+            }
+            let mut q = self.builder().reorder().order_by(&pk).with_window(size, if last.is_none() { skip } else { 0 });
             if let Some(l) = &last {
                 q = q.where_always(|q| q.where_op(&pk, ">", l.clone()));
             }

@@ -74,6 +74,66 @@ Refresh the browser to see an edit in `docs/`. The sidebar order lives in
 A push to `main` that changes `docs/` or `website/` publishes the site
 (`.github/workflows/website.yml`).
 
+## Versions and branches
+
+`main` is the next version. When work on a new major version begins, the one before gets
+its own branch, made from its last release:
+
+```sh
+git switch -c 1.x v1.4.2
+git push -u origin 1.x
+```
+
+Only fixes go into `1.x`. Fix a bug on `main` first, then copy the fix:
+
+```sh
+git switch 1.x
+git cherry-pick -x <commit>
+```
+
+After 1.0, nothing public is removed or renamed in a minor release. Keep the old name, and
+let the compiler say what to use:
+
+```rust
+#[deprecated(since = "1.2.0", note = "use `new_name`")]
+pub fn old_name() {}
+```
+
+It can go in the next major version. [Supported versions](support.md) says how long each
+branch gets fixes.
+
+## Release a version
+
+1. Run the tests, clippy and the browser tests.
+2. Look for changes that break apps. This compares the public API with the last release on
+   crates.io:
+
+   ```sh
+   cargo install cargo-semver-checks --locked   # once
+   cargo semver-checks --workspace
+   ```
+
+   A crate that was never released has nothing to compare with: leave it out with
+   `--exclude <crate>`. The check does not see everything. Changed behavior, macros, view
+   syntax and commands need your own eyes.
+3. Set the new version in `Cargo.toml`, and write a "From … to …" part in
+   [upgrading.md](upgrading.md).
+4. Commit, then try it and publish:
+
+   ```sh
+   cargo publish --workspace --dry-run
+   cargo publish --workspace
+   ```
+5. Tag it and write the release notes:
+
+   ```sh
+   git tag v1.4.3
+   git push origin 1.x v1.4.3              # or `main` instead of `1.x`
+   gh release create v1.4.3 --latest=false # only for an older major version
+   ```
+
+   For the newest version, leave out `--latest=false`.
+
 ## Pull requests
 
 - Keep each pull request focused on one change.

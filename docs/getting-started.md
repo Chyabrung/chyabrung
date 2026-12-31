@@ -16,7 +16,7 @@ features you need:
 
 ```toml
 [dependencies]
-chyabrung = { version = "0.3", features = ["postgres", "auth"] }
+chyabrung = { version = "0.4", features = ["postgres", "auth"] }
 tokio = { version = "1", features = ["full"] }
 ```
 

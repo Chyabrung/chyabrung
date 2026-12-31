@@ -1,7 +1,7 @@
 //! The address of a visitor, also behind a reverse proxy.
 
 use crate::request::{Request, RequestExt};
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::OnceLock;
 
 /// Which header of the reverse proxy names the visitor.
@@ -80,6 +80,13 @@ fn client_key(ip: IpAddr) -> String {
     }
 }
 
+/// The address in a proxy header. Some proxies add the port, which is another
+/// one for each connection.
+fn parse_ip(text: &str) -> Option<IpAddr> {
+    let bare = text.trim_start_matches('[').trim_end_matches(']');
+    bare.parse().ok().or_else(|| text.parse::<SocketAddr>().ok().map(|a| a.ip()))
+}
+
 /// What a visitor without a login is counted by. `trust_proxy` overrides the
 /// `TRUST_PROXY` setting.
 pub(crate) fn visitor_key(req: &Request, trust_proxy: Option<bool>) -> String {
@@ -89,7 +96,7 @@ pub(crate) fn visitor_key(req: &Request, trust_proxy: Option<bool>) -> String {
         None => TrustedProxy::from_env(),
     };
     match proxy_client_ip(req.headers(), proxy) {
-        Some(ip) => ip.parse().map(client_key).unwrap_or(ip),
+        Some(ip) => parse_ip(&ip).map(client_key).unwrap_or(ip),
         None => req.client_ip().map_or_else(|| "unknown".into(), client_key),
     }
 }
@@ -134,6 +141,19 @@ mod tests {
         }
         let faked = headers(&[("x-forwarded-for", "6.6.6.6")]);
         assert_eq!(proxy_client_ip(&faked, TrustedProxy::RealIp), None);
+    }
+
+    #[test]
+    fn the_port_of_a_visitor_does_not_count() {
+        let key = |from: &str| {
+            let req = http::Request::builder().header("x-forwarded-for", from).body(crate::Body::empty()).unwrap();
+            visitor_key(&req, Some(true))
+        };
+        assert_eq!(key("203.0.113.9:5678"), "203.0.113.9");
+        assert_eq!(key("203.0.113.9"), "203.0.113.9");
+        assert_eq!(key("[2001:db8:1:2::1]:5678"), "2001:db8:1:2::/64");
+        assert_eq!(key("[2001:db8:1:2::1]"), "2001:db8:1:2::/64");
+        assert_eq!(key("unknown"), "unknown");
     }
 
     #[test]

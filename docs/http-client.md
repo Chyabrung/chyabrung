@@ -207,7 +207,7 @@ the client waits at least that long. If that doesn't fit in the
 `total_timeout` (or, without one, the `timeout`), it returns the error at once.
 
 A server may have done its work before the connection broke. Retry only what
-may safely run twice, or send an idempotency key if the service supports one.
+may safely run twice, or send an [idempotency key](idempotency.md#calling-other-services) if the service supports one.
 
 ## Errors
 

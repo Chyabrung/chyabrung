@@ -92,7 +92,7 @@ Many-to-many relations link and unlink rows in the pivot table:
 ```rust
 user.roles().attach(editor.id).await?;        // add a role_user row (once)
 user.roles().detach(editor.id).await?;        // remove it; the role stays
-user.roles().sync([1, 2]).await?;             // exactly roles 1 and 2
+user.roles().sync([1, 2]).await?;             // exactly roles 1 and 2, or no change if it fails
 user.roles().detach_all().await?;
 ```
 

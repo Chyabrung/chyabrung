@@ -2,7 +2,7 @@
 //! route + test, all in one command (like `nest g resource`).
 
 use crate::make::declare_mod;
-use crate::util::{ok, package_name, pascal, plural, snake, write_new, CliResult};
+use crate::util::{check_name, ok, package_name, pascal, plural, rust_name, snake, write_new, CliResult};
 use std::path::{Path, PathBuf};
 
 /// One column, from `--fields "title:string,body:text,views:int,bio:text?"`.
@@ -78,8 +78,11 @@ pub fn parse_fields(spec: Option<&str>) -> CliResult<Vec<FieldSpec>> {
                 return Err(format!("unknown field type `{other}` for `{name}`; use string, text, int, float, bool, date, bs_date or timestamp (add `?` for optional)"))
             }
         };
-        if name.is_empty() || !name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
-            return Err(format!("`{part}`: field names must start with a letter"));
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(format!("`{part}`: a field name starts with a letter, and has only letters, digits and `_`"));
+        }
+        if crate::util::is_keyword(&name) && rust_name(&name) == name {
+            return Err(format!("`{name}` cannot be the name of a field in Rust; choose another one"));
         }
         if ["id", "created_at", "updated_at"].contains(&name.as_str()) {
             return Err(format!("`{name}` is added automatically; leave it out of --fields"));
@@ -114,7 +117,7 @@ impl Names {
 }
 
 pub fn model_source(n: &Names, fields: &[FieldSpec]) -> String {
-    let cols: String = fields.iter().map(|f| format!("    pub {}: {},\n", f.name, rust_ty(f))).collect();
+    let cols: String = fields.iter().map(|f| format!("    pub {}: {},\n", rust_name(&f.name), rust_ty(f))).collect();
     format!(
         r#"use chyabrung::prelude::*;
 
@@ -196,7 +199,7 @@ pub fn request_source(n: &Names, fields: &[FieldSpec]) -> String {
         if let Some(r) = rule {
             body.push_str(&format!("    {r}\n"));
         }
-        body.push_str(&format!("    pub {}: {},\n", f.name, rust_ty(f)));
+        body.push_str(&format!("    pub {}: {},\n", rust_name(&f.name), rust_ty(f)));
     }
     format!(
         r#"use chyabrung::prelude::*;
@@ -220,6 +223,7 @@ pub fn request(name: &str, fields: Option<&str>) -> CliResult {
     if n.ty.is_empty() {
         return Err("give the request a name, e.g. `chy make:request Post`".into());
     }
+    check_name(name, &n.file)?;
     let path = PathBuf::from(format!("src/requests/{}.rs", n.file));
     if path.exists() {
         return Err(format!("{} already exists; nothing was created", path.display()));
@@ -242,7 +246,7 @@ pub fn response_source(n: &Names, columns: &[String]) -> String {
     let width = keys.iter().map(|k| k.len()).max().unwrap_or(0);
     let lines: String = keys
         .iter()
-        .map(|k| format!("            \"{k}\": {pad}self.{k},\n", pad = " ".repeat(width - k.len())))
+        .map(|k| format!("            \"{k}\": {pad}self.{field},\n", field = rust_name(k), pad = " ".repeat(width - k.len())))
         .collect();
     format!(
         r#"use crate::models::{ty};
@@ -292,7 +296,7 @@ pub fn model_columns(source: &str) -> Vec<String> {
         if let Some(rest) = t.strip_prefix("pub ") {
             if let Some((name, _)) = rest.split_once(':') {
                 if !skip {
-                    out.push(name.trim().to_string());
+                    out.push(name.trim().trim_start_matches("r#").to_string());
                 }
             }
             skip = false;
@@ -319,6 +323,7 @@ pub fn response(name: &str) -> CliResult {
     if n.ty.is_empty() {
         return Err("give the model a name, e.g. `chy make:response Post`".into());
     }
+    check_name(name, &n.file)?;
     let path = PathBuf::from(format!("src/responses/{}_resource.rs", n.file));
     if path.exists() {
         return Err(format!("{} already exists; nothing was created", path.display()));
@@ -340,7 +345,7 @@ pub fn response(name: &str) -> CliResult {
 
 pub fn controller_source(n: &Names, fields: &[FieldSpec], page_query: bool) -> String {
     let var = &n.file;
-    let assign: String = fields.iter().map(|f| format!("        {var}.{0} = input.{0};\n", f.name)).collect();
+    let assign: String = fields.iter().map(|f| format!("        {var}.{0} = input.{0};\n", rust_name(&f.name))).collect();
     let (index_args, page) = if page_query {
         ("q: PageQuery", ".paginate(q.page.unwrap_or(1), q.per_page.unwrap_or(20))")
     } else {
@@ -494,14 +499,7 @@ pub fn add_route(routes: &str, n: &Names) -> Option<String> {
     if routes.contains(&line) {
         return Some(routes.to_string());
     }
-    let mut lines: Vec<String> = routes.lines().map(str::to_owned).collect();
-    let start = lines.iter().position(|l| l.trim_start().starts_with("pub fn routes("))?;
-    let end = start + lines[start..].iter().position(|l| l.trim_end() == "}")?;
-    let at = match lines[start..end].iter().rposition(|l| l.trim_start().starts_with("route.resource(")) {
-        Some(i) => start + i + 1,
-        None => end,
-    };
-    lines.insert(at, format!("    {line}"));
+    let mut lines: Vec<String> = add_to_routes(routes, &line, "route.resource(")?.lines().map(str::to_owned).collect();
     if !lines.iter().any(|l| l.trim() == "use crate::controllers::*;") {
         let import = format!("use crate::controllers::{}Controller;", n.ty);
         if !lines.iter().any(|l| l.trim() == import) {
@@ -514,6 +512,20 @@ pub fn add_route(routes: &str, n: &Names) -> Option<String> {
     Some(out)
 }
 
+/// Add `line` to `pub fn routes`: after its last line that starts with
+/// `like`, or at the end of the function.
+pub fn add_to_routes(routes: &str, line: &str, like: &str) -> Option<String> {
+    let mut lines: Vec<String> = routes.lines().map(str::to_owned).collect();
+    let start = lines.iter().position(|l| l.trim_start().starts_with("pub fn routes("))?;
+    let end = start + lines[start..].iter().position(|l| l.trim_end() == "}")?;
+    let at = match lines[start..end].iter().rposition(|l| l.trim_start().starts_with(like)) {
+        Some(i) => start + i + 1,
+        None => end,
+    };
+    lines.insert(at, format!("    {line}"));
+    Some(lines.join("\n") + "\n")
+}
+
 /// `chy make:resource Comment [--fields "body:text,post_id:int"]`
 pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     if !Path::new("Cargo.toml").exists() {
@@ -524,11 +536,13 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     if n.ty.is_empty() {
         return Err("give the resource a name, e.g. `chy make:resource Comment`".into());
     }
+    check_name(name, &n.file)?;
     let krate = package_name()?.replace('-', "_");
     let controller_file = PathBuf::from(format!("src/controllers/{}_controller.rs", n.file));
     for p in [
         PathBuf::from(format!("src/models/{}.rs", n.file)),
         PathBuf::from(format!("src/requests/{}.rs", n.file)),
+        PathBuf::from(format!("src/responses/{}_resource.rs", n.file)),
         controller_file.clone(),
         PathBuf::from(format!("tests/{}.rs", n.file)),
     ] {
@@ -542,7 +556,7 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     write_new(&PathBuf::from(format!("src/models/{}.rs", n.file)), &model_source(&n, &fields))?;
     register_module(Path::new("src/models"), &n.file, Some(&n.ty))?;
     declare_mod("models")?;
-    let ts = chrono::Utc::now().format("%Y%m%d%H%M%S");
+    let ts = crate::util::timestamp();
     let base = format!("{ts}_create_{}_table", n.table);
     write_new(&PathBuf::from(format!("migrations/{base}.rs")), &migration_rs(&n, &fields))?;
     rebuild_migrations();
@@ -602,6 +616,24 @@ mod tests {
         assert!(migration_rs(&Names::new("Bill"), &due).contains("table.string(\"due_on\").nullable();"));
         assert!(parse_fields(Some("id:int")).is_err());
         assert!(parse_fields(Some("a,a")).is_err());
+        assert!(parse_fields(Some("prix\u{20ac}")).is_err());
+        assert!(parse_fields(Some("self")).is_err());
+    }
+
+    #[test]
+    fn fields_may_be_rust_keywords() {
+        let n = Names::new("Room");
+        let fields = parse_fields(Some("type,name")).unwrap();
+        let model = model_source(&n, &fields);
+        assert!(model.contains("pub r#type: String,"));
+        assert!(request_source(&n, &fields).contains("pub r#type: String,"));
+        assert!(migration_rs(&n, &fields).contains("table.string(\"type\")"));
+        assert!(controller_source(&n, &fields, true).contains("room.r#type = input.r#type;"));
+        let response = response_source(&n, &model_columns(&model));
+        assert!(response.contains("\"type\":       self.r#type,"), "{response}");
+        for source in [model, response, request_source(&n, &fields), controller_source(&n, &fields, true)] {
+            syn::parse_file(&source).unwrap();
+        }
     }
 
     #[test]

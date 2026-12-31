@@ -124,7 +124,8 @@ pub(crate) fn run_chain(
 }
 
 /// Wrap an endpoint with a middleware chain.
-pub(crate) fn wrap(chain: Vec<BoxMiddleware>, endpoint: Endpoint) -> Endpoint {
+#[doc(hidden)]
+pub fn wrap(chain: Vec<BoxMiddleware>, endpoint: Endpoint) -> Endpoint {
     if chain.is_empty() {
         return endpoint;
     }

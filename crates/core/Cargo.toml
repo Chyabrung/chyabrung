@@ -15,8 +15,12 @@ http-client = ["dep:reqwest", "dep:base64"]
 # Images in several sizes: `{{ image("/assets/cat.jpg", alt="A cat") }}`.
 images = ["dep:image"]
 
+# A GraphQL API: `route.graphql("/graphql", GraphQL::new(Query))`.
+graphql = ["dep:async-graphql"]
+
 [dependencies]
 image = { workspace = true, optional = true }
+async-graphql = { workspace = true, optional = true }
 tokio.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true

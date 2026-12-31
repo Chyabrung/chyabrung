@@ -1,13 +1,25 @@
 # Chyabrung documentation
 
-**Start here:** [Getting started](getting-started.md), a tutorial from `chy new` to `chy deploy`. Already have an app? See [Upgrading](upgrading.md).
+**Start here:** [Getting started](getting-started.md), a tutorial from `chy new` to `chy deploy`. Already have an app? See [Upgrading](upgrading.md) and [Supported versions](support.md).
 
-**Features:** [Feature list](features.md), Cargo features and the crate map.
+**Features:** [Feature list](features.md), and Cargo features.
 
 **Quick tour:** [Chyabrung at a glance](overview.md), short code examples of the API, HTML pages and Rust in the browser.
 
+## Architecture
+- [Overview](architecture.md): the parts of an app and the crates of the framework
+- [Choosing an architecture](architecture-choosing.md): folders by type, modules or microservices
+- [Folders of an app](architecture-folders.md): where code belongs
+- [Modules](architecture-modules.md): `chy make:module Orders`, everything about one subject in one folder
+- [Design patterns](architecture-patterns.md): services, repositories, and the patterns you already use
+- [The life of a request](architecture-lifecycle.md): from the browser to your handler and back
+- [State and services](architecture-state.md): how a handler or model finds the database
+- [From view to browser](architecture-frontend.md): pages, live pages, scripts and builds
+- [Extending Chyabrung](architecture-extending.md): adding or replacing parts
+
 ## Backend
 - [Routing](routing.md): methods, params, groups, named routes, route attributes, controllers, responses
+- [GraphQL](graphql.md): queries, changes and subscriptions, with models as types
 - [API docs](openapi.md): OpenAPI spec and Swagger UI generated from routes and types
 - [Requests and extractors](extractors.md): Path, Query, Json, Form, State, Headers, Cookies, Multipart, uploads
 - [Middleware](middleware.md): `next(req)`, logger, CORS, rate limiting, request IDs, timeouts, secure headers
@@ -56,6 +68,7 @@
 - [Numbers and money](numbers.md): commas, lakhs, rupees, and numbers and dates in words
 - [Strings](strings.md): slugs, plurals, case, shortening, random tokens and ids
 - [Rate limiting](rate-limiting.md): how often a client may call a route or do something
+- [Idempotency](idempotency.md): a request sent twice, such as a payment, does its work once
 - [Scheduling](scheduling.md): code that runs every minute, every night or on Mondays at eight
 - [Jobs](jobs.md): work in the background, with retries
 - [Concurrency](concurrency.md): several things at once, work after the answer, and two visitors changing the same thing
@@ -64,9 +77,26 @@
 - [File storage](storage.md): uploads, downloads and temporary URLs, on disk, S3 or Cloudflare R2
 - [Multi-tenancy](tenancy.md)
 
+## Microservices
+- [Overview](services.md): several apps that ask each other questions and tell each other what happened
+- Message servers: [Redis](services-redis.md), [MQTT](services-mqtt.md), [NATS](services-nats.md), [RabbitMQ](services-rabbitmq.md), [Kafka](services-kafka.md)
+- [gRPC](services-grpc.md): questions to services in other languages, from a `.proto` file
+- [Your own transport](services-transports.md)
+- [Errors and retries](services-errors.md), [validation](services-validation.md) and [middleware](services-middleware.md) for messages
+
+## Testing
+- [Getting started](testing.md): your first test, and which kind to use when
+- [Requests](testing-requests.md): pages, APIs, forms, files and logged-in users
+- [Databases](testing-database.md): a new database for every test, on SQLite, PostgreSQL or MySQL
+- [Fakes and time](testing-fakes.md): mail, jobs, files, other websites and services, and moving the clock
+- [Live pages and messages](testing-live.md): actions of live pages, and messages from other services
+- [Snapshots](testing-snapshots.md): notice when a page or an API answer changes
+- [Browser](testing-browser.md): click and type in a real browser, and check accessibility
+- [WebSockets and real servers](testing-sockets.md)
+- [Load tests](testing-load.md): how fast a page is with many visitors at once
+
 ## Tooling
 - [CLI](cli.md)
-- [Testing](testing.md)
 - [Deployment](deployment.md)
 - [Benchmarks](benchmarks.md)
 - [AI agents](ai-agents.md): a skill, the documentation as text and an MCP server, for building with an AI assistant

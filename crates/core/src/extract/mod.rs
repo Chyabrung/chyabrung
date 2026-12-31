@@ -88,18 +88,32 @@ pub(crate) fn body_limit(req: &Request) -> usize {
 
 pub(crate) async fn read_body(req: Request) -> Result<Bytes> {
     let limit = body_limit(&req);
-    req.into_body().to_bytes_limited(limit).await.map_err(|e| {
+    read_limited(req.into_body(), limit).await
+}
+
+/// The whole body, or what is wrong with it: too large, or it stopped coming.
+#[doc(hidden)]
+pub async fn read_limited(body: Body, limit: usize) -> Result<Bytes> {
+    body.to_bytes_limited(limit).await.map_err(|e| {
         if e.downcast_ref::<http_body_util::LengthLimitError>().is_some() {
             Error::new(
                 http::StatusCode::PAYLOAD_TOO_LARGE,
                 format!("Request body exceeds the limit of {limit} bytes"),
             )
-        } else if e.is::<crate::body::StalledBody>() {
-            Error::new(http::StatusCode::REQUEST_TIMEOUT, e.to_string())
         } else {
-            Error::bad_request(format!("Failed to read request body: {e}"))
+            unreadable_body(&e)
         }
     })
+}
+
+/// What to answer when the client's body stopped arriving.
+#[doc(hidden)]
+pub fn unreadable_body(e: &crate::body::BoxError) -> Error {
+    if e.is::<crate::body::StalledBody>() {
+        Error::new(http::StatusCode::REQUEST_TIMEOUT, e.to_string())
+    } else {
+        Error::bad_request(format!("Failed to read request body: {e}"))
+    }
 }
 
 impl FromRequest for Bytes {

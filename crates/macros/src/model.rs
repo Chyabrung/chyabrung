@@ -138,6 +138,8 @@ struct ModelOpts {
     searchable: Vec<String>,
     morph_name: Option<String>,
     no_schema: bool,
+    /// `graphql`, and whether `#[graphql::fields]` adds more fields.
+    graphql: Option<bool>,
 }
 
 /// `["title", "body"]`.
@@ -165,10 +167,23 @@ fn parse_model_opts(attr: TokenStream) -> syn::Result<ModelOpts> {
             "searchable" => o.searchable = string_list(&m)?,
             "morph_name" => o.morph_name = Some(m.value()?.parse::<LitStr>()?.value()),
             "no_schema" => o.no_schema = true,
+            "graphql" => {
+                let mut fields = false;
+                if m.input.peek(syn::token::Paren) {
+                    m.parse_nested_meta(|inner| {
+                        if !inner.path.is_ident("fields") {
+                            return Err(inner.error("write `graphql` or `graphql(fields)`"));
+                        }
+                        fields = true;
+                        Ok(())
+                    })?;
+                }
+                o.graphql = Some(fields);
+            }
             "timestamps" => return Err(m.error("not needed: `created_at` and `updated_at` fields turn timestamps on")),
             "soft_deletes" => return Err(m.error("not needed: a `deleted_at` field turns soft deletes on")),
             _ => {
-                const OPTIONS: &[&str] = &["table", "primary_key", "hooks", "fillable", "guarded", "searchable", "morph_name", "no_schema"];
+                const OPTIONS: &[&str] = &["table", "primary_key", "hooks", "fillable", "guarded", "searchable", "morph_name", "no_schema", "graphql"];
                 let hint = closest(&key, OPTIONS).map(|c| format!("did you mean `{c}`? ")).unwrap_or_default();
                 return Err(m.error(format!("unknown option `{key}`; {hint}(options: {})", OPTIONS.join(", "))));
             }
@@ -298,6 +313,21 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             column_fields.push((col, ident, f.ty.clone()));
         }
     }
+    // For GraphQL: the columns that JSON shows too, and the relations.
+    let graphql_fields: Vec<crate::graphql::Field> = fields
+        .iter()
+        .filter_map(|f| {
+            let ident = f.ident.clone()?;
+            let relation = relations.iter().any(|r| r.field == ident);
+            let shown = relation || column_fields.iter().any(|(_, i, _)| *i == ident);
+            (shown && !crate::openapi::hidden_in_json(&f.attrs)).then(|| crate::graphql::Field {
+                ident,
+                ty: f.ty.clone(),
+                docs: f.attrs.iter().filter(|a| a.path().is_ident("doc")).cloned().collect(),
+                relation,
+            })
+        })
+        .collect();
     let field_of = |col: &str| column_fields.iter().find(|(c, _, _)| c == col).map(|(_, i, t)| (i.clone(), t.clone()));
 
     let timestamps = field_of("created_at").is_some() && field_of("updated_at").is_some();
@@ -317,6 +347,14 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     if !relations.is_empty() && !input.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(&input.generics, "relations are not supported on generic models"));
     }
+
+    let graphql_impl = match opts.graphql {
+        Some(_) if !input.generics.params.is_empty() => {
+            return Err(syn::Error::new_spanned(&input.generics, "`graphql` is not supported on generic models"));
+        }
+        Some(extra) => crate::graphql::model(&name, &graphql_fields, extra),
+        None => quote!(),
+    };
 
     let db = quote!(::chyabrung::db);
     let mut defs = Vec::new();
@@ -599,5 +637,6 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         #methods_impl
         #hooks_impl
         #schema_impl
+        #graphql_impl
     })
 }

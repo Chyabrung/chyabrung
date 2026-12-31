@@ -1,6 +1,7 @@
 //! # chyabrung-testing
 //!
-//! Fast, in-process tests for Chyabrung apps — no sockets, no ports.
+//! Tests for Chyabrung apps: fast in-process requests, and also databases,
+//! snapshots, WebSockets, load tests and a real browser.
 //!
 //! ```
 //! use chyabrung_core::prelude::*;
@@ -29,8 +30,23 @@
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
 
+mod browser;
+#[cfg(feature = "db")]
+mod database;
+mod load;
+mod server;
+mod snapshot;
+
+pub use browser::BrowserPage;
+#[cfg(feature = "db")]
+pub use database::{test_db, test_db_on, test_db_with};
+pub use load::{LoadReport, LoadTest};
+pub use server::{TestServer, TestSocket};
+pub use snapshot::assert_snapshot;
+
 use bytes::Bytes;
 use chyabrung_core::debug::{collect_queries, QueryLog};
+use chyabrung_core::handler::MessageTest;
 use chyabrung_core::{App, AppService, Body};
 
 /// Control the app clock in a `#[chyabrung::test]`, instead of sleeping:
@@ -84,6 +100,7 @@ impl TestClient {
             body: Bytes::new(),
             extensions: http::Extensions::new(),
             multipart: Vec::new(),
+            message: false,
         }
     }
     /// `GET`.
@@ -105,6 +122,16 @@ impl TestClient {
     /// `DELETE`.
     pub fn delete(&self, path: &str) -> TestRequest {
         self.request(Method::DELETE, path)
+    }
+
+    /// Send a message to the app's own handlers, as if another service sent
+    /// it. For an event, the answer is that of the first handler that fails.
+    ///
+    /// ```ignore
+    /// client.message("orders.total").json(&json!({ "order": 7 })).send().await.assert_ok();
+    /// ```
+    pub fn message(&self, name: &str) -> TestRequest {
+        TestRequest { message: true, ..self.request(Method::POST, &format!("/{name}")) }
     }
 
     /// Open a [live page](chyabrung_core::live), to call its actions:
@@ -132,6 +159,12 @@ impl TestClient {
     /// Clear the cookie jar.
     pub fn clear_cookies(&self) {
         self.lock().clear();
+    }
+
+    /// The jar as a `Cookie` header, unless it is empty.
+    fn cookie_header(&self) -> Option<HeaderValue> {
+        let all: Vec<String> = self.lock().iter().map(|(k, v)| format!("{k}={v}")).collect();
+        HeaderValue::from_str(&all.join("; ")).ok().filter(|v| !v.is_empty())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
@@ -174,7 +207,7 @@ impl TestFile {
 }
 
 /// A request being built.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct TestRequest {
     client: TestClient,
     method: Method,
@@ -183,14 +216,17 @@ pub struct TestRequest {
     body: Bytes,
     extensions: http::Extensions,
     multipart: Vec<u8>,
+    /// For a handler of messages, not for a route.
+    message: bool,
 }
 
 impl TestRequest {
     /// Set a header.
     pub fn header(mut self, name: &str, value: &str) -> Self {
-        if let (Ok(n), Ok(v)) = (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_str(value)) {
-            self.headers.insert(n, v);
-        }
+        match (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_str(value)) {
+            (Ok(n), Ok(v)) => self.headers.insert(n, v),
+            _ => panic!("TestClient: `{name}: {value}` is not a valid header"),
+        };
         self
     }
     /// `Authorization: Bearer <token>`.
@@ -221,7 +257,10 @@ impl TestRequest {
     }
     /// Send a URL-encoded form body.
     pub fn form<T: Serialize>(mut self, value: &T) -> Self {
-        self.body = Bytes::from(serde_urlencoded::to_string(value).unwrap_or_default());
+        match serde_urlencoded::to_string(value) {
+            Ok(body) => self.body = body.into(),
+            Err(e) => panic!("TestClient: a form has only plain fields, no lists or objects ({e}); use `.field(name, value)` for them"),
+        }
         self.header("content-type", "application/x-www-form-urlencoded")
     }
     /// Add a text field to a form with files (`multipart/form-data`).
@@ -266,22 +305,30 @@ impl TestRequest {
             self.multipart.extend_from_slice(format!("--{BOUNDARY}--\r\n").as_bytes());
             self.body = std::mem::take(&mut self.multipart).into();
         }
-        let jar_header = {
-            let jar = self.client.lock();
-            jar.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ")
-        };
+        let cookies = self.client.cookie_header();
         let mut req = http::Request::new(Body::from(self.body));
         *req.method_mut() = self.method;
-        *req.uri_mut() = self.path.parse().unwrap_or_default();
+        *req.uri_mut() = match self.path.parse() {
+            Ok(uri) => uri,
+            Err(e) => panic!("TestClient: `{}` is not a valid path ({e}): write a space as `%20`", self.path),
+        };
         *req.headers_mut() = self.headers;
         *req.extensions_mut() = self.extensions;
-        if !jar_header.is_empty() && !req.headers().contains_key(header::COOKIE) {
-            if let Ok(v) = HeaderValue::from_str(&jar_header) {
-                req.headers_mut().insert(header::COOKIE, v);
-            }
+        if let Some(cookies) = cookies.filter(|_| !req.headers().contains_key(header::COOKIE)) {
+            req.headers_mut().insert(header::COOKIE, cookies);
         }
         let log = QueryLog::default();
-        let res = collect_queries(log.clone(), self.client.svc.call(req)).await;
+        let svc = self.client.svc.clone();
+        let res = collect_queries(log.clone(), async move {
+            if !self.message {
+                return svc.call(req).await;
+            }
+            match svc.state::<MessageTest>().cloned() {
+                Some(messages) => (messages.0)(svc, req).await,
+                None => panic!("the app handles no messages: add `.service(Service::new(\"name\", messages))`"),
+            }
+        })
+        .await;
         let (parts, body) = res.into_parts();
         {
             let mut jar = self.client.lock();
@@ -299,7 +346,8 @@ impl TestRequest {
             }
         }
         let body = body.to_bytes().await.unwrap_or_default();
-        TestResponse { status: parts.status, headers: parts.headers, body, queries: log }
+        let csrf = self.client.cookie("chy_csrf");
+        TestResponse { status: parts.status, headers: parts.headers, body, queries: log, csrf, hidden: Vec::new() }
     }
 }
 
@@ -314,6 +362,9 @@ pub struct TestResponse {
     /// Body.
     pub body: Bytes,
     queries: QueryLog,
+    csrf: Option<String>,
+    /// JSON fields that are left out of a snapshot.
+    hidden: Vec<String>,
 }
 
 impl TestResponse {
@@ -550,23 +601,4 @@ impl LiveTest {
         self.response = self.response.assert_redirect(location);
         self
     }
-}
-
-/// A fresh in-memory SQLite database.
-#[cfg(feature = "db")]
-pub async fn test_db() -> chyabrung_db::Db {
-    match chyabrung_db::Db::memory().await {
-        Ok(db) => db,
-        Err(e) => panic!("test_db: {}", e.message()),
-    }
-}
-
-/// A fresh in-memory database with migrations applied.
-#[cfg(feature = "db")]
-pub async fn test_db_with(migrator: &chyabrung_db::Migrator) -> chyabrung_db::Db {
-    let db = test_db().await;
-    if let Err(e) = migrator.run(&db).await {
-        panic!("test_db_with: migrations failed: {}", e.message());
-    }
-    db
 }

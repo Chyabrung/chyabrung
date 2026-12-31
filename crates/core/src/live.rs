@@ -48,13 +48,26 @@ fn channels() -> MutexGuard<'static, Channels> {
     CHANNELS.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
+fn subscribe(name: &str) -> broadcast::Receiver<Event> {
+    let mut channels = channels();
+    channels.retain(|_, tx| tx.receiver_count() > 0);
+    channels.entry(name.to_string()).or_insert_with(|| broadcast::channel(64).0).subscribe()
+}
+
+/// Gives `()` each time something is sent to `name`, from now on. For your
+/// own streams, such as GraphQL subscriptions.
+pub fn changes(name: &str) -> futures_util::stream::BoxStream<'static, ()> {
+    Box::pin(futures_util::stream::unfold(subscribe(name), |mut rx| async move {
+        match rx.recv().await {
+            Ok(_) | Err(RecvError::Lagged(_)) => Some(((), rx)),
+            Err(RecvError::Closed) => None,
+        }
+    }))
+}
+
 /// The stream for `data-live`: what is sent to `name` from now on.
 pub fn listen(name: &str) -> Sse {
-    let rx = {
-        let mut channels = channels();
-        channels.retain(|_, tx| tx.receiver_count() > 0);
-        channels.entry(name.to_string()).or_insert_with(|| broadcast::channel(64).0).subscribe()
-    };
+    let rx = subscribe(name);
     let events = futures_util::stream::unfold(rx, |mut rx| async move {
         match rx.recv().await {
             Ok(event) => Some((event, rx)),

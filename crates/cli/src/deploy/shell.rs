@@ -142,6 +142,17 @@ impl Shell {
 /// A file with secrets, readable by this user only and deleted when dropped.
 pub struct SecretFile(PathBuf);
 
+/// Create a file that only its owner can read.
+pub fn create_private(path: &Path, content: &str) -> CliResult {
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    open.open(path)
+        .and_then(|mut f| f.write_all(content.as_bytes()))
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
 impl SecretFile {
     /// Written to `target/deploy/`. A dry run writes nothing.
     pub fn new(sh: &Shell, name: &str, content: &str) -> CliResult<Self> {
@@ -151,13 +162,7 @@ impl SecretFile {
         }
         std::fs::create_dir_all("target/deploy").map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(&file.0);
-        let mut open = std::fs::OpenOptions::new();
-        open.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-        open.open(&file.0)
-            .and_then(|mut f| f.write_all(content.as_bytes()))
-            .map_err(|e| format!("cannot write {}: {e}", file.0.display()))?;
+        create_private(&file.0, content)?;
         Ok(file)
     }
 

@@ -1,0 +1,9 @@
+404 Not Found
+
+{
+  "error": {
+    "status": 404,
+    "code": "not_found",
+    "message": "No such thing"
+  }
+}

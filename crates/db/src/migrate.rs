@@ -25,6 +25,7 @@ use crate::db::Db;
 use crate::dialect::Dialect;
 use crate::schema::Schema;
 use chyabrung_core::{Error, Result};
+use std::sync::Arc;
 
 /// One migration: a name and its `up` / `down` functions.
 struct Entry {
@@ -141,6 +142,22 @@ impl Migrator {
         Ok(rows.into_iter().map(|r| (r.migration, r.batch)).collect())
     }
 
+    /// MySQL refuses to drop a column that still has a foreign key.
+    async fn drop_foreign_keys(tx: &Db, table: &str, column: &str) -> Result<()> {
+        let d = tx.dialect();
+        let keys: Vec<String> = tx
+            .select(
+                "SELECT CONSTRAINT_NAME AS name FROM information_schema.KEY_COLUMN_USAGE \
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL",
+                [table, column],
+            )
+            .await?;
+        for key in keys {
+            tx.execute(&format!("ALTER TABLE {} DROP FOREIGN KEY {}", d.quote_ident(table), d.quote_ident(&key)), Vec::<crate::Value>::new()).await?;
+        }
+        Ok(())
+    }
+
     /// Run one migration. Returns `false` if another server did it meanwhile.
     async fn apply(db: &Db, entry: &Entry, up: bool, batch: i64) -> Result<bool> {
         let mut schema = Schema::new(db.dialect());
@@ -149,17 +166,20 @@ impl Migrator {
         } else {
             (entry.down)(&mut schema)
         }
-        let stmts = schema.into_statements();
+        let schema = Arc::new(schema);
         let name = entry.name.clone();
         let work = |tx: Db| {
-            let stmts = stmts.clone();
+            let schema = schema.clone();
             let name = name.clone();
             async move {
                 let recorded = Self::applied(&tx).await?.iter().any(|(n, _)| *n == name);
                 if recorded == up {
                     return Ok(false);
                 }
-                for s in &stmts {
+                for (n, s) in schema.statements().iter().enumerate() {
+                    if let Some((table, column)) = schema.dropped_by(n) {
+                        Self::drop_foreign_keys(&tx, table, column).await?;
+                    }
                     tx.execute(s, Vec::<crate::Value>::new()).await?;
                 }
                 if up {
@@ -183,6 +203,7 @@ impl Migrator {
                 Self::unlock(&tx, done).await
             })
             .await;
+        db.clear_schema_cache();
         result.map_err(|e| {
             Error::internal(format!(
                 "Migration `{}` failed while running {}: {}",
@@ -376,5 +397,19 @@ impl Migrator {
                 batch: applied.iter().find(|(n, _)| *n == e.name).map(|(_, b)| *b),
             })
             .collect())
+    }
+}
+
+#[cfg(all(test, feature = "sqlite"))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_migration_forgets_the_known_columns() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.types.write().unwrap().insert("posts".into(), Default::default());
+        let m = Migrator::new().add("1_posts", |s| s.create("posts", |t| { t.id(); }), |s| s.drop_if_exists("posts"));
+        m.command(&db, "run").await.unwrap();
+        assert!(db.types.read().unwrap().is_empty());
     }
 }

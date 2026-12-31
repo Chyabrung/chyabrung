@@ -573,6 +573,44 @@ fn route_table_lists_names_and_middleware() {
 }
 
 #[tokio::test]
+async fn cors_on_a_group_or_route_answers_preflights() {
+    let locked = |_: Request, _: Next| async { StatusCode::UNAUTHORIZED };
+    let svc = App::bare()
+        .routes(|route| {
+            route.prefix("/api").middleware(locked).middleware(cors().allow_origin("https://ok.dev")).group(|route| {
+                route.put("/posts/{id}", || async { "saved" });
+                route.get("/closed", || async { "closed" }).without_middleware::<chyabrung_core::middleware::Cors>();
+            });
+            route.post("/one", || async { "one" }).middleware(cors().allow_origin("https://ok.dev"));
+            route.get("/one", || async { "page" });
+            route.get("/page", || async { "page" });
+        })
+        .into_service()
+        .unwrap();
+    let preflight = |uri: &str, method: &str, origin: &str| {
+        let mut r = req("OPTIONS", uri);
+        r.headers_mut().insert(header::ORIGIN, origin.parse().unwrap());
+        r.headers_mut().insert(header::ACCESS_CONTROL_REQUEST_METHOD, method.parse().unwrap());
+        r
+    };
+    let allowed = |uri: &'static str, method: &'static str, origin: &'static str| {
+        let r = preflight(uri, method, origin);
+        let svc = &svc;
+        async move {
+            let (status, _, h) = call(svc, r).await;
+            assert_eq!(status, StatusCode::NO_CONTENT, "{method} {uri}");
+            h.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+        }
+    };
+    assert!(allowed("/api/posts/1", "PUT", "https://ok.dev").await);
+    assert!(!allowed("/api/posts/1", "PUT", "https://evil.dev").await);
+    assert!(!allowed("/api/closed", "GET", "https://ok.dev").await);
+    assert!(allowed("/one", "POST", "https://ok.dev").await);
+    assert!(!allowed("/one", "GET", "https://ok.dev").await);
+    assert!(!allowed("/page", "GET", "https://ok.dev").await);
+}
+
+#[tokio::test]
 async fn a_panic_answers_with_500() {
     async fn broken() -> &'static str {
         panic!("secret detail")
@@ -670,4 +708,14 @@ async fn files_are_served_in_parts() {
         let got = h.get(header::CONTENT_RANGE).map(|v| v.to_str().unwrap()).unwrap_or_default();
         assert_eq!((s.as_u16(), b.as_str(), got), (status, body, says), "{range}");
     }
+}
+
+#[tokio::test]
+async fn a_request_without_a_path_is_not_found() {
+    // `CONNECT example.com:443`, as sent by scanners looking for open proxies.
+    let svc = App::bare().routes(|route| {
+        route.get("/", || async { "home" });
+    });
+    let req = http::Request::builder().method("CONNECT").uri("example.com:443").body(Body::empty()).unwrap();
+    assert_eq!(svc.into_service().unwrap().call(req).await.status(), StatusCode::NOT_FOUND);
 }

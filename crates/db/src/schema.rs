@@ -125,10 +125,8 @@ impl ColumnDef {
 
     /// `ON DELETE` action: `cascade`, `set null`, `restrict`.
     pub fn on_delete(&mut self, action: &str) -> &mut Self {
-        let a = action.to_ascii_uppercase();
-        if matches!(a.as_str(), "CASCADE" | "SET NULL" | "RESTRICT" | "NO ACTION" | "SET DEFAULT") {
-            self.on_delete = Some(a);
-        }
+        // An unknown one is kept, so that the database refuses the migration.
+        self.on_delete = Some(action.to_ascii_uppercase());
         self
     }
 
@@ -159,6 +157,7 @@ impl ColumnDef {
             (ColType::Uuid, Dialect::Postgres) => "UUID".to_string(),
             (ColType::Uuid, _) => "VARCHAR(36)".to_string(),
             (ColType::Binary, Dialect::Postgres) => "BYTEA".to_string(),
+            (ColType::Binary, Dialect::MySql) => "LONGBLOB".to_string(),
             (ColType::Binary, _) => "BLOB".to_string(),
         };
         let mut s = format!("{} {ty}", d.quote_ident(&self.name));
@@ -171,7 +170,28 @@ impl ColumnDef {
         if self.unique {
             s.push_str(" UNIQUE");
         }
+        // Written with the column on SQLite, which can then drop it again.
+        if d == Dialect::Sqlite {
+            if let Some(references) = self.references_sql(d) {
+                s.push_str(&format!(" {references}"));
+            }
+        }
         s
+    }
+
+    fn references_sql(&self, d: Dialect) -> Option<String> {
+        let (table, column) = self.references.as_ref()?;
+        let mut s = format!("REFERENCES {} ({})", d.quote_ident(table), d.quote_ident(column));
+        if let Some(action) = &self.on_delete {
+            s.push_str(&format!(" ON DELETE {action}"));
+        }
+        Some(s)
+    }
+
+    /// The foreign key as its own part of a statement (not on SQLite).
+    fn foreign_key(&self, d: Dialect) -> Option<String> {
+        let references = self.references_sql(d).filter(|_| d != Dialect::Sqlite)?;
+        Some(format!("FOREIGN KEY ({}) {references}", d.quote_ident(&self.name)))
     }
 }
 
@@ -286,12 +306,14 @@ impl Blueprint {
 pub struct Schema {
     dialect: Dialect,
     statements: Vec<String>,
+    /// The columns dropped on MySQL: which statement does it, table and column.
+    drops: Vec<(usize, String, String)>,
 }
 
 impl Schema {
     /// A schema builder for a dialect.
     pub fn new(dialect: Dialect) -> Self {
-        Self { dialect, statements: Vec::new() }
+        Self { dialect, statements: Vec::new(), drops: Vec::new() }
     }
 
     /// The dialect.
@@ -302,6 +324,12 @@ impl Schema {
     /// Generated statements.
     pub fn statements(&self) -> &[String] {
         &self.statements
+    }
+
+    /// The table and column that statement number `at` drops, when its foreign
+    /// keys must be dropped first.
+    pub(crate) fn dropped_by(&self, at: usize) -> Option<(&str, &str)> {
+        self.drops.iter().find(|(n, ..)| *n == at).map(|(_, table, column)| (table.as_str(), column.as_str()))
     }
 
     /// Take the generated statements.
@@ -333,38 +361,47 @@ impl Schema {
         let mut bp = Blueprint::default();
         f(&mut bp);
         let mut parts: Vec<String> = bp.columns.iter().map(|c| c.sql(d)).collect();
-        for c in &bp.columns {
-            if let Some((t, col)) = &c.references {
-                let mut fk = format!(
-                    "FOREIGN KEY ({}) REFERENCES {} ({})",
-                    d.quote_ident(&c.name),
-                    d.quote_ident(t),
-                    d.quote_ident(col)
-                );
-                if let Some(a) = &c.on_delete {
-                    fk.push_str(&format!(" ON DELETE {a}"));
-                }
-                parts.push(fk);
-            }
-        }
+        parts.extend(bp.columns.iter().filter_map(|c| c.foreign_key(d)));
         self.statements.push(format!("CREATE TABLE {} ({})", d.quote_ident(table), parts.join(", ")));
         self.index_statements(table, &bp);
     }
 
     /// Add / drop columns on an existing table.
+    ///
+    /// SQLite cannot add a required column without a default, so there such a
+    /// column allows `NULL`: give it a `.default(..)`.
     pub fn alter(&mut self, table: &str, f: impl FnOnce(&mut Blueprint)) {
         let d = self.dialect;
         let mut bp = Blueprint::default();
         f(&mut bp);
-        for c in &bp.columns {
-            let mut sql = c.sql(d);
-            if d == Dialect::Sqlite && !c.nullable && c.default.is_none() {
-                // SQLite cannot add NOT NULL columns without a default.
-                sql = sql.replace(" NOT NULL", " NULL");
+        for c in &mut bp.columns {
+            if d == Dialect::Sqlite {
+                if !c.nullable && c.default.is_none() && c.ty != ColType::Id {
+                    c.nullable = true;
+                    tracing::warn!("SQLite can't add the required column `{table}.{}`, so it allows NULL: give it a `.default(..)` or `.nullable()`", c.name);
+                }
+                // Nor a unique one, but an index does the same.
+                if std::mem::take(&mut c.unique) {
+                    bp.indexes.push((vec![c.name.clone()], true));
+                }
             }
-            self.statements.push(format!("ALTER TABLE {} ADD COLUMN {sql}", d.quote_ident(table)));
+            let mut sql = format!("ALTER TABLE {} ADD COLUMN {}", d.quote_ident(table), c.sql(d));
+            if let Some(key) = c.foreign_key(d) {
+                sql.push_str(&format!(", ADD {key}"));
+            }
+            self.statements.push(sql);
         }
         for name in &bp.drops {
+            match d {
+                // SQLite refuses to drop a column that has an index.
+                Dialect::Sqlite => {
+                    for kind in ["index", "unique"] {
+                        self.statements.push(format!("DROP INDEX IF EXISTS {}", d.quote_ident(&format!("{table}_{name}_{kind}"))));
+                    }
+                }
+                Dialect::MySql => self.drops.push((self.statements.len(), table.to_string(), name.clone())),
+                Dialect::Postgres => {}
+            }
             self.statements.push(format!("ALTER TABLE {} DROP COLUMN {}", d.quote_ident(table), d.quote_ident(name)));
         }
         self.index_statements(table, &bp);
@@ -426,6 +463,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_mistyped_delete_action_is_not_dropped() {
+        let mut s = Schema::new(Dialect::Sqlite);
+        s.create("posts", |t| {
+            t.foreign_id("user_id").references("users", "id").on_delete("cascde");
+        });
+        assert!(s.statements()[0].contains("ON DELETE CASCDE"));
+    }
+
+    #[test]
+    fn mysql_files_can_be_large() {
+        let mut s = Schema::new(Dialect::MySql);
+        s.create("files", |t| {
+            t.binary("data");
+        });
+        assert!(s.statements()[0].contains("LONGBLOB"));
+    }
+
+    #[test]
+    fn a_foreign_key_can_be_added_to_a_table() {
+        let added = |d| {
+            let mut s = Schema::new(d);
+            s.alter("posts", |t| {
+                t.foreign_id("user_id").nullable().constrained().cascade_on_delete();
+            });
+            s.into_statements()
+        };
+        assert_eq!(
+            added(Dialect::Postgres),
+            [r#"ALTER TABLE "posts" ADD COLUMN "user_id" BIGINT NULL, ADD FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE"#]
+        );
+        assert!(added(Dialect::MySql)[0].contains("ADD FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE"));
+        assert_eq!(added(Dialect::Sqlite), [r#"ALTER TABLE "posts" ADD COLUMN "user_id" INTEGER NULL REFERENCES "users" ("id") ON DELETE CASCADE"#]);
+    }
+
+    #[test]
     fn create_table_all_dialects() {
         for d in [Dialect::Postgres, Dialect::MySql, Dialect::Sqlite] {
             let mut s = Schema::new(d);
@@ -438,7 +510,7 @@ mod tests {
             });
             let st = s.statements();
             assert_eq!(st.len(), 2, "{d:?}");
-            assert!(st[0].contains("FOREIGN KEY"));
+            assert!(st[0].contains("REFERENCES"));
             assert!(st[1].starts_with("CREATE INDEX"));
         }
         let mut s = Schema::new(Dialect::Sqlite);

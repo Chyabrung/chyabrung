@@ -12,6 +12,9 @@
   // The elements among `nodes` and inside them that match.
   const all = (nodes, selector) =>
     [...nodes].flatMap((n) => (n.nodeType === Node.ELEMENT_NODE ? [...(n.matches(selector) ? [n] : []), ...n.querySelectorAll(selector)] : []));
+  // `form.id` and `form.type` are the fields with those names, if the form has them.
+  const idOf = (el) => el.getAttribute("id");
+  const resetForm = (form) => HTMLFormElement.prototype.reset.call(form);
   const find = (selector, doc = document) => {
     try {
       return doc.querySelector(selector);
@@ -213,7 +216,7 @@
       kept.push(mine);
     };
     const mine = all(old, "[data-keep][id]");
-    for (const fresh of all(nodes, "[data-keep][id]")) keep(mine.find((el) => el.id === fresh.id), fresh);
+    for (const fresh of all(nodes, "[data-keep][id]")) keep(mine.find((el) => idOf(el) === idOf(fresh)), fresh);
     const active = document.activeElement;
     if (typing && active && active.matches("input, textarea, select") && old.some((n) => n.contains(active))) {
       keep(active, twinOf(active, nodes));
@@ -322,7 +325,7 @@
       const [old, fresh] = [b[i], c[i]];
       if (old.isEqualNode(fresh) && !isTouched(node)) return true;
       const isElement = node.nodeType === Node.ELEMENT_NODE;
-      if (isElement && node.matches("[data-keep][id]") && node.id === fresh.id) return true;
+      if (isElement && node.matches("[data-keep][id]") && idOf(node) === idOf(fresh)) return true;
       if (node.nodeName === old.nodeName && old.nodeName === fresh.nodeName) {
         if (!isElement) {
           node.data = fresh.data;
@@ -409,7 +412,12 @@
   }
 
   function hashTarget(url) {
-    const name = decodeURIComponent(url.hash.slice(1));
+    let name = url.hash.slice(1);
+    try {
+      name = decodeURIComponent(name);
+    } catch (_) {
+      // `#100%` is a name as it is.
+    }
     return name ? document.getElementById(name) || document.getElementsByName(name)[0] : null;
   }
 
@@ -437,8 +445,10 @@
     return fetch(url, { headers: { accept: "text/html", "x-chy-nav": "1" }, ...options });
   }
 
+  const MAX_REDIRECTS = 20;
+
   // Fetch, and follow redirects. `null` when the browser left for another site.
-  async function request(url, { body, signal, background } = {}) {
+  async function request(url, { body, signal, background, redirects = 0 } = {}) {
     url = new URL(url, location.href);
     const isPost = body !== undefined;
     const key = url.pathname + url.search;
@@ -458,7 +468,8 @@
       if (!background) location.assign(next);
       return null;
     }
-    return request(next, { signal, background });
+    if (redirects === MAX_REDIRECTS) throw new Error(`${key} redirects without end`);
+    return request(next, { signal, background, redirects: redirects + 1 });
   }
 
   const isHtml = (res) => (res.headers.get("content-type") || "").startsWith("text/html");
@@ -571,7 +582,7 @@
       const dialog = invalid && invalid.closest("dialog:not([open])");
       if (dialog) dialog.showModal();
       // A form in the layout is still there, with what was typed.
-      if (options.element && options.element.isConnected && !document.querySelector("[data-failed]")) options.element.reset();
+      if (options.element && options.element.isConnected && !document.querySelector("[data-failed]")) resetForm(options.element);
       const focus = invalid || all(added.flatMap((part) => part.nodes), "[autofocus]").find((el) => !el.closest("dialog:not([open])"));
       const anchor = hashTarget(url);
       if (options.back) scrollTo(...(scrolls[id] || [0, 0]));
@@ -798,7 +809,7 @@
           const twin = twinOf(wasActive, [find(target)]);
           if (twin) twin.focus({ preventScroll: true });
         }
-        if (!failed && element.isConnected) element.reset();
+        if (!failed && element.isConnected) resetForm(element);
         if (!failed && dialog) dialog.close();
       }
     } catch (e) {
@@ -814,7 +825,7 @@
 
   // The same form in another page: by id, or by where it is sent.
   function sameForm(form, doc) {
-    if (form.id) return doc.querySelector(`#${CSS.escape(form.id)}`);
+    if (idOf(form)) return doc.querySelector(`#${CSS.escape(idOf(form))}`);
     const alike = (page) => [...page.querySelectorAll("form")].filter((f) => f.getAttribute("action") === form.getAttribute("action"));
     const [mine, others] = [alike(document), alike(doc)];
     return mine.length === others.length ? others[mine.indexOf(form)] : null;
@@ -853,7 +864,7 @@
       if (el.dataset.append) {
         if (!append(got, el.dataset.append, el)) throw new Error(`${url} has no "${el.dataset.append}"`);
       } else {
-        const fresh = el.id && got.doc.querySelector(`#${CSS.escape(el.id)}`);
+        const fresh = idOf(el) && got.doc.querySelector(`#${CSS.escape(idOf(el))}`);
         if (got.isPage && !fresh) throw new Error(`${url} is a whole page: answer with a part, or give the element an id that the page has too`);
         if (fresh) fresh.removeAttribute("data-load");
         replaceWith(el, fresh ? [fresh] : got.doc.childNodes);
@@ -904,8 +915,8 @@
   const refreshing = new Set();
   function refreshPart(el) {
     if (livePage) return refreshLive();
-    if (!el.id) return console.error("An element with data-live or chy:poll needs an id", el);
-    refreshing.add(el.id);
+    if (!idOf(el)) return console.error("An element with data-live or chy:poll needs an id", el);
+    refreshing.add(idOf(el));
     clearTimeout(refreshPart.timer);
     refreshPart.timer = setTimeout(refreshNow, 50);
   }
@@ -959,7 +970,7 @@
   function search(field) {
     if (!field.isConnected) return;
     const form = field.form;
-    const isGet = form && form.method === "get";
+    const isGet = form && (form.getAttribute("method") || "get").toLowerCase() === "get";
     const url = new URL((isGet && form.getAttribute("action")) || location.href, location.href);
     const values = isGet ? [...new FormData(form)] : [[field.name || "q", field.type === "checkbox" && !field.checked ? "" : field.value]];
     for (const name of new Set(isGet ? [...form.elements].map((el) => el.name) : [field.name || "q"])) url.searchParams.delete(name);
@@ -1290,8 +1301,8 @@
   // Change elements to those of `next`, keeping the ones that are in both,
   // with their focus and listeners. `chy:key` or `id` say which is which in
   // lists that change their order.
-  const keyOf = (n) => (n.nodeType === Node.ELEMENT_NODE && (n.getAttribute("chy:key") || n.id)) || null;
-  const alike = (a, b) => a.nodeName === b.nodeName && keyOf(a) === keyOf(b) && a.type === b.type;
+  const keyOf = (n) => (n.nodeType === Node.ELEMENT_NODE && (n.getAttribute("chy:key") || idOf(n))) || null;
+  const alike = (a, b) => a.nodeName === b.nodeName && keyOf(a) === keyOf(b) && (a.nodeName === "FORM" || a.type === b.type);
 
   function morphAll(parent, at, end, next, added) {
     const keyed = new Map();

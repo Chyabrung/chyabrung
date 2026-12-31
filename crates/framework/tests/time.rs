@@ -298,7 +298,7 @@ async fn numbers_and_dates_in_words_in_views() {
     let write = |name: &str, html: &str| std::fs::write(dir.path().join(format!("{name}.chy.rs")), html).unwrap();
     write(
         "n",
-        r#"{{ n|comma }} | {{ n|lakh_comma }} | {{ n|lakh_comma|nepali_digits }} | {{ n|in_words }} | {{ n|in_nepali_words }} | {{ price|money("NPR") }} | {{ price|nepali_money }} | {{ price|rupees_in_words }} | {{ "12"|money("USD") }} | [{{ none|comma }}{{ none|nepali_digits }}]"#,
+        r#"{{ n|comma }} | {{ n|lakh_comma }} | {{ n|lakh_comma|nepali_digits }} | {{ n|in_words }} | {{ n|in_nepali_words }} | {{ price|money("NPR") }} | {{ price|nepali_money }} | {{ price|rupees_in_words }} | {{ "12"|money("USD") }} | {{ "12345678901234567.125"|money("USD") }} | [{{ none|comma }}{{ none|nepali_digits }}]"#,
     );
     write(
         "d",
@@ -312,7 +312,7 @@ async fn numbers_and_dates_in_words_in_views() {
     });
     let c = TestClient::new(app);
     c.get("/n").html().send().await.assert_ok().assert_see(
-        "1,250,000 | 12,50,000 | १२,५०,००० | one million two hundred fifty thousand | बाह्र लाख पचास हजार | Rs. 1,250.50 | रु. १,२५०.५० | one thousand two hundred fifty rupees and fifty paisa only | $12.00 | []",
+        "1,250,000 | 12,50,000 | १२,५०,००० | one million two hundred fifty thousand | बाह्र लाख पचास हजार | Rs. 1,250.50 | रु. १,२५०.५० | one thousand two hundred fifty rupees and fifty paisa only | $12.00 | $12,345,678,901,234,567.13 | []",
     );
     c.get("/d").html().send().await.assert_ok().assert_see(
         "fifth October two thousand twenty-six | सन् दुई हजार छब्बीस अक्टोबर पाँच | २०२६ अक्टोबर ५ | nineteenth Ashwin two thousand eighty-three | दुई हजार त्रियासी साल असोज उन्नाइस गते",

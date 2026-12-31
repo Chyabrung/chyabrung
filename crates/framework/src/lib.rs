@@ -37,8 +37,11 @@
 //! | `storage`  | [`storage`]: local, S3 and R2 file storage               |
 //! | `http-client` | [`http::client`]: requests to other services and APIs    |
 //! | `images`   | `{{ image("/assets/cat.jpg", alt="A cat") }}` in views: pictures in several sizes |
+//! | `graphql`  | [`graphql`]: a GraphQL API                               |
 //! | `tenancy`  | [`tenancy`]: subdomain multi-tenancy                     |
-//! | `full`     | everything                                               |
+//! | `services` | [`service`]: messages between services                   |
+//! | `nats` / `mqtt` / `rabbitmq` / `kafka` / `grpc` | those messages over NATS, MQTT, RabbitMQ, Kafka or gRPC |
+//! | `full`     | everything but the row above                             |
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -90,6 +93,10 @@ pub mod __private {
     }
 }
 
+#[cfg(feature = "graphql")]
+pub mod graphql;
+#[cfg(feature = "db")]
+pub mod idempotency;
 pub mod live;
 pub mod rate_limit;
 pub mod validation;
@@ -130,6 +137,12 @@ pub mod jobs {
 #[cfg(feature = "mail")]
 pub mod mail {
     pub use chyabrung_mail::*;
+}
+
+/// Messages between services: `service::ask(...)` and `service::emit(...)`.
+#[cfg(feature = "services")]
+pub mod service {
+    pub use chyabrung_services::*;
 }
 
 /// File storage: `storage::put("reports/may.csv", data).await?`.
@@ -190,11 +203,18 @@ pub mod prelude {
     #[cfg(feature = "storage")]
     pub use crate::storage::{self, StorageApp, StoreUpload};
 
+    #[cfg(feature = "services")]
+    pub use crate::service::{self, Messages, Service, ServiceApp};
+
     #[cfg(feature = "tenancy")]
     pub use crate::tenancy::{tenancy, Tenant};
     #[cfg(all(feature = "tenancy", feature = "auth"))]
     pub use crate::tenancy::tenant_guard;
 
+    #[cfg(feature = "graphql")]
+    pub use crate::graphql::{self, GraphQL};
+    #[cfg(feature = "db")]
+    pub use crate::idempotency::idempotency;
     pub use crate::live;
     pub use crate::rate_limit::{self, Limit, Throttle};
     pub use crate::resource::{merge, merge_when, when, JsonResource, JsonValue, Resource, ResourceCollection};

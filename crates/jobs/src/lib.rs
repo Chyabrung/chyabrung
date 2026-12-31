@@ -49,6 +49,13 @@ pub(crate) fn now_ms() -> u64 {
     u64::try_from(chyabrung_core::clock::now_ms()).unwrap_or(0)
 }
 
+/// The moment `delay` from now, in unix milliseconds. Stays in the range of a
+/// database `BIGINT`, so a very long delay never turns into the past.
+pub(crate) fn ms_from_now(delay: Duration) -> u64 {
+    let delay = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+    now_ms().saturating_add(delay).min(i64::MAX as u64)
+}
+
 /// A queue handle used to dispatch jobs. Cheap to clone; register it as app state.
 #[derive(Clone)]
 pub struct Queue {
@@ -110,7 +117,7 @@ impl Queue {
             payload: serde_json::to_value(&job)?,
             attempts: 0,
             max_attempts: job.max_attempts(),
-            available_at: now_ms().saturating_add(delay.time_left().as_millis() as u64),
+            available_at: ms_from_now(delay.time_left()),
             last_error: None,
             failed_at: None,
             reserved_at: 0,

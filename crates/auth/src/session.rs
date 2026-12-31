@@ -370,13 +370,15 @@ impl Session {
     pub fn regenerate(&self) {
         let mut g = self.lock();
         let old = std::mem::replace(&mut g.id, random_token(24));
-        if !g.is_new {
+        // Only the first id of the request is in the store and the cookie.
+        if !g.is_new && g.previous_id.is_none() {
             g.previous_id = Some(old);
         }
         g.modified = true;
     }
 
-    /// Clear all data and expire the cookie.
+    /// Clear all data and expire the cookie. Unless [`login`](Self::login)
+    /// follows, what the request stores afterwards is not kept.
     pub fn destroy(&self) {
         let mut g = self.lock();
         g.data.clear();
@@ -388,6 +390,7 @@ impl Session {
     /// stores the identity.
     pub fn login(&self, identity: &Identity) -> Result<()> {
         self.regenerate();
+        self.lock().destroyed = false;
         self.remove::<serde_json::Value>(crate::csrf::SESSION_KEY);
         self.insert(AUTH_KEY, identity)
     }
@@ -628,6 +631,43 @@ mod tests {
         store.destroy("a").await.unwrap();
         assert_eq!(store.save(&id, &slow, ttl).await.unwrap_err().code(), ENDED);
         assert!(store.load(&cookie).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn the_old_session_ends_however_often_the_id_changes() {
+        use chyabrung_core::prelude::*;
+        let store = MemoryStore::new(Key::generate());
+        let app = App::bare()
+            .middleware(SessionMiddleware::new(store.clone()))
+            .routes(|route| {
+                route.get("/twice", |s: Session| async move {
+                    s.logout();
+                    s.login(&Identity::new("2")).unwrap();
+                    "ok"
+                });
+                route.get("/again", |s: Session| async move {
+                    s.destroy();
+                    s.login(&Identity::new("3")).unwrap();
+                    "ok"
+                });
+            })
+            .into_service()
+            .unwrap();
+        let ttl = Duration::from_secs(3600);
+        for (path, user) in [("/twice", "2"), ("/again", "3")] {
+            let old = store.save(path, &data(true), ttl).await.unwrap();
+            let req = http::Request::builder()
+                .uri(path)
+                .header(http::header::COOKIE, format!("chy_session={old}"))
+                .body(chyabrung_core::Body::empty())
+                .unwrap();
+            let res = app.call(req).await;
+            assert!(store.load(&old).await.is_none(), "{path}: the old cookie still works");
+            let set = res.headers()[http::header::SET_COOKIE].to_str().unwrap();
+            let new = set.split(';').next().unwrap().trim_start_matches("chy_session=");
+            let (_, now) = store.load(new).await.expect("the new session was not kept");
+            assert_eq!(now[AUTH_KEY]["id"], user);
+        }
     }
 
     #[tokio::test]

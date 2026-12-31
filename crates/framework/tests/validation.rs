@@ -290,6 +290,14 @@ fn number_and_list_rules() {
     );
 }
 
+#[test]
+fn a_multiple_is_exact_for_large_numbers() {
+    use chyabrung::validation::rules::multiple_of as ok;
+    assert!(ok(&1_000_000_000_i64, 2.0) && !ok(&1_000_000_001_i64, 2.0) && !ok(&10_000_000_000_001_i64, 10.0));
+    assert!(ok(&0.3, 0.1) && ok(&1_234_567.89, 0.01) && ok(&-1.5, 0.5));
+    assert!(!ok(&1_234_567.895, 0.01) && !ok(&0.35, 0.1));
+}
+
 #[derive(Deserialize, Validate, Default)]
 #[serde(default)]
 struct Depends {

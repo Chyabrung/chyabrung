@@ -77,6 +77,7 @@ Options go in `#[model(...)]`, all optional:
 | `searchable` | `searchable = ["title", "body"]` | columns for [full-text search](database.md#full-text-search) |
 | `morph_name` | `morph_name = "post"` | the value stored in polymorphic `*_type` columns |
 | `hooks` | `hooks` | you implement `ModelHooks` (see [Hooks](#hooks)) |
+| `graphql` | `graphql` | also a type in your [GraphQL API](graphql.md#models) |
 | `no_schema` | `no_schema` | leave the model out of the OpenAPI schemas |
 
 A field that is not a column of the table gets `#[not_column]`.
@@ -166,6 +167,8 @@ User::query().where_("active", true).chunk(500, |users| async move {
 
 Model chunks page by primary key (`WHERE id > last ORDER BY id`), so they
 stay fast on large tables and don't skip rows when you update as you go.
+With a `limit` or an `offset`, a chunk stays inside those rows:
+`User::query().limit(1000).chunk(100, ..)` reads the first 1000 by primary key.
 
 ## Where the database comes from
 

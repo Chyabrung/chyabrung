@@ -315,17 +315,32 @@ mod scoped {
     use chyabrung_db::{Db, QueryBuilder};
     use http::request::Parts;
     use std::collections::HashMap;
-    use std::sync::Arc;
-    use tokio::sync::Mutex;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    use tokio::sync::OnceCell;
+
+    /// How long the connections of a tenant without visitors stay open.
+    const KEEP: Duration = Duration::from_secs(15 * 60);
 
     /// Database-per-tenant connections, created lazily and cached.
     ///
     /// The URL comes from `Tenant::database_url`, or the template with
     /// `{tenant}` replaced by the slug (e.g. `sqlite://data/{tenant}.db`).
+    /// When it changes, the next request connects to the new database. The
+    /// connections of a tenant nobody visits are closed after 15 minutes.
     #[derive(Clone)]
     pub struct TenantDatabases {
         template: String,
-        pool: Arc<Mutex<HashMap<String, Db>>>,
+        open: Arc<Mutex<HashMap<String, Open>>>,
+        pub(super) keep: Duration,
+    }
+
+    /// The database of one tenant. Requests that still use it when it is
+    /// removed here keep it open until they are done.
+    struct Open {
+        url: String,
+        db: Arc<OnceCell<Db>>,
+        used: Instant,
     }
 
     impl std::fmt::Debug for TenantDatabases {
@@ -337,18 +352,32 @@ mod scoped {
     impl TenantDatabases {
         /// Create with a URL template.
         pub fn new(template: impl Into<String>) -> Self {
-            Self { template: template.into(), pool: Arc::new(Mutex::new(HashMap::new())) }
+            Self { template: template.into(), open: Arc::default(), keep: KEEP }
         }
         /// The database for a tenant.
         pub async fn get(&self, t: &Tenant) -> Result<Db> {
-            let mut pool = self.pool.lock().await;
-            if let Some(db) = pool.get(&t.slug) {
-                return Ok(db.clone());
-            }
             let url = t.database_url.clone().unwrap_or_else(|| self.template.replace("{tenant}", &t.slug));
-            let db = Db::connect(&url).await?;
-            pool.insert(t.slug.clone(), db.clone());
-            Ok(db)
+            // Not locked while connecting: a tenant whose database is down
+            // must not hold up the others.
+            let db = self.opened(&t.slug, &url);
+            db.get_or_try_init(|| Db::connect(&url)).await.cloned()
+        }
+        fn opened(&self, slug: &str, url: &str) -> Arc<OnceCell<Db>> {
+            let now = Instant::now();
+            let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+            // A database in memory is gone once it is closed.
+            open.retain(|s, o| s == slug || now.duration_since(o.used) < self.keep || o.url.contains(":memory:"));
+            let new = || Open { url: url.to_string(), db: Arc::default(), used: now };
+            let mine = open.entry(slug.to_string()).or_insert_with(new);
+            if mine.url != url {
+                *mine = new();
+            }
+            mine.used = now;
+            mine.db.clone()
+        }
+        #[cfg(test)]
+        pub(super) fn count(&self) -> usize {
+            self.open.lock().unwrap().len()
         }
     }
 
@@ -419,6 +448,47 @@ mod tests {
         assert_eq!(t.database_url.as_deref(), Some(url));
         assert!(!format!("{t:?}").contains("s3cret"));
         assert!(!serde_json::to_string(&t).unwrap().contains("s3cret"));
+    }
+
+    #[cfg(all(feature = "db", feature = "sqlite"))]
+    #[tokio::test]
+    async fn tenant_databases_follow_a_new_url_and_close_when_unused() {
+        let dir = tempfile::tempdir().unwrap();
+        let tenant = |slug: &str, file: &str| -> Tenant {
+            let url = format!("sqlite://{}/{file}.db", dir.path().display().to_string().replace('\\', "/"));
+            serde_json::from_value(serde_json::json!({ "id": slug, "slug": slug, "name": slug, "database_url": url })).unwrap()
+        };
+        let mut dbs = TenantDatabases::new("");
+        let first = dbs.get(&tenant("a", "one")).await.unwrap();
+        first.execute_script("CREATE TABLE here (id INTEGER)").await.unwrap();
+        assert_eq!(dbs.get(&tenant("a", "one")).await.unwrap().table("here").count().await.unwrap(), 0);
+        assert!(dbs.get(&tenant("a", "two")).await.unwrap().table("here").count().await.is_err(), "still the old database");
+        assert_eq!(first.table("here").count().await.unwrap(), 0, "closed while in use");
+
+        dbs.get(&tenant("b", "three")).await.unwrap();
+        assert_eq!(dbs.count(), 2);
+        dbs.keep = std::time::Duration::ZERO;
+        dbs.get(&tenant("b", "three")).await.unwrap();
+        assert_eq!(dbs.count(), 1);
+    }
+
+    #[cfg(all(feature = "db", feature = "sqlite", feature = "postgres"))]
+    #[tokio::test]
+    async fn one_unreachable_tenant_database_does_not_block_the_others() {
+        let tenant = |slug: &str, url: String| -> Tenant {
+            serde_json::from_value(serde_json::json!({ "id": slug, "slug": slug, "name": slug, "database_url": url })).unwrap()
+        };
+        // Accepts connections and never answers.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let down = tenant("down", format!("postgres://a:b@{}/x", silent.local_addr().unwrap()));
+        let dbs = TenantDatabases::new("");
+        let other = dbs.clone();
+        let waiting = tokio::spawn(async move { other.get(&down).await.is_ok() });
+        let _held = silent.accept().await.unwrap();
+        let up = tenant("up", "sqlite::memory:".into());
+        tokio::time::timeout(std::time::Duration::from_secs(3), dbs.get(&up)).await.expect("blocked by the other tenant").unwrap();
+        assert!(!waiting.is_finished());
+        waiting.abort();
     }
 
     #[test]

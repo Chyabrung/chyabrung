@@ -48,7 +48,9 @@ App::new().state(TenantDatabases::new("sqlite://data/{tenant}.db"))   // or Tena
 ```
 
 `TenantDb` then connects to (and caches) the tenant's own pool, with no
-column filter. `db.unscoped()` gives you the raw handle.
+column filter. `db.unscoped()` gives you the raw handle. The connections of a tenant
+without visitors close after 15 minutes. A changed `database_url` counts from the next
+request on.
 
 ## Sessions and tenants
 

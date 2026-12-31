@@ -54,7 +54,7 @@ impl Device {
         data.extend([0; 16]);
         data.extend((self.id.len() as u16).to_be_bytes());
         data.extend(&self.id);
-        let point = self.key.verifying_key().to_encoded_point(false);
+        let point = self.key.verifying_key().to_sec1_point(false);
         // The key in CBOR: {1: 2, 3: -7, -1: 1, -2: x, -3: y}
         data.extend([0xa5, 1, 2, 3, 0x26, 0x20, 1, 0x21, 0x58, 32]);
         data.extend(point.x().unwrap());

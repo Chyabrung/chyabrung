@@ -39,7 +39,7 @@ cargo tree -i chyabrung # the app, in its folder
    ```
 
    This changes the version in `Cargo.toml` and `Cargo.lock`. Your own code stays as it is.
-4. **Change what the new version asks for.** Look at [the changes below](#from-030-to-031)
+4. **Change what the new version asks for.** Look at [the changes below](#from-03-to-04)
    between your old version and the new one. The compiler names what is left.
 5. **Check that it works:**
 
@@ -57,14 +57,71 @@ cargo tree -i chyabrung # the app, in its folder
 Working with others? Commit `Cargo.toml` and `Cargo.lock`. Everybody else runs
 `chy self-update` once.
 
+## Move to a new major version
+
+A new major version, like 2.0 after 1.4, can remove or rename things. So `chy upgrade`
+stays on your major version and takes its newest release. The step from 0.x to 1.0 counts as
+a new major version too. To move, read the changes on this page first, then run:
+
+```sh
+chy upgrade --major
+```
+
+Not ready yet? Your app keeps working as it is. A new `chy` writes code for the new version
+though, so keep the `chy` that fits your app:
+
+```sh
+cargo install chyabrung-cli --locked --version "^1"
+```
+
+[Supported versions](support.md) says how long an older version still gets fixes.
+
 ## What a version number means
 
 | From | To | What to expect |
 |---|---|---|
+| 0.3.1 | 0.4.0 | New features and fixes. Some code may need changes. They are listed on this page. |
 | 0.3.0 | 0.3.1 | Fixes and additions. |
 | 0.2.9 | 0.3.0 | Some code may need changes. They are listed on this page. |
 
-`chyabrung = { version = "0.3" }` in `Cargo.toml` accepts every 0.3 version and never 0.4.
+`chyabrung = { version = "0.4" }` in `Cargo.toml` accepts every 0.4 version and never 0.5.
+
+From 1.0 on, the numbers are a promise:
+
+| Release | What it brings | Your code |
+|---|---|---|
+| 1.0.0 to 1.0.1 | Fixes | Keeps working |
+| 1.0.1 to 1.1.0 | New features. Old names may be marked as deprecated: the compiler shows a warning with the new name. | Keeps working |
+| 1.4.0 to 2.0.0 | Things can be removed or renamed | May need changes, listed on this page |
+
+A security problem is the one exception: if closing it needs a change in how something
+works, that can come in a small release. The release notes then say so.
+
+## From 0.3 to 0.4
+
+`sum` now gives the type you ask for, like `max` and `min`, so that large totals stay
+exact. If the compiler asks for a type, write it:
+
+| Before | Now |
+|---|---|
+| `let sum = db.table("orders").sum("total").await?;` | `let sum: f64 = db.table("orders").sum("total").await?;` |
+
+For money, use `i64` (a column in cents) or `String` (a `DECIMAL` column).
+
+Two things now do what they say, so check your code if you use them:
+
+- `schema.alter` creates the foreign keys you ask for with `.constrained()`. Before, only
+  `schema.create` did. Migrations that already ran are not run again, so add a missing key
+  to an existing database with `schema.raw("ALTER TABLE ...")` in a new migration.
+- `chunk` keeps to the `limit` and `offset` of its query. Before, it went through all rows.
+
+`chy upgrade` no longer moves an app to a new major version by itself. See
+[Move to a new major version](#move-to-a-new-major-version).
+
+New, and only there when you use it: [GraphQL](graphql.md), messages between
+[several services](services.md), [idempotency](idempotency.md) for orders and payments, and
+tests [in a browser](testing-browser.md), [with snapshots](testing-snapshots.md) and
+[under load](testing-load.md).
 
 ## From 0.3.0 to 0.3.1
 

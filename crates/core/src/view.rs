@@ -45,7 +45,7 @@
 //! | `{{ post.created_at\|bs_date("%-d %B %Y") }}`, `{{ invoice.due_on\|bs_format("%-d %B", nepali=true) }}` | dates in Bikram Sambat |
 //! | `{{ order.total\|money("NPR") }}`, `{{ order.total\|in_words }}` | numbers and money |
 
-use crate::number::Num;
+use crate::number::{DecimalText, Num};
 use crate::time::{BsDate, Date, ZonedDateTime};
 use crate::error::{Error, ErrorReport, Result};
 use crate::extract::{request_local, Cookies};
@@ -584,6 +584,9 @@ fn write_number(value: &Value, write: impl Fn(&dyn Num) -> String) -> std::resul
     }
     let text = value.to_string();
     if let Ok(n) = text.trim().parse::<i128>() {
+        return Ok(write(&n));
+    }
+    if let Some(n) = DecimalText::read(text.trim()) {
         return Ok(write(&n));
     }
     let n = text.trim().parse::<f64>().ok().filter(|n| n.is_finite());

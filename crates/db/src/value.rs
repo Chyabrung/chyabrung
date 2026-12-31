@@ -34,11 +34,7 @@ impl Value {
             serde_json::Value::Bool(b) => Value::Bool(b),
             serde_json::Value::Number(n) => match n.as_i64() {
                 Some(i) => Value::Int(i),
-                None => n
-                    .as_u64()
-                    .and_then(|u| i64::try_from(u).ok())
-                    .map(Value::Int)
-                    .unwrap_or_else(|| Value::Float(n.as_f64().unwrap_or(0.0))),
+                None => n.as_u64().map(Value::from).unwrap_or_else(|| Value::Float(n.as_f64().unwrap_or(0.0))),
             },
             serde_json::Value::String(s) => Value::Text(s),
             other => Value::Text(other.to_string()),
@@ -85,9 +81,10 @@ macro_rules! from_int {
 }
 from_int!(i8, i16, i32, i64, u8, u16, u32, isize);
 
+// Too big for an `Int`, it is sent as text: a `Float` would change its last digits.
 impl From<u64> for Value {
     fn from(v: u64) -> Self {
-        i64::try_from(v).map(Value::Int).unwrap_or(Value::Float(v as f64))
+        i64::try_from(v).map(Value::Int).unwrap_or_else(|_| Value::Text(v.to_string()))
     }
 }
 impl From<usize> for Value {
@@ -159,5 +156,19 @@ impl<T: Into<Value>> From<Option<T>> for Value {
 impl From<&Value> for Value {
     fn from(v: &Value) -> Self {
         v.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn big_numbers_keep_their_digits() {
+        let max = Value::Text("18446744073709551615".into());
+        assert_eq!(Value::from(u64::MAX), max);
+        assert_eq!(Value::from_json(u64::MAX.into()), max);
+        assert_eq!(Value::from_json(7u64.into()), Value::Int(7));
+        assert_eq!(Value::from_json(1.5.into()), Value::Float(1.5));
     }
 }
