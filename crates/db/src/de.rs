@@ -9,9 +9,11 @@ use crate::value::Value;
 use serde::de::{self, DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::forward_to_deserialize_any;
 use std::fmt;
+use std::sync::Arc;
 
-/// A row as ordered `(column, value)` pairs.
-pub type Row = Vec<(String, Value)>;
+/// A row as ordered `(column, value)` pairs. The rows of a result share the
+/// names of their columns.
+pub type Row = Vec<(Arc<str>, Value)>;
 
 /// Error converting a row into a Rust type.
 #[derive(Debug)]
@@ -38,7 +40,7 @@ pub fn from_row<T: DeserializeOwned>(row: Row) -> Result<T, RowError> {
 
 /// Convert a row to a JSON object.
 pub fn row_to_json(row: &Row) -> serde_json::Map<String, serde_json::Value> {
-    row.iter().map(|(k, v)| (k.clone(), v.to_json())).collect()
+    row.iter().map(|(k, v)| (k.to_string(), v.to_json())).collect()
 }
 
 struct RowDeserializer {
@@ -109,7 +111,7 @@ impl<'de> de::Deserializer<'de> for RowDeserializer {
 }
 
 struct RowMap {
-    iter: std::vec::IntoIter<(String, Value)>,
+    iter: std::vec::IntoIter<(Arc<str>, Value)>,
     value: Option<Value>,
 }
 
@@ -119,7 +121,7 @@ impl<'de> MapAccess<'de> for RowMap {
         match self.iter.next() {
             Some((k, v)) => {
                 self.value = Some(v);
-                seed.deserialize(k.into_deserializer()).map(Some)
+                seed.deserialize((&*k).into_deserializer()).map(Some)
             }
             None => Ok(None),
         }
@@ -156,6 +158,12 @@ impl ValueDe {
             Value::Float(f) => Ok(*f),
             Value::Text(s) => s.trim().parse().map_err(|_| RowError(format!("cannot convert `{s}` to a number"))),
             other => Err(RowError(format!("expected a number, found {other}"))),
+        }
+    }
+    fn text(&self) -> Option<&str> {
+        match &self.0 {
+            Value::Text(s) => Some(s),
+            _ => None,
         }
     }
     fn json(&self) -> Option<serde_json::Value> {
@@ -210,8 +218,17 @@ impl<'de> de::Deserializer<'de> for ValueDe {
     int_method!(
         deserialize_i8 => visit_i8: i8, deserialize_i16 => visit_i16: i16, deserialize_i32 => visit_i32: i32,
         deserialize_i64 => visit_i64: i64, deserialize_u8 => visit_u8: u8, deserialize_u16 => visit_u16: u16,
-        deserialize_u32 => visit_u32: u32, deserialize_u64 => visit_u64: u64
+        deserialize_u32 => visit_u32: u32
     );
+
+    fn deserialize_u64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        // Numbers above `i64::MAX` come as text.
+        if let Some(n) = self.text().and_then(|s| s.trim().parse().ok()) {
+            return visitor.visit_u64(n);
+        }
+        let i = self.as_i64()?;
+        visitor.visit_u64(u64::try_from(i).map_err(|_| RowError(format!("{i} is out of range for u64")))?)
+    }
 
     fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         visitor.visit_f32(self.as_f64()? as f32)

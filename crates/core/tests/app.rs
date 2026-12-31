@@ -239,7 +239,7 @@ async fn slow_handlers_time_out() {
         })
         .into_service()
         .unwrap();
-    assert_eq!(call(&svc, req("GET", "/slow")).await.0, StatusCode::REQUEST_TIMEOUT);
+    assert_eq!(call(&svc, req("GET", "/slow")).await.0, StatusCode::SERVICE_UNAVAILABLE);
 }
 
 #[tokio::test]

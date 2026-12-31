@@ -165,6 +165,14 @@ name = "services"
 required-features = ["full"]
 
 [[test]]
+name = "sessions"
+required-features = ["full"]
+
+[[test]]
+name = "types"
+required-features = ["full"]
+
+[[test]]
 name = "idempotency"
 required-features = ["full"]
 

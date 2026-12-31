@@ -15,6 +15,56 @@ struct Note {
     deleted_at: Option<String>,
 }
 
+#[model(table = "safe_users")]
+struct Member {
+    id: i64,
+    #[belongs_to_many(pivot = "safe_links", foreign_pivot_key = "member_id", related_pivot_key = "team_id")]
+    teams: Vec<Team>,
+}
+
+#[model(table = "safe_teams")]
+struct Team {
+    id: i64,
+}
+
+/// Many requests link the same two rows: one link, and no errors.
+async fn links_are_made_once(db: &Db) {
+    let mut s = Schema::new(db.dialect());
+    for table in ["safe_links", "safe_users", "safe_teams"] {
+        s.drop_if_exists(table);
+    }
+    s.create("safe_users", |t| {
+        t.id();
+    });
+    s.create("safe_teams", |t| {
+        t.id();
+    });
+    s.create("safe_links", |t| {
+        t.foreign_id("member_id").constrained_to("safe_users");
+        t.foreign_id("team_id").constrained_to("safe_teams");
+        t.primary(&["member_id", "team_id"]);
+    });
+    for sql in s.into_statements() {
+        db.execute(&sql, none()).await.unwrap();
+    }
+    for table in ["safe_users", "safe_teams"] {
+        db.table(table).insert(&json!({ "id": 1 })).await.unwrap();
+    }
+    let attach = || {
+        let db = db.clone();
+        chyabrung::tokio::spawn(async move { db.scope(async { Member { id: 1, teams: vec![] }.teams().attach(1).await }).await })
+    };
+    let all: Vec<_> = (0..20).map(|_| attach()).collect();
+    for one in all {
+        one.await.unwrap().unwrap();
+    }
+    assert_eq!(db.table("safe_links").count().await.unwrap(), 1);
+    if db.dialect() != Dialect::Sqlite {
+        let e = db.scope(async { Member { id: 1, teams: vec![] }.teams().attach(99).await }).await.unwrap_err();
+        assert_eq!(e.status(), 409, "a team that does not exist is an error");
+    }
+}
+
 fn none() -> Vec<Value> {
     vec![]
 }
@@ -129,6 +179,7 @@ async fn scenario(db: Db) {
     conditions_hold(&db).await;
     limits_hold(&db).await;
     migrations_run_once(&db).await;
+    links_are_made_once(&db).await;
 }
 
 #[tokio::test]

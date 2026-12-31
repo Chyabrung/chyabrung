@@ -97,6 +97,23 @@ From 1.0 on, the numbers are a promise:
 A security problem is the one exception: if closing it needs a change in how something
 works, that can come in a small release. The release notes then say so.
 
+## From 0.4 to the next version
+
+`save()`, `fill()` and factories now also store fields with `#[serde(skip_serializing)]`, such
+as a password hash. Before, they left them out without a word. If you changed such a column with a
+query because of this, that still works. A model that went to JSON and back has lost those
+fields: call `refresh()` before you save it.
+
+A `Vec<u8>` field now belongs to a `binary` column. Before, it was written as a list of numbers.
+If you keep such a list in a `json` column, use `Vec<u16>` or `Vec<i64>`.
+
+`chy make:resource` makes a `String` with a `decimal` column for `price:decimal`. Before, it was
+an `f64`, which is not exact. It also knows `uuid` and `json`.
+
+New: a login API with [`chy make:auth`](auth.md#a-login-api-in-one-command),
+[sessions in the database](auth.md#sessions-in-the-database),
+[remember me](auth.md#remember-me) and [log out other devices](auth.md#log-out-other-devices).
+
 ## From 0.3 to 0.4
 
 `sum` now gives the type you ask for, like `max` and `min`, so that large totals stay

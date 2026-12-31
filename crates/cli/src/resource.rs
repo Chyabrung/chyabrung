@@ -19,22 +19,27 @@ pub enum Kind {
     Text,
     Int,
     Float,
+    Decimal,
     Bool,
     Date,
     BsDate,
     Timestamp,
+    Uuid,
+    Json,
 }
 
 impl Kind {
     fn rust(self) -> &'static str {
         match self {
-            Kind::String | Kind::Text => "String",
+            Kind::String | Kind::Text | Kind::Decimal => "String",
             Kind::Int => "i64",
             Kind::Float => "f64",
             Kind::Bool => "bool",
             Kind::Date => "Date",
             Kind::BsDate => "BsDate",
             Kind::Timestamp => "Timestamp",
+            Kind::Uuid => "Uuid",
+            Kind::Json => "JsonValue",
         }
     }
     /// A sample JSON value for the generated test (`n` varies it).
@@ -43,10 +48,14 @@ impl Kind {
             Kind::String | Kind::Text => format!("\"{} {n}\"", field.replace('_', " ")),
             Kind::Int => format!("{n}"),
             Kind::Float => format!("{n}.5"),
+            // No zero at the end: SQLite would leave it out.
+            Kind::Decimal => format!("\"{n}.25\""),
             Kind::Bool => (n % 2 == 1).to_string(),
             Kind::Date => format!("\"2026-01-{n:02}\""),
             Kind::BsDate => format!("\"2083-01-{n:02}\""),
             Kind::Timestamp => format!("\"2026-01-{n:02}T10:00:00Z\""),
+            Kind::Uuid => format!("\"00000000-0000-4000-8000-{n:012}\""),
+            Kind::Json => format!("{{\"number\": {n}}}"),
         }
     }
 }
@@ -69,13 +78,16 @@ pub fn parse_fields(spec: Option<&str>) -> CliResult<Vec<FieldSpec>> {
             "string" | "str" | "varchar" => Kind::String,
             "text" => Kind::Text,
             "int" | "integer" | "i64" | "bigint" => Kind::Int,
-            "float" | "double" | "f64" | "decimal" | "number" => Kind::Float,
+            "float" | "double" | "f64" | "number" => Kind::Float,
+            "decimal" | "numeric" => Kind::Decimal,
             "bool" | "boolean" => Kind::Bool,
             "date" => Kind::Date,
             "bs_date" | "bsdate" => Kind::BsDate,
             "timestamp" | "datetime" => Kind::Timestamp,
+            "uuid" => Kind::Uuid,
+            "json" | "jsonb" => Kind::Json,
             other => {
-                return Err(format!("unknown field type `{other}` for `{name}`; use string, text, int, float, bool, date, bs_date or timestamp (add `?` for optional)"))
+                return Err(format!("unknown field type `{other}` for `{name}`; use string, text, int, float, decimal, bool, date, bs_date, timestamp, uuid or json (add `?` for optional)"))
             }
         };
         if !name.starts_with(|c: char| c.is_ascii_alphabetic()) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
@@ -120,7 +132,7 @@ pub fn model_source(n: &Names, fields: &[FieldSpec]) -> String {
     let cols: String = fields.iter().map(|f| format!("    pub {}: {},\n", rust_name(&f.name), rust_ty(f))).collect();
     format!(
         r#"use chyabrung::prelude::*;
-
+{imports}
 #[model]
 pub struct {ty} {{
     pub id: i64,
@@ -129,7 +141,17 @@ pub struct {ty} {{
 }}
 "#,
         ty = n.ty,
+        imports = imports(fields),
     )
+}
+
+/// What the fields need besides the prelude.
+fn imports(fields: &[FieldSpec]) -> &'static str {
+    if fields.iter().any(|f| f.kind == Kind::Uuid) {
+        "use chyabrung::str::Uuid;\n"
+    } else {
+        ""
+    }
 }
 
 /// The migration that creates the resource's table.
@@ -142,16 +164,19 @@ pub fn migration_rs(n: &Names, fields: &[FieldSpec]) -> String {
                 Kind::Text => format!("table.text(\"{}\")", f.name),
                 Kind::Int => format!("table.big_integer(\"{}\")", f.name),
                 Kind::Float => format!("table.float(\"{}\")", f.name),
+                Kind::Decimal => format!("table.decimal(\"{}\", 15, 2)", f.name),
                 Kind::Bool => format!("table.boolean(\"{}\")", f.name),
                 Kind::Date => format!("table.date(\"{}\")", f.name),
                 Kind::Timestamp => format!("table.timestamp(\"{}\")", f.name),
+                Kind::Uuid => format!("table.uuid(\"{}\")", f.name),
+                Kind::Json => format!("table.json(\"{}\")", f.name),
             };
             if f.optional {
                 c.push_str(".nullable()");
             } else if f.kind == Kind::Bool {
                 c.push_str(".default(false)");
             }
-            if f.kind == Kind::Int && f.name.ends_with("_id") {
+            if matches!(f.kind, Kind::Int | Kind::Uuid) && f.name.ends_with("_id") {
                 c.push_str(".index()");
             }
             format!("        {c};\n")
@@ -193,6 +218,9 @@ pub fn request_source(n: &Names, fields: &[FieldSpec]) -> String {
             (Kind::String, false) => Some("#[validate(required, max = 255)]"),
             (Kind::String, true) => Some("#[validate(max = 255)]"),
             (Kind::Text, false) => Some("#[validate(required)]"),
+            // 13 characters always fit in `DECIMAL(15, 2)`.
+            (Kind::Decimal, false) => Some("#[validate(required, max_decimals = 2, max = 13)]"),
+            (Kind::Decimal, true) => Some("#[validate(max_decimals = 2, max = 13)]"),
             (Kind::Bool, false) => Some("#[serde(default)]"),
             _ => None,
         };
@@ -203,12 +231,13 @@ pub fn request_source(n: &Names, fields: &[FieldSpec]) -> String {
     }
     format!(
         r#"use chyabrung::prelude::*;
-
+{imports}
 #[derive(Debug, Deserialize, Serialize, Validate)]
 pub struct {ty}Request {{
 {body}}}
 "#,
         ty = n.ty,
+        imports = imports(fields),
     )
 }
 
@@ -396,12 +425,15 @@ pub fn test_source(n: &Names, fields: &[FieldSpec], krate: &str) -> String {
     };
     let first = &fields[0];
     let (created, updated) = (obj(1), obj(2));
-    let check_created = format!("assert_json_path(\"data.{}\", {})", first.name, first.kind.sample(&first.name, 1));
-    let check_updated = format!("assert_json_path(\"data.{}\", {})", first.name, first.kind.sample(&first.name, 2));
-    // A complete body with one required text field left empty: parsed fine, then rejected by the rules.
+    let check = |k: u32| match (first.kind, first.kind.sample(&first.name, k)) {
+        (Kind::Json, sample) => format!("assert_json_path(\"data.{}\", json!({sample}))", first.name),
+        (_, sample) => format!("assert_json_path(\"data.{}\", {sample})", first.name),
+    };
+    let (check_created, check_updated) = (check(1), check(2));
+    // A complete body with one required text left empty: parsed fine, then rejected by the rules.
     let invalid = fields
         .iter()
-        .find(|f| !f.optional && matches!(f.kind, Kind::String | Kind::Text))
+        .find(|f| !f.optional && matches!(f.kind, Kind::String | Kind::Text | Kind::Decimal))
         .map(|bad| {
             let pairs: Vec<String> = fields
                 .iter()
@@ -618,6 +650,37 @@ mod tests {
         assert!(parse_fields(Some("a,a")).is_err());
         assert!(parse_fields(Some("prix\u{20ac}")).is_err());
         assert!(parse_fields(Some("self")).is_err());
+    }
+
+    #[test]
+    fn every_type_has_its_field_column_and_rule() {
+        let n = Names::new("Item");
+        for (ty, rust, column, rule) in [
+            ("string", "String", "string(\"x\")", "#[validate(required, max = 255)]"),
+            ("text", "String", "text(\"x\")", "#[validate(required)]"),
+            ("int", "i64", "big_integer(\"x\")", ""),
+            ("float", "f64", "float(\"x\")", ""),
+            ("decimal", "String", "decimal(\"x\", 15, 2)", "#[validate(required, max_decimals = 2, max = 13)]"),
+            ("bool", "bool", "boolean(\"x\").default(false)", "#[serde(default)]"),
+            ("date", "Date", "date(\"x\")", ""),
+            ("bs_date", "BsDate", "string(\"x\")", ""),
+            ("timestamp", "Timestamp", "timestamp(\"x\")", ""),
+            ("uuid", "Uuid", "uuid(\"x\")", ""),
+            ("json", "JsonValue", "json(\"x\")", ""),
+        ] {
+            let of = |spec: &str| parse_fields(Some(spec)).unwrap();
+            let (must, may) = (of(&format!("x:{ty}")), of(&format!("x:{ty}?")));
+            assert!(model_source(&n, &must).contains(&format!("pub x: {rust},")), "{ty}");
+            assert!(model_source(&n, &may).contains(&format!("pub x: Option<{rust}>,")), "{ty}");
+            assert!(migration_rs(&n, &must).contains(&format!("table.{column};")), "{ty}");
+            assert!(migration_rs(&n, &may).contains(".nullable();"), "{ty}");
+            let request = request_source(&n, &must);
+            assert!(request.contains(rule) && (rule.is_empty() != request.contains("    #[")), "{ty}: {request}");
+            for source in [model_source(&n, &must), request, test_source(&n, &must, "app")] {
+                assert_eq!(source.contains("chyabrung::str::Uuid"), ty == "uuid" && !source.contains("chyabrung_testing"), "{ty}");
+                syn::parse_file(&source).unwrap_or_else(|e| panic!("{ty}: {e}\n{source}"));
+            }
+        }
     }
 
     #[test]

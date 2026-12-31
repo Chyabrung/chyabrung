@@ -44,7 +44,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-type Data = serde_json::Map<String, serde_json::Value>;
+pub(crate) type Data = serde_json::Map<String, serde_json::Value>;
 
 /// A session storage backend.
 #[async_trait::async_trait]
@@ -62,6 +62,13 @@ pub trait SessionStore: Send + Sync {
     fn page_key(&self) -> Option<Key> {
         None
     }
+    /// End every session of a user. Only stores that keep the sessions on
+    /// the server can do it.
+    async fn destroy_user(&self, _user_id: &str) -> Result<()> {
+        Err(Error::internal(
+            "Sessions in cookies cannot be ended from the server. Keep them in the database: `database_sessions(key)` instead of `sessions(key)`",
+        ))
+    }
 }
 
 /// Stores session data in a signed cookie.
@@ -77,7 +84,7 @@ impl CookieStore {
     }
 }
 
-fn unix_now() -> u64 {
+pub(crate) fn unix_now() -> u64 {
     clock::now_ms().unsigned_abs() / 1000
 }
 
@@ -126,7 +133,20 @@ const SWEEP_EVERY: Duration = Duration::from_secs(60);
 const DEFAULT_MAX_SESSIONS: usize = 100_000;
 
 /// Where the logged-in identity lives in the session.
-const AUTH_KEY: &str = "_auth";
+pub(crate) const AUTH_KEY: &str = "_auth";
+
+/// Whether the visitor asked to stay logged in.
+const REMEMBER_KEY: &str = "_remember";
+
+/// The id of the user who is logged in to a session.
+pub(crate) fn user_of(data: &Data) -> Option<&str> {
+    data.get(AUTH_KEY)?.get("id")?.as_str()
+}
+
+/// What saving a session answers when it was ended in the meantime.
+pub(crate) fn ended() -> Error {
+    Error::unauthorized("This session has ended").with_code(ENDED)
+}
 
 /// Server-side in-memory session store. Logging out deletes the session, so
 /// copies of the cookie stop working immediately. Single process only.
@@ -234,16 +254,16 @@ impl SessionStore for MemoryStore {
             due
         };
         let mut m = self.lock();
-        let mut ended = self.ended.lock().unwrap_or_else(|p| p.into_inner());
+        let mut gone = self.ended.lock().unwrap_or_else(|p| p.into_inner());
         if sweep {
             m.retain(|_, (_, exp)| *exp > now);
-            ended.retain(|_, at| now.saturating_duration_since(*at) < REMEMBER_ENDED);
+            gone.retain(|_, at| now.saturating_duration_since(*at) < REMEMBER_ENDED);
         }
         // A request that began before the logout must not bring it back.
-        if ended.contains_key(id) {
-            return Err(Error::unauthorized("This session has ended").with_code(ENDED));
+        if gone.contains_key(id) {
+            return Err(ended());
         }
-        drop(ended);
+        drop(gone);
         if m.len() >= self.max && !m.contains_key(id) {
             make_room(&mut m, self.max, now);
         }
@@ -259,6 +279,18 @@ impl SessionStore for MemoryStore {
     fn page_key(&self) -> Option<Key> {
         Some(self.key.derive("page"))
     }
+    async fn destroy_user(&self, user_id: &str) -> Result<()> {
+        let mut m = self.lock();
+        let mut ended = self.ended.lock().unwrap_or_else(|p| p.into_inner());
+        m.retain(|id, (data, _)| {
+            let other = user_of(data) != Some(user_id);
+            if !other {
+                ended.insert(id.clone(), clock::instant());
+            }
+            other
+        });
+        Ok(())
+    }
 }
 
 #[derive(Debug, Default)]
@@ -273,9 +305,16 @@ struct Inner {
 }
 
 /// The current session. Extract it in handlers; changes are saved automatically.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Session {
     inner: Arc<Mutex<Inner>>,
+    store: Option<Arc<dyn SessionStore>>,
+}
+
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session").field("inner", &self.inner).finish_non_exhaustive()
+    }
 }
 
 impl Session {
@@ -288,7 +327,7 @@ impl Session {
 
     /// A standalone session (for tests).
     pub fn new() -> Self {
-        Self { inner: Arc::new(Mutex::new(Inner { id: random_token(24), is_new: true, ..Default::default() })) }
+        Self { inner: Arc::new(Mutex::new(Inner { id: random_token(24), is_new: true, ..Default::default() })), store: None }
     }
 
     /// The session id.
@@ -398,7 +437,37 @@ impl Session {
     /// Log out: forget the identity and regenerate the id.
     pub fn logout(&self) {
         self.remove::<serde_json::Value>(AUTH_KEY);
+        self.remove::<serde_json::Value>(REMEMBER_KEY);
         self.regenerate();
+    }
+
+    /// "Remember me": call it after [`login`](Self::login) with what the
+    /// visitor chose. With `true` the login lasts 30 days
+    /// ([`remember_ttl`](SessionMiddleware::remember_ttl)), with `false` it
+    /// ends when the browser closes.
+    pub fn remember(&self, on: bool) -> Result<()> {
+        self.insert(REMEMBER_KEY, &on)
+    }
+
+    /// Log the user out on every other device. This device stays logged in,
+    /// under a new id, so a copy of its cookie stops working too.
+    ///
+    /// Needs sessions on the server: `database_sessions(key)` or a
+    /// [`MemoryStore`].
+    pub async fn logout_others(&self) -> Result<()> {
+        let user = self.identity().ok_or_else(|| Error::unauthorized("Log in first"))?;
+        self.logout_user(&user.id).await?;
+        self.regenerate();
+        Ok(())
+    }
+
+    /// Log a user out on every device, for example after a password reset.
+    /// Needs sessions on the server, like [`logout_others`](Self::logout_others).
+    pub async fn logout_user(&self, user_id: impl std::fmt::Display) -> Result<()> {
+        match &self.store {
+            Some(store) => store.destroy_user(&user_id.to_string()).await,
+            None => Ok(()),
+        }
     }
 
     /// The logged-in identity, if any.
@@ -431,6 +500,7 @@ pub struct SessionMiddleware {
     store: Arc<dyn SessionStore>,
     cookie_name: String,
     ttl: Duration,
+    remember_ttl: Duration,
     anonymous_ttl: Duration,
     secure: bool,
     same_site: SameSite,
@@ -449,6 +519,7 @@ impl SessionMiddleware {
             store: Arc::new(store),
             cookie_name: "chy_session".into(),
             ttl: Duration::from_secs(60 * 60 * 24 * 7),
+            remember_ttl: Duration::from_secs(60 * 60 * 24 * 30),
             anonymous_ttl: Duration::from_secs(60 * 60 * 2),
             secure: !chyabrung_core::config::is_local(),
             same_site: SameSite::Lax,
@@ -463,6 +534,12 @@ impl SessionMiddleware {
     /// Lifetime of a logged-in session (default 7 days).
     pub fn ttl(mut self, ttl: Duration) -> Self {
         self.ttl = ttl;
+        self
+    }
+    /// How long a login lasts after [`Session::remember`] with `true`
+    /// (default 30 days).
+    pub fn remember_ttl(mut self, ttl: Duration) -> Self {
+        self.remember_ttl = ttl;
         self
     }
     /// Lifetime of a session nobody is logged in to, e.g. one holding only
@@ -522,6 +599,12 @@ fn live_sealer(key: Key, session: Session) -> Sealer {
     }
 }
 
+async fn end(store: &dyn SessionStore, id: &str) {
+    if let Err(e) = store.destroy(id).await {
+        tracing::error!("failed to end a session: {}", e.message());
+    }
+}
+
 impl Middleware for SessionMiddleware {
     fn handle(&self, mut req: Request, next: Next) -> BoxFuture<'static, Response> {
         let cfg = self.clone();
@@ -543,7 +626,7 @@ impl Middleware for SessionMiddleware {
                 chyabrung_core::view::share_form(form.clone());
                 req.extensions_mut().insert(form);
             }
-            let session = Session { inner: Arc::new(Mutex::new(inner)) };
+            let session = Session { inner: Arc::new(Mutex::new(inner)), store: Some(cfg.store.clone()) };
             req.extensions_mut().insert(session.clone());
             if let Some(key) = cfg.store.page_key() {
                 req.extensions_mut()
@@ -584,7 +667,7 @@ impl Middleware for SessionMiddleware {
                 (g.id.clone(), g.previous_id.clone(), g.data.clone(), g.modified, g.destroyed)
             };
             if let Some(p) = prev {
-                let _ = cfg.store.destroy(&p).await;
+                end(&*cfg.store, &p).await;
             }
             let base = |c: Cookie| {
                 let c = c.http_only(true).secure(cfg.secure).same_site(cfg.same_site);
@@ -594,12 +677,21 @@ impl Middleware for SessionMiddleware {
                 }
             };
             if destroyed {
-                let _ = cfg.store.destroy(&id).await;
+                end(&*cfg.store, &id).await;
                 base(Cookie::removal(cfg.cookie_name.clone())).apply(&mut res);
             } else if modified {
-                let ttl = if data.contains_key(AUTH_KEY) { cfg.ttl } else { cfg.anonymous_ttl.min(cfg.ttl) };
+                let remember = data.get(REMEMBER_KEY).and_then(serde_json::Value::as_bool).filter(|_| data.contains_key(AUTH_KEY));
+                let ttl = match remember {
+                    Some(true) => cfg.remember_ttl,
+                    _ if data.contains_key(AUTH_KEY) => cfg.ttl,
+                    _ => cfg.anonymous_ttl.min(cfg.ttl),
+                };
                 match cfg.store.save(&id, &data, ttl).await {
-                    Ok(value) => base(Cookie::new(cfg.cookie_name.clone(), value).max_age(ttl)).apply(&mut res),
+                    Ok(value) => {
+                        let cookie = Cookie::new(cfg.cookie_name.clone(), value);
+                        // Without an age, the browser drops it when it closes.
+                        base(if remember == Some(false) { cookie } else { cookie.max_age(ttl) }).apply(&mut res);
+                    }
                     Err(e) if e.code() == ENDED => tracing::debug!("the session ended while this request ran"),
                     Err(e) => tracing::error!("failed to save session: {e}"),
                 }

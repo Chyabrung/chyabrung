@@ -75,8 +75,17 @@ pub fn db_err(e: sqlx::Error) -> Error {
             Error::conflict("This is still used by, or refers to, another record that is missing").with_source(e)
         }
         sqlx::Error::PoolTimedOut => Error::unavailable("Database connection pool timed out").with_source(e),
+        sqlx::Error::Database(d) if lacks_search_index(d.message()) => Error::internal(format!(
+            "Searching needs a search index. Make one with `chy make:search <table> -c <columns>`, then run `chy db:migrate` ({e})"
+        ))
+        .with_source(e),
         _ => Error::internal(format!("Database error: {e}")).with_source(e),
     }
+}
+
+/// SQLite searches a table of its own, MySQL a `FULLTEXT` index.
+fn lacks_search_index(message: &str) -> bool {
+    message.starts_with("no such table") && message.ends_with("_fts") || message.contains("Can't find FULLTEXT index")
 }
 
 /// Result of a write statement.
@@ -86,7 +95,50 @@ pub(crate) struct ExecResult {
     pub last_insert_id: Option<i64>,
 }
 
-type TxSlot<DB> = Arc<Mutex<Option<sqlx::Transaction<'static, DB>>>>;
+type TxSlot<DB> = Arc<Slot<DB>>;
+
+/// The connection of an open transaction, and the transactions inside it.
+pub(crate) struct Slot<DB: sqlx::Database> {
+    tx: Mutex<Option<sqlx::Transaction<'static, DB>>>,
+    inner: std::sync::Mutex<Savepoints>,
+}
+
+impl<DB: sqlx::Database> Slot<DB> {
+    fn new(tx: sqlx::Transaction<'static, DB>) -> Arc<Self> {
+        Arc::new(Self { tx: Mutex::new(Some(tx)), inner: std::sync::Mutex::default() })
+    }
+}
+
+/// Transactions inside a transaction are savepoints.
+#[derive(Default)]
+struct Savepoints {
+    last: u64,
+    /// The open ones, the innermost last.
+    open: Vec<u64>,
+    /// Dropped without an end: undone before the next statement.
+    dropped: Vec<u64>,
+}
+
+impl Savepoints {
+    /// Close `id` and the ones opened after it. Returns `false` if it is not open.
+    fn close(&mut self, id: u64) -> bool {
+        let at = self.open.iter().position(|open| *open == id);
+        if let Some(at) = at {
+            self.open.truncate(at);
+        }
+        at.is_some()
+    }
+}
+
+macro_rules! undo_dropped {
+    ($slot:expr, $t:expr) => {{
+        let dropped = std::mem::take(&mut $slot.inner.lock().unwrap_or_else(|e| e.into_inner()).dropped);
+        for id in dropped {
+            let sql = sqlx::AssertSqlSafe(format!("ROLLBACK TO SAVEPOINT chy_{id}"));
+            sqlx::raw_sql(sql).execute(&mut **$t).await.map_err(db_err)?;
+        }
+    }};
+}
 
 /// Where queries are executed: a native pool, an open transaction, or nowhere.
 #[derive(Clone)]
@@ -148,8 +200,9 @@ macro_rules! on_executor {
             Executor::SqliteTx(tx) => {
                 #[allow(dead_code)]
                 type Driver = sqlx::Sqlite;
-                let mut guard = tx.lock().await;
+                let mut guard = tx.tx.lock().await;
                 let t = guard.as_mut().ok_or_else(tx_done)?;
+                undo_dropped!(tx, t);
                 let $e = &mut **t;
                 $body
             }
@@ -164,8 +217,9 @@ macro_rules! on_executor {
             Executor::PgTx(tx) => {
                 #[allow(dead_code)]
                 type Driver = sqlx::Postgres;
-                let mut guard = tx.lock().await;
+                let mut guard = tx.tx.lock().await;
                 let t = guard.as_mut().ok_or_else(tx_done)?;
+                undo_dropped!(tx, t);
                 let $e = &mut **t;
                 $body
             }
@@ -180,8 +234,9 @@ macro_rules! on_executor {
             Executor::MySqlTx(tx) => {
                 #[allow(dead_code)]
                 type Driver = sqlx::MySql;
-                let mut guard = tx.lock().await;
+                let mut guard = tx.tx.lock().await;
                 let t = guard.as_mut().ok_or_else(tx_done)?;
+                undo_dropped!(tx, t);
                 let $e = &mut **t;
                 $body
             }
@@ -216,8 +271,41 @@ impl NativeResult for sqlx::mysql::MySqlQueryResult {
     }
 }
 
-trait NativeRow {
-    fn convert(&self) -> Row;
+/// A column of a result: the same for all its rows.
+struct Head {
+    name: Arc<str>,
+    /// The type's name in upper case.
+    ty: String,
+}
+
+trait NativeRow: sqlx::Row {
+    fn convert(&self, heads: &[Head]) -> Row;
+
+    fn heads(&self) -> Vec<Head> {
+        use sqlx::{Column, TypeInfo};
+        self.columns().iter().map(|c| Head { name: c.name().into(), ty: c.type_info().name().to_ascii_uppercase() }).collect()
+    }
+
+    fn has(&self, heads: &[Head]) -> bool {
+        use sqlx::{Column, TypeInfo};
+        let same = |(c, head): (&SqlxColumn<Self>, &Head)| c.name() == &*head.name && c.type_info().name().eq_ignore_ascii_case(&head.ty);
+        self.columns().len() == heads.len() && self.columns().iter().zip(heads).all(same)
+    }
+}
+
+type SqlxColumn<R> = <<R as sqlx::Row>::Database as sqlx::Database>::Column;
+
+fn convert_all<R: NativeRow>(rows: &[R]) -> Vec<Row> {
+    let mut heads = Vec::new();
+    rows.iter()
+        .map(|row| {
+            // One statement can have several results, such as a MySQL `CALL`.
+            if !row.has(&heads) {
+                heads = row.heads();
+            }
+            row.convert(&heads)
+        })
+        .collect()
 }
 
 /// Try decoding a column as each listed type; the first success becomes a `Value`.
@@ -331,20 +419,20 @@ fn unsupported(name: &str, ty: &str) -> Value {
 
 #[cfg(feature = "sqlite")]
 impl NativeRow for sqlx::sqlite::SqliteRow {
-    fn convert(&self) -> Row {
-        use sqlx::{Column, Row as _, TypeInfo};
+    fn convert(&self, heads: &[Head]) -> Row {
+        use sqlx::{Row as _, TypeInfo, ValueRef};
         let mut out = Vec::with_capacity(self.columns().len());
-        for (i, col) in self.columns().iter().enumerate() {
-            let name = col.name().to_string();
+        for (i, head) in heads.iter().enumerate() {
             if is_null(self, i) {
-                out.push((name, Value::Null));
+                out.push((head.name.clone(), Value::Null));
                 continue;
             }
-            let ty = col.type_info().name().to_ascii_uppercase();
-            let v = match ty.as_str() {
+            let v = match head.ty.as_str() {
                 "BOOLEAN" | "BOOL" => try_decode!(self, i, bool => Value::Bool, i64 => Value::Int),
                 "REAL" | "FLOAT" | "DOUBLE" => try_decode!(self, i, f64 => Value::Float),
                 "BLOB" => try_decode!(self, i, Vec<u8> => Value::Bytes),
+                // SQLite says what each value is. Trying numbers first would make an error for each.
+                _ if self.try_get_raw(i).is_ok_and(|v| v.type_info().name() == "TEXT") => try_decode!(self, i, String => Value::Text),
                 _ => None,
             }
             .or_else(|| {
@@ -355,8 +443,8 @@ impl NativeRow for sqlx::sqlite::SqliteRow {
                     Vec<u8> => Value::Bytes,
                 )
             })
-            .unwrap_or_else(|| unsupported(&name, &ty));
-            out.push((name, v));
+            .unwrap_or_else(|| unsupported(&head.name, &head.ty));
+            out.push((head.name.clone(), v));
         }
         out
     }
@@ -364,18 +452,16 @@ impl NativeRow for sqlx::sqlite::SqliteRow {
 
 #[cfg(feature = "postgres")]
 impl NativeRow for sqlx::postgres::PgRow {
-    fn convert(&self) -> Row {
+    fn convert(&self, heads: &[Head]) -> Row {
         use sqlx::types::Uuid;
-        use sqlx::{Column, Row as _, TypeInfo};
+        use sqlx::{Column, Row as _};
         let mut out = Vec::with_capacity(self.columns().len());
-        for (i, col) in self.columns().iter().enumerate() {
-            let name = col.name().to_string();
+        for (i, (col, head)) in self.columns().iter().zip(heads).enumerate() {
             if is_null(self, i) {
-                out.push((name, Value::Null));
+                out.push((head.name.clone(), Value::Null));
                 continue;
             }
-            let ty = col.type_info().name().to_ascii_uppercase();
-            let v = match ty.as_str() {
+            let v = match head.ty.as_str() {
                 "INT2" | "SMALLINT" | "SMALLSERIAL" => try_decode!(self, i, i16 => |v: i16| Value::Int(v.into())),
                 "INT4" | "INT" | "INTEGER" | "SERIAL" => try_decode!(self, i, i32 => |v: i32| Value::Int(v.into())),
                 "INT8" | "BIGINT" | "BIGSERIAL" => try_decode!(self, i, i64 => Value::Int),
@@ -406,8 +492,8 @@ impl NativeRow for sqlx::postgres::PgRow {
                 _ => None,
             }
             .or_else(|| try_decode!(self, i, String => Value::Text))
-            .unwrap_or_else(|| unsupported(&name, &ty));
-            out.push((name, v));
+            .unwrap_or_else(|| unsupported(&head.name, &head.ty));
+            out.push((head.name.clone(), v));
         }
         out
     }
@@ -415,17 +501,15 @@ impl NativeRow for sqlx::postgres::PgRow {
 
 #[cfg(feature = "mysql")]
 impl NativeRow for sqlx::mysql::MySqlRow {
-    fn convert(&self) -> Row {
-        use sqlx::{Column, Row as _, TypeInfo};
+    fn convert(&self, heads: &[Head]) -> Row {
+        use sqlx::Row as _;
         let mut out = Vec::with_capacity(self.columns().len());
-        for (i, col) in self.columns().iter().enumerate() {
-            let name = col.name().to_string();
+        for (i, head) in heads.iter().enumerate() {
             if is_null(self, i) {
-                out.push((name, Value::Null));
+                out.push((head.name.clone(), Value::Null));
                 continue;
             }
-            let ty = col.type_info().name().to_ascii_uppercase();
-            let v = match ty.as_str() {
+            let v = match head.ty.as_str() {
                 "BOOLEAN" => try_decode!(self, i, bool => Value::Bool),
                 "TINYINT" => try_decode!(self, i, i8 => |v: i8| Value::Int(v.into())),
                 "SMALLINT" => try_decode!(self, i, i16 => |v: i16| Value::Int(v.into())),
@@ -450,8 +534,8 @@ impl NativeRow for sqlx::mysql::MySqlRow {
                 _ => None,
             }
             .or_else(|| try_decode!(self, i, String => Value::Text, Vec<u8> => Value::Bytes))
-            .unwrap_or_else(|| unsupported(&name, &ty));
-            out.push((name, v));
+            .unwrap_or_else(|| unsupported(&head.name, &head.ty));
+            out.push((head.name.clone(), v));
         }
         out
     }
@@ -501,7 +585,7 @@ impl Executor {
             bind_all!(sqlx::query::<Driver>(sqlx::AssertSqlSafe(sql.to_owned())), binds)
                 .fetch_all(e)
                 .await
-                .map(|rows| rows.iter().map(NativeRow::convert).collect::<Vec<Row>>())
+                .map(|rows| convert_all(&rows))
                 .map_err(db_err)
         });
         log_query(log, sql, binds, r.as_ref().map_or(0, Vec::len), started);
@@ -868,50 +952,53 @@ impl Db {
 
     /// Column types of `tables` (Postgres only; cached). Used to cast bound
     /// parameters so text values work for `TIMESTAMPTZ`, `UUID`, `JSONB`...
+    /// A table can have an alias (`users as u`) and a schema (`crm.users`);
+    /// its types are found under every name a query can use for it.
     pub(crate) async fn column_types(&self, tables: &[String]) -> Result<Option<Arc<ColumnTypes>>> {
         if self.dialect != Dialect::Postgres {
             return Ok(None);
         }
-        let missing: Vec<String> = {
-            let cache = match self.types.read() {
-                Ok(c) => c,
-                Err(p) => p.into_inner(),
-            };
-            tables.iter().filter(|t| !cache.contains_key(t.as_str())).cloned().collect()
-        };
-        for t in missing {
-            #[derive(serde::Deserialize)]
-            struct Col {
-                column_name: String,
-                udt_name: String,
+        let mut found = ColumnTypes::new();
+        for table in tables {
+            let name = table.split_whitespace().next().unwrap_or(table);
+            let types = self.types_of(name).await?;
+            let bare = name.rsplit('.').next().unwrap_or(name);
+            for known_as in [name, bare, table.split_whitespace().last().unwrap_or(name)] {
+                found.entry(known_as.to_string()).or_insert_with(|| types.clone());
             }
-            let rows = self
-                .exec
-                .fetch(
-                    "SELECT column_name::text AS column_name, udt_name::text AS udt_name FROM information_schema.columns \
-                     WHERE table_name = $1 AND table_schema = ANY(current_schemas(false))",
-                    &[Value::Text(t.clone())],
-                    false,
-                )
-                .await?;
-            let mut map = HashMap::new();
-            for r in rows {
-                if let Ok(c) = from_row::<Col>(r) {
-                    map.insert(c.column_name, c.udt_name);
-                }
-            }
-            let mut cache = match self.types.write() {
-                Ok(c) => c,
-                Err(p) => p.into_inner(),
-            };
-            cache.insert(t, Arc::new(map));
         }
-        let cache = match self.types.read() {
-            Ok(c) => c,
-            Err(p) => p.into_inner(),
+        Ok(Some(Arc::new(found)))
+    }
+
+    async fn types_of(&self, table: &str) -> Result<Arc<HashMap<String, String>>> {
+        #[derive(serde::Deserialize)]
+        struct Col {
+            column_name: String,
+            udt_name: String,
+        }
+        if let Some(types) = self.types.read().unwrap_or_else(|p| p.into_inner()).get(table) {
+            return Ok(types.clone());
+        }
+        let (schema, name) = match table.rsplit_once('.') {
+            Some((schema, name)) => (Value::Text(schema.into()), name),
+            None => (Value::Null, table),
         };
-        let snapshot: ColumnTypes = tables.iter().filter_map(|t| cache.get(t).map(|m| (t.clone(), m.clone()))).collect();
-        Ok(Some(Arc::new(snapshot)))
+        let rows = self
+            .exec
+            .fetch(
+                "SELECT column_name::text AS column_name, udt_name::text AS udt_name FROM information_schema.columns \
+                 WHERE table_name = $1 AND ($2::text IS NULL AND table_schema = ANY(current_schemas(false)) OR table_schema = $2::text)",
+                &[Value::Text(name.into()), schema],
+                false,
+            )
+            .await?;
+        let types: HashMap<_, _> = rows.into_iter().filter_map(|r| from_row::<Col>(r).ok()).map(|c| (c.column_name, c.udt_name)).collect();
+        let types = Arc::new(types);
+        // A migration may still create a table that is missing now.
+        if !types.is_empty() {
+            self.types.write().unwrap_or_else(|p| p.into_inner()).insert(table.to_string(), types.clone());
+        }
+        Ok(types)
     }
 
     /// Forget cached column types (after migrations change tables).
@@ -921,24 +1008,43 @@ impl Db {
         }
     }
 
-    /// Begin a transaction. Call [`Tx::commit`] or [`Tx::rollback`];
-    /// dropping it without committing rolls back.
+    /// Begin a transaction, or one inside the open transaction. Call
+    /// [`Tx::commit`] or [`Tx::rollback`]; dropping it without committing
+    /// rolls back.
     pub async fn begin(&self) -> Result<Tx> {
         let exec = match &self.exec {
             #[cfg(feature = "sqlite")]
-            Executor::Sqlite(p) => Executor::SqliteTx(Arc::new(Mutex::new(Some(boxed(p.begin()).await.map_err(db_err)?)))),
+            Executor::Sqlite(p) => {
+                // Without IMMEDIATE, two transactions that read before they write fail with "database is locked".
+                Executor::SqliteTx(Slot::new(boxed(p.begin_with("BEGIN IMMEDIATE")).await.map_err(db_err)?))
+            }
             #[cfg(feature = "postgres")]
-            Executor::Pg(p) => Executor::PgTx(Arc::new(Mutex::new(Some(boxed(p.begin()).await.map_err(db_err)?)))),
+            Executor::Pg(p) => Executor::PgTx(Slot::new(boxed(p.begin()).await.map_err(db_err)?)),
             #[cfg(feature = "mysql")]
-            Executor::MySql(p) => Executor::MySqlTx(Arc::new(Mutex::new(Some(boxed(p.begin()).await.map_err(db_err)?)))),
+            Executor::MySql(p) => Executor::MySqlTx(Slot::new(boxed(p.begin()).await.map_err(db_err)?)),
             Executor::Disconnected(why) => return Err(not_connected(why)),
             #[allow(unreachable_patterns)]
-            _ => return Err(Error::internal("Nested transactions are not supported")),
+            _ => return self.begin_inside().await,
         };
-        Ok(Tx { db: Db { exec, dialect: self.dialect, log: self.log, types: self.types.clone() } })
+        Ok(Tx { db: Db { exec, dialect: self.dialect, log: self.log, types: self.types.clone() }, savepoint: None })
+    }
+
+    async fn begin_inside(&self) -> Result<Tx> {
+        let next = |s: &mut Savepoints| {
+            s.last += 1;
+            s.last
+        };
+        let id = self.exec.savepoints(next).ok_or_else(tx_done)?;
+        self.exec.execute_script(&format!("SAVEPOINT chy_{id}")).await?;
+        self.exec.savepoints(|s| s.open.push(id));
+        Ok(Tx { db: self.clone(), savepoint: Some(id) })
     }
 
     /// Run `f` in a transaction: commit on `Ok`, roll back on `Err`.
+    ///
+    /// Inside another transaction, an `Err` undoes only what `f` did, and the
+    /// outer one decides about the rest. Run such inner transactions one after
+    /// the other, not at the same time: they share one connection.
     ///
     /// ```no_run
     /// # use chyabrung_db::Db;
@@ -971,24 +1077,6 @@ impl Db {
         }
     }
 
-    /// Run `f` so that all of its writes count or none: in a transaction, or
-    /// in the one that is already open.
-    pub(crate) async fn atomically<T, F, Fut>(&self, f: F) -> Result<T>
-    where
-        F: FnOnce(Db) -> Fut,
-        Fut: Future<Output = Result<T>>,
-    {
-        match &self.exec {
-            #[cfg(feature = "sqlite")]
-            Executor::SqliteTx(_) => f(self.clone()).await,
-            #[cfg(feature = "postgres")]
-            Executor::PgTx(_) => f(self.clone()).await,
-            #[cfg(feature = "mysql")]
-            Executor::MySqlTx(_) => f(self.clone()).await,
-            _ => self.transaction(f).await,
-        }
-    }
-
     /// Close the pool.
     pub async fn close(&self) {
         match &self.exec {
@@ -1006,6 +1094,35 @@ impl Db {
 /// An open transaction. Use [`Tx::db`] (or deref) to run queries in it.
 pub struct Tx {
     db: Db,
+    /// Set when it is inside another transaction.
+    savepoint: Option<u64>,
+}
+
+impl Drop for Tx {
+    fn drop(&mut self) {
+        if let Some(id) = self.savepoint {
+            self.db.exec.savepoints(|s| {
+                if s.close(id) {
+                    s.dropped.push(id);
+                }
+            });
+        }
+    }
+}
+
+impl Executor {
+    fn savepoints<T>(&self, f: impl FnOnce(&mut Savepoints) -> T) -> Option<T> {
+        let inner = match self {
+            #[cfg(feature = "sqlite")]
+            Executor::SqliteTx(slot) => &slot.inner,
+            #[cfg(feature = "postgres")]
+            Executor::PgTx(slot) => &slot.inner,
+            #[cfg(feature = "mysql")]
+            Executor::MySqlTx(slot) => &slot.inner,
+            _ => return None,
+        };
+        Some(f(&mut inner.lock().unwrap_or_else(|e| e.into_inner())))
+    }
 }
 
 impl std::fmt::Debug for Tx {
@@ -1025,11 +1142,23 @@ macro_rules! finish_tx {
     ($self:expr, $method:ident) => {
         match &$self.db.exec {
             #[cfg(feature = "sqlite")]
-            Executor::SqliteTx(t) => boxed(t.lock().await.take().ok_or_else(tx_done)?.$method()).await.map_err(db_err),
+            Executor::SqliteTx(slot) => {
+                let mut tx = slot.tx.lock().await.take().ok_or_else(tx_done)?;
+                undo_dropped!(slot, &mut tx);
+                boxed(tx.$method()).await.map_err(db_err)
+            }
             #[cfg(feature = "postgres")]
-            Executor::PgTx(t) => boxed(t.lock().await.take().ok_or_else(tx_done)?.$method()).await.map_err(db_err),
+            Executor::PgTx(slot) => {
+                let mut tx = slot.tx.lock().await.take().ok_or_else(tx_done)?;
+                undo_dropped!(slot, &mut tx);
+                boxed(tx.$method()).await.map_err(db_err)
+            }
             #[cfg(feature = "mysql")]
-            Executor::MySqlTx(t) => boxed(t.lock().await.take().ok_or_else(tx_done)?.$method()).await.map_err(db_err),
+            Executor::MySqlTx(slot) => {
+                let mut tx = slot.tx.lock().await.take().ok_or_else(tx_done)?;
+                undo_dropped!(slot, &mut tx);
+                boxed(tx.$method()).await.map_err(db_err)
+            }
             _ => Err(Error::internal("Not a transaction")),
         }
     };
@@ -1043,12 +1172,30 @@ impl Tx {
 
     /// Commit.
     pub async fn commit(self) -> Result<()> {
-        finish_tx!(self, commit)
+        match self.savepoint {
+            Some(id) => self.end_inside(id, &["RELEASE SAVEPOINT"]).await,
+            None => finish_tx!(self, commit),
+        }
     }
 
     /// Roll back.
     pub async fn rollback(self) -> Result<()> {
-        finish_tx!(self, rollback)
+        match self.savepoint {
+            Some(id) => self.end_inside(id, &["ROLLBACK TO SAVEPOINT", "RELEASE SAVEPOINT"]).await,
+            None => finish_tx!(self, rollback),
+        }
+    }
+
+    async fn end_inside(&self, id: u64, commands: &[&str]) -> Result<()> {
+        let exec = &self.db.exec;
+        if !exec.savepoints(|s| s.open.contains(&id)).unwrap_or(false) {
+            return Err(tx_done());
+        }
+        for command in commands {
+            exec.execute_script(&format!("{command} chy_{id}")).await?;
+        }
+        exec.savepoints(|s| s.close(id));
+        Ok(())
     }
 }
 

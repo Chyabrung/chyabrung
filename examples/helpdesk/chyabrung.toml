@@ -1,0 +1,7 @@
+[app]
+name = "helpdesk"
+host = "${APP_HOST:-127.0.0.1}"
+port = 2007
+
+[environments.production.app]
+port = 8000

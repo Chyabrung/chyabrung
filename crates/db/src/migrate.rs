@@ -23,7 +23,7 @@
 
 use crate::db::Db;
 use crate::dialect::Dialect;
-use crate::schema::Schema;
+use crate::schema::{Schema, Step};
 use chyabrung_core::{Error, Result};
 use std::sync::Arc;
 
@@ -158,6 +158,22 @@ impl Migrator {
         Ok(())
     }
 
+    /// SQLite refuses to drop a column that still has an index. Returns the
+    /// statements that make the indexes again.
+    async fn drop_indexes(tx: &Db, table: &str, column: &str) -> Result<Vec<String>> {
+        let found: Vec<(String, String)> = tx
+            .select(
+                "SELECT DISTINCT m.name, m.sql FROM sqlite_master m JOIN pragma_index_info(m.name) i \
+                 WHERE m.type = 'index' AND m.sql IS NOT NULL AND lower(m.tbl_name) = lower(?) AND lower(i.name) = lower(?)",
+                [table, column],
+            )
+            .await?;
+        for (name, _) in &found {
+            tx.execute(&format!("DROP INDEX {}", tx.dialect().quote_ident(name)), Vec::<crate::Value>::new()).await?;
+        }
+        Ok(found.into_iter().map(|(_, sql)| sql).collect())
+    }
+
     /// Run one migration. Returns `false` if another server did it meanwhile.
     async fn apply(db: &Db, entry: &Entry, up: bool, batch: i64) -> Result<bool> {
         let mut schema = Schema::new(db.dialect());
@@ -176,11 +192,20 @@ impl Migrator {
                 if recorded == up {
                     return Ok(false);
                 }
+                let mut indexes = Vec::new();
                 for (n, s) in schema.statements().iter().enumerate() {
-                    if let Some((table, column)) = schema.dropped_by(n) {
-                        Self::drop_foreign_keys(&tx, table, column).await?;
+                    let step = schema.step(n);
+                    match step {
+                        Some(Step::DropForeignKeys { table, column }) => Self::drop_foreign_keys(&tx, table, column).await?,
+                        Some(Step::DropIndexes { table, column }) => indexes = Self::drop_indexes(&tx, table, column).await?,
+                        _ => {}
                     }
                     tx.execute(s, Vec::<crate::Value>::new()).await?;
+                    if step == Some(&Step::RestoreIndexes) {
+                        for index in std::mem::take(&mut indexes) {
+                            tx.execute(&index, Vec::<crate::Value>::new()).await?;
+                        }
+                    }
                 }
                 if up {
                     tx.execute(

@@ -328,6 +328,35 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             })
         })
         .collect();
+    let left_out: Vec<TokenStream> = column_fields
+        .iter()
+        .filter_map(|(col, ident, ty)| {
+            let field = fields.iter().find(|f| f.ident.as_ref() == Some(ident))?;
+            let hidden = crate::openapi::missing_in_json(&field.attrs)?;
+            // A model that came back from JSON has lost its hidden text: do not save the blank.
+            let keep = hidden && !quote!(#ty).to_string().contains("Option <");
+            Some(quote! {
+                let hidden = ::chyabrung::serde_json::to_value(&self.#ident)?;
+                if !(#keep && (hidden == "" || hidden.as_array().is_some_and(|list| list.is_empty()))) {
+                    row.insert(#col.into(), hidden);
+                }
+            })
+        })
+        .collect();
+    let stored = if left_out.is_empty() {
+        quote!()
+    } else {
+        quote! {
+            fn stored(&self) -> ::chyabrung::Result<::chyabrung::serde_json::Value> {
+                let mut value = ::chyabrung::serde_json::to_value(self)?;
+                if let Some(row) = value.as_object_mut() {
+                    #(#left_out)*
+                }
+                Ok(value)
+            }
+        }
+    };
+    let bytes: Vec<&String> = column_fields.iter().filter(|(_, _, ty)| is_bytes(ty)).map(|(col, _, _)| col).collect();
     let field_of = |col: &str| column_fields.iter().find(|(c, _, _)| c == col).map(|(_, i, t)| (i.clone(), t.clone()));
 
     let timestamps = field_of("created_at").is_some() && field_of("updated_at").is_some();
@@ -625,6 +654,8 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             const GUARDED: &'static [&'static str] = &[#(#guarded),*];
             const SEARCHABLE: &'static [&'static str] = &[#(#searchable),*];
             #morph
+            const BYTES: &'static [&'static str] = &[#(#bytes),*];
+            #stored
             fn columns() -> &'static [&'static str] {
                 &[#(#columns),*]
             }
@@ -639,4 +670,11 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         #schema_impl
         #graphql_impl
     })
+}
+
+/// `Vec<u8>` or `Option<Vec<u8>>`.
+fn is_bytes(ty: &Type) -> bool {
+    let ty = quote!(#ty).to_string().replace(' ', "");
+    let ty = ty.strip_prefix("Option<").and_then(|t| t.strip_suffix('>')).unwrap_or(&ty);
+    matches!(ty, "Vec<u8>" | "std::vec::Vec<u8>")
 }

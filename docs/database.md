@@ -29,14 +29,18 @@ Every column type is readable. Values map as follows:
 |---------------|------------|
 | integers (incl. MySQL unsigned) | `i64`, `i32`, `u32`... |
 | floats | `f64`, `f32` |
-| `NUMERIC` / `DECIMAL` | `String` (exact, e.g. `"19.99"`) |
+| `NUMERIC` / `DECIMAL` | `String` (exact on PostgreSQL and MySQL, e.g. `"19.99"`) |
 | `BOOLEAN` / `TINYINT(1)` | `bool` |
-| `TIMESTAMPTZ` / MySQL `TIMESTAMP` | `String` in RFC 3339 (`2024-05-01T10:00:00Z`) |
-| `TIMESTAMP` / `DATETIME`, `DATE`, `TIME` | `String` (ISO 8601) |
-| `UUID` | `String` |
+| `TIMESTAMPTZ` / MySQL `TIMESTAMP` | `Timestamp`, or a `String` in RFC 3339 (`2024-05-01T10:00:00Z`) |
+| `DATE` | `Date`, or a `String` |
+| `TIMESTAMP` / `DATETIME`, `TIME` | `String` (ISO 8601) |
+| `UUID` | `Uuid` or `String` |
 | `JSON` / `JSONB` | `serde_json::Value` or any `Deserialize` struct / `Vec` |
 | Postgres arrays (`TEXT[]`, `INT4[]`...) | `Vec<T>` |
 | `BYTEA` / `BLOB` | `Vec<u8>` |
+
+SQLite has no exact decimals: it keeps `19.10` as the number `19.1`. For money on SQLite, use
+a whole number of cents in an `i64`.
 
 On PostgreSQL, Chyabrung reads each table's column types from
 `information_schema` and caches them. Bound parameters are then cast

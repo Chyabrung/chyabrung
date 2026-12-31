@@ -71,7 +71,7 @@ chy build --static                           # the pages as files in dist/site
 Refresh the browser to see an edit in `docs/`. The sidebar order lives in
 `docs/nav.toml`. A new page needs an entry there to appear in the navigation.
 
-A push to `main` that changes `docs/` or `website/` publishes the site
+Publishing a GitHub release publishes the site; a push to `main` does not
 (`.github/workflows/website.yml`).
 
 ## Versions and branches

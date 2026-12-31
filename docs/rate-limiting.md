@@ -118,7 +118,7 @@ If the cache cannot be reached, a `Throttle` lets requests through and logs the 
 
 Behind a proxy, set `TRUST_PROXY` to the header it always writes, `x-real-ip` or
 `x-forwarded-for`, so clients are counted by their own address and not the proxy's.
-`chy deploy` does this for you. `.trust_proxy(true)` and `.trust_proxy(false)` override
+`chy deploy` does this for you ([Behind a proxy](configuration.md#behind-a-proxy)). `.trust_proxy(true)` and `.trust_proxy(false)` override
 the setting for one limit.
 
 ## Testing

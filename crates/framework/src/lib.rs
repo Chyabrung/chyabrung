@@ -190,7 +190,7 @@ pub mod prelude {
     #[cfg(all(feature = "auth", feature = "db"))]
     pub use crate::two_factor::TwoFactor;
     #[cfg(all(feature = "auth", feature = "db"))]
-    pub use chyabrung_auth::ApiToken;
+    pub use chyabrung_auth::{database_sessions, ApiToken};
     #[cfg(feature = "passkeys")]
     pub use chyabrung_auth::Passkey;
 

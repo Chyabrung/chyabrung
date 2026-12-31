@@ -14,6 +14,7 @@ chy --help
 | `chy build [--release] [--static] [--scripts]` | minified CSS, Rust scripts (`dist/rust`), React components (`dist/react`), compressed files (`dist/compressed`), release binary (always optimized, `--release` only spells it out); `--static` pre-renders to `dist/site`; `--scripts` leaves out the CSS and the binary |
 | `chy make:model Post [--fields "title,body:text"] [-m]` | `src/models/post.rs` with those columns (+ the migration that creates its table with `-m`) |
 | `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
+| `chy make:auth` | an API for register, login, password reset and email verification, with a test ([Authentication](auth.md#a-login-api-in-one-command)) |
 | `chy make:controller PostController` | a `#[controller]` with `index`, `store`, `show`, `update` and `destroy` |
 | `chy make:migration create_posts_table` | `migrations/<timestamp>_create_posts_table.rs` with `up` / `down` (pre-filled for `create_*_table` and `add_*_to_*_table`) |
 | `chy make:search posts -c title,body` | migration that adds the full-text search index for your database ([Database](database.md#full-text-search)) |

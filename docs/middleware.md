@@ -42,7 +42,7 @@ async fn maintenance(req: Request, next: Next) -> Response {
 | `cors()` | lets other websites call your app from the browser ([CORS](#cors)) |
 | `Throttle::per_minute(60)` | how often each client may call a route ([Rate limiting](rate-limiting.md)) |
 | `idempotency()` | a request sent twice does its work once ([Idempotency](idempotency.md)) |
-| `timeout(duration)` | aborts slow handlers with `408` |
+| `timeout(duration)` | aborts slow handlers with `503` |
 | `secure_headers()` | `nosniff`, `X-Frame-Options`, referrer policy, COOP, permissions policy; `.hsts(secs)`, `.csp(policy)` |
 | `sessions(key)` | cookie sessions (auth) |
 | `csrf()` | CSRF protection (auth) |

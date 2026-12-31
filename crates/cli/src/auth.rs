@@ -1,0 +1,182 @@
+//! `chy make:auth`: an API for register, login, password reset and email
+//! verification, connected to the app. The pages are up to the app.
+
+use crate::resource::{rebuild_migrations, register_module};
+use crate::two_factor::{add_api_check, add_code_field, edit, insert_after};
+use crate::util::{features, write_new, CliResult};
+use std::path::Path;
+
+const REQUESTS: &str = include_str!("../assets/auth/requests.rs");
+const TESTS: &str = include_str!("../assets/auth/tests.rs");
+const USERS_TABLE: &str = include_str!("../assets/auth/users_table.rs");
+
+/// The controller, whose login other commands add their check to.
+pub(crate) const CONTROLLER_FILE: &str = "src/controllers/auth_controller.rs";
+const CONTROLLER: &str = include_str!("../assets/auth/controller.rs");
+
+const FILES: &[(&str, &str)] = &[
+    ("src/requests/auth.rs", REQUESTS),
+    (CONTROLLER_FILE, CONTROLLER),
+    ("src/models/user.rs", include_str!("../assets/auth/user.rs")),
+    ("src/middleware/verified.rs", include_str!("../assets/auth/verified.rs")),
+    ("src/mail/reset_password.rs", include_str!("../assets/auth/reset_password.rs")),
+    ("src/mail/verify_email.rs", include_str!("../assets/auth/verify_email.rs")),
+    ("templates/mail/reset_password.html", include_str!("../assets/auth/reset_password.html")),
+    ("templates/mail/verify_email.html", include_str!("../assets/auth/verify_email.html")),
+];
+
+const ROUTES: &str = r#"    route.prefix("/auth").group(|route| {
+        route.post("/register", AuthController::register).middleware(Throttle::per_minute(10).bucket("register"));
+        route.post("/login", AuthController::login).middleware(Throttle::per_minute(10).bucket("login"));
+        route.post("/logout", AuthController::logout);
+        route.post("/forgot-password", AuthController::forgot_password).middleware(Throttle::per_minute(5).bucket("forgot"));
+        route.post("/reset-password", AuthController::reset_password).middleware(Throttle::per_minute(10).bucket("reset"));
+        route.get("/verify-email/{id}/{token}", AuthController::verify_email);
+        route.middleware(require_login()).group(|route| {
+            route.get("/me", AuthController::me);
+            route.post("/resend-verification", AuthController::resend_verification).middleware(Throttle::per_minute(2).bucket("verify"));
+            route.post("/change-password", AuthController::change_password).middleware(Throttle::per_minute(10).bucket("password"));
+            route.post("/logout-others", AuthController::logout_others).middleware(Throttle::per_minute(10).bucket("password"));
+        });
+    });"#;
+
+/// Whether the login of the app is the API that `chy make:auth` made.
+pub(crate) fn is_api() -> bool {
+    Path::new(CONTROLLER_FILE).exists()
+}
+
+/// Create the files and connect them.
+pub fn run() -> CliResult {
+    let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy make:auth` inside a Chyabrung app")?;
+    let on = features(&manifest);
+    let has = |name: &str| on.iter().any(|f| f == name || f == "full");
+    if !has("auth") {
+        return Err("login needs the auth feature: run `chy add auth postgres` first (or mysql / sqlite)".into());
+    }
+    if let Some(path) = FILES.iter().map(|(path, _)| *path).chain(["tests/auth.rs"]).find(|path| Path::new(path).exists()) {
+        return Err(format!("{path} already exists; nothing was created"));
+    }
+    if let Some(file) = migration_of("create_users_table") {
+        return Err(format!("migrations/{file} already makes a table `users`; nothing was created"));
+    }
+    if !has("mail") {
+        crate::add::run_add(&["mail".into()])?;
+    }
+    crate::make::setup_mail()?;
+
+    for (path, content) in FILES {
+        write_new(Path::new(path), content)?;
+    }
+    if Path::new("src/controllers/two_factor_controller.rs").exists() {
+        edit("src/requests/auth.rs", add_code_field)?;
+        edit(CONTROLLER_FILE, add_api_check)?;
+    }
+    register_module(Path::new("src/requests"), "auth", None)?;
+    register_module(Path::new("src/controllers"), "auth_controller", Some("AuthController"))?;
+    register_module(Path::new("src/models"), "user", Some("User"))?;
+    register_module(Path::new("src/middleware"), "verified", Some("verified"))?;
+    register_module(Path::new("src/mail"), "reset_password", Some("ResetPassword"))?;
+    register_module(Path::new("src/mail"), "verify_email", Some("VerifyEmail"))?;
+    for folder in ["requests", "controllers", "models", "middleware"] {
+        crate::make::declare_mod(folder)?;
+    }
+
+    let ts = crate::util::timestamp();
+    write_new(Path::new(&format!("migrations/{ts}_create_users_table.rs")), USERS_TABLE)?;
+    if migration_of("create_sessions_table").is_none() {
+        write_new(Path::new(&format!("migrations/{ts}_create_sessions_table.rs")), &crate::make::migration_rs("create_sessions_table"))?;
+    }
+    rebuild_migrations();
+
+    let mut todo = Vec::new();
+    let connected = edit("src/routes/api.rs", add_routes)?;
+    if !connected {
+        todo.push(format!("add to `pub fn routes` in src/routes/api.rs:\n{ROUTES}"));
+    }
+    let stored = edit("src/lib.rs", use_database_sessions)?;
+    if !stored {
+        todo.push(
+            "keep the sessions in the database, so that they can be ended. In your App, instead of `.middleware(sessions(key))`:\n      .state(key.clone())\n      .middleware(database_sessions(key))"
+                .to_string(),
+        );
+    }
+    if connected && stored {
+        write_new(Path::new("tests/auth.rs"), &TESTS.replace("{{crate_name}}", &crate_name(&manifest)))?;
+    }
+
+    println!();
+    for t in todo {
+        println!("  {t}\n");
+    }
+    println!("  next:  `chy db:migrate`, then `chy test`");
+    println!("  API:   POST /api/auth/register, /login, /logout, /forgot-password, /reset-password; GET /api/auth/me");
+    println!("  page:  the email for a new password links to /reset-password?id=..&token=.. on your site. Make that page, and send both to POST /api/auth/reset-password");
+    println!("  rule:  `.middleware(crate::middleware::verified)` on a route asks for a confirmed email");
+    println!("  mail:  emails show in the terminal until you set MAIL_MAILER; on a server also set APP_URL");
+    Ok(())
+}
+
+fn migration_of(name: &str) -> Option<String> {
+    let files = std::fs::read_dir("migrations").ok()?;
+    files.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).find(|f| f.contains(name))
+}
+
+fn crate_name(manifest: &str) -> String {
+    let table: toml::Table = manifest.parse().unwrap_or_default();
+    let name = |part: &str| table.get(part)?.get("name")?.as_str();
+    name("lib").or_else(|| name("package")).unwrap_or("app").replace('-', "_")
+}
+
+fn add_routes(src: &str) -> Option<String> {
+    let start = src.find("pub fn routes(")?;
+    let end = start + src[start..].find("\n}")?;
+    let import = if src.contains("use crate::controllers::*;") { "" } else { "use crate::controllers::AuthController;\n" };
+    Some(format!("{import}{}\n\n{ROUTES}{}", &src[..end], &src[end..]))
+}
+
+fn use_database_sessions(src: &str) -> Option<String> {
+    let old = "\n        .middleware(sessions(key))";
+    let src = insert_after(src, old, "@")?;
+    Some(src.replacen(&format!("{old}@"), "\n        .state(key.clone())\n        .middleware(database_sessions(key))", 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unix(file: &str) -> String {
+        file.replace("\r\n", "\n")
+    }
+
+    #[test]
+    fn connects_a_new_app() {
+        let lib = use_database_sessions(&unix(include_str!("../starter/src/lib.rs"))).unwrap();
+        assert!(lib.contains(".state(key.clone())\n        .middleware(database_sessions(key))\n        .middleware(csrf())"), "{lib}");
+        let api = add_routes(&unix(include_str!("../starter/src/routes/api.rs"))).unwrap();
+        assert!(api.starts_with("use crate::controllers::AuthController;") && api.contains("route.get(\"/hello\", hello);"), "{api}");
+        syn::parse_file(&api).unwrap();
+        assert!(add_routes("fn app() {}").is_none() && use_database_sessions("").is_none());
+    }
+
+    #[test]
+    fn what_it_writes_is_rust_without_comments() {
+        let tests = TESTS.replace("{{crate_name}}", "app");
+        let rust = FILES.iter().filter(|(path, _)| path.ends_with(".rs")).map(|(path, src)| (*path, *src));
+        for (path, src) in rust.chain([("tests", tests.as_str()), ("users", USERS_TABLE)]) {
+            syn::parse_file(src).unwrap_or_else(|e| panic!("{path}: {e}"));
+            assert!(!src.contains("//"), "{path}");
+        }
+    }
+
+    #[test]
+    fn two_factor_finds_the_login() {
+        assert!(add_code_field(&unix(REQUESTS)).unwrap().contains("pub remember: bool,\n    pub code: Option<String>,\n}"));
+        assert!(add_api_check(&unix(CONTROLLER)).unwrap().contains("TwoFactor::check(user.id, input.code.as_deref())"));
+    }
+
+    #[test]
+    fn the_name_of_the_crate() {
+        assert_eq!(crate_name("[package]\nname = \"my-app\"\n"), "my_app");
+        assert_eq!(crate_name("[package]\nname = \"my-app\"\n[lib]\nname = \"shop\"\n"), "shop");
+    }
+}

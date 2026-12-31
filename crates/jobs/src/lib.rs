@@ -120,6 +120,7 @@ impl Queue {
             available_at: ms_from_now(delay.time_left()),
             last_error: None,
             failed_at: None,
+            unknown_since: None,
             reserved_at: 0,
         };
         let id = env.id.clone();

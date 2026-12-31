@@ -4,6 +4,7 @@
 
 mod add;
 mod assets;
+mod auth;
 mod build;
 mod check;
 mod cache;
@@ -115,7 +116,7 @@ enum Cmd {
         /// e.g. `Comment`
         name: String,
         /// Columns, e.g. "body:text,post_id:int,approved:bool,note:string?"
-        /// (types: string, text, int, float, bool, date, bs_date, timestamp; `?` = optional)
+        /// (types: string, text, int, float, decimal, bool, date, bs_date, timestamp, uuid, json; `?` = optional)
         #[arg(short, long)]
         fields: Option<String>,
         /// Also create the migration for its table
@@ -131,7 +132,7 @@ enum Cmd {
         /// e.g. `Post` (makes `PostRequest`)
         name: String,
         /// Fields, e.g. "title,body:text,published:bool,note:string?"
-        /// (types: string, text, int, float, bool, date, bs_date, timestamp; `?` = optional). Default: "name:string"
+        /// (types: string, text, int, float, decimal, bool, date, bs_date, timestamp, uuid, json; `?` = optional). Default: "name:string"
         #[arg(short, long)]
         fields: Option<String>,
     },
@@ -147,7 +148,7 @@ enum Cmd {
         /// e.g. `Comment`
         name: String,
         /// Columns, e.g. "body:text,post_id:int,approved:bool,note:string?"
-        /// (types: string, text, int, float, bool, date, bs_date, timestamp; `?` = optional). Default: "name:string"
+        /// (types: string, text, int, float, decimal, bool, date, bs_date, timestamp, uuid, json; `?` = optional). Default: "name:string"
         #[arg(short, long)]
         fields: Option<String>,
     },
@@ -223,6 +224,9 @@ enum Cmd {
     /// Add two-factor authentication (authenticator apps and recovery codes)
     #[command(name = "make:two-factor")]
     MakeTwoFactor,
+    /// Add an API for register, login, password reset and email verification
+    #[command(name = "make:auth")]
+    MakeAuth,
     /// Add passkeys: log in with a fingerprint or face
     #[command(name = "make:passkeys")]
     MakePasskeys,
@@ -469,6 +473,7 @@ fn main() {
         Cmd::MakeSchedule => schedule::make(),
         Cmd::MakeMessages => messages::make(),
         Cmd::MakeTwoFactor => two_factor::run(),
+        Cmd::MakeAuth => auth::run(),
         Cmd::MakePasskeys => passkeys::run(),
         Cmd::MakeApiTokens => api_tokens::run(),
         Cmd::MakeLang { code } => lang::run(&code),

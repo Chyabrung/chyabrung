@@ -536,6 +536,7 @@ fn exit_with_dev_parent() {
         // Returns 0 (end of input) or an error once `chy dev` is gone.
         while matches!(stdin.read(&mut buf), Ok(n) if n > 0) {}
         tracing::info!("chy dev stopped; shutting down");
+        crate::logging::flush();
         std::process::exit(0);
     });
 }
@@ -750,6 +751,8 @@ pub async fn serve(
         };
         tracing::info!("▐╳╳▌ Chyabrung listening on {url} ({})", config::environment());
     }
+    // Dropped at the end, which writes what is left.
+    let _logs = crate::logging::Background::start();
     let graceful = GracefulShutdown::new();
     let mut builder = auto::Builder::new(TokioExecutor::new());
     // Close connections that never finish sending their headers (slowloris)

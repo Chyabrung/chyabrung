@@ -6,7 +6,9 @@ use futures_util::future::BoxFuture;
 use http::StatusCode;
 use std::time::Duration;
 
-/// Abort handlers that take longer than a duration with `408 Request Timeout`.
+/// Abort handlers that take longer than a duration with `503 Service
+/// Unavailable`. A `408` would blame the visitor, and some browsers send the
+/// request again after it.
 #[derive(Debug, Clone, Copy)]
 pub struct Timeout(pub Duration);
 
@@ -22,7 +24,7 @@ impl Middleware for Timeout {
             match tokio::time::timeout(d, next(req)).await {
                 Ok(res) => res,
                 Err(_) => Error::new(
-                    StatusCode::REQUEST_TIMEOUT,
+                    StatusCode::SERVICE_UNAVAILABLE,
                     format!("Request timed out after {} ms", d.as_millis()),
                 )
                 .into_response(),

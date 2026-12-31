@@ -25,7 +25,7 @@ pub fn run() -> CliResult {
     if !manifest.contains("\"auth\"") && !manifest.contains("\"full\"") {
         return Err("two-factor needs the auth feature: run `chy add auth postgres` first (or mysql / sqlite)".into());
     }
-    let views = Path::new("views").is_dir();
+    let views = Path::new("views").is_dir() && !crate::auth::is_api();
     let api = Path::new("src/controllers").is_dir();
     if !views && !api {
         return Err("this app has no views/ and no src/controllers/, so there is nothing to connect. See docs/two-factor.md for the few lines to add".into());
@@ -126,13 +126,13 @@ fn add_api_routes(src: &str) -> Option<String> {
     Some(format!("{import}{}\n\n{API_ROUTES}{}", &src[..end], &src[end..]))
 }
 
-fn add_code_field(src: &str) -> Option<String> {
+pub(crate) fn add_code_field(src: &str) -> Option<String> {
     let start = src.find("pub struct LoginRequest {")?;
     let end = start + src[start..].find("\n}")?;
     Some(format!("{}\n    pub code: Option<String>,{}", &src[..end], &src[end..]))
 }
 
-fn add_api_check(src: &str) -> Option<String> {
+pub(crate) fn add_api_check(src: &str) -> Option<String> {
     insert_after(src, "\n        let user = user.ok_or_else(invalid)?;", &format!("\n        {API_CHECK}"))
 }
 

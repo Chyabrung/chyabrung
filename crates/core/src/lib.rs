@@ -112,7 +112,7 @@ pub mod prelude {
     pub use crate::error::{Error, Result};
     pub use crate::lang;
     pub use crate::live;
-    pub use crate::seo::{self, Sitemap};
+    pub use crate::seo::{self, absolute_url, Sitemap};
     pub use crate::extract::{
         Cookie, Cookies, Extension, Form, Headers, Multipart, Path, Query, SameSite, State, UploadedFile,
     };

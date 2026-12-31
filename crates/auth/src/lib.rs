@@ -31,6 +31,8 @@ pub mod passkeys;
 pub mod password;
 pub mod policy;
 pub mod session;
+#[cfg(feature = "db")]
+pub mod session_table;
 pub mod totp;
 
 #[cfg(feature = "db")]
@@ -44,4 +46,6 @@ pub use oauth::{OAuth, OAuthCallback, OAuthToken, OAuthUser};
 #[cfg(feature = "passkeys")]
 pub use passkeys::Passkey;
 pub use policy::{Access, Authorizable, AuthorizeVisitor};
+#[cfg(feature = "db")]
+pub use session_table::{database_sessions, DatabaseStore};
 pub use session::{sessions, CookieStore, MemoryStore, Session, SessionMiddleware, SessionStore};

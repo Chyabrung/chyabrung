@@ -1,14 +1,10 @@
 name: Website
 
-# Publishes https://chyabrung.com when the docs or the website change on main.
+# Publishes https://chyabrung.com when a new version is released on GitHub.
+# Pushes and tags do not publish it.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "docs/**"
-      - "website/**"
-      - ".github/workflows/website.yml"
-  workflow_dispatch:
+  release:
+    types: [released]
 
 permissions:
   contents: read

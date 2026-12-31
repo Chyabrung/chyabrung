@@ -90,17 +90,18 @@ pub struct Account {
 }
 ```
 
-Now it is never in any JSON, whatever you return. But models are saved the same
-way as they are sent, so `save()` and [factories](factories.md) leave the field out as well.
-`create` works, because there you give the data yourself. To change the column later,
-update it with a query:
+Now it is never in any JSON, whatever you return. `save()` still stores it:
 
 ```rust
-async fn change_password(account: &Account, hash: String) -> Result<()> {
-    Account::query().where_("id", account.id).update(&json!({ "password_hash": hash })).await?;
-    Ok(())
+async fn change_password(mut account: Account, hash: String) -> Result<()> {
+    account.password_hash = hash;
+    account.save().await
 }
 ```
+
+A model you turn into JSON and back, for example to keep it in the [cache](cache.md), has
+lost its hidden fields. Read it again with `account.refresh().await?` before you change
+and save it.
 
 ## Other names and formats
 

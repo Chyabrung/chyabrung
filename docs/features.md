@@ -49,7 +49,7 @@ What Chyabrung gives you, and where to read more about each part.
 
 | | |
 |---|---|
-| [Login](auth.md) | Sessions, JWT, roles, and sign-in with Google or GitHub. |
+| [Login](auth.md) | `chy make:auth`: register, login, password reset and email verification. Also JWT, roles, and sign-in with Google or GitHub. |
 | [Two-factor login](two-factor.md) | Codes from an app, and recovery codes. |
 | [Passkeys](passkeys.md) | Log in with a fingerprint or face. |
 | [API tokens](api-tokens.md) | Tokens your users can create and revoke. |

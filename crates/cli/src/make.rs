@@ -265,6 +265,9 @@ pub fn migration_rs(name: &str) -> String {
     if n == "create_cache_table" {
         return "chyabrung::db::cache::tables!();\n".to_string();
     }
+    if n == "create_sessions_table" {
+        return "chyabrung::auth::session_table::tables!();\n".to_string();
+    }
     let header = "use chyabrung::db::Schema;\n";
     if let Some(table) = n.strip_prefix("create_").and_then(|s| s.strip_suffix("_table")) {
         return format!(

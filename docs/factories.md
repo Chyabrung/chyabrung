@@ -78,10 +78,6 @@ async fn examples(db: &Db) -> Result<()> {
 `create` saves every value you set, also `guarded` columns, and runs the
 [hooks](models.md#hooks) `creating` and `created`.
 
-A field with `#[serde(skip_serializing)]` is the exception: it is not saved, so `create` fails
-when its column needs a value. See [Serialization](serialization.md#fields-nobody-may-see) for
-a better way to hide a field.
-
 ## With relations
 
 Make the parent first, and pass its id on:

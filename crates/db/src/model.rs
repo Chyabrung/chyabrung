@@ -148,7 +148,7 @@ async fn insert_model<M: Model>(db: Db, mut value: serde_json::Value) -> Result<
     prepare_insert::<M>(&mut value);
     M::creating(&mut value, &db).await?;
     let has_pk = value.get(M::PRIMARY_KEY).map(|v| !v.is_null()).unwrap_or(false);
-    let qb = db.table(M::TABLE);
+    let qb = db.table(M::TABLE).bytes(M::BYTES);
     let id: Value = if has_pk {
         qb.insert(&value).await?;
         Value::from_json(value.get(M::PRIMARY_KEY).cloned().unwrap_or_default())
@@ -181,6 +181,15 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
 
     /// Persisted column names.
     fn columns() -> &'static [&'static str];
+    /// The columns of type `Vec<u8>`.
+    #[doc(hidden)]
+    const BYTES: &'static [&'static str] = &[];
+    /// Every field, also what `#[serde(skip_serializing)]` leaves out of JSON:
+    /// hidden from visitors, but still saved.
+    #[doc(hidden)]
+    fn stored(&self) -> Result<serde_json::Value> {
+        Ok(serde_json::to_value(self)?)
+    }
     /// This instance's primary key value.
     fn primary_key_value(&self) -> Value;
     /// A primary key read from text (a URL, a logged-in user's id), or `None`
@@ -203,7 +212,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     /// `Post::on(&db).find(1).await?`.
     fn on(db: &Db) -> ModelQuery<Self> {
         ModelQuery {
-            qb: db.table(Self::TABLE),
+            qb: db.table(Self::TABLE).bytes(Self::BYTES),
             db: db.clone(),
             with_trashed: false,
             no_global_scope: false,
@@ -264,7 +273,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     fn fill<D: Serialize>(&mut self, data: &D) -> Result<()> {
         let mut patch = serde_json::to_value(data)?;
         mass_assign::<Self>(&mut patch);
-        let mut current = serde_json::to_value(&*self)?;
+        let mut current = self.stored()?;
         if let (Some(cur), Some(p)) = (current.as_object_mut(), patch.as_object()) {
             for (k, v) in p {
                 if k != Self::PRIMARY_KEY {
@@ -287,7 +296,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     fn save_on(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
         let db = db.clone();
         let pk = self.primary_key_value();
-        let value = serde_json::to_value(self);
+        let value = self.stored();
         async move {
             let mut value = value?;
             if let Some(obj) = value.as_object_mut() {
@@ -299,7 +308,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
                 }
             }
             Self::updating(&mut value, &db).await?;
-            let n = db.table(Self::TABLE).where_(Self::PRIMARY_KEY, pk).update(&value).await?;
+            let n = db.table(Self::TABLE).bytes(Self::BYTES).where_(Self::PRIMARY_KEY, pk).update(&value).await?;
             if n == 0 {
                 return Err(Error::not_found(format!("{} record no longer exists", Self::TABLE)));
             }
@@ -751,7 +760,18 @@ impl<M: Model> ModelQuery<M> {
         let mut row = serde_json::Map::new();
         row.insert(p.parent_column.clone(), p.parent.to_json());
         row.insert(p.related_column.clone(), id.to_json());
-        self.db.table(&p.table).insert(&serde_json::Value::Object(row)).await.map(|_| ())
+        let row = serde_json::Value::Object(row);
+        let pivot = self.db.table(&p.table);
+        // Another request may link the same row right now: with a primary key
+        // or unique index on the two columns, only one of them adds it.
+        if self.db.dialect() != crate::Dialect::MySql {
+            return pivot.insert_or_ignore(&[row]).await.map(|_| ());
+        }
+        // `INSERT IGNORE` of MySQL would also hide a role that does not exist.
+        match pivot.insert(&row).await {
+            Err(e) if !self.pivot_rows(p).where_(&p.related_column, id).exists().await? => Err(e),
+            _ => Ok(()),
+        }
     }
 
     /// Unlink a row from this many-to-many relation: `user.roles().detach(role.id).await?`.
@@ -774,7 +794,7 @@ impl<M: Model> ModelQuery<M> {
         let p = self.pivot("sync")?;
         let ids: Vec<Value> = ids.into_iter().map(Into::into).collect();
         self.db
-            .atomically(|db| async move {
+            .transaction(|db| async move {
                 let mut relation = self.clone();
                 relation.db = db;
                 relation.pivot_rows(p).where_not_in(&p.related_column, ids.clone()).delete().await?;

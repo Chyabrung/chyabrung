@@ -81,6 +81,37 @@ Settings you add when you need them:
 | `MESSAGES_URL` | where messages between [services](services.md) travel, such as `redis://127.0.0.1:6379` |
 | `LIVE_CONNECTION` | `redis` or `pgsql`: live updates reach the visitors of every server ([Live updates](interactive.md#several-servers)) |
 
+### Largest request
+
+A request may be 2 MB. A larger one gets a `413` answer. Uploads often need more, so change it
+where you build your app:
+
+```rust
+App::new().body_limit(20 * 1024 * 1024)      // 20 MB for a whole request
+```
+
+A server in front of your app has its own limit. For Nginx it is 1 MB, unless you set
+`client_max_body_size 20m;`. To limit one kind of file, use a
+[rule for that field](validation.md#files). Large files can go
+[straight to storage](storage.md), without passing through your app.
+
+### Behind a proxy
+
+Behind Nginx, Caddy or a load balancer, every request seems to come from the proxy. Then all
+visitors share one [rate limit](rate-limiting.md). Say which header holds the real address:
+
+```dotenv
+TRUST_PROXY=x-real-ip
+```
+
+| Setting | Use it when |
+|---|---|
+| `x-real-ip` | your proxy always sets it. Nginx: `proxy_set_header X-Real-IP $remote_addr;` |
+| `x-forwarded-for` | your proxy adds the address at the end of this header. Nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` |
+
+`chy deploy` sets it for you. Leave it out when visitors reach your app directly: anybody can
+send these headers, and would get around your limits.
+
 ### Database settings
 
 The app, `chy db:migrate` and the other commands find the database the same way

@@ -17,7 +17,7 @@ use http::{header, HeaderValue, Method, StatusCode};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
 
 pub(crate) fn register(router: Router, prefix: &str, dir: PathBuf) -> Router {
@@ -59,9 +59,9 @@ fn endpoint(dir: Arc<PathBuf>) -> Endpoint {
                 .unwrap_or("")
                 .to_string();
             let version = req.uri().query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("v="))).map(str::to_owned);
-            let mut res = serve_file(&dir, &rel, req.headers()).await;
+            let (mut res, file) = serve(&dir, &rel, req.headers()).await;
             if let Some(asked) = version.filter(|_| res.status().is_success() || res.status() == StatusCode::NOT_MODIFIED) {
-                let same = safe_join(&dir, &rel).and_then(|path| version_of(&path)).is_some_and(|v| v == asked);
+                let same = file.and_then(|(path, stamp)| version_at(&path, stamp)).is_some_and(|v| v == asked);
                 // After a deploy an old page can ask for the new file (or the
                 // other way around): that answer must not be kept.
                 let cache = if same { "public, max-age=31536000, immutable" } else { "no-cache" };
@@ -112,21 +112,27 @@ pub fn content_type(path: &Path) -> mime_guess::Mime {
 /// Serve a single file from `root` (used by the router and by SSG output).
 /// Hidden files and folders are never served.
 pub async fn serve_file(root: &Path, rel: &str, headers: &http::HeaderMap) -> Response {
+    serve(root, rel, headers).await.0
+}
+
+/// The answer, and which file it is about.
+async fn serve(root: &Path, rel: &str, headers: &http::HeaderMap) -> (Response, Option<(PathBuf, Stamp)>) {
+    let none = |message: String| (Error::not_found(message).into_response(), None);
     if is_hidden(rel) {
-        return Error::not_found("File not found").into_response();
+        return none("File not found".into());
     }
     let Some(mut path) = safe_join(root, rel) else {
-        return Error::not_found("File not found").into_response();
+        return none("File not found".into());
     };
     let mut meta = match tokio::fs::metadata(&path).await {
         Ok(m) => m,
-        Err(_) => return Error::not_found(format!("File not found: /{rel}")).into_response(),
+        Err(_) => return none(format!("File not found: /{rel}")),
     };
     if meta.is_dir() {
         path.push("index.html");
         meta = match tokio::fs::metadata(&path).await {
             Ok(m) => m,
-            Err(_) => return Error::not_found("File not found").into_response(),
+            Err(_) => return none("File not found".into()),
         };
     }
     let mtime = meta.modified().ok();
@@ -155,9 +161,10 @@ pub async fn serve_file(root: &Path, rel: &str, headers: &http::HeaderMap) -> Re
         res.headers_mut().insert(header::CONTENT_ENCODING, HeaderValue::from_static(encoding.name()));
         res
     } else {
-        match tokio::fs::File::open(&path).await {
-            Ok(file) => Response::new(file_body(file)),
-            Err(_) => return Error::not_found("File not found").into_response(),
+        match whole(&path, &meta).await {
+            Ok(body) => Response::new(body),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => return Box::pin(serve(root, rel, headers)).await,
+            Err(_) => return none("File not found".into()),
         }
     };
     let h = res.headers_mut();
@@ -187,7 +194,29 @@ pub async fn serve_file(root: &Path, rel: &str, headers: &http::HeaderMap) -> Re
     if matches!(ext.as_str(), "svg" | "svgz" | "xml" | "xsl" | "xslt") {
         h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
     }
-    with_range(res, &path, headers).await
+    let res = with_range(res, &path, headers).await;
+    let stamp = stamp(&meta);
+    (res, Some((path, stamp)))
+}
+
+/// The file as it is: a small one from memory, a large one piece by piece.
+async fn whole(path: &Path, meta: &std::fs::Metadata) -> std::io::Result<Body> {
+    if meta.len() > MAX_SMALL {
+        return Ok(file_body(tokio::fs::File::open(path).await?));
+    }
+    let stamp = stamp(meta);
+    if let Some(bytes) = files().get(path, stamp).and_then(|k| k.plain.clone()) {
+        return Ok(Body::from(bytes));
+    }
+    let bytes = Bytes::from(tokio::fs::read(path).await?);
+    if bytes.len() as u64 != meta.len() {
+        // It changed since `meta` was read, so the headers do not fit it.
+        return Err(std::io::ErrorKind::Interrupted.into());
+    }
+    let mut files = files();
+    files.learn(path, stamp, &fingerprint(&bytes));
+    files.keep_plain(path, stamp, &bytes);
+    Ok(Body::from(bytes))
 }
 
 /// Send only the part of the file the browser asks for (`Range: bytes=0-499`),
@@ -255,8 +284,13 @@ fn parse_range(range: &str, size: u64) -> Option<Result<(u64, u64), ()>> {
 const MAX_COMPRESS: u64 = 8 * 1024 * 1024;
 /// Larger files get no version in links.
 const MAX_VERSION: u64 = 16 * 1024 * 1024;
-/// The most compressed bytes kept in memory.
+/// Files up to this size are kept in memory.
+const MAX_SMALL: u64 = 64 * 1024;
+/// The most bytes of files kept in memory, compressed or not.
 const MAX_KEPT: usize = 32 * 1024 * 1024;
+/// How long links keep the version of a file before looking at it again. In
+/// development a change shows at once.
+const RECHECK: Duration = Duration::from_secs(if cfg!(debug_assertions) { 0 } else { 1 });
 /// The most files remembered.
 const MAX_FILES: usize = 10_000;
 
@@ -265,7 +299,10 @@ type Stamp = (u64, Option<SystemTime>);
 /// What is known about a file until it changes.
 struct Known {
     stamp: Stamp,
+    checked: Instant,
     version: String,
+    /// The file itself, when it is small.
+    plain: Option<Bytes>,
     /// `None` when compressing it did not help.
     compressed: HashMap<Encoding, Option<Bytes>>,
 }
@@ -292,7 +329,7 @@ impl Files {
 
     fn forget(&mut self, path: &Path) {
         if let Some(old) = self.known.remove(path) {
-            self.kept -= old.compressed.values().flatten().map(Bytes::len).sum::<usize>();
+            self.kept -= old.compressed.values().flatten().chain(&old.plain).map(Bytes::len).sum::<usize>();
         }
     }
 
@@ -304,7 +341,16 @@ impl Files {
         if self.known.len() >= MAX_FILES {
             *self = Self::default();
         }
-        self.known.insert(path.to_path_buf(), Known { stamp, version: version.to_string(), compressed: HashMap::new() });
+        self.known.insert(path.to_path_buf(), Known { stamp, checked: Instant::now(), version: version.to_string(), plain: None, compressed: HashMap::new() });
+    }
+
+    fn keep_plain(&mut self, path: &Path, stamp: Stamp, bytes: &Bytes) {
+        if self.kept + bytes.len() > MAX_KEPT {
+            return;
+        }
+        let Some(known) = self.known.get_mut(path).filter(|k| k.stamp == stamp && k.plain.is_none()) else { return };
+        known.plain = Some(bytes.clone());
+        self.kept += bytes.len();
     }
 
     fn keep(&mut self, path: &Path, stamp: Stamp, encoding: Encoding, bytes: Option<Bytes>) {
@@ -320,11 +366,22 @@ impl Files {
     }
 }
 
-/// The fingerprint of a file, read again only after it changed.
+/// The fingerprint of a file for a link, at most [`RECHECK`] old.
 fn version_of(path: &Path) -> Option<String> {
-    let meta = std::fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= MAX_VERSION)?;
-    let stamp = stamp(&meta);
-    if let Some(known) = files().get(path, stamp) {
+    if let Some(known) = files().known.get(path).filter(|k| k.checked.elapsed() < RECHECK) {
+        return Some(known.version.clone());
+    }
+    let meta = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+    version_at(path, stamp(&meta))
+}
+
+/// The fingerprint of a file that has this `stamp` now, read again only after it changed.
+fn version_at(path: &Path, stamp: Stamp) -> Option<String> {
+    if stamp.0 > MAX_VERSION {
+        return None;
+    }
+    if let Some(known) = files().known.get_mut(path).filter(|k| k.stamp == stamp) {
+        known.checked = Instant::now();
         return Some(known.version.clone());
     }
     let version = fingerprint(&std::fs::read(path).ok()?);
@@ -446,6 +503,37 @@ mod tests {
         assert!(is_hidden("assets/.secret"));
         assert!(!is_hidden(".well-known/security.txt"));
         assert!(!is_hidden("css/app.css"));
+    }
+
+    #[tokio::test]
+    async fn a_replaced_file_is_served_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.css");
+        let h = http::HeaderMap::new();
+        for text in ["one", "three", "one", ""] {
+            std::fs::write(&path, text).unwrap();
+            for _ in 0..2 {
+                let (res, file) = serve(dir.path(), "app.css", &h).await;
+                assert_eq!(res.headers()[header::CONTENT_LENGTH], text.len().to_string());
+                assert_eq!(res.into_body().to_text().await.unwrap(), text);
+                let (path, stamp) = file.unwrap();
+                assert_eq!(version_at(&path, stamp).unwrap(), fingerprint(text.as_bytes()));
+            }
+        }
+    }
+
+    #[test]
+    fn forgetting_a_file_frees_its_room() {
+        let (path, stamp, bytes) = (Path::new("a"), (4, None), Bytes::from_static(b"body"));
+        let mut files = Files::default();
+        files.learn(path, stamp, "v");
+        files.keep_plain(path, stamp, &bytes);
+        files.keep_plain(path, stamp, &bytes);
+        files.keep(path, stamp, Encoding::Gzip, Some(bytes.slice(..2)));
+        assert_eq!(files.kept, 6);
+        files.keep_plain(path, (5, None), &bytes);
+        files.forget(path);
+        assert_eq!(files.kept, 0);
     }
 
     #[tokio::test]

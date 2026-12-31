@@ -46,6 +46,18 @@ pub fn site_url() -> Option<String> {
     found
 }
 
+/// The full address of a page, for a link in an email:
+/// `absolute_url("/orders/7")?` is `https://example.com/orders/7`.
+///
+/// It starts with `APP_URL`, never with the host a visitor sent: anybody can
+/// send any host. Without `APP_URL` it only works on your own computer.
+pub fn absolute_url(path: &str) -> crate::Result<String> {
+    let site = site_url().ok_or_else(|| {
+        crate::Error::internal("Links in emails need the address of your site: set APP_URL in .env, e.g. APP_URL=https://example.com")
+    })?;
+    Ok(full_url(&site, path))
+}
+
 fn full_url(site: &str, url: &str) -> String {
     if url.starts_with("http://") || url.starts_with("https://") {
         url.to_string()

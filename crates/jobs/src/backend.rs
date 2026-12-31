@@ -27,6 +27,9 @@ pub struct Envelope {
     pub last_error: Option<String>,
     /// Unix ms when the job ran out of attempts.
     pub failed_at: Option<u64>,
+    /// Unix ms when a worker first took the job without knowing its type.
+    #[serde(default)]
+    pub unknown_since: Option<u64>,
     /// Unix ms when a worker last reserved the job. It proves that the worker
     /// still owns the job: another worker taking over changes it.
     #[serde(skip)]
@@ -49,6 +52,7 @@ impl Envelope {
             available_at: 0,
             last_error: Some(format!("The stored job can't be read: {error}")),
             failed_at: Some(now_ms()),
+            unknown_since: None,
             reserved_at: 0,
         }
     }
@@ -59,6 +63,7 @@ impl Envelope {
         self.available_at = now_ms();
         self.last_error = None;
         self.failed_at = None;
+        self.unknown_since = None;
         self
     }
 }

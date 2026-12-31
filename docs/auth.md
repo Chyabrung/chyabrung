@@ -2,6 +2,58 @@
 
 Enable the `auth` feature.
 
+## A login API in one command
+
+```sh
+chy make:auth
+chy db:migrate
+```
+
+This adds a `User` model with its table, the routes below, the two emails, and a test for all
+of it. The code is in your app, so change what you like. There are no pages: how your login
+looks is up to you, in [views](views.md), [React](react.md) or an app of its own.
+
+| Route | Send | Does |
+|---|---|---|
+| `POST /api/auth/register` | `name`, `email`, `password`, `password_confirmation` | makes the account, logs in, and sends the email to confirm the address |
+| `POST /api/auth/login` | `email`, `password`, `remember` | logs in |
+| `GET /api/auth/me` | | the logged-in user |
+| `POST /api/auth/logout` | | logs out |
+| `POST /api/auth/logout-others` | `password` | logs out every other device |
+| `POST /api/auth/change-password` | `current_password`, `password`, `password_confirmation` | changes the password, and logs out every other device |
+| `POST /api/auth/forgot-password` | `email` | sends a link to choose a new password |
+| `POST /api/auth/reset-password` | `id`, `token`, `password`, `password_confirmation` | saves the new password, and logs out every device |
+| `GET /api/auth/verify-email/{id}/{token}` | | the link in the email: confirms the address |
+| `POST /api/auth/resend-verification` | | sends that email again |
+
+A `POST` from a browser also needs the [CSRF token](#in-javascript).
+
+### The page for a new password
+
+The email links to `/reset-password?id=7&token=...` on your site. Make a page there with a
+form for the new password, and send it with the `id` and `token` from the address to
+`POST /api/auth/reset-password`. To use another address, change `forgot_password` in
+`src/controllers/auth_controller.rs`.
+
+A link works once, for one hour. The answer to `forgot-password` is the same whether the
+email has an account or not, so nobody can find out who has one.
+
+### Only for confirmed emails
+
+```rust
+use crate::middleware::verified;
+
+route.post("/orders", store).middleware(verified);     // 403 `email_not_verified` until then
+```
+
+### Sending the emails
+
+While you develop, emails show in the terminal. For real ones, fill in the `MAIL_*`
+[settings](mail.md), and set `APP_URL` to the address of your site: the links start with it.
+
+For a code from an authenticator app, run `chy make:two-factor` next. It adds itself to this
+login.
+
 ## Passwords (Argon2id)
 
 ```rust
@@ -19,15 +71,34 @@ App::new().middleware(sessions(Key::from_env()?))   // APP_KEY; `chy key:generat
 
 The default store keeps data in a signed cookie, which is stateless and
 works with many instances. Data is signed, not encrypted, and must stay
-under ~4 KB. For server-side data use `SessionMiddleware::new(MemoryStore::new(key))`,
-or implement `SessionStore` (e.g. on Redis).
+under ~4 KB.
 
 > **Logging out and cookie sessions.** With the default cookie store nothing
 > is kept on the server, so `logout()` clears the cookie in that browser but
-> cannot revoke a copy someone else already has: it stays valid until the
-> session `ttl` (7 days by default) runs out. If you need "log out
-> everywhere" or instant revocation, use a server-side store, or set a
-> shorter `.ttl()`.
+> cannot stop a copy someone else already has: it stays valid until the
+> session `ttl` (7 days by default) runs out. If your users log in, keep the sessions in the
+> database.
+
+### Sessions in the database
+
+```sh
+chy make:migration create_sessions_table
+chy db:migrate
+```
+
+```rust
+App::new().state(db).middleware(database_sessions(key))      // instead of `sessions(key)`
+```
+
+Now a session ends when you say so, also for a stolen cookie. `chy make:auth` sets this up for
+you. Everybody who is logged in when you switch has to log in again.
+
+The cookie holds only an id, and the table only a hash of it. A row is written when somebody
+logs in. The small session of a visitor who is not logged in stays in the signed cookie, so
+bots do not fill your table. Expired rows are deleted while the app runs.
+
+`SessionMiddleware::new(MemoryStore::new(key))` keeps the sessions in memory instead: for one
+server, and gone after a restart. For another place, implement `SessionStore`.
 
 ```rust
 async fn cart(session: Session) -> Result<String> {
@@ -39,7 +110,7 @@ async fn cart(session: Session) -> Result<String> {
 }
 ```
 
-Options: `.cookie_name()`, `.ttl()`, `.anonymous_ttl()`, `.secure()`, `.same_site()`, `.domain(".example.com")`.
+Options: `.cookie_name()`, `.ttl()`, `.remember_ttl()`, `.anonymous_ttl()`, `.secure()`, `.same_site()`, `.domain(".example.com")`.
 
 A session nobody is logged in to (one holding only a CSRF token or a cart)
 lasts 2 hours from its last change (`.anonymous_ttl()`); a logged-in session
@@ -67,6 +138,50 @@ async fn logout(session: Session) -> Redirect { session.logout(); Redirect::to("
 
 async fn dashboard(user: Auth) -> String { format!("Hi {}", user.name.clone().unwrap_or_default()) }
 ```
+
+### Remember me
+
+```rust
+session.remember(input.remember)?;       // a `bool`, from a checkbox
+session.login(&user.identity())?;
+```
+
+| | The login lasts |
+|---|---|
+| `remember(true)` | 30 days (`.remember_ttl()`) |
+| `remember(false)` | until the browser closes, and 7 days at most |
+| not called | 7 days (`.ttl()`) |
+
+### Log out other devices
+
+These need [sessions in the database](#sessions-in-the-database):
+
+```rust
+session.logout_others().await?;          // everywhere except here
+session.logout_user(user.id).await?;     // everywhere, for example after a password reset
+```
+
+Ask for the password first, with the rule [`current_password`](validation.md#passwords).
+[API tokens](api-tokens.md) and JWTs are not sessions, and stay valid.
+
+### Links in emails
+
+`key.token` makes a token for a link, without a table to keep it in:
+
+```rust
+let about = [&user.id.to_string(), &user.email];
+let token = key.token("change-email", &about.map(|s| s.as_str()), 1.hour());
+let url = absolute_url(&format!("/change-email/{}/{token}", user.id))?;
+
+// later, when somebody opens the link:
+if key.token_is_valid("change-email", &about.map(|s| s.as_str()), &token) { /* ... */ }
+```
+
+The token is only valid for the same purpose and the same values, until the time is up. Put
+a value in it that changes when it is used, such as the old password hash, and it works once.
+`absolute_url` starts with `APP_URL`.
+
+### Who is logged in
 
 `Auth` responds `401` when nobody is logged in. Use `Option<Auth>` for optional auth.
 `Auth` holds the `Identity` saved at login; `Auth<User>` loads your `User`

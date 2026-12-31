@@ -57,6 +57,11 @@ pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
     async fn handle(&self, ctx: &JobContext) -> Result<()>;
 }
 
+/// How long a job of an unknown type waits before it is tried again.
+const RETRY_UNKNOWN: Duration = Duration::from_secs(30);
+/// After this time, a job no worker knows goes to the failed jobs.
+const KEEP_UNKNOWN: Duration = Duration::from_secs(24 * 60 * 60);
+
 type HandlerFn = Arc<dyn Fn(serde_json::Value, JobContext) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 
 struct Registered {
@@ -169,9 +174,9 @@ impl Worker {
     async fn process(&self, mut job: Envelope, state: Arc<StateMap>) {
         let backend = self.queue.backend.clone();
         let Some(reg) = self.handlers.get(&job.name) else {
-            let message = format!("No handler registered for job `{}`", job.name);
-            return give_up(&*backend, job, &message).await;
+            return wait_for_handler(&*backend, job).await;
         };
+        job.unknown_since = None;
         if job.attempts > job.max_attempts {
             return give_up(&*backend, job, "The worker stopped before the job finished").await;
         }
@@ -182,7 +187,7 @@ impl Worker {
         job.reserved_at = reservation.stop().await.unwrap_or(job.reserved_at);
         let result = match outcome {
             Ok(r) => r,
-            Err(_) => Err(Error::internal("job panicked")),
+            Err(panic) => Err(Error::internal(format!("The job panicked: {}", panic_message(&*panic)))),
         };
         match result {
             Ok(()) => {
@@ -261,7 +266,10 @@ impl Worker {
                 Err(e) => {
                     drop(permit);
                     tracing::error!("queue error: {e}");
-                    tokio::time::sleep(this.poll * 4).await;
+                    tokio::select! {
+                        _ = tokio::time::sleep(this.poll * 4) => {},
+                        _ = &mut shutdown => break,
+                    }
                 }
             }
             if stopping {
@@ -274,6 +282,27 @@ impl Worker {
 }
 
 /// Move a job to the failed list.
+/// During a deploy, a new job can reach a worker that still runs the old code.
+/// It waits for a worker that knows it, and this is not a failed attempt.
+async fn wait_for_handler(backend: &dyn QueueBackend, mut job: Envelope) {
+    let since = *job.unknown_since.get_or_insert_with(now_ms);
+    if now_ms().saturating_sub(since) >= KEEP_UNKNOWN.as_millis() as u64 {
+        let message = format!("No worker knows the job `{}`: add `.register::<..>()` for it", job.name);
+        return give_up(backend, job, &message).await;
+    }
+    tracing::warn!(job = %job.name, id = %job.id, "this worker does not know the job, so it goes back to the queue: add `.register::<..>()` for it");
+    job.attempts = job.attempts.saturating_sub(1);
+    job.available_at = ms_from_now(RETRY_UNKNOWN);
+    if let Err(e) = backend.release(job).await {
+        tracing::error!("failed to requeue a job: {e}");
+    }
+}
+
+fn panic_message(panic: &(dyn std::any::Any + Send)) -> &str {
+    let text = panic.downcast_ref::<&str>().copied();
+    text.or_else(|| panic.downcast_ref::<String>().map(String::as_str)).unwrap_or("no message")
+}
+
 async fn give_up(backend: &dyn QueueBackend, mut job: Envelope, message: &str) {
     tracing::error!(job = %job.name, id = %job.id, "job failed permanently: {message}");
     job.last_error = Some(message.to_string());

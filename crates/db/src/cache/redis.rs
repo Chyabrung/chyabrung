@@ -202,7 +202,7 @@ impl CacheDriver for RedisDriver {
 
     async fn flush(&self) -> Result<()> {
         let mut c = self.values.get().await?;
-        let pattern = format!("{}*", self.prefix);
+        let pattern = format!("{}*", plain_glob(&self.prefix));
         let mut cursor: u64 = 0;
         loop {
             let (next, keys): (u64, Vec<String>) = redis::cmd("SCAN")
@@ -282,6 +282,27 @@ impl CacheDriver for RedisDriver {
     async fn lock_owner(&self, name: &str) -> Result<Option<String>> {
         let mut c = self.locks.get().await?;
         redis::cmd("GET").arg(self.key(&lock_key(name))).query_async(&mut c).await.map_err(redis_err)
+    }
+}
+
+/// `text` in a pattern of Redis, where `*`, `?` and `[..]` stand for other text.
+fn plain_glob(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if matches!(c, '*' | '?' | '[' | ']' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(test)]
+mod glob_tests {
+    #[test]
+    fn a_prefix_is_not_a_pattern() {
+        assert_eq!(super::plain_glob("shop_cache:"), "shop_cache:");
+        assert_eq!(super::plain_glob("a*?[b]\\"), "a\\*\\?\\[b\\]\\\\");
     }
 }
 

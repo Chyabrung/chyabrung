@@ -32,17 +32,20 @@ pub struct Post {
 | `bool` | `boolean` |
 | `i64`, `i32`, `u32` | `integer`, `big_integer` |
 | `f64` | `float` |
-| `String` | `string`, `text`, also `decimal` and `uuid` |
+| `String` | `string`, `text`, also `decimal` |
+| `Uuid` (`use chyabrung::str::Uuid;`) | `uuid` |
+| `Vec<u8>` | `binary` |
 | `Timestamp`, `Date` | `timestamp`, `date` ([Dates and times](time.md)) |
 | an enum | `string` |
-| `Vec<...>`, a struct, `serde_json::Value` | `json` |
+| any other `Vec<...>`, a struct, `JsonValue` | `json` |
 | `Option<...>` of any of these | the same, with `.nullable()` |
 
 When a value in the database doesn't fit the type, the query fails with an error that names
 the model and the problem.
 
 Money is safest as a whole number of the smallest unit (cents, paisa) in an `i64`. A `decimal`
-column is read as a `String`, so no digit is lost.
+column is read as a `String`, so no digit is lost. (SQLite is the exception: it has no exact
+decimals, so use cents there.)
 
 ### Enums
 

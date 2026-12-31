@@ -22,7 +22,8 @@ chy upgrade
 ## Before 1.0
 
 Until 1.0 is out, only the newest version gets fixes. Between 0.4 and 0.5, things may be
-removed or renamed. [Upgrading](upgrading.md) lists each change.
+removed or renamed. [Upgrading](upgrading.md) lists each change. The
+[roadmap](roadmap.md) says what has to be done before 1.0.
 
 ## Which version do I have?
 

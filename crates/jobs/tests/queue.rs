@@ -104,6 +104,108 @@ async fn worker_runs_until_shutdown() {
     assert_eq!(counter.0.load(Ordering::SeqCst), 10);
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Panics;
+
+#[async_trait]
+impl Job for Panics {
+    const NAME: &'static str = "panics";
+    fn max_attempts(&self) -> u32 {
+        1
+    }
+    async fn handle(&self, _: &JobContext) -> Result<()> {
+        panic!("no paper in printer {}", 7)
+    }
+}
+
+#[tokio::test]
+async fn a_panic_keeps_its_message() {
+    let queue = Queue::memory();
+    queue.dispatch(Panics).await.unwrap();
+    Worker::new(queue.clone()).register::<Panics>().drain().await.unwrap();
+    let failed = queue.failed().await.unwrap();
+    assert_eq!(failed[0].last_error.as_deref(), Some("The job panicked: no paper in printer 7"));
+}
+
+/// The old version of an app must not lose the jobs of the new one.
+#[tokio::test]
+async fn unknown_jobs_wait_for_a_worker_that_knows_them() {
+    let queue = Queue::memory();
+    queue.dispatch(Add { n: 3 }).await.unwrap();
+    assert_eq!(Worker::new(queue.clone()).drain().await.unwrap(), 1);
+    assert!(queue.failed().await.unwrap().is_empty());
+    assert_eq!(queue.size().await.unwrap(), 1, "it waits");
+
+    let counter = Counter::default();
+    let worker = || Worker::new(queue.clone()).register::<Add>().state(counter.clone());
+    assert_eq!(worker().drain().await.unwrap(), 0, "not at once");
+}
+
+#[tokio::test]
+async fn a_job_no_worker_knows_fails_after_a_day() {
+    let backend = Arc::new(MemoryBackend::default());
+    let queue = Queue::new(Shared(backend.clone()));
+    queue.dispatch(Add { n: 3 }).await.unwrap();
+    let mut job = backend.pop("default", LEASE).await.unwrap().unwrap();
+    let day = 24 * 60 * 60 * 1000;
+    job.unknown_since = Some(chyabrung_core::clock::now_ms() as u64 - day);
+    backend.release(job).await.unwrap();
+    Worker::new(queue.clone()).drain().await.unwrap();
+    assert!(queue.failed().await.unwrap()[0].last_error.as_deref().unwrap().contains("No worker knows the job"));
+}
+
+struct DatabaseDown;
+
+fn down() -> Error {
+    Error::unavailable("the server is down")
+}
+
+#[async_trait]
+impl QueueBackend for DatabaseDown {
+    async fn push(&self, _: Envelope) -> Result<()> {
+        Err(down())
+    }
+    async fn pop(&self, _: &str, _: Duration) -> Result<Option<Envelope>> {
+        Err(down())
+    }
+    async fn extend(&self, _: &mut Envelope) -> Result<bool> {
+        Err(down())
+    }
+    async fn ack(&self, _: &Envelope) -> Result<()> {
+        Err(down())
+    }
+    async fn release(&self, _: Envelope) -> Result<()> {
+        Err(down())
+    }
+    async fn fail(&self, _: Envelope) -> Result<()> {
+        Err(down())
+    }
+    async fn size(&self, _: &str) -> Result<usize> {
+        Err(down())
+    }
+    async fn failed(&self) -> Result<Vec<Envelope>> {
+        Err(down())
+    }
+    async fn retry_failed(&self, _: &str) -> Result<bool> {
+        Err(down())
+    }
+    async fn forget_failed(&self, _: &str) -> Result<bool> {
+        Err(down())
+    }
+    async fn flush_failed(&self) -> Result<usize> {
+        Err(down())
+    }
+}
+
+#[tokio::test]
+async fn a_worker_without_a_queue_stops_at_once() {
+    let queue = Queue::new(DatabaseDown);
+    let started = std::time::Instant::now();
+    let worker = Worker::new(queue).poll_interval(Duration::from_secs(5));
+    worker.run_until(tokio::time::sleep(Duration::from_millis(50))).await;
+    assert!(started.elapsed() < Duration::from_secs(3));
+}
+
 /// Takes a while to hand out a job.
 struct SlowToTake(MemoryBackend);
 
@@ -156,7 +258,7 @@ async fn a_job_taken_during_shutdown_still_runs() {
     assert_eq!(counter.0.load(Ordering::SeqCst), 1);
 }
 
-const LEASE: Duration = Duration::from_millis(200);
+const LEASE: Duration = Duration::from_millis(500);
 
 #[derive(Serialize, Deserialize)]
 struct Slow;

@@ -448,15 +448,6 @@ impl Views {
 
     /// The HTML of the view `name`.
     pub fn render(&self, name: &str, data: impl Serialize) -> Result<String> {
-        if !self.exists(name) {
-            let file = file_of(name).ok_or_else(|| {
-                Error::internal(format!("`{name}` is not a view name: use letters, numbers, - and _, with dots for folders, e.g. `posts.index`"))
-            })?;
-            return Err(Error::internal(format!(
-                "There is no view `{name}`: create {}/{file} (`chy make:view {name}` does it for you)",
-                self.dir.display()
-            )));
-        }
         let shared = with_request(|r| Value::from_serialize(&r.shared)).unwrap_or_else(|| Value::from_serialize(Data::default()));
         let mut sources = vec![shared, Value::from_serialize(&self.shared)];
         let data = Value::from_serialize(&data);
@@ -472,7 +463,18 @@ impl Views {
         } else {
             &self.env
         };
-        env.get_template(name).and_then(|t| t.render(context)).map_err(|e| self.explain(&e))
+        let template = env.get_template(name).map_err(|e| match e.kind() {
+            ErrorKind::TemplateNotFound => self.missing(name),
+            _ => self.explain(&e),
+        })?;
+        template.render(context).map_err(|e| self.explain(&e))
+    }
+
+    fn missing(&self, name: &str) -> Error {
+        Error::internal(match file_of(name) {
+            Some(file) => format!("There is no view `{name}`: create {}/{file} (`chy make:view {name}` does it for you)", self.dir.display()),
+            None => format!("`{name}` is not a view name: use letters, numbers, - and _, with dots for folders, e.g. `posts.index`"),
+        })
     }
 
     /// The error page view for a failed request: `errors.404` for its status,

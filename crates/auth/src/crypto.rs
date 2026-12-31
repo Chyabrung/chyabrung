@@ -2,6 +2,7 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use chyabrung_core::duration::Lifetime;
 use chyabrung_core::{Error, Result};
 use chacha20poly1305::aead::{Aead, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
@@ -142,6 +143,38 @@ impl Key {
         let (value, sig) = signed.rsplit_once('.')?;
         let sig = URL_SAFE_NO_PAD.decode(sig).ok()?;
         self.verify_bytes(value.as_bytes(), &sig).then(|| value.to_string())
+    }
+
+    /// A token for a link in an email, such as a password reset. Nothing is
+    /// stored: it says until when it is valid, and it only fits `about`.
+    ///
+    /// ```
+    /// # use chyabrung_auth::Key;
+    /// # use std::time::Duration;
+    /// # let key = Key::generate();
+    /// // With the password hash in it, the token stops working once the
+    /// // password has changed: it can be used one time.
+    /// let token = key.token("password-reset", &["42", "the old password hash"], Duration::from_secs(3600));
+    /// assert!(key.token_is_valid("password-reset", &["42", "the old password hash"], &token));
+    /// assert!(!key.token_is_valid("password-reset", &["42", "a new password hash"], &token));
+    /// ```
+    pub fn token(&self, purpose: &str, about: &[&str], valid_for: impl Lifetime) -> String {
+        let ends = crate::session::unix_now().saturating_add(valid_for.time_left().as_secs());
+        format!("{ends}.{}", URL_SAFE_NO_PAD.encode(self.token_signature(purpose, about, ends)))
+    }
+
+    /// Whether [`token`](Self::token) made this token for the same purpose
+    /// and the same `about`, and it has not expired.
+    pub fn token_is_valid(&self, purpose: &str, about: &[&str], token: &str) -> bool {
+        let Some((ends, signature)) = token.split_once('.') else { return false };
+        let (Ok(ends), Ok(signature)) = (ends.parse::<u64>(), URL_SAFE_NO_PAD.decode(signature)) else { return false };
+        let ours = URL_SAFE_NO_PAD.encode(self.token_signature(purpose, about, ends));
+        constant_time_eq(&ours, &URL_SAFE_NO_PAD.encode(signature)) && crate::session::unix_now() < ends
+    }
+
+    fn token_signature(&self, purpose: &str, about: &[&str], ends: u64) -> Vec<u8> {
+        // JSON keeps the parts apart, whatever they contain.
+        self.derive("token").sign_bytes(serde_json::json!([purpose, about, ends]).to_string().as_bytes())
     }
 }
 

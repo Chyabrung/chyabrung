@@ -239,6 +239,7 @@ struct SerdeAttrs {
     rename: Option<String>,
     rename_all: Option<String>,
     skip_ser: bool,
+    skip_ser_if: bool,
     skip_de: bool,
     default: bool,
     flatten: bool,
@@ -247,6 +248,13 @@ struct SerdeAttrs {
 /// Whether serde leaves the field out of the JSON (a password hash).
 pub fn hidden_in_json(attrs: &[Attribute]) -> bool {
     serde_attrs(attrs).skip_ser
+}
+
+/// Whether JSON leaves a field out that can still be read: `Some(true)` when
+/// it always does, `Some(false)` when it depends on the value.
+pub fn missing_in_json(attrs: &[Attribute]) -> Option<bool> {
+    let s = serde_attrs(attrs);
+    ((s.skip_ser || s.skip_ser_if) && !s.skip_de).then_some(s.skip_ser)
 }
 
 fn serde_attrs(attrs: &[Attribute]) -> SerdeAttrs {
@@ -279,6 +287,12 @@ fn serde_attrs(attrs: &[Attribute]) -> SerdeAttrs {
                     s.skip_de = true;
                 }
                 "skip_serializing" => s.skip_ser = true,
+                "skip_serializing_if" => {
+                    s.skip_ser_if = true;
+                    if let Ok(v) = m.value() {
+                        let _ = v.parse::<syn::LitStr>();
+                    }
+                }
                 "skip_deserializing" => s.skip_de = true,
                 "default" => {
                     s.default = true;

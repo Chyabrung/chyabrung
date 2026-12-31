@@ -52,6 +52,7 @@ chy make:model Tag --fields "name" -m               # model and migration
 chy make:view posts.index                           # views/posts/index.chy.rs
 chy make:live TodoList                              # a page whose buttons call Rust
 chy make:react Chart                                # a React component, after `chy add react`
+chy make:auth                                       # login API: register, login, password reset, email verification
 chy make:service Payment                            # rules that several handlers share
 chy make:repository Post                            # the queries of a model in one place
 chy make:module Orders --fields "title,total:int"   # a whole subject in src/modules/orders/
@@ -89,7 +90,8 @@ with `#[derive(Deserialize, Validate)]` as an argument is validated first. Retur
 `Result` and use `?`; errors become the right page or JSON.
 
 Totals need a type: `let cents: i64 = Order::query().sum("cents").await?;`. Use `String`
-for a `DECIMAL` column, which keeps it exact.
+for a `DECIMAL` column, which keeps it exact (on SQLite, store cents in an `i64`). Field types
+for the generators: string, text, int, float, decimal, bool, date, bs_date, timestamp, uuid, json.
 
 A column that must never reach JSON or GraphQL, such as a password, gets
 `#[serde(skip_serializing, default)]` on its field. Write both words: without
@@ -142,7 +144,7 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 | Lists in pages | https://chyabrung.com/docs/pagination.md |
 | Tables | https://chyabrung.com/docs/migrations.md |
 | Rows to start with, fake data | https://chyabrung.com/docs/seeding.md, https://chyabrung.com/docs/factories.md |
-| Login, roles, JWT, CSRF | https://chyabrung.com/docs/auth.md |
+| Login, password reset, sessions, roles, JWT, CSRF | https://chyabrung.com/docs/auth.md |
 | Who may do what | https://chyabrung.com/docs/authorization.md |
 | Codes from an authenticator app, passkeys | https://chyabrung.com/docs/two-factor.md, https://chyabrung.com/docs/passkeys.md |
 | Tokens for apps and scripts | https://chyabrung.com/docs/api-tokens.md |
@@ -169,6 +171,9 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 | Tests on PostgreSQL, in a browser, snapshots, load | https://chyabrung.com/docs/testing-database.md, https://chyabrung.com/docs/testing-browser.md, https://chyabrung.com/docs/testing-snapshots.md, https://chyabrung.com/docs/testing-load.md |
 | How an app is built up, and what happens in a request | https://chyabrung.com/docs/architecture.md, https://chyabrung.com/docs/architecture-lifecycle.md |
 | Modules, services, repositories and other patterns | https://chyabrung.com/docs/architecture-choosing.md, https://chyabrung.com/docs/architecture-modules.md, https://chyabrung.com/docs/architecture-patterns.md |
+| Upload size, proxies, `.env` | https://chyabrung.com/docs/configuration.md |
+| A whole app as an example | https://chyabrung.com/docs/example-app.md |
+| Coming from another framework | https://chyabrung.com/docs/coming-from-laravel.md, https://chyabrung.com/docs/coming-from-nestjs.md, https://chyabrung.com/docs/coming-from-spring-boot.md, https://chyabrung.com/docs/coming-from-aspnet.md, https://chyabrung.com/docs/coming-from-django.md, https://chyabrung.com/docs/coming-from-fastapi.md |
 | Going live | https://chyabrung.com/docs/deployment.md |
 | Moving an app to a newer version | https://chyabrung.com/docs/upgrading.md |
 | Which versions get fixes, reporting a security problem | https://chyabrung.com/docs/support.md |
@@ -181,6 +186,8 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
   where a login is needed, and check in every action who may do it.
 - `cors()` alone lets every website call the app. Name the frontend's address with
   `.allow_origin("https://...")`, and do not turn off CSRF protection to fix a `419`.
+- For a login, run `chy make:auth` first. It has no pages; build those if the user wants them.
+- Keep logins in the database with `database_sessions(key)`; `sessions(key)` cannot end a stolen one.
 - Keep passwords and keys in `.env`. Never print them or commit them.
 - Change tables with a new migration, never by editing one that has run.
 - Do not deploy, or drop tables with `chy db:fresh`, unless the user asks.

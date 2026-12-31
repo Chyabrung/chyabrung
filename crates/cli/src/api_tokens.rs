@@ -24,7 +24,7 @@ pub fn run() -> CliResult {
     if !manifest.contains("\"auth\"") && !manifest.contains("\"full\"") {
         return Err("API tokens need the auth feature: run `chy add auth postgres` first (or mysql / sqlite)".into());
     }
-    let views = Path::new("views").is_dir();
+    let views = Path::new("views").is_dir() && !crate::auth::is_api();
     if !views && !Path::new("src/controllers").is_dir() {
         return Err("this app has no views/ and no src/controllers/, so there is nothing to connect. See docs/api-tokens.md for the few lines to add".into());
     }

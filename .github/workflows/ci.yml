@@ -61,6 +61,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p chyabrung --features full --test orm --test search --test testing -- --nocapture
+      - run: cargo test -p chyabrung-db --all-features --test queries -- --nocapture
       - run: cargo test -p chyabrung-services --all-features
 
   wasm:

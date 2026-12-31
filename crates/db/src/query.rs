@@ -78,6 +78,10 @@ pub struct Sql {
 /// Postgres types that never need a cast for the values we bind.
 const NATIVE_PG: &[&str] = &["int2", "int4", "int8", "float4", "float8", "bool", "text", "varchar", "bpchar", "name", "bytea"];
 
+/// The ones among them that hold text. Text for the others is cast, so `"5"`
+/// works for a number.
+const TEXT_PG: &[&str] = &["text", "varchar", "bpchar", "name", "bytea"];
+
 /// A list with more values than this is sent as one value: a statement can
 /// only bind so many (see [`Dialect::max_binds`]).
 const LONG_LIST: usize = 1000;
@@ -120,9 +124,10 @@ impl Sql {
     /// for `TIMESTAMPTZ`, `UUID`, `JSONB`, `NUMERIC`, enums and arrays.
     fn bind_for(&mut self, table: &str, column: &str, v: Value) {
         let udt = self.pg_type(table, column);
+        let is_text = matches!(v, Value::Text(_));
+        let needs_cast = is_text || v.is_null();
         match udt {
-            Some(udt) if !NATIVE_PG.contains(&udt.as_str()) || v.is_null() => {
-                let needs_cast = matches!(v, Value::Text(_) | Value::Null);
+            Some(udt) if !NATIVE_PG.contains(&udt.as_str()) || needs_cast && !(is_text && TEXT_PG.contains(&udt.as_str())) => {
                 let v = match (&v, udt.starts_with('_')) {
                     (Value::Text(s), true) if s.trim_start().starts_with('[') => {
                         pg_array_literal(s).map(Value::Text).unwrap_or(v)
@@ -150,7 +155,7 @@ impl Sql {
                     self.push(")");
                 }
                 Dialect::Postgres => {
-                    let udt = self.pg_type(table, column).filter(|t| texts && !NATIVE_PG.contains(&t.as_str()));
+                    let udt = self.pg_type(table, column).filter(|t| texts && !TEXT_PG.contains(&t.as_str()));
                     let udt = udt.unwrap_or_else(|| if ints { "int8" } else { "text" }.into());
                     self.push(&format!("SELECT value::\"{}\" FROM jsonb_array_elements_text(", udt.replace('"', "")));
                     self.bind(json());
@@ -308,7 +313,22 @@ pub struct QueryBuilder {
     limit: Option<u64>,
     offset: Option<u64>,
     lock: Option<Lock>,
+    /// Columns of a model that hold bytes: JSON has only lists of numbers for them.
+    bytes: &'static [&'static str],
     error: Option<String>,
+}
+
+/// The values of a JSON object, by column.
+pub(crate) fn values_of(row: serde_json::Map<String, serde_json::Value>, bytes: &[&str]) -> Vec<(String, Value)> {
+    let as_bytes = |v: &serde_json::Value| -> Option<Vec<u8>> {
+        v.as_array()?.iter().map(|n| n.as_u64().and_then(|n| u8::try_from(n).ok())).collect()
+    };
+    row.into_iter()
+        .map(|(column, v)| {
+            let found = if bytes.contains(&column.as_str()) { as_bytes(&v) } else { None };
+            (column, found.map(Value::Bytes).unwrap_or_else(|| Value::from_json(v)))
+        })
+        .collect()
 }
 
 impl std::fmt::Debug for QueryBuilder {
@@ -338,6 +358,7 @@ impl QueryBuilder {
             limit: None,
             offset: None,
             lock: None,
+            bytes: &[],
             error: None,
         }
     }
@@ -349,6 +370,11 @@ impl QueryBuilder {
     /// The table name (without alias).
     pub fn table_name(&self) -> &str {
         self.table.split_whitespace().next().unwrap_or(&self.table)
+    }
+
+    /// What this query's columns are qualified with: the alias, or else the table.
+    fn reference(&self) -> &str {
+        self.table.split_whitespace().last().unwrap_or(&self.table)
     }
 
     /// A fresh builder on another table using the same connection.
@@ -860,9 +886,8 @@ impl QueryBuilder {
 
     fn collect_tables(&self, out: &mut Vec<String>) {
         let push = |t: &str, out: &mut Vec<String>| {
-            let t = t.split_whitespace().next().unwrap_or(t).to_string();
-            if !out.contains(&t) {
-                out.push(t);
+            if !out.iter().any(|seen| seen == t) {
+                out.push(t.to_string());
             }
         };
         push(&self.table, out);
@@ -984,7 +1009,7 @@ impl QueryBuilder {
             return Ok(());
         }
         let d = self.d();
-        let name = d.quote_ident(self.table.split_whitespace().last().unwrap_or(&self.table));
+        let name = d.quote_ident(self.reference());
         // The database's own row address: works whatever the key is called.
         let (row, select) = match d {
             Dialect::Sqlite => ("rowid", format!("{name}.rowid")),
@@ -1031,7 +1056,7 @@ impl QueryBuilder {
         // Raw selects replace `*`; sub-selects add to `table.*` (so counts sit next to the row).
         let mut parts: Vec<String> = self.columns.iter().map(|c| d.quote_ident(c)).collect();
         if parts.is_empty() && self.raw_selects.is_empty() {
-            parts.push(if self.sub_selects.is_empty() { "*".into() } else { format!("{}.*", d.quote_ident(self.table_name())) });
+            parts.push(if self.sub_selects.is_empty() { "*".into() } else { format!("{}.*", d.quote_ident(self.reference())) });
         }
         let mut first = parts.is_empty();
         sql.push(&parts.join(", "));
@@ -1060,9 +1085,17 @@ impl QueryBuilder {
         if !with_tail {
             return;
         }
-        for (u, all) in &self.unions {
+        for (i, (u, all)) in self.unions.iter().enumerate() {
             sql.push(if *all { " UNION ALL " } else { " UNION " });
-            u.render_select(sql, false);
+            // Its own limit or union must not become part of the whole query.
+            let whole = u.limit.is_some() || u.offset.is_some() || !u.unions.is_empty();
+            if whole {
+                sql.push("SELECT * FROM (");
+            }
+            u.render_select(sql, whole);
+            if whole {
+                sql.push(&format!(") AS chy_union_{i}"));
+            }
         }
         self.render_tail(sql);
     }
@@ -1300,16 +1333,22 @@ impl QueryBuilder {
 
     // ---- writing ----------------------------------------------------------------------
 
-    fn object(data: &impl Serialize) -> Result<Vec<(String, Value)>> {
+    /// Say which columns hold bytes.
+    pub(crate) fn bytes(mut self, columns: &'static [&'static str]) -> Self {
+        self.bytes = columns;
+        self
+    }
+
+    fn object(&self, data: &impl Serialize) -> Result<Vec<(String, Value)>> {
         match serde_json::to_value(data)? {
-            serde_json::Value::Object(map) => Ok(map.into_iter().map(|(k, v)| (k, Value::from_json(v))).collect()),
+            serde_json::Value::Object(map) => Ok(values_of(map, self.bytes)),
             other => Err(Error::internal(format!("Expected a struct or JSON object to insert/update, got {other}"))),
         }
     }
 
     /// A row to insert, with the columns [`scoped_to`](Self::scoped_to) sets.
     fn new_row(&self, data: &impl Serialize) -> Result<Vec<(String, Value)>> {
-        let mut row = Self::object(data)?;
+        let mut row = self.object(data)?;
         row.retain(|(k, _)| !self.fixed.iter().any(|(f, _)| f == k));
         row.extend(self.fixed.iter().cloned());
         Ok(row)
@@ -1390,7 +1429,7 @@ impl QueryBuilder {
             return Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected);
         }
         self.db
-            .atomically(|db| async move {
+            .transaction(|db| async move {
                 let mut affected = 0;
                 for sql in &statements {
                     affected += db.exec.execute(&sql.text, &sql.binds, db.log).await?.rows_affected;
@@ -1507,7 +1546,7 @@ impl QueryBuilder {
     /// (MySQL: `order_by` and `limit` only).
     pub async fn update(&self, data: &impl Serialize) -> Result<u64> {
         self.check()?;
-        let mut cols = Self::object(data)?;
+        let mut cols = self.object(data)?;
         cols.retain(|(k, _)| !self.fixed.iter().any(|(f, _)| f == k));
         if cols.is_empty() {
             return Ok(0);
@@ -1543,7 +1582,7 @@ impl QueryBuilder {
         let c = d.quote_ident(column);
         let mut sql = self.new_sql().await?;
         sql.push(&format!("UPDATE {} SET {c} = {c} {sign} ", d.quote_ident(&self.table)));
-        sql.bind(by);
+        sql.bind_for(self.table_name(), column, by);
         self.render_write_target(&mut sql)?;
         Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }

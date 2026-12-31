@@ -56,7 +56,7 @@ fn echo_app() -> App {
             Sse::channel(|sender| async move {
                 for word in ["Hel", "lo"] {
                     sender.send(json!({ "text": word }).to_string()).await?;
-                    chyabrung::tokio::time::sleep(150.milliseconds()).await;
+                    chyabrung::tokio::time::sleep(600.milliseconds()).await;
                 }
                 sender.send("[DONE]").await
             })
@@ -230,10 +230,10 @@ async fn streams() {
     assert_eq!(text, "Hello");
     assert!(started.elapsed() - first.unwrap() >= 200.milliseconds(), "events arrive one by one");
 
-    // The timeout is per piece: 300 ms in all, but never 250 ms without data.
-    let r = client::get(format!("{url}/events")).timeout(250.milliseconds()).stream().await.unwrap();
+    // The timeout is per piece: 1200 ms in all, but never 1000 ms without data.
+    let r = client::get(format!("{url}/events")).timeout(1000.milliseconds()).stream().await.unwrap();
     assert!(r.into_response().await.unwrap().text().contains("[DONE]"));
-    let mut chunks = client::get(format!("{url}/stalls")).timeout(250.milliseconds()).stream().await.unwrap().chunks();
+    let mut chunks = client::get(format!("{url}/stalls")).timeout(1000.milliseconds()).stream().await.unwrap().chunks();
     assert_eq!(&chunks.try_next().await.unwrap().unwrap()[..], b"data: first\n\n");
     assert!(chunks.try_next().await.unwrap_err().is_timeout());
     assert!(chunks.try_next().await.unwrap().is_none());

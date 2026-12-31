@@ -175,13 +175,13 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 fn column<'a>(row: &'a Row, name: &str) -> Option<&'a Value> {
-    row.iter().find(|(k, _)| k == name).map(|(_, v)| v)
+    row.iter().find(|(k, _)| **k == *name).map(|(_, v)| v)
 }
 
 fn set_column(row: &mut Row, name: &str, v: Value) {
-    match row.iter_mut().find(|(k, _)| k == name) {
+    match row.iter_mut().find(|(k, _)| **k == *name) {
         Some(slot) => slot.1 = v,
-        None => row.push((name.to_string(), v)),
+        None => row.push((name.into(), v)),
     }
 }
 
@@ -279,8 +279,8 @@ pub(crate) fn load<'a>(
 pub async fn load_all<M: Model>(db: &Db, models: &mut [M], paths: &[String]) -> Result<()> {
     let mut rows = Vec::with_capacity(models.len());
     for model in models.iter() {
-        rows.push(match serde_json::to_value(model)? {
-            serde_json::Value::Object(o) => o.into_iter().map(|(k, v)| (k, Value::from_json(v))).collect(),
+        rows.push(match model.stored()? {
+            serde_json::Value::Object(o) => crate::query::values_of(o, M::BYTES).into_iter().map(|(column, v)| (column.into(), v)).collect(),
             _ => Vec::new(),
         });
     }
