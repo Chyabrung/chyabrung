@@ -10,6 +10,8 @@ my-app/
   src/
     main.rs          starts the app: settings, database, migrations, server
     lib.rs           the app: its services, middleware and routes
+    models/
+      user.rs        the users of your app
     routes/
       web.rs         pages
       api.rs         the JSON API, under /api

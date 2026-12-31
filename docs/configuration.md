@@ -190,6 +190,9 @@ tracing::info!(order_id = 42, "order shipped");
   path and request id.
 - SQL statements are logged at `debug` level under `chyabrung::sql`.
 - In production, logs are JSON lines, ready for Loki, Datadog or CloudWatch.
+  `spans` lists the spans a line is in, such as `http` with the request id.
+- While the server runs, lines are written together every few milliseconds, so
+  requests do not wait for them. Errors are written at once.
 
 To use your own subscriber (e.g. OpenTelemetry), install it before `App::new()`.
 Chyabrung only installs one if none is set.

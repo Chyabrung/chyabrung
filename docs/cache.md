@@ -59,7 +59,7 @@ Values go in a `cache` table and locks in a `cache_locks` table. Add
 a migration for them:
 
 ```sh
-chy make:migration create_cache_table   # a file holding chyabrung::db::cache::tables!();
+chy make:migration create_cache_table
 chy db:migrate
 ```
 
@@ -69,6 +69,8 @@ chy db:migrate
 | `DB_CACHE_TABLE` | `cache` |
 | `DB_CACHE_LOCK_CONNECTION` | the same database as the values |
 | `DB_CACHE_LOCK_TABLE` | `cache_locks` |
+
+If you change a table name here, change it in the migration too.
 
 Expired rows are removed about once an hour. `chy cache:prune` removes them
 now.

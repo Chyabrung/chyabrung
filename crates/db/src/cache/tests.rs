@@ -11,7 +11,16 @@ async fn wait(ms: u64) {
 async fn cache_db() -> Db {
     let db = Db::memory().await.unwrap();
     let mut schema = Schema::new(db.dialect());
-    create_tables(&mut schema);
+    schema.create("cache", |table| {
+        table.string("cache_key").primary();
+        table.text("value");
+        table.big_integer("expires_at").index();
+    });
+    schema.create("cache_locks", |table| {
+        table.string("lock_key").primary();
+        table.string("owner");
+        table.big_integer("expires_at").index();
+    });
     for sql in schema.statements() {
         db.execute(sql, Vec::<Value>::new()).await.unwrap();
     }

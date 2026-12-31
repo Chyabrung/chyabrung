@@ -46,7 +46,7 @@ pub fn run() -> CliResult {
         write_new(Path::new(path), content)?;
     }
     let ts = crate::util::timestamp();
-    write_new(Path::new(&format!("migrations/{ts}_create_two_factor_table.rs")), "chyabrung::two_factor::tables!();\n")?;
+    write_new(Path::new(&format!("migrations/{ts}_create_two_factor_table.rs")), &crate::make::migration_rs("create_two_factor_table"))?;
     rebuild_migrations();
 
     let mut todo = Vec::new();

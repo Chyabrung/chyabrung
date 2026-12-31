@@ -129,6 +129,9 @@ mod tests {
         assert!(FEATURES.contains("postgres"), "PostgreSQL driver");
         assert!(read(".gitignore").contains(".env\n"));
         assert!(read("src/main.rs").contains("demo_app::app(db, key)"));
+        assert!(read("migrations/20260101000000_create_users_table.rs").contains("\"users\""));
+        assert!(read("migrations/20260101000001_create_sessions_table.rs").contains(r#"string("user_id")"#));
+        assert!(read("src/models/mod.rs").contains("pub use user::User;"));
         let cargo = read("Cargo.toml");
         assert!(cargo.contains("name = \"demo-app\"") && !cargo.contains("{{"), "{cargo}");
     }

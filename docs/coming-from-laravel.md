@@ -156,6 +156,5 @@ an app.
 ## Next
 
 - [Getting started](getting-started.md), step by step
-- [Helpdesk](example-app.md), a whole app to read
 - [Query builder](query-builder.md), every method
 - [Views](views.md), for what you do with Blade

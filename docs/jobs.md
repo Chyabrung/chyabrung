@@ -73,8 +73,7 @@ A job can therefore run more than once: make it safe to repeat.
 
 ## Failed jobs
 
-A stored job that can't be read is moved here too, so it doesn't block the
-others.
+A job that panics is treated like one that returns an error, and the panic message is kept.
 
 A job that ran out of attempts is kept with its last error until you retry or
 delete it:
@@ -86,6 +85,12 @@ chy queue:retry all
 chy queue:forget <id>       # delete one
 chy queue:flush             # delete them all
 ```
+
+A stored job that can't be read is moved here too, so it doesn't block the others.
+
+A worker that does not know a job, because it has no `.register::<..>()` for it, puts the job
+back and tries again every 30 seconds. This happens during a deploy, when old workers still
+run next to new ones. It does not use up an attempt. After a day the job moves to the failed jobs.
 
 The commands use the database queue. Add `--redis` if the app uses
 `Queue::redis` (they read `REDIS_URL`). The memory queue lives inside the

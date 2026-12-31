@@ -581,8 +581,10 @@ impl Executor {
 
     async fn run_fetch(&self, sql: &str, binds: &[Value], log: bool) -> Result<Vec<Row>> {
         let started = Instant::now();
+        let keep = !self.is_sqlite() || !sql.contains('*');
         let r = on_executor!(self, e => {
             bind_all!(sqlx::query::<Driver>(sqlx::AssertSqlSafe(sql.to_owned())), binds)
+                .persistent(keep)
                 .fetch_all(e)
                 .await
                 .map(|rows| convert_all(&rows))
@@ -590,6 +592,14 @@ impl Executor {
         });
         log_query(log, sql, binds, r.as_ref().map_or(0, Vec::len), started);
         r
+    }
+
+    /// A kept `SELECT *` of SQLite breaks when a migration removes a column.
+    fn is_sqlite(&self) -> bool {
+        #[cfg(feature = "sqlite")]
+        return matches!(self, Executor::Sqlite(_) | Executor::SqliteTx(_));
+        #[cfg(not(feature = "sqlite"))]
+        false
     }
 
     async fn run_script(&self, sql: &str) -> Result<()> {
@@ -664,6 +674,15 @@ macro_rules! pool_options {
     }};
 }
 
+/// SQLite connections remember the tables, and a `SELECT *` planned from an old
+/// memory crashes the connection. Any read of the database refreshes it, so a
+/// running app survives a migration made by another process.
+#[cfg(feature = "sqlite")]
+async fn see_new_columns(conn: &mut sqlx::SqliteConnection) -> sqlx::Result<bool> {
+    let _ = sqlx::query("SELECT 1 FROM sqlite_master LIMIT 1").execute(conn).await;
+    Ok(true)
+}
+
 /// Create the database of `url` when its server runs on this computer and does
 /// not have it yet. Other connection problems are left for [`Db::connect`].
 #[cfg(feature = "postgres")]
@@ -730,7 +749,13 @@ impl Db {
         let exec = match dialect {
             #[cfg(feature = "sqlite")]
             Dialect::Sqlite => Executor::Sqlite(
-                boxed(pool_options!(sqlx::sqlite::SqlitePoolOptions, &opts, memory).connect(&target)).await.map_err(fail)?,
+                boxed(
+                    pool_options!(sqlx::sqlite::SqlitePoolOptions, &opts, memory)
+                        .before_acquire(|conn, _| Box::pin(see_new_columns(conn)))
+                        .connect(&target),
+                )
+                .await
+                .map_err(fail)?,
             ),
             #[cfg(feature = "postgres")]
             Dialect::Postgres => Executor::Pg(

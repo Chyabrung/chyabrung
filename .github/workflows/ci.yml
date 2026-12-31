@@ -60,8 +60,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p chyabrung --features full --test orm --test search --test testing -- --nocapture
-      - run: cargo test -p chyabrung-db --all-features --test queries -- --nocapture
+      - run: cargo test -p chyabrung --features full --test orm --test search --test testing --test safety --test validation --test types --test sessions --test api_tokens --test passkeys --test live -- --nocapture
+      - run: cargo test -p chyabrung-db --all-features --test queries --test schema -- --nocapture
+      - run: cargo test -p chyabrung-jobs --all-features -- --nocapture
+      - run: cargo test -p chyabrung-cli schema_check -- --nocapture
       - run: cargo test -p chyabrung-services --all-features
 
   wasm:

@@ -20,7 +20,7 @@ use crate::identity::{Identity, TokenGrant};
 use crate::policy::AuthUser;
 use chyabrung_core::time::Timestamp;
 use chyabrung_core::{Error, Result, ValidationErrors};
-use chyabrung_db::{Db, QueryBuilder, Schema};
+use chyabrung_db::{Db, QueryBuilder};
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -32,50 +32,6 @@ use std::time::Duration;
 const TABLE: &str = "api_tokens";
 /// The last use is written at most this often.
 const USED_EVERY_MS: i64 = 60 * 1000;
-
-/// Migration functions for the `api_tokens` table. A migration file holds
-/// just this line:
-///
-/// ```ignore
-/// chyabrung::auth::api_tokens::tables!();
-/// ```
-pub use crate::__api_token_tables as tables;
-
-#[doc(hidden)]
-pub use chyabrung_db::Schema as TableSchema;
-
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __api_token_tables {
-    () => {
-        pub fn up(schema: &mut $crate::api_tokens::TableSchema) {
-            $crate::api_tokens::create_tables(schema)
-        }
-
-        pub fn down(schema: &mut $crate::api_tokens::TableSchema) {
-            $crate::api_tokens::drop_tables(schema)
-        }
-    };
-}
-
-/// Create the `api_tokens` table (used by [`tables!`]).
-pub fn create_tables(schema: &mut Schema) {
-    schema.create(TABLE, |table| {
-        table.id();
-        table.string("user_id").index();
-        table.string("name");
-        table.string("token_hash").unique();
-        table.text("permissions").nullable();
-        table.timestamp("last_used_at").nullable();
-        table.timestamp("expires_at").nullable();
-        table.timestamp("created_at");
-    });
-}
-
-/// Drop the `api_tokens` table (used by [`tables!`]).
-pub fn drop_tables(schema: &mut Schema) {
-    schema.drop_if_exists(TABLE);
-}
 
 /// A token as its owner sees it in a list, without the secret. See the
 /// [module docs](self).

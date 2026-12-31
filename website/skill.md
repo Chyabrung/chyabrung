@@ -172,7 +172,6 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 | How an app is built up, and what happens in a request | https://chyabrung.com/docs/architecture.md, https://chyabrung.com/docs/architecture-lifecycle.md |
 | Modules, services, repositories and other patterns | https://chyabrung.com/docs/architecture-choosing.md, https://chyabrung.com/docs/architecture-modules.md, https://chyabrung.com/docs/architecture-patterns.md |
 | Upload size, proxies, `.env` | https://chyabrung.com/docs/configuration.md |
-| A whole app as an example | https://chyabrung.com/docs/example-app.md |
 | Coming from another framework | https://chyabrung.com/docs/coming-from-laravel.md, https://chyabrung.com/docs/coming-from-nestjs.md, https://chyabrung.com/docs/coming-from-spring-boot.md, https://chyabrung.com/docs/coming-from-aspnet.md, https://chyabrung.com/docs/coming-from-django.md, https://chyabrung.com/docs/coming-from-fastapi.md |
 | Going live | https://chyabrung.com/docs/deployment.md |
 | Moving an app to a newer version | https://chyabrung.com/docs/upgrading.md |
@@ -186,10 +185,13 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
   where a login is needed, and check in every action who may do it.
 - `cors()` alone lets every website call the app. Name the frontend's address with
   `.allow_origin("https://...")`, and do not turn off CSRF protection to fix a `419`.
+- A new app has a `User` model and the tables `users` and `sessions`. Do not make them again.
 - For a login, run `chy make:auth` first. It has no pages; build those if the user wants them.
 - Keep logins in the database with `database_sessions(key)`; `sessions(key)` cannot end a stolen one.
 - Keep passwords and keys in `.env`. Never print them or commit them.
-- Change tables with a new migration, never by editing one that has run.
+- Change tables with a new migration, never by editing one that has run. In `schema.alter`,
+  `table.rename_column("old", "new")` renames and `.change()` at the end of a column changes it.
+- Give a many-to-many table `table.primary(&["user_id", "role_id"])`, so a link is never made twice.
 - Do not deploy, or drop tables with `chy db:fresh`, unless the user asks.
 
 ## Before you say it is done

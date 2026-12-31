@@ -258,15 +258,21 @@ pub fn migration(name: &str) -> CliResult<String> {
     Ok(base)
 }
 
+/// The tables that the framework itself reads and writes.
+const READY_MIGRATIONS: [(&str, &str); 5] = [
+    ("create_sessions_table", include_str!("../starter/migrations/20260101000001_create_sessions_table.rs")),
+    ("create_cache_table", include_str!("../assets/migrations/cache.rs")),
+    ("create_api_tokens_table", include_str!("../assets/migrations/api_tokens.rs")),
+    ("create_two_factor_table", include_str!("../assets/migrations/two_factor.rs")),
+    ("create_passkeys_table", include_str!("../assets/migrations/passkeys.rs")),
+];
+
 /// A schema-builder migration (`up` / `down`) for a migration name:
 /// `create_posts_table`, `add_bio_to_users_table`, or anything else.
 pub fn migration_rs(name: &str) -> String {
     let n = snake(name);
-    if n == "create_cache_table" {
-        return "chyabrung::db::cache::tables!();\n".to_string();
-    }
-    if n == "create_sessions_table" {
-        return "chyabrung::auth::session_table::tables!();\n".to_string();
+    if let Some((_, source)) = READY_MIGRATIONS.iter().find(|(ready, _)| *ready == n) {
+        return source.replace("\r\n", "\n");
     }
     let header = "use chyabrung::db::Schema;\n";
     if let Some(table) = n.strip_prefix("create_").and_then(|s| s.strip_suffix("_table")) {
@@ -583,6 +589,10 @@ mod tests {
         let rs = migration_rs("add_bio_to_users_table");
         assert!(rs.contains("schema.alter(\"users\"") && rs.contains("table.string(\"bio\").nullable()") && rs.contains("table.drop_column(\"bio\")"));
         assert!(migration_rs("tweak_things").contains("pub fn up(schema: &mut Schema)"));
+        for (name, column) in [("Sessions", "user_id"), ("Cache", "cache_key"), ("ApiTokens", "token_hash"), ("TwoFactor", "secret"), ("Passkeys", "handle")] {
+            let rs = migration_rs(&format!("Create{name}Table"));
+            assert!(rs.starts_with("use chyabrung::db::Schema;\n") && rs.contains(&format!("(\"{column}\")")), "{rs}");
+        }
     }
 }
 

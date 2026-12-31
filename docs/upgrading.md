@@ -99,6 +99,10 @@ works, that can come in a small release. The release notes then say so.
 
 ## From 0.4 to the next version
 
+The migrations of the framework show their columns now, and the `tables!()` macro is gone. If a
+file in your `migrations/` holds such a line, put the columns there instead. See
+[Migrations with `tables!()`](#migrations-with-tables). Your database does not change.
+
 `save()`, `fill()` and factories now also store fields with `#[serde(skip_serializing)]`, such
 as a password hash. Before, they left them out without a word. If you changed such a column with a
 query because of this, that still works. A model that went to JSON and back has lost those
@@ -110,9 +114,134 @@ If you keep such a list in a `json` column, use `Vec<u16>` or `Vec<i64>`.
 `chy make:resource` makes a `String` with a `decimal` column for `price:decimal`. Before, it was
 an `f64`, which is not exact. It also knows `uuid` and `json`.
 
+The [`timeout`](middleware.md) middleware answers `503` instead of `408`. A `408` tells browsers
+that they were too slow and may send the request again. Change tests and clients that look for `408`.
+
+A transaction inside a transaction now undoes only its own changes when it fails, and the outer
+one can go on. Return the error with `?` to undo everything. See
+[Database](database.md#a-transaction-inside-a-transaction).
+
+JSON logs no longer have `span`, which repeated the last entry of `spans`. If you search your logs
+for `span.request_id`, look in `spans` instead.
+
+A worker keeps a job it does not know for a day before it counts as failed. See
+[Failed jobs](jobs.md#failed-jobs).
+
+New in migrations: [rename or change a column](migrations.md#rename-or-change-a-column) and
+[choose the primary key](migrations.md#choose-the-primary-key). Give your many-to-many tables a
+[primary key over both columns](relationships.md), so that a link is never made twice.
+
+New apps start with a `User` model, the tables `users` and `sessions`, and sessions in the
+database. Your existing app stays as it is.
+
 New: a login API with [`chy make:auth`](auth.md#a-login-api-in-one-command),
 [sessions in the database](auth.md#sessions-in-the-database),
 [remember me](auth.md#remember-me) and [log out other devices](auth.md#log-out-other-devices).
+
+### Migrations with `tables!()`
+
+Keep the name of the file, so that it does not run again. Replace only what is in it.
+
+`chyabrung::db::cache::tables!();` becomes:
+
+```rust
+use chyabrung::db::Schema;
+
+pub fn up(schema: &mut Schema) {
+    schema.create("cache", |table| {
+        table.string("cache_key").primary();
+        table.text("value");
+        table.big_integer("expires_at").index();
+    });
+    schema.create("cache_locks", |table| {
+        table.string("lock_key").primary();
+        table.string("owner");
+        table.big_integer("expires_at").index();
+    });
+}
+
+pub fn down(schema: &mut Schema) {
+    schema.drop_if_exists("cache_locks");
+    schema.drop_if_exists("cache");
+}
+```
+
+`chyabrung::auth::api_tokens::tables!();` becomes:
+
+```rust
+use chyabrung::db::Schema;
+
+pub fn up(schema: &mut Schema) {
+    schema.create("api_tokens", |table| {
+        table.id();
+        table.string("user_id").index();
+        table.string("name");
+        table.string("token_hash").unique();
+        table.text("permissions").nullable();
+        table.timestamp("last_used_at").nullable();
+        table.timestamp("expires_at").nullable();
+        table.timestamp("created_at");
+    });
+}
+
+pub fn down(schema: &mut Schema) {
+    schema.drop_if_exists("api_tokens");
+}
+```
+
+`chyabrung::two_factor::tables!();` becomes:
+
+```rust
+use chyabrung::db::Schema;
+
+pub fn up(schema: &mut Schema) {
+    schema.create("two_factor", |table| {
+        table.id();
+        table.string("user_id").unique();
+        table.text("secret");
+        table.boolean("enabled").default(false);
+        table.text("recovery_codes");
+        table.big_integer("last_step").default(0);
+        table.big_integer("attempts").default(0);
+        table.big_integer("attempts_until").default(0);
+    });
+}
+
+pub fn down(schema: &mut Schema) {
+    schema.drop_if_exists("two_factor");
+}
+```
+
+`chyabrung::auth::passkeys::tables!();` becomes:
+
+```rust
+use chyabrung::db::Schema;
+
+pub fn up(schema: &mut Schema) {
+    schema.create("passkeys", |table| {
+        table.id();
+        table.string("user_id").index();
+        table.string("name");
+        table.string("handle");
+        table.string("credential_hash").unique();
+        table.text("credential");
+        table.timestamp("last_used_at").nullable();
+        table.timestamp("created_at");
+    });
+    schema.create("passkey_challenges", |table| {
+        table.id();
+        table.string("challenge").unique();
+        table.string("user_id").nullable();
+        table.text("state");
+        table.big_integer("expires_at").index();
+    });
+}
+
+pub fn down(schema: &mut Schema) {
+    schema.drop_if_exists("passkey_challenges");
+    schema.drop_if_exists("passkeys");
+}
+```
 
 ## From 0.3 to 0.4
 

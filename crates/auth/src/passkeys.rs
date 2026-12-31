@@ -26,7 +26,7 @@ use crate::identity::Identity;
 use crate::policy::AuthUser;
 use chyabrung_core::time::Timestamp;
 use chyabrung_core::{clock, seo, Error, Result, ValidationErrors};
-use chyabrung_db::{Db, QueryBuilder, Schema};
+use chyabrung_db::{Db, QueryBuilder};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -41,58 +41,6 @@ use webauthn_rs::prelude::{
 const TABLE: &str = "passkeys";
 const CHALLENGES: &str = "passkey_challenges";
 const TIME: Duration = Duration::from_secs(5 * 60);
-
-/// Migration functions for the tables `passkeys` and `passkey_challenges`. A
-/// migration file holds just this line:
-///
-/// ```ignore
-/// chyabrung::auth::passkeys::tables!();
-/// ```
-pub use crate::__passkey_tables as tables;
-
-#[doc(hidden)]
-pub use chyabrung_db::Schema as TableSchema;
-
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __passkey_tables {
-    () => {
-        pub fn up(schema: &mut $crate::passkeys::TableSchema) {
-            $crate::passkeys::create_tables(schema)
-        }
-
-        pub fn down(schema: &mut $crate::passkeys::TableSchema) {
-            $crate::passkeys::drop_tables(schema)
-        }
-    };
-}
-
-/// Create the tables (used by [`tables!`]).
-pub fn create_tables(schema: &mut Schema) {
-    schema.create(TABLE, |table| {
-        table.id();
-        table.string("user_id").index();
-        table.string("name");
-        table.string("handle");
-        table.string("credential_hash").unique();
-        table.text("credential");
-        table.timestamp("last_used_at").nullable();
-        table.timestamp("created_at");
-    });
-    schema.create(CHALLENGES, |table| {
-        table.id();
-        table.string("challenge").unique();
-        table.string("user_id").nullable();
-        table.text("state");
-        table.big_integer("expires_at").index();
-    });
-}
-
-/// Drop the tables (used by [`tables!`]).
-pub fn drop_tables(schema: &mut Schema) {
-    schema.drop_if_exists(CHALLENGES);
-    schema.drop_if_exists(TABLE);
-}
 
 /// A passkey as its owner sees it in a list. See the [module docs](self).
 #[derive(Debug, Clone, Serialize, Deserialize)]

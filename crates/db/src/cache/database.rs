@@ -1,5 +1,5 @@
 use super::{env, expires_at, not_a_number, now_ms, CacheDriver, CacheStore, LOG};
-use crate::{Db, Dialect, Schema, Value};
+use crate::{Db, Dialect, Value};
 use chyabrung_core::{Error, Result};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
@@ -9,8 +9,8 @@ use tokio::sync::OnceCell;
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
 /// A cache store in database tables: values in `cache`, locks in
-/// `cache_locks`. Make the tables with a migration holding
-/// `chyabrung::db::cache::tables!();`.
+/// `cache_locks`. Make the tables with
+/// `chy make:migration create_cache_table`.
 ///
 /// ```no_run
 /// # use chyabrung_db::cache::DatabaseStore;
@@ -140,27 +140,6 @@ impl From<DatabaseStore> for CacheStore {
             last_prune: AtomicI64::new(now_ms()),
         })
     }
-}
-
-/// The statements that make the cache tables (named by `DB_CACHE_TABLE`
-/// and `DB_CACHE_LOCK_TABLE`, default `cache` and `cache_locks`).
-pub fn create_tables(schema: &mut Schema) {
-    let text = if schema.dialect() == Dialect::MySql { "LONGTEXT" } else { "TEXT" };
-    let (values, locks) = (table_name(), lock_table_name());
-    schema.raw(format!(
-        "CREATE TABLE {values} (cache_key VARCHAR(255) NOT NULL PRIMARY KEY, value {text} NOT NULL, expires_at BIGINT NOT NULL)"
-    ));
-    schema.raw(format!("CREATE INDEX {values}_expires_at_index ON {values} (expires_at)"));
-    schema.raw(format!(
-        "CREATE TABLE {locks} (lock_key VARCHAR(255) NOT NULL PRIMARY KEY, owner VARCHAR(255) NOT NULL, expires_at BIGINT NOT NULL)"
-    ));
-    schema.raw(format!("CREATE INDEX {locks}_expires_at_index ON {locks} (expires_at)"));
-}
-
-/// The statements that drop the cache tables.
-pub fn drop_tables(schema: &mut Schema) {
-    schema.drop_if_exists(&lock_table_name());
-    schema.drop_if_exists(&table_name());
 }
 
 struct DatabaseDriver {

@@ -87,6 +87,25 @@ db.transaction(|tx| async move {
 let tx = db.begin().await?;   // manual: tx.commit().await? / tx.rollback().await?
 ```
 
+### A transaction inside a transaction
+
+A function that starts its own transaction also works inside another one. If the inner one
+fails, only its own changes are undone, and you decide whether to go on:
+
+```rust
+db.transaction(|tx| async move {
+    let order = save_order(&tx).await?;
+    let bonus = tx.transaction(|tx| async move { add_bonus_points(&tx, order.id).await }).await;
+    if let Err(e) = bonus {
+        tracing::warn!("no bonus points: {}", e.message());   // the order is still saved
+    }
+    Ok(())
+}).await?;
+```
+
+Nothing is final until the outer transaction commits. If that one fails, everything is undone.
+Run inner transactions one after another, not at the same time: they share one connection.
+
 ## Models
 
 A [model](models.md) is a struct for the rows of one table, and the usual way to work with your data:

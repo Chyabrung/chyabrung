@@ -1,5 +1,6 @@
 use chyabrung::prelude::*;
 
+pub mod models;
 pub mod routes;
 
 pub fn migrator() -> Result<Migrator> {
@@ -13,7 +14,8 @@ pub fn app(db: Db, key: Key) -> App {
         .middleware(logger())
         .middleware(secure_headers())
         .middleware(timeout(std::time::Duration::from_secs(30)))
-        .middleware(sessions(key))
+        .state(key.clone())
+        .middleware(database_sessions(key))
         .middleware(csrf())
         .static_files("/assets", "public")
         .openapi(OpenApi::new("{{app_name}}", env!("CARGO_PKG_VERSION")))

@@ -11,6 +11,7 @@ much.
 | Compression | text, JSON, JavaScript, SVG and WebAssembly from 860 bytes, with Brotli or gzip |
 | Unchanged pages | `GET` responses get an `ETag`; a browser that has the page receives an empty `304` |
 | Files | links to stylesheets, scripts and images in views get a version, so browsers keep the file for a year and still load a new one at once |
+| Small files | up to 64 KB are served from memory, and read again after they change |
 | `chy build` | compresses `public/` and the Rust scripts once, as small as possible, into `dist/compressed/` |
 
 You write `<link rel="stylesheet" href="/assets/app.css">`, and the page has

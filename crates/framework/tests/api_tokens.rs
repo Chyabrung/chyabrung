@@ -3,9 +3,8 @@
 use chyabrung::prelude::*;
 use chyabrung_testing::{travel, TestClient};
 
-mod migration {
-    chyabrung::auth::api_tokens::tables!();
-}
+#[path = "../../cli/assets/migrations/api_tokens.rs"]
+mod migration;
 
 #[model]
 struct Member {

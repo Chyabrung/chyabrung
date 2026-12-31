@@ -13,19 +13,24 @@ building, body collection) without the network.
 Measured on an AMD Ryzen 7 7735HS (8 cores / 16 threads), Windows 11, Rust 1.99,
 release profile (`lto = "thin"`, `codegen-units = 1`), Axum 0.8. Median time per request:
 
-| case | Chyabrung | Axum | |
-|------|-----------|------|---|
-| plaintext `GET /` | **585 ns** | 935 ns | 1.6× faster |
-| JSON `GET /json` | **768 ns** | 1.45 µs | 1.9× faster |
-| path param `GET /users/42` | **911 ns** | 1.31 µs | 1.4× faster |
-| route #50 of a 53-route table | **808 ns** | 1.15 µs | 1.4× faster |
-| unknown route (404) | 1.03 µs | **583 ns** | 1.8× slower* |
+| case | Chyabrung | Axum |
+|------|-----------|------|
+| plaintext `GET /` | 2.03 µs | **1.00 µs** |
+| JSON `GET /json` | 1.84 µs | **1.43 µs** |
+| path param `GET /users/42` | 2.37 µs | **1.61 µs** |
+| route #50 of a 53-route table | 2.03 µs | **1.25 µs** |
+| unknown route (404) | 1.25 µs* | **639 ns** |
+
+Measured with version 0.4.0. Chyabrung does more for every request: it adds an
+`ETag`, so a browser is not sent the same page twice, and keeps the app and the
+values of the request within reach of models and views. `App::without_etags()`
+leaves out the first. A query to a database takes far longer than either.
 
 \* Chyabrung's 404 builds a structured JSON error body
 (`{"error":{"status":404,"code":"not_found","message":"No route for GET /nope"}}`);
 Axum returns an empty body. Use `route.fallback(...)` for a cheaper custom 404.
 
-Where the speed comes from:
+What keeps it low:
 - one shared `Arc` request context, inserted as a single extension per request;
 - direct dispatch with no extra boxed future when there is no global middleware;
 - `Arc<str>` route patterns, and no path or method clones unless the client
@@ -44,7 +49,7 @@ This builds `bench-servers` in release mode, which serves Chyabrung on
 `:3001` and Axum on `:3002`. It then runs `oha -z 10s -c 128` against `/`,
 `/json` and `/users/42` on both servers. `DURATION` and `CONNS` override the defaults.
 
-Results from the same machine (loopback, client and servers sharing the
+Results of an earlier version on the same machine (loopback, client and servers sharing the
 CPU, so absolute numbers are bounded by `oha` itself):
 
 | route | Chyabrung req/s | Axum req/s | Chyabrung p99 | Axum p99 |

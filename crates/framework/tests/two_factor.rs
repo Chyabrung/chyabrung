@@ -4,20 +4,11 @@ use chyabrung::auth::totp;
 use chyabrung::prelude::*;
 use chyabrung_testing::{test_db_with, travel, TestClient};
 
-mod migrations {
-    pub mod two_factor {
-        chyabrung::two_factor::tables!();
-    }
-}
+#[path = "../../cli/assets/migrations/two_factor.rs"]
+mod migration;
 
 async fn db() -> Db {
-    let db = test_db_with(&Migrator::new()).await;
-    let mut schema = Schema::new(db.dialect());
-    migrations::two_factor::up(&mut schema);
-    for sql in schema.statements() {
-        db.execute_script(sql).await.unwrap();
-    }
-    db
+    test_db_with(&Migrator::new().add("001_two_factor", migration::up, migration::down)).await
 }
 
 async fn turn_on(user: i64) -> (String, Vec<String>) {

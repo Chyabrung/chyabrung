@@ -168,6 +168,5 @@ an app.
 ## Next
 
 - [Getting started](getting-started.md), step by step
-- [Helpdesk](example-app.md), a whole app to read
 - [Architecture](architecture.md): layers, modules and patterns
 - [Services](services.md), for microservices

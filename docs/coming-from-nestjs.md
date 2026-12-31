@@ -164,6 +164,5 @@ an app.
 ## Next
 
 - [Getting started](getting-started.md), step by step
-- [Helpdesk](example-app.md), a whole app to read
 - [Services](services.md), for several apps that talk to each other
 - [Architecture](architecture.md), when the app gets large

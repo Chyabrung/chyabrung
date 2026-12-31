@@ -7,6 +7,9 @@ use chyabrung::db::{Dialect, Migrator, Schema};
 use chyabrung::prelude::*;
 use chyabrung::tenancy::{Tenant, TenantDb};
 
+#[path = "../../cli/assets/migrations/cache.rs"]
+mod cache_tables;
+
 #[model(table = "safe_notes")]
 struct Note {
     id: i64,
@@ -133,9 +136,6 @@ async fn limits_hold(db: &Db) {
         db.execute(&format!("DROP TABLE IF EXISTS {table}"), none()).await.unwrap();
     }
     db.execute("DROP TABLE IF EXISTS chy_migrations", none()).await.unwrap();
-    mod cache_tables {
-        chyabrung::db::cache::tables!();
-    }
     Migrator::new().add("001_cache", cache_tables::up, cache_tables::down).run(db).await.unwrap();
     let store = CacheStore::from(DatabaseStore::new().on(db));
     let mut hits = tokio::task::JoinSet::new();

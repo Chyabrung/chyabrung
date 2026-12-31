@@ -8,7 +8,10 @@ use std::path::Path;
 
 const REQUESTS: &str = include_str!("../assets/auth/requests.rs");
 const TESTS: &str = include_str!("../assets/auth/tests.rs");
-const USERS_TABLE: &str = include_str!("../assets/auth/users_table.rs");
+/// The model and table of the users, which a new app already has.
+const USER: &str = include_str!("../starter/src/models/user.rs");
+const USERS_TABLE: &str = include_str!("../starter/migrations/20260101000000_create_users_table.rs");
+const USER_FILE: &str = "src/models/user.rs";
 
 /// The controller, whose login other commands add their check to.
 pub(crate) const CONTROLLER_FILE: &str = "src/controllers/auth_controller.rs";
@@ -17,7 +20,6 @@ const CONTROLLER: &str = include_str!("../assets/auth/controller.rs");
 const FILES: &[(&str, &str)] = &[
     ("src/requests/auth.rs", REQUESTS),
     (CONTROLLER_FILE, CONTROLLER),
-    ("src/models/user.rs", include_str!("../assets/auth/user.rs")),
     ("src/middleware/verified.rs", include_str!("../assets/auth/verified.rs")),
     ("src/mail/reset_password.rs", include_str!("../assets/auth/reset_password.rs")),
     ("src/mail/verify_email.rs", include_str!("../assets/auth/verify_email.rs")),
@@ -56,8 +58,14 @@ pub fn run() -> CliResult {
     if let Some(path) = FILES.iter().map(|(path, _)| *path).chain(["tests/auth.rs"]).find(|path| Path::new(path).exists()) {
         return Err(format!("{path} already exists; nothing was created"));
     }
-    if let Some(file) = migration_of("create_users_table") {
-        return Err(format!("migrations/{file} already makes a table `users`; nothing was created"));
+    let user = std::fs::read_to_string(USER_FILE).ok();
+    let users_table = migration_of("create_users_table");
+    if let Some(src) = &user {
+        fits(USER_FILE, src, &["fn identity(&self) -> Identity", "password_hash", "email_verified_at"])?;
+    }
+    if let Some(file) = &users_table {
+        let path = format!("migrations/{file}");
+        fits(&path, &std::fs::read_to_string(&path).unwrap_or_default(), &["password_hash", "email_verified_at"])?;
     }
     if !has("mail") {
         crate::add::run_add(&["mail".into()])?;
@@ -66,6 +74,9 @@ pub fn run() -> CliResult {
 
     for (path, content) in FILES {
         write_new(Path::new(path), content)?;
+    }
+    if user.is_none() {
+        write_new(Path::new(USER_FILE), USER)?;
     }
     if Path::new("src/controllers/two_factor_controller.rs").exists() {
         edit("src/requests/auth.rs", add_code_field)?;
@@ -82,7 +93,9 @@ pub fn run() -> CliResult {
     }
 
     let ts = crate::util::timestamp();
-    write_new(Path::new(&format!("migrations/{ts}_create_users_table.rs")), USERS_TABLE)?;
+    if users_table.is_none() {
+        write_new(Path::new(&format!("migrations/{ts}_create_users_table.rs")), USERS_TABLE)?;
+    }
     if migration_of("create_sessions_table").is_none() {
         write_new(Path::new(&format!("migrations/{ts}_create_sessions_table.rs")), &crate::make::migration_rs("create_sessions_table"))?;
     }
@@ -116,6 +129,15 @@ pub fn run() -> CliResult {
     Ok(())
 }
 
+/// Whether a file the app already has can be used for the login.
+fn fits(path: &str, src: &str, needs: &[&str]) -> CliResult {
+    let missing: Vec<String> = needs.iter().filter(|need| !src.contains(*need)).map(|need| format!("`{need}`")).collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!("{path} has no {}, which the login needs. Add it first; nothing was created", missing.join(" and no ")))
+}
+
 fn migration_of(name: &str) -> Option<String> {
     let files = std::fs::read_dir("migrations").ok()?;
     files.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).find(|f| f.contains(name))
@@ -135,6 +157,9 @@ fn add_routes(src: &str) -> Option<String> {
 }
 
 fn use_database_sessions(src: &str) -> Option<String> {
+    if src.contains("database_sessions(") {
+        return Some(src.to_string());
+    }
     let old = "\n        .middleware(sessions(key))";
     let src = insert_after(src, old, "@")?;
     Some(src.replacen(&format!("{old}@"), "\n        .state(key.clone())\n        .middleware(database_sessions(key))", 1))
@@ -150,8 +175,11 @@ mod tests {
 
     #[test]
     fn connects_a_new_app() {
-        let lib = use_database_sessions(&unix(include_str!("../starter/src/lib.rs"))).unwrap();
-        assert!(lib.contains(".state(key.clone())\n        .middleware(database_sessions(key))\n        .middleware(csrf())"), "{lib}");
+        let ready = unix(include_str!("../starter/src/lib.rs"));
+        assert!(ready.contains(".state(key.clone())\n        .middleware(database_sessions(key))\n        .middleware(csrf())"), "{ready}");
+        assert_eq!(use_database_sessions(&ready).unwrap(), ready);
+        let older = ready.replace(".state(key.clone())\n        .middleware(database_sessions(key))", ".middleware(sessions(key))");
+        assert_eq!(use_database_sessions(&older).unwrap(), ready);
         let api = add_routes(&unix(include_str!("../starter/src/routes/api.rs"))).unwrap();
         assert!(api.starts_with("use crate::controllers::AuthController;") && api.contains("route.get(\"/hello\", hello);"), "{api}");
         syn::parse_file(&api).unwrap();
@@ -162,7 +190,7 @@ mod tests {
     fn what_it_writes_is_rust_without_comments() {
         let tests = TESTS.replace("{{crate_name}}", "app");
         let rust = FILES.iter().filter(|(path, _)| path.ends_with(".rs")).map(|(path, src)| (*path, *src));
-        for (path, src) in rust.chain([("tests", tests.as_str()), ("users", USERS_TABLE)]) {
+        for (path, src) in rust.chain([("tests", tests.as_str()), ("users", USERS_TABLE), (USER_FILE, USER)]) {
             syn::parse_file(src).unwrap_or_else(|e| panic!("{path}: {e}"));
             assert!(!src.contains("//"), "{path}");
         }
@@ -172,6 +200,14 @@ mod tests {
     fn two_factor_finds_the_login() {
         assert!(add_code_field(&unix(REQUESTS)).unwrap().contains("pub remember: bool,\n    pub code: Option<String>,\n}"));
         assert!(add_api_check(&unix(CONTROLLER)).unwrap().contains("TwoFactor::check(user.id, input.code.as_deref())"));
+    }
+
+    #[test]
+    fn the_users_of_a_new_app_fit() {
+        assert!(fits(USER_FILE, USER, &["fn identity(&self) -> Identity", "password_hash", "email_verified_at"]).is_ok());
+        assert!(fits("migrations/users", USERS_TABLE, &["password_hash", "email_verified_at"]).is_ok());
+        let other = fits(USER_FILE, "pub struct User { password: String }", &["password_hash", "email_verified_at"]).unwrap_err();
+        assert!(other.contains("`password_hash` and no `email_verified_at`"), "{other}");
     }
 
     #[test]

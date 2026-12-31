@@ -5,8 +5,6 @@ Where it is going: [Roadmap to 1.0](roadmap.md).
 
 **Coming from another framework?** [Laravel](coming-from-laravel.md), [NestJS](coming-from-nestjs.md), [Spring Boot](coming-from-spring-boot.md), [ASP.NET Core](coming-from-aspnet.md), [Django](coming-from-django.md) or [FastAPI](coming-from-fastapi.md).
 
-**A whole app to read:** [Helpdesk](example-app.md).
-
 **Features:** [Feature list](features.md), and Cargo features.
 
 **Quick tour:** [Chyabrung at a glance](overview.md), short code examples of the API, HTML pages and Rust in the browser.

@@ -841,6 +841,14 @@ fn decode_entities(s: &str) -> String {
                 "quot" => Some('"'),
                 "apos" => Some('\''),
                 "nbsp" => Some(' '),
+                "copy" => Some('\u{a9}'),
+                "reg" => Some('\u{ae}'),
+                "euro" => Some('\u{20ac}'),
+                "hellip" => Some('\u{2026}'),
+                "ndash" => Some('\u{2013}'),
+                "mdash" => Some('\u{2014}'),
+                "middot" => Some('\u{b7}'),
+                "rarr" => Some('\u{2192}'),
                 e if e.starts_with("#x") || e.starts_with("#X") => u32::from_str_radix(&e[2..], 16).ok().and_then(char::from_u32),
                 e if e.starts_with('#') => e[1..].parse().ok().and_then(char::from_u32),
                 _ => None,
@@ -954,6 +962,7 @@ mod tests {
             "Hi Ann & Co\n\nYour order\nis on its way.\n\n- Drum\n- Sticks\n\nTrack it (https://shop.test/orders/1) \u{2014} thanks!"
         );
         assert_eq!(html_to_text("a &unknown; b & c"), "a &unknown; b & c");
+        assert_eq!(html_to_text("&copy; 2026 Shop"), "\u{a9} 2026 Shop");
         assert_eq!(html_to_text(r#"<a data-href="/track" href="https://a.b">Open</a>"#), "Open (https://a.b)");
     }
 

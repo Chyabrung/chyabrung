@@ -11,9 +11,8 @@ use tokio::sync::broadcast;
 #[path = "../../../crates/cli/assets/passkeys/passkeys.rs"]
 mod passkeys;
 
-mod passkey_tables {
-    chyabrung::auth::passkeys::tables!();
-}
+#[path = "../../../crates/cli/assets/migrations/passkeys.rs"]
+mod passkey_tables;
 
 #[derive(Clone)]
 struct Rooms {
@@ -227,11 +226,7 @@ async fn main() {
     let key = Key::from_env().expect("a key");
     let rooms = Rooms { todos: Arc::default(), versions: Arc::default(), reload: broadcast::channel(16).0 };
     let db = Db::memory().await.expect("a database");
-    let mut schema = Schema::new(db.dialect());
-    passkey_tables::up(&mut schema);
-    for sql in schema.statements() {
-        db.execute_script(sql).await.expect("the tables of passkeys");
-    }
+    Migrator::new().add("001_passkeys", passkey_tables::up, passkey_tables::down).run(&db).await.expect("the tables of passkeys");
     App::new()
         .state(rooms)
         .state(db)

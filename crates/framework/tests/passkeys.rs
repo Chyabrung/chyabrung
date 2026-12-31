@@ -8,9 +8,8 @@ use p256::ecdsa::{signature::Signer, Signature, SigningKey};
 use serde_json::Value as Json_;
 use sha2::{Digest, Sha256};
 
-mod migration {
-    chyabrung::auth::passkeys::tables!();
-}
+#[path = "../../cli/assets/migrations/passkeys.rs"]
+mod migration;
 
 const HERE: &str = "http://localhost";
 

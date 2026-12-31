@@ -150,6 +150,5 @@ an app.
 ## Next
 
 - [Getting started](getting-started.md), step by step
-- [Helpdesk](example-app.md), a whole app to read
 - [API docs](openapi.md), more descriptions and examples
 - [API resources](resources.md), for what `response_model` does

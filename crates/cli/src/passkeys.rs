@@ -51,7 +51,7 @@ pub fn run() -> CliResult {
         write_new(Path::new(path), content)?;
     }
     let ts = crate::util::timestamp();
-    write_new(Path::new(&format!("migrations/{ts}_create_passkeys_table.rs")), "chyabrung::auth::passkeys::tables!();\n")?;
+    write_new(Path::new(&format!("migrations/{ts}_create_passkeys_table.rs")), &crate::make::migration_rs("create_passkeys_table"))?;
     rebuild_migrations();
 
     let mut todo = Vec::new();

@@ -40,7 +40,7 @@ pub fn run() -> CliResult {
         write_new(Path::new(path), content)?;
     }
     let ts = crate::util::timestamp();
-    write_new(Path::new(&format!("migrations/{ts}_create_api_tokens_table.rs")), "chyabrung::auth::api_tokens::tables!();\n")?;
+    write_new(Path::new(&format!("migrations/{ts}_create_api_tokens_table.rs")), &crate::make::migration_rs("create_api_tokens_table"))?;
     rebuild_migrations();
 
     let mut todo = Vec::new();

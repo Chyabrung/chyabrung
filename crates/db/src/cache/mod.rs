@@ -21,7 +21,7 @@
 //! |---|---|---|
 //! | `memory` (default) | this process's memory | |
 //! | `file` | files in a folder | `CACHE_PATH` (default `storage/cache`) |
-//! | `database` | the `cache` and `cache_locks` tables (made by [`tables!`]) | `DB_CACHE_CONNECTION`, `DB_CACHE_TABLE`, `DB_CACHE_LOCK_CONNECTION`, `DB_CACHE_LOCK_TABLE` |
+//! | `database` | the `cache` and `cache_locks` tables (made by `chy make:migration create_cache_table`) | `DB_CACHE_CONNECTION`, `DB_CACHE_TABLE`, `DB_CACHE_LOCK_CONNECTION`, `DB_CACHE_LOCK_TABLE` |
 //! | `redis` | a Redis or Valkey server (feature `redis`) | `REDIS_URL` (or `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`), `REDIS_CACHE_CONNECTION`, `REDIS_CACHE_LOCK_CONNECTION` |
 //! | `memcached` | a Memcached server | `MEMCACHED_HOST`, `MEMCACHED_PORT` |
 //! | `failover` | the first of several stores that works | `CACHE_FAILOVER` (default `database,memory`) |
@@ -56,32 +56,10 @@ mod rate;
 pub(crate) mod redis;
 
 pub use config::{CacheConfig, StoreConfig};
-pub use database::{create_tables, drop_tables, DatabaseStore};
+pub use database::DatabaseStore;
 pub use lock::{Lock, LockTimeout};
 #[cfg(feature = "redis")]
 pub use redis::RedisStore;
-
-/// Migration functions that create (`up`) and drop (`down`) the database
-/// cache tables. A migration file holds just this line:
-///
-/// ```ignore
-/// chyabrung::db::cache::tables!();
-/// ```
-pub use crate::__cache_tables as tables;
-
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __cache_tables {
-    () => {
-        pub fn up(schema: &mut $crate::Schema) {
-            $crate::cache::create_tables(schema)
-        }
-
-        pub fn down(schema: &mut $crate::Schema) {
-            $crate::cache::drop_tables(schema)
-        }
-    };
-}
 
 pub(crate) const LOG: &str = "chyabrung::cache";
 

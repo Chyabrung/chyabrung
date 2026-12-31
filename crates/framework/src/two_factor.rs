@@ -23,7 +23,7 @@
 
 use chyabrung_auth::{totp, Identity, Key, Session};
 use chyabrung_core::{clock, Error, Result, ValidationErrors};
-use chyabrung_db::{Db, QueryBuilder, Schema};
+use chyabrung_db::{Db, QueryBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fmt::Display;
@@ -36,47 +36,6 @@ const LOCK_MS: i64 = 5 * 60 * 1000;
 /// How long after the password the code may be entered.
 const PENDING_MS: i64 = 10 * 60 * 1000;
 const RECOVERY_CODES: usize = 8;
-
-/// Migration functions for the `two_factor` table. A migration file holds
-/// just this line:
-///
-/// ```ignore
-/// chyabrung::two_factor::tables!();
-/// ```
-pub use crate::__two_factor_tables as tables;
-
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __two_factor_tables {
-    () => {
-        pub fn up(schema: &mut $crate::db::Schema) {
-            $crate::two_factor::create_tables(schema)
-        }
-
-        pub fn down(schema: &mut $crate::db::Schema) {
-            $crate::two_factor::drop_tables(schema)
-        }
-    };
-}
-
-/// Create the `two_factor` table (used by [`tables!`]).
-pub fn create_tables(schema: &mut Schema) {
-    schema.create(TABLE, |table| {
-        table.id();
-        table.string("user_id").unique();
-        table.text("secret");
-        table.boolean("enabled").default(false);
-        table.text("recovery_codes");
-        table.big_integer("last_step").default(0);
-        table.big_integer("attempts").default(0);
-        table.big_integer("attempts_until").default(0);
-    });
-}
-
-/// Drop the `two_factor` table (used by [`tables!`]).
-pub fn drop_tables(schema: &mut Schema) {
-    schema.drop_if_exists(TABLE);
-}
 
 /// What to show someone who is turning two-factor on.
 #[derive(Debug, Clone, Serialize)]

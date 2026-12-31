@@ -7,7 +7,7 @@ pages = ["overview", "features", "roadmap", "contributing"]
 
 [[section]]
 title = "Getting Started"
-pages = ["getting-started", "example-app", "upgrading", "support", "configuration", "cli", "deployment", "performance"]
+pages = ["getting-started", "upgrading", "support", "configuration", "cli", "deployment", "performance"]
 
 [[section]]
 title = "Coming From"

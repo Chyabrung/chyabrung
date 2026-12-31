@@ -157,6 +157,5 @@ an app.
 ## Next
 
 - [Getting started](getting-started.md), step by step
-- [Helpdesk](example-app.md), a whole app to read
 - [Architecture](architecture.md), when the app gets large
 - [Deployment](deployment.md): one file to run, or Docker

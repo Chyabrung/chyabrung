@@ -5,16 +5,13 @@
 //! App::new().middleware(database_sessions(key))
 //! ```
 //!
-//! The table needs a migration with one line:
-//!
-//! ```ignore
-//! chyabrung::auth::session_table::tables!();
-//! ```
+//! New apps have the migration of the table; `chy make:migration
+//! create_sessions_table` makes it for an older app.
 
 use crate::crypto::Key;
 use crate::session::{ended, unix_now, user_of, CookieStore, Data, SessionMiddleware, SessionStore, AUTH_KEY};
 use chyabrung_core::{Error, Result};
-use chyabrung_db::{Db, Schema};
+use chyabrung_db::Db;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -32,42 +29,6 @@ const VISITOR_COOKIE: usize = 3500;
 
 /// Expired sessions are deleted at most this often, in seconds.
 const SWEEP_EVERY: u64 = 10 * 60;
-
-/// The migration of the table: `chyabrung::auth::session_table::tables!();`
-pub use crate::__session_tables as tables;
-
-#[doc(hidden)]
-pub use chyabrung_db::Schema as TableSchema;
-
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __session_tables {
-    () => {
-        pub fn up(schema: &mut $crate::session_table::TableSchema) {
-            $crate::session_table::create_tables(schema)
-        }
-
-        pub fn down(schema: &mut $crate::session_table::TableSchema) {
-            $crate::session_table::drop_tables(schema)
-        }
-    };
-}
-
-/// Create the table (used by [`tables!`]).
-pub fn create_tables(schema: &mut Schema) {
-    schema.create(TABLE, |table| {
-        table.string_len("id", 64).unique();
-        table.string("user_id").nullable().index();
-        table.text("data");
-        table.boolean("ended").default(false);
-        table.big_integer("expires_at").index();
-    });
-}
-
-/// Drop the table (used by [`tables!`]).
-pub fn drop_tables(schema: &mut Schema) {
-    schema.drop_if_exists(TABLE);
-}
 
 /// Like [`sessions`](crate::sessions), with the sessions in the database of
 /// the app instead of in the cookie.

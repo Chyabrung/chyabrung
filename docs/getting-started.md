@@ -35,11 +35,15 @@ Optional tools, used automatically when present:
 chy new hello-app
 cd hello-app
 # set DB_USERNAME and DB_PASSWORD in .env
-chy db:migrate                         # creates the database and its tables
+chy db:migrate                         # creates the database, with tables for users and logins
 chy dev                                # http://127.0.0.1:2007
 ```
 
 New apps use PostgreSQL; [other databases](configuration.md#database-settings) work too.
+
+Two migrations are there from the start: `create_users_table`, with the model
+`src/models/user.rs`, and `create_sessions_table`, which keeps
+[who is logged in](auth.md#sessions-in-the-database).
 
 `chy dev` builds the app, runs it, watches `src/`, `views/` and
 `migrations/`, rebuilds on save and updates the page in your browser, keeping
@@ -113,9 +117,15 @@ async fn create(input: NewComment) -> Result<Created<Comment>> {
 
 ## 6. Add authentication
 
+```sh
+chy make:auth                          # an API to register, log in and reset a password
+```
+
+Or write it yourself. A new app already has the sessions, the CSRF check and a `User` model:
+
 ```rust
 App::new()
-    .middleware(sessions(Key::from_env()?))        // cookie sessions (APP_KEY)
+    .middleware(database_sessions(key))            // logins, in the table `sessions`
     .middleware(csrf())                            // CSRF for forms
     .routes(|route| {
         route.post("/login", login);

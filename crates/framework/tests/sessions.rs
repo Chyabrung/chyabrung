@@ -5,9 +5,8 @@ use chyabrung_testing::{travel, TestClient};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-mod migration {
-    chyabrung::auth::session_table::tables!();
-}
+#[path = "../../cli/starter/migrations/20260101000001_create_sessions_table.rs"]
+mod migration;
 
 const KEY: &[u8] = b"session-key-session-key-session-key!";
 

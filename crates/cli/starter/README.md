@@ -21,10 +21,11 @@ chy test
 ├── src/
 │   ├── main.rs              starts the app (rarely edited)
 │   ├── lib.rs               the app setup
+│   ├── models/user.rs       the users of your app
 │   └── routes/
 │       ├── web.rs               ★ the URLs of the pages and what they do
 │       └── api.rs               the JSON API, under /api
-├── migrations/              Rust files that create and change tables
+├── migrations/              Rust files that create and change tables; `users` and `sessions` are there
 ├── style/app.css            Tailwind source, built to public/app.css
 ├── public/                  static files, served at /assets/...
 ├── tests/                   automated tests
@@ -38,6 +39,7 @@ change its line in `src/routes/web.rs` to `route.view("/", "home").name("home");
 ## Add to it
 
 ```sh
+chy make:auth                                               # an API to register and log in
 chy make:view about                                         # a page
 chy make:resource Post --fields "title,body:text"           # a table with a JSON API
 chy db:migrate                                              # create the new tables

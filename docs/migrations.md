@@ -57,6 +57,8 @@ The schema builder writes the right SQL for the database in `.env`
 | Command | Writes |
 |---|---|
 | `chy make:migration create_posts_table` | `schema.create("posts", ...)` with `id`, `name` and timestamps |
+| `chy new my-app` | `create_users_table` and `create_sessions_table`, ready to run |
+| `chy make:migration create_sessions_table` | a table the framework uses, with its columns. Also for `cache`, `api_tokens`, `two_factor` and `passkeys` |
 | `chy make:migration add_bio_to_users_table` | `schema.alter("users", ...)` adding `bio`, and `drop_column` in `down` |
 | `chy make:migration anything_else` | empty `up` / `down` |
 | `chy make:model Post -m` | the model and its `create_posts_table` migration |
@@ -84,6 +86,40 @@ A new column that is not `.nullable()` needs a `.default(..)` when the table alr
 rows. SQLite asks for one even on an empty table: without it, the column allows `NULL`
 there, and Chyabrung warns about it.
 
+### Rename or change a column
+
+```rust
+schema.alter("posts", |table| {
+    table.rename_column("body", "content");
+    table.string_len("title", 200).nullable().change();   // a new type for `title`
+});
+```
+
+End a line with `.change()` when the table already has the column. Write the column as it
+should be from now on: a `.nullable()` or `.default(..)` you leave out is taken away. The rows,
+indexes and unique rules stay.
+
+- Renames happen first, so use the new name in the rest of the same `alter`.
+- The values must fit the new type. Text like `"abc"` can't become a number.
+- On SQLite, a changed column that is not `.nullable()` and has no `.default(..)` allows `NULL`.
+
+### Choose the primary key
+
+Most tables use `table.id()`. For another key:
+
+```rust
+schema.create("files", |table| {
+    table.uuid("id").primary();                  // a UUID instead of a number
+    table.string("name");
+});
+
+schema.create("role_user", |table| {
+    table.foreign_id("user_id").constrained().cascade_on_delete();
+    table.foreign_id("role_id").constrained().cascade_on_delete();
+    table.primary(&["user_id", "role_id"]);      // two columns together
+});
+```
+
 Other operations: `schema.rename("old", "new")`, `schema.drop("table")`,
 `schema.raw("CREATE VIEW ...")` for SQL the builder doesn't cover.
 
@@ -101,12 +137,15 @@ Other operations: `schema.rename("old", "new")`, `schema.drop("table")`,
 | `timestamps()` | `created_at`, `updated_at` |
 | `soft_deletes()` | `deleted_at` |
 | `index_on(&[..])`, `unique_on(&[..])` | indexes over several columns |
+| `primary(&[..])` | a primary key over several columns |
 
 | Modifiers | |
 |---|---|
 | `.nullable()` | allow `NULL` |
 | `.default(value)` | default value |
 | `.unique()`, `.index()` | unique constraint / index |
+| `.primary()` | the primary key, instead of `id()` |
+| `.change()` | change a column the table already has |
 | `.constrained()` | foreign key to the table named after the column: `user_id` → `users (id)`, `category_id` → `categories (id)` |
 | `.constrained_to("users")` | foreign key to a table with another name |
 | `.cascade_on_delete()`, `.null_on_delete()`, `.restrict_on_delete()` | what happens when the referenced row is deleted |

@@ -26,7 +26,7 @@ These are goals, not promises. If a line above is not done, the date moves.
 
 | Version | Goal | About |
 |---|---|---|
-| 0.5 | first quarter of 2027 | A login API in one command, sessions that can be ended, exact types for every column, a whole app as an example |
+| 0.5 | first quarter of 2027 | A login API in one command, sessions that can be ended, exact types for every column |
 | 0.6 | second quarter of 2027 | The last names change. Everything that will be removed is removed here. |
 | 0.7 to 0.9 | third quarter of 2027 | No breaking changes. Fixes, speed, and what live apps teach us |
 | 1.0 | end of 2027 | The same code as the last 0.x release, with the promise |

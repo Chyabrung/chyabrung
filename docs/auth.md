@@ -9,8 +9,8 @@ chy make:auth
 chy db:migrate
 ```
 
-This adds a `User` model with its table, the routes below, the two emails, and a test for all
-of it. The code is in your app, so change what you like. There are no pages: how your login
+This adds the routes below, the two emails, and a test for all of it. It uses the `User` model
+and the table `users` of a new app, and makes them in an app that has none. The code is in your app, so change what you like. There are no pages: how your login
 looks is up to you, in [views](views.md), [React](react.md) or an app of its own.
 
 | Route | Send | Does |
@@ -80,6 +80,8 @@ under ~4 KB.
 > database.
 
 ### Sessions in the database
+
+New apps keep them there. For an app that is older:
 
 ```sh
 chy make:migration create_sessions_table
