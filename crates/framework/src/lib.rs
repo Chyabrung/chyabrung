@@ -52,7 +52,7 @@ pub use serde;
 pub use serde_json;
 
 #[cfg(feature = "macros")]
-pub use chyabrung_macros::controller;
+pub use chyabrung_macros::{controller, controllers};
 #[cfg(feature = "macros")]
 pub use chyabrung_macros::live;
 #[cfg(feature = "macros")]
@@ -168,7 +168,7 @@ pub mod prelude {
     pub use chyabrung_core::{Error, Result};
 
     #[cfg(feature = "macros")]
-    pub use chyabrung_macros::{controller, resource, ToSchema, Validate};
+    pub use chyabrung_macros::{controller, controllers, resource, ToSchema, Validate};
 
     #[cfg(feature = "db")]
     pub use chyabrung_db::{
@@ -190,7 +190,7 @@ pub mod prelude {
     #[cfg(all(feature = "auth", feature = "db"))]
     pub use crate::two_factor::TwoFactor;
     #[cfg(all(feature = "auth", feature = "db"))]
-    pub use chyabrung_auth::{database_sessions, ApiToken};
+    pub use chyabrung_auth::{database_sessions, ApiToken, TokenPair, Tokens};
     #[cfg(feature = "passkeys")]
     pub use chyabrung_auth::Passkey;
 

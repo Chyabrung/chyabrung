@@ -20,16 +20,34 @@ impl AuthController {
     }
 
     async fn login(session: Session, input: LoginRequest) -> Result<Json<JsonValue>> {
-        let user = User::query().where_("email", input.email.to_lowercase()).first().await?;
-        let hash = user.as_ref().map(|user| user.password_hash.clone());
-        let invalid = || Error::unauthorized("The email or the password is wrong");
-        if !password::check_async(input.password, hash).await {
-            return Err(invalid());
-        }
-        let user = user.ok_or_else(invalid)?;
-        session.remember(input.remember)?;
+        let remember = input.remember;
+        let user = check_login(input).await?;
+        session.remember(remember)?;
         session.login(&user.identity())?;
         Ok(Json(json!({ "data": user })))
+    }
+
+    async fn token(tokens: Tokens, input: LoginRequest) -> Result<Json<TokenPair>> {
+        let user = check_login(input).await?;
+        Ok(Json(tokens.login(&user.identity()).await?))
+    }
+
+    async fn refresh_token(tokens: Tokens, input: RefreshTokenRequest) -> Result<Json<TokenPair>> {
+        Ok(Json(tokens.refresh(&input.refresh_token, User::identity).await?))
+    }
+
+    async fn logout_token(tokens: Tokens, input: RefreshTokenRequest) -> Result<NoContent> {
+        tokens.logout(&input.refresh_token).await?;
+        Ok(NoContent)
+    }
+
+    async fn devices(_user: Auth, session: Session) -> Result<Json<JsonValue>> {
+        Ok(Json(json!({ "data": session.devices().await? })))
+    }
+
+    async fn logout_device(_user: Auth, session: Session, Path(id): Path<String>) -> Result<NoContent> {
+        session.logout_device(&id).await?;
+        Ok(NoContent)
     }
 
     async fn me(user: Auth<User>) -> Json<JsonValue> {
@@ -94,6 +112,17 @@ impl AuthController {
         }
         Ok(NoContent)
     }
+}
+
+async fn check_login(input: LoginRequest) -> Result<User> {
+    let user = User::query().where_("email", input.email.to_lowercase()).first().await?;
+    let hash = user.as_ref().map(|user| user.password_hash.clone());
+    let invalid = || Error::unauthorized("The email or the password is wrong");
+    if !password::check_async(input.password, hash).await {
+        return Err(invalid());
+    }
+    let user = user.ok_or_else(invalid)?;
+    Ok(user)
 }
 
 fn expired_link() -> Error {

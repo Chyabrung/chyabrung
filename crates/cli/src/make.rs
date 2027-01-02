@@ -240,11 +240,17 @@ impl {ty} {{
 }}
 "#
     );
+    let found = crate::resource::finds_controllers(&std::fs::read_to_string("src/routes/api.rs").unwrap_or_default());
+    let src = if found { crate::resource::with_address(&src, &table) } else { src };
     write_new(&PathBuf::from(format!("src/controllers/{file}.rs")), &src)?;
     add_mod(Path::new("src/controllers"), &file)?;
     add_line(Path::new("src/controllers"), &format!("pub use {file}::{ty};"))?;
     declare_mod("controllers")?;
-    println!("  next: add `route.resource(\"/{table}\", {ty});` to `routes` in src/routes/api.rs");
+    if found {
+        println!("  its routes: /api/{table} (`chy routes` lists them)");
+    } else {
+        println!("  next: add `route.resource(\"/{table}\", {ty});` to `routes` in src/routes/api.rs");
+    }
     Ok(())
 }
 

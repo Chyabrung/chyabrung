@@ -127,6 +127,16 @@ for `span.request_id`, look in `spans` instead.
 A worker keeps a job it does not know for a day before it counts as failed. See
 [Failed jobs](jobs.md#failed-jobs).
 
+Several `.middleware(...)` on one route now run in the order you wrote them, as in a group and as
+`chy routes` shows them. Before, the last one ran first. Look at routes with more than one:
+`.middleware(require_auth()).middleware(require_role("admin"))` is the right order.
+
+`RouteInfo` has a new field, `version_header`. This only matters if your code builds one.
+
+New in routes: [rules for parameters](routing.md#rules-for-parameters),
+[optional parameters](routing.md#optional-parameters), [API versions](routing.md#api-versions)
+and [controllers that are added automatically](routing.md#add-controllers-automatically).
+
 New in migrations: [rename or change a column](migrations.md#rename-or-change-a-column) and
 [choose the primary key](migrations.md#choose-the-primary-key). Give your many-to-many tables a
 [primary key over both columns](relationships.md), so that a link is never made twice.
@@ -136,7 +146,13 @@ database. Your existing app stays as it is.
 
 New: a login API with [`chy make:auth`](auth.md#a-login-api-in-one-command),
 [sessions in the database](auth.md#sessions-in-the-database),
-[remember me](auth.md#remember-me) and [log out other devices](auth.md#log-out-other-devices).
+[remember me](auth.md#remember-me), [log out other devices](auth.md#log-out-other-devices),
+[a list of devices](auth.md#a-list-of-devices) and
+[tokens for mobile apps](auth.md#login-for-mobile-apps).
+
+If you wrote a `SessionStore`, `load` now returns `Result<Option<(String, Data)>>`. Return an error
+when the store cannot be reached: before, such a moment logged the visitor out. `Identity` has a new
+field, `device`; this only matters if your code lists all of its fields.
 
 ### Migrations with `tables!()`
 

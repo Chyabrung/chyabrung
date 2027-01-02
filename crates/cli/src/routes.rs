@@ -105,7 +105,10 @@ fn table(routes: &[RouteInfo]) -> String {
             let own = &r.middleware[global.len()..];
             [
                 r.method.clone(),
-                r.path.clone(),
+                match &r.version_header {
+                    Some(header) => format!("{} ({header})", r.path),
+                    None => r.path.clone(),
+                },
                 r.name.clone().unwrap_or_else(|| "-".into()),
                 if own.is_empty() { "-".into() } else { own.join(", ") },
             ]
@@ -163,7 +166,7 @@ mod tests {
 
     #[test]
     fn renders_table() {
-        let t = table(&[RouteInfo { method: "POST".into(), path: "/posts".into(), name: None, middleware: vec![] }]);
+        let t = table(&[RouteInfo { method: "POST".into(), path: "/posts".into(), name: None, middleware: vec![], version_header: None }]);
         assert!(t.contains("/posts"));
         assert!(t.contains("1 route\n"));
     }
@@ -172,8 +175,8 @@ mod tests {
     fn factors_out_global_middleware() {
         let mw = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let rows = [
-            RouteInfo { method: "GET".into(), path: "/".into(), name: None, middleware: mw(&["logger", "cors"]) },
-            RouteInfo { method: "POST".into(), path: "/login".into(), name: None, middleware: mw(&["logger", "cors", "rate_limit"]) },
+            RouteInfo { method: "GET".into(), path: "/".into(), name: None, middleware: mw(&["logger", "cors"]), version_header: None },
+            RouteInfo { method: "POST".into(), path: "/login".into(), name: None, middleware: mw(&["logger", "cors", "rate_limit"]), version_header: None },
         ];
         assert_eq!(common_prefix(&rows), mw(&["logger", "cors"]).as_slice());
         let t = table(&rows);

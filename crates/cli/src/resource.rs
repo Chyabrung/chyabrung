@@ -544,6 +544,16 @@ pub fn add_route(routes: &str, n: &Names) -> Option<String> {
     Some(out)
 }
 
+/// Whether the routes come from `controllers!()`, so that a controller names its own address.
+pub fn finds_controllers(routes: &str) -> bool {
+    routes.lines().any(|l| !l.trim_start().starts_with("//") && l.contains("controllers!("))
+}
+
+/// Give a controller its address: `#[controller(resource = "/comments")]`.
+pub fn with_address(source: &str, table: &str) -> String {
+    source.replacen("#[controller]", &format!("#[controller(resource = \"/{table}\")]"), 1)
+}
+
 /// Add `line` to `pub fn routes`: after its last line that starts with
 /// `like`, or at the end of the function.
 pub fn add_to_routes(routes: &str, line: &str, like: &str) -> Option<String> {
@@ -598,14 +608,17 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     register_module(Path::new("src/requests"), &n.file, Some(&format!("{}Request", n.ty)))?;
     declare_mod("requests")?;
     write_response(&n, &fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>())?;
-    write_new(&controller_file, &controller_source(&n, &fields, page_query))?;
+    let routes_path = Path::new("src/routes/api.rs");
+    let routes = std::fs::read_to_string(routes_path).unwrap_or_default();
+    let found = finds_controllers(&routes);
+    let controller = controller_source(&n, &fields, page_query);
+    write_new(&controller_file, &if found { with_address(&controller, &n.table) } else { controller })?;
     register_module(Path::new("src/controllers"), &format!("{}_controller", n.file), Some(&format!("{}Controller", n.ty)))?;
     declare_mod("controllers")?;
 
     // route
-    let routes_path = Path::new("src/routes/api.rs");
-    let routes = std::fs::read_to_string(routes_path).unwrap_or_default();
     let mounted = match add_route(&routes, &n) {
+        _ if found => true,
         Some(updated) => {
             if updated != routes {
                 std::fs::write(routes_path, updated).map_err(|e| e.to_string())?;
@@ -634,6 +647,14 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controllers_name_their_address() {
+        assert!(finds_controllers("    route.controllers(controllers!());\n"));
+        assert!(!finds_controllers("    // route.controllers(controllers!());\n    route.resource(\"/a\", A);\n"));
+        let source = with_address(&controller_source(&Names::new("Comment"), &[], false), "comments");
+        assert!(source.contains("#[controller(resource = \"/comments\")]\nimpl CommentController"), "{source}");
+    }
 
     #[test]
     fn parses_fields() {

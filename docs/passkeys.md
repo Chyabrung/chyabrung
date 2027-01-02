@@ -69,7 +69,8 @@ async fn login(session: Session, input: LoginRequest) -> Result<Redirect> {
 ```
 
 `Passkey::user` checks the answer and loads the user. The login itself is up to
-you, so an API can make a token instead: `jwt.issue(&user.identity())?`.
+you, so an API can answer with [tokens](auth.md#login-for-mobile-apps) instead:
+`tokens.login(&user.identity()).await?`.
 
 You do not need a [two-factor](two-factor.md) code after a passkey. It already
 is two factors: the device, and the finger, face or PIN of its owner.

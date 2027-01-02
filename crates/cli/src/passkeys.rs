@@ -67,6 +67,9 @@ pub fn run() -> CliResult {
         if !edit("src/routes/api.rs", add_api_routes)? {
             todo.push(format!("add to `pub fn routes` in src/routes/api.rs:\n{API_ROUTES}"));
         }
+        if !edit("src/lib.rs", |src| crate::auth::use_tokens(src, "/api/passkey"))? {
+            todo.push(crate::auth::tokens_todo("/api/passkey"));
+        }
     }
     if !user {
         let file = files[0].0;

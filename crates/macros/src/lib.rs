@@ -11,6 +11,7 @@
 use proc_macro::TokenStream;
 
 mod controller;
+mod controllers;
 mod graphql;
 mod live;
 mod migrations;
@@ -51,9 +52,31 @@ mod validate;
 ///   Plain (non-`async`) `fn`s stay ordinary helpers.
 /// - `#[controller(tag = "Blog")]` sets the API docs group (default: the
 ///   type name without `Controller`).
+/// - `#[controller(resource = "/posts")]` lets [`controllers!`] add the routes.
 #[proc_macro_attribute]
 pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
     controller::expand(attr.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// The routes of every controller with an address:
+///
+/// ```ignore
+/// #[controller(resource = "/posts")]
+/// impl PostController { /* index, show, ... */ }
+///
+/// // in src/routes/api.rs
+/// route.controllers(controllers!());                            // all of src/controllers
+/// route.middleware(require_role("admin")).group(controllers!("src/controllers/admin"));
+/// ```
+///
+/// Reads the folder while compiling, with its subfolders. Each one is added
+/// like `route.resource("/posts", PostController)`. Controllers without
+/// `resource` are left out.
+#[proc_macro]
+pub fn controllers(input: TokenStream) -> TokenStream {
+    controllers::expand(input.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

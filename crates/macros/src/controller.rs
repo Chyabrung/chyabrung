@@ -33,25 +33,45 @@ use syn::{Ident, ImplItem, ItemImpl, LitStr, Token, Visibility};
 /// The methods [`Route::resource`] knows, in the order they are added.
 const ACTIONS: &[&str] = &["index", "create", "store", "show", "edit", "update", "destroy"];
 
-fn parse_args(input: ParseStream) -> syn::Result<Option<LitStr>> {
-    let mut tag = None;
+#[derive(Default)]
+struct Args {
+    tag: Option<LitStr>,
+    resource: Option<LitStr>,
+}
+
+fn parse_args(input: ParseStream) -> syn::Result<Args> {
+    let mut args = Args::default();
     while !input.is_empty() {
         let key: Ident = input.parse()?;
         input.parse::<Token![=]>()?;
         if key == "tag" {
-            tag = Some(input.parse::<LitStr>()?);
+            args.tag = Some(input.parse::<LitStr>()?);
+        } else if key == "resource" {
+            let path = input.parse::<LitStr>()?;
+            if !path.value().starts_with('/') {
+                return Err(syn::Error::new(path.span(), "the address starts with `/`, like `resource = \"/posts\"`"));
+            }
+            args.resource = Some(path);
         } else {
-            return Err(syn::Error::new(key.span(), "unknown controller option; expected `tag = \"...\"`"));
+            return Err(syn::Error::new(key.span(), "unknown controller option; expected `tag = \"...\"` or `resource = \"/...\"`"));
         }
         if input.peek(Token![,]) {
             input.parse::<Token![,]>()?;
         }
     }
-    Ok(tag)
+    Ok(args)
+}
+
+/// The address in `#[controller(resource = "/posts")]`.
+pub fn resource_path(attr: &syn::Attribute) -> Option<LitStr> {
+    match &attr.meta {
+        syn::Meta::List(list) => syn::parse::Parser::parse2(parse_args, list.tokens.clone()).ok()?.resource,
+        _ => None,
+    }
 }
 
 pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
-    let tag_arg = syn::parse::Parser::parse2(parse_args, attr)?;
+    let Args { tag: tag_arg, resource: resource_arg } = syn::parse::Parser::parse2(parse_args, attr)?;
     let mut imp: ItemImpl = syn::parse2(item)?;
     if let Some((_, path, _)) = &imp.trait_ {
         return Err(syn::Error::new_spanned(path, "`#[controller]` goes on an inherent `impl Type { ... }` block"));
@@ -133,6 +153,9 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         imp.items.push(syn::parse2(c)?);
     }
 
+    if let (Some(path), true) = (&resource_arg, actions.is_empty()) {
+        return Err(syn::Error::new(path.span(), format!("`resource` needs at least one of these methods: {}", ACTIONS.join(", "))));
+    }
     let resource = if actions.is_empty() {
         quote!()
     } else {

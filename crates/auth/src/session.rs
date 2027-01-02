@@ -24,6 +24,7 @@
 //! ```
 
 use crate::crypto::{random_token, Key};
+use crate::device::{self, Device, DEVICE_KEY};
 use crate::identity::{Identity, Roles};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -49,8 +50,11 @@ pub(crate) type Data = serde_json::Map<String, serde_json::Value>;
 /// A session storage backend.
 #[async_trait::async_trait]
 pub trait SessionStore: Send + Sync {
-    /// Load `(session_id, data)` from the cookie value.
-    async fn load(&self, cookie: &str) -> Option<(String, Data)>;
+    /// Load `(session_id, data)` from the cookie value. `None` when there is
+    /// no such session; an error when the store cannot tell, for example
+    /// because its database is away. The visitor then gets the error and
+    /// keeps the cookie, instead of being logged out.
+    async fn load(&self, cookie: &str) -> Result<Option<(String, Data)>>;
     /// Persist and return the new cookie value. A server-side store should
     /// refuse an id that was [destroyed](Self::destroy), so a slow request
     /// can't bring back a session the visitor logged out of.
@@ -65,10 +69,30 @@ pub trait SessionStore: Send + Sync {
     /// End every session of a user. Only stores that keep the sessions on
     /// the server can do it.
     async fn destroy_user(&self, _user_id: &str) -> Result<()> {
-        Err(Error::internal(
-            "Sessions in cookies cannot be ended from the server. Keep them in the database: `database_sessions(key)` instead of `sessions(key)`",
-        ))
+        Err(only_on_the_server())
     }
+    /// The sessions of a user that have not ended: see [`Device::of_session`].
+    /// Only stores that keep the sessions on the server can do it.
+    async fn devices(&self, _user_id: &str) -> Result<Vec<Device>> {
+        Err(only_on_the_server())
+    }
+    /// End the session of this user with this [`Device::id`]. `false` when the
+    /// user has no such session.
+    async fn destroy_device(&self, _user_id: &str, _device_id: &str) -> Result<bool> {
+        Err(only_on_the_server())
+    }
+    /// The store in the database, which also keeps refresh tokens.
+    #[cfg(feature = "db")]
+    #[doc(hidden)]
+    fn database(&self) -> Option<&crate::DatabaseStore> {
+        None
+    }
+}
+
+fn only_on_the_server() -> Error {
+    Error::internal(
+        "Sessions in cookies cannot be listed or ended from the server. Keep them in the database: `database_sessions(key)` instead of `sessions(key)`",
+    )
 }
 
 /// Stores session data in a signed cookie.
@@ -90,17 +114,8 @@ pub(crate) fn unix_now() -> u64 {
 
 #[async_trait::async_trait]
 impl SessionStore for CookieStore {
-    async fn load(&self, cookie: &str) -> Option<(String, Data)> {
-        let payload = self.key.unsign(cookie)?;
-        let bytes = URL_SAFE_NO_PAD.decode(payload).ok()?;
-        let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-        let exp = v.get("exp")?.as_u64()?;
-        if exp < unix_now() {
-            return None;
-        }
-        let id = v.get("id")?.as_str()?.to_string();
-        let data = v.get("data")?.as_object()?.clone();
-        Some((id, data))
+    async fn load(&self, cookie: &str) -> Result<Option<(String, Data)>> {
+        Ok(self.read(cookie))
     }
     async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String> {
         let v = serde_json::json!({ "id": id, "exp": unix_now() + ttl.as_secs(), "data": data });
@@ -116,6 +131,21 @@ impl SessionStore for CookieStore {
     }
     fn page_key(&self) -> Option<Key> {
         Some(self.key.derive("page"))
+    }
+}
+
+impl CookieStore {
+    fn read(&self, cookie: &str) -> Option<(String, Data)> {
+        let payload = self.key.unsign(cookie)?;
+        let bytes = URL_SAFE_NO_PAD.decode(payload).ok()?;
+        let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let exp = v.get("exp")?.as_u64()?;
+        if exp < unix_now() {
+            return None;
+        }
+        let id = v.get("id")?.as_str()?.to_string();
+        let data = v.get("data")?.as_object()?.clone();
+        Some((id, data))
     }
 }
 
@@ -148,6 +178,13 @@ pub(crate) fn ended() -> Error {
     Error::unauthorized("This session has ended").with_code(ENDED)
 }
 
+/// A session in a [`MemoryStore`].
+struct Kept {
+    data: Data,
+    expires: Instant,
+    active: u64,
+}
+
 /// Server-side in-memory session store. Logging out deletes the session, so
 /// copies of the cookie stop working immediately. Single process only.
 ///
@@ -158,7 +195,7 @@ pub(crate) fn ended() -> Error {
 #[derive(Clone)]
 pub struct MemoryStore {
     key: Key,
-    map: Arc<Mutex<HashMap<String, (Data, Instant)>>>,
+    map: Arc<Mutex<HashMap<String, Kept>>>,
     /// Sessions that were destroyed, and when.
     ended: Arc<Mutex<HashMap<String, Instant>>>,
     last_sweep: Arc<Mutex<Instant>>,
@@ -195,7 +232,7 @@ impl MemoryStore {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, (Data, Instant)>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Kept>> {
         match self.map.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
@@ -205,8 +242,8 @@ impl MemoryStore {
 
 /// Make room in a full store: drop expired sessions, then anonymous ones
 /// (oldest expiry first), and only then logged-in ones, down to 90% of `max`.
-fn make_room(m: &mut HashMap<String, (Data, Instant)>, max: usize, now: Instant) {
-    m.retain(|_, (_, exp)| *exp > now);
+fn make_room(m: &mut HashMap<String, Kept>, max: usize, now: Instant) {
+    m.retain(|_, s| s.expires > now);
     if m.len() < max {
         return;
     }
@@ -217,8 +254,8 @@ fn make_room(m: &mut HashMap<String, (Data, Instant)>, max: usize, now: Instant)
         }
         let mut victims: Vec<(Instant, String)> = m
             .iter()
-            .filter(|(_, (d, _))| !anonymous_only || !d.contains_key(AUTH_KEY))
-            .map(|(k, (_, exp))| (*exp, k.clone()))
+            .filter(|(_, s)| !anonymous_only || !s.data.contains_key(AUTH_KEY))
+            .map(|(k, s)| (s.expires, k.clone()))
             .collect();
         victims.sort_unstable();
         let excess = m.len() - target;
@@ -230,17 +267,21 @@ fn make_room(m: &mut HashMap<String, (Data, Instant)>, max: usize, now: Instant)
 
 #[async_trait::async_trait]
 impl SessionStore for MemoryStore {
-    async fn load(&self, cookie: &str) -> Option<(String, Data)> {
-        let id = self.key.unsign(cookie)?;
+    async fn load(&self, cookie: &str) -> Result<Option<(String, Data)>> {
+        let Some(id) = self.key.unsign(cookie) else { return Ok(None) };
         let mut m = self.lock();
-        match m.get(&id) {
-            Some((_, exp)) if *exp < clock::instant() => {
+        Ok(match m.get_mut(&id) {
+            Some(s) if s.expires < clock::instant() => {
                 m.remove(&id);
                 None
             }
-            Some((d, _)) => Some((id, d.clone())),
+            Some(s) => {
+                s.active = unix_now();
+                let data = s.data.clone();
+                Some((id, data))
+            }
             None => None,
-        }
+        })
     }
     async fn save(&self, id: &str, data: &Data, ttl: Duration) -> Result<String> {
         let now = clock::instant();
@@ -256,7 +297,7 @@ impl SessionStore for MemoryStore {
         let mut m = self.lock();
         let mut gone = self.ended.lock().unwrap_or_else(|p| p.into_inner());
         if sweep {
-            m.retain(|_, (_, exp)| *exp > now);
+            m.retain(|_, s| s.expires > now);
             gone.retain(|_, at| now.saturating_duration_since(*at) < REMEMBER_ENDED);
         }
         // A request that began before the logout must not bring it back.
@@ -267,7 +308,7 @@ impl SessionStore for MemoryStore {
         if m.len() >= self.max && !m.contains_key(id) {
             make_room(&mut m, self.max, now);
         }
-        m.insert(id.to_string(), (data.clone(), now + ttl));
+        m.insert(id.to_string(), Kept { data: data.clone(), expires: now + ttl, active: unix_now() });
         Ok(self.key.sign(id))
     }
     async fn destroy(&self, id: &str) -> Result<()> {
@@ -282,14 +323,26 @@ impl SessionStore for MemoryStore {
     async fn destroy_user(&self, user_id: &str) -> Result<()> {
         let mut m = self.lock();
         let mut ended = self.ended.lock().unwrap_or_else(|p| p.into_inner());
-        m.retain(|id, (data, _)| {
-            let other = user_of(data) != Some(user_id);
+        m.retain(|id, s| {
+            let other = user_of(&s.data) != Some(user_id);
             if !other {
                 ended.insert(id.clone(), clock::instant());
             }
             other
         });
         Ok(())
+    }
+    async fn devices(&self, user_id: &str) -> Result<Vec<Device>> {
+        let (m, now) = (self.lock(), clock::instant());
+        let theirs = m.iter().filter(|(_, s)| s.expires > now && user_of(&s.data) == Some(user_id));
+        Ok(theirs.map(|(id, s)| Device::of_session(id, &s.data, i64::try_from(s.active).unwrap_or(i64::MAX))).collect())
+    }
+    async fn destroy_device(&self, user_id: &str, device_id: &str) -> Result<bool> {
+        let found = self.lock().iter().find(|(id, s)| user_of(&s.data) == Some(user_id) && device::hash(id) == device_id).map(|(id, _)| id.clone());
+        match found {
+            Some(id) => self.destroy(&id).await.map(|()| true),
+            None => Ok(false),
+        }
     }
 }
 
@@ -302,6 +355,8 @@ struct Inner {
     modified: bool,
     destroyed: bool,
     is_new: bool,
+    /// The device of this request, kept when somebody logs in.
+    device: serde_json::Value,
 }
 
 /// The current session. Extract it in handlers; changes are saved automatically.
@@ -309,6 +364,16 @@ struct Inner {
 pub struct Session {
     inner: Arc<Mutex<Inner>>,
     store: Option<Arc<dyn SessionStore>>,
+    /// Who sent this request with a Bearer token instead of the cookie.
+    bearer: Option<Identity>,
+}
+
+/// What `account` found: who asks, and with what.
+struct Account {
+    user_id: String,
+    /// The [`Device::id`] of this request.
+    device: Option<String>,
+    by_cookie: bool,
 }
 
 impl std::fmt::Debug for Session {
@@ -327,7 +392,7 @@ impl Session {
 
     /// A standalone session (for tests).
     pub fn new() -> Self {
-        Self { inner: Arc::new(Mutex::new(Inner { id: random_token(24), is_new: true, ..Default::default() })), store: None }
+        Self { inner: Arc::new(Mutex::new(Inner { id: random_token(24), is_new: true, ..Default::default() })), store: None, bearer: None }
     }
 
     /// The session id.
@@ -431,13 +496,29 @@ impl Session {
         self.regenerate();
         self.lock().destroyed = false;
         self.remove::<serde_json::Value>(crate::csrf::SESSION_KEY);
+        let device = self.device();
+        self.insert(DEVICE_KEY, &device)?;
         self.insert(AUTH_KEY, identity)
+    }
+
+    /// What is kept about the device of this request.
+    pub(crate) fn device(&self) -> serde_json::Value {
+        match &self.lock().device {
+            serde_json::Value::Null => device::seen(None, None, unix_now()),
+            device => device.clone(),
+        }
+    }
+
+    #[cfg(feature = "db")]
+    pub(crate) fn database(&self) -> Option<&crate::DatabaseStore> {
+        self.store.as_deref()?.database()
     }
 
     /// Log out: forget the identity and regenerate the id.
     pub fn logout(&self) {
         self.remove::<serde_json::Value>(AUTH_KEY);
         self.remove::<serde_json::Value>(REMEMBER_KEY);
+        self.remove::<serde_json::Value>(DEVICE_KEY);
         self.regenerate();
     }
 
@@ -455,10 +536,65 @@ impl Session {
     /// Needs sessions on the server: `database_sessions(key)` or a
     /// [`MemoryStore`].
     pub async fn logout_others(&self) -> Result<()> {
-        let user = self.identity().ok_or_else(|| Error::unauthorized("Log in first"))?;
-        self.logout_user(&user.id).await?;
-        self.regenerate();
+        let account = self.account()?;
+        if account.by_cookie {
+            self.logout_user(&account.user_id).await?;
+            self.regenerate();
+            return Ok(());
+        }
+        // An app with an access token: its own login has to stay.
+        let Some(store) = &self.store else { return Ok(()) };
+        for device in store.devices(&account.user_id).await? {
+            if account.device.as_ref() != Some(&device.id) {
+                store.destroy_device(&account.user_id, &device.id).await?;
+            }
+        }
         Ok(())
+    }
+
+    /// Where the user is logged in, the last used first. Apps that logged in
+    /// with `Tokens` are in it too.
+    ///
+    /// Needs sessions on the server, like [`logout_others`](Self::logout_others).
+    pub async fn devices(&self) -> Result<Vec<Device>> {
+        let account = self.account()?;
+        let Some(store) = &self.store else { return Ok(Vec::new()) };
+        let mut devices = store.devices(&account.user_id).await?;
+        for device in &mut devices {
+            device.current = account.device.as_ref() == Some(&device.id);
+        }
+        devices.sort_by(|a, b| (b.current, b.last_active_at, &b.id).cmp(&(a.current, a.last_active_at, &a.id)));
+        Ok(devices)
+    }
+
+    /// Log the user out on one device, by its [`Device::id`]. A `404` when it
+    /// is not one of theirs, so nobody can log somebody else out.
+    pub async fn logout_device(&self, id: &str) -> Result<()> {
+        let account = self.account()?;
+        if account.by_cookie && account.device.as_deref() == Some(id) {
+            self.logout();
+            return Ok(());
+        }
+        let ended = match &self.store {
+            Some(store) => store.destroy_device(&account.user_id, id).await?,
+            None => false,
+        };
+        if ended { Ok(()) } else { Err(Error::not_found("This device is not logged in")) }
+    }
+
+    /// Who asks. The Bearer token counts when the request has one.
+    fn account(&self) -> Result<Account> {
+        let own = self.identity();
+        // Without a device, a token of the same user adds nothing to the cookie.
+        let bearer = self.bearer.as_ref().filter(|b| b.device.is_some() || own.as_ref().is_none_or(|own| own.id != b.id));
+        if bearer.is_some_and(|b| b.token.is_some()) {
+            return Err(Error::forbidden("Log in to do this; an API token is not enough"));
+        }
+        match (bearer, own) {
+            (Some(bearer), _) => Ok(Account { user_id: bearer.id.clone(), device: bearer.device.clone(), by_cookie: false }),
+            (None, Some(own)) => Ok(Account { user_id: own.id, device: Some(device::hash(&self.id())), by_cookie: true }),
+            (None, None) => Err(Error::unauthorized("Log in first")),
+        }
     }
 
     /// Log a user out on every device, for example after a password reset.
@@ -484,9 +620,13 @@ impl Default for Session {
 
 impl FromRequestParts for Session {
     async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
-        parts.extensions.get::<Session>().cloned().ok_or_else(|| {
+        let mut session = parts.extensions.get::<Session>().cloned().ok_or_else(|| {
             Error::internal("No session: add `.middleware(sessions(key))` to your app")
-        })
+        })?;
+        if parts.extensions.get::<FromSession>().is_none() {
+            session.bearer = parts.extensions.get::<Identity>().cloned();
+        }
+        Ok(session)
     }
 }
 
@@ -611,13 +751,18 @@ impl Middleware for SessionMiddleware {
         Box::pin(async move {
             let cookie = Cookies::from_headers(req.headers()).get(&cfg.cookie_name).map(str::to_owned);
             let loaded = match &cookie {
-                Some(c) => cfg.store.load(c).await,
+                Some(c) => match cfg.store.load(c).await {
+                    Ok(found) => found,
+                    // Going on without the session would replace its cookie.
+                    Err(e) => return e.into_response(),
+                },
                 None => None,
             };
             let mut inner = match loaded {
                 Some((id, data)) => Inner { id, data, ..Default::default() },
                 None => Inner { id: random_token(24), is_new: true, ..Default::default() },
             };
+            inner.device = device::seen(req.header("user-agent"), chyabrung_core::visitor_ip(&req).map(|ip| ip.to_string()), unix_now());
             if let Some(serde_json::Value::Object(f)) = inner.data.remove("_flash") {
                 inner.flashed = f;
                 inner.modified = true;
@@ -626,7 +771,7 @@ impl Middleware for SessionMiddleware {
                 chyabrung_core::view::share_form(form.clone());
                 req.extensions_mut().insert(form);
             }
-            let session = Session { inner: Arc::new(Mutex::new(inner)), store: Some(cfg.store.clone()) };
+            let session = Session { inner: Arc::new(Mutex::new(inner)), store: Some(cfg.store.clone()), bearer: None };
             req.extensions_mut().insert(session.clone());
             if let Some(key) = cfg.store.page_key() {
                 req.extensions_mut()
@@ -719,10 +864,10 @@ mod tests {
         let store = MemoryStore::new(Key::generate());
         let ttl = Duration::from_secs(3600);
         let cookie = store.save("a", &data(true), ttl).await.unwrap();
-        let (id, slow) = store.load(&cookie).await.unwrap();
+        let (id, slow) = store.load(&cookie).await.unwrap().unwrap();
         store.destroy("a").await.unwrap();
         assert_eq!(store.save(&id, &slow, ttl).await.unwrap_err().code(), ENDED);
-        assert!(store.load(&cookie).await.is_none());
+        assert!(store.load(&cookie).await.unwrap().is_none());
     }
 
     #[tokio::test]
@@ -754,10 +899,10 @@ mod tests {
                 .body(chyabrung_core::Body::empty())
                 .unwrap();
             let res = app.call(req).await;
-            assert!(store.load(&old).await.is_none(), "{path}: the old cookie still works");
+            assert!(store.load(&old).await.unwrap().is_none(), "{path}: the old cookie still works");
             let set = res.headers()[http::header::SET_COOKIE].to_str().unwrap();
             let new = set.split(';').next().unwrap().trim_start_matches("chy_session=");
-            let (_, now) = store.load(new).await.expect("the new session was not kept");
+            let (_, now) = store.load(new).await.unwrap().expect("the new session was not kept");
             assert_eq!(now[AUTH_KEY]["id"], user);
         }
     }
@@ -772,6 +917,6 @@ mod tests {
         }
         assert!(store.len() <= 100);
         let cookie = store.key.sign("user");
-        assert!(store.load(&cookie).await.is_some(), "the logged-in session was evicted");
+        assert!(store.load(&cookie).await.unwrap().is_some(), "the logged-in session was evicted");
     }
 }

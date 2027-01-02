@@ -12,7 +12,9 @@ use std::fmt;
 ///
 /// - a single value: `Path(id): Path<i64>` for `/users/{id}`
 /// - a tuple: `Path((user, post)): Path<(i64, String)>`
-/// - a struct with fields named after the params.
+/// - a struct with fields named after the params
+/// - an `Option` for an optional parameter: `Path(page): Path<Option<u32>>`
+///   for `/posts/{page?}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Path<T>(pub T);
 
@@ -93,9 +95,17 @@ impl<'de, 'a> de::Deserializer<'de> for ParamsDeserializer<'a> {
     single_value!(
         deserialize_bool, deserialize_i8, deserialize_i16, deserialize_i32, deserialize_i64,
         deserialize_u8, deserialize_u16, deserialize_u32, deserialize_u64, deserialize_f32,
-        deserialize_f64, deserialize_char, deserialize_str, deserialize_string, deserialize_option,
+        deserialize_f64, deserialize_char, deserialize_str, deserialize_string,
         deserialize_bytes, deserialize_byte_buf, deserialize_identifier
     );
+
+    /// An optional parameter that was left out is `None`.
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        if self.params.is_empty() {
+            return visitor.visit_none();
+        }
+        self.single()?.deserialize_option(visitor)
+    }
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(
         self,
@@ -129,16 +139,16 @@ impl<'de, 'a> de::Deserializer<'de> for ParamsDeserializer<'a> {
     }
 
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
-        visitor.visit_seq(ParamSeq { iter: self.params.iter() })
+        visitor.visit_seq(ParamSeq { iter: self.params.iter(), missing: 0, len: self.params.len() })
     }
     fn deserialize_tuple<V: Visitor<'de>>(self, len: usize, visitor: V) -> Result<V::Value, Self::Error> {
-        if len != self.params.len() {
+        if len < self.params.len() {
             return Err(PathDeError(format!(
                 "expected a tuple of {len} path parameters but the route has {}",
                 self.params.len()
             )));
         }
-        self.deserialize_seq(visitor)
+        visitor.visit_seq(ParamSeq { iter: self.params.iter(), missing: len - self.params.len(), len })
     }
     fn deserialize_tuple_struct<V: Visitor<'de>>(
         self,
@@ -164,6 +174,31 @@ impl<'de, 'a> de::Deserializer<'de> for ParamsDeserializer<'a> {
 
 struct ParamSeq<'a> {
     iter: std::slice::Iter<'a, (String, String)>,
+    /// How many values of a tuple the address does not have.
+    missing: usize,
+    len: usize,
+}
+
+/// A value the address does not have: `None` for an `Option`, else an error.
+struct MissingValue {
+    wanted: usize,
+    given: usize,
+}
+
+impl<'de> de::Deserializer<'de> for MissingValue {
+    type Error = PathDeError;
+
+    fn deserialize_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
+        Err(PathDeError(format!("expected a tuple of {} path parameters but the route has {}", self.wanted, self.given)))
+    }
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_none()
+    }
+
+    forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit
+        unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier ignored_any
+    }
 }
 
 impl<'de, 'a> SeqAccess<'de> for ParamSeq<'a> {
@@ -171,6 +206,11 @@ impl<'de, 'a> SeqAccess<'de> for ParamSeq<'a> {
     fn next_element_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, Self::Error> {
         match self.iter.next() {
             Some((_, v)) => seed.deserialize(ValueDeserializer(v)).map(Some),
+            None if self.missing > 0 => {
+                let value = MissingValue { wanted: self.len, given: self.len - self.missing };
+                self.missing -= 1;
+                seed.deserialize(value).map(Some)
+            }
             None => Ok(None),
         }
     }
@@ -284,6 +324,18 @@ mod tests {
     fn tuple() {
         let v: Option<(i64, String)> = deserialize_params(&p(&[("a", "1"), ("b", "x")])).ok();
         assert_eq!(v, Some((1, "x".to_string())));
+    }
+
+    #[test]
+    fn optional_values() {
+        assert_eq!(deserialize_params::<Option<u32>>(&[]).ok(), Some(None));
+        assert_eq!(deserialize_params::<Option<u32>>(&p(&[("page", "2")])).ok(), Some(Some(2)));
+        assert!(deserialize_params::<Option<u32>>(&p(&[("page", "x")])).is_err());
+        assert!(deserialize_params::<u32>(&[]).is_err());
+        type Date = (i32, Option<u32>, Option<u32>);
+        assert_eq!(deserialize_params::<Date>(&p(&[("y", "2027"), ("m", "1")])).ok(), Some((2027, Some(1), None)));
+        let e = deserialize_params::<(i32, u32)>(&p(&[("y", "2027")])).unwrap_err();
+        assert!(e.message().contains("tuple of 2 path parameters but the route has 1"), "{}", e.message());
     }
 
     #[test]

@@ -19,6 +19,11 @@ looks is up to you, in [views](views.md), [React](react.md) or an app of its own
 | `POST /api/auth/login` | `email`, `password`, `remember` | logs in |
 | `GET /api/auth/me` | | the logged-in user |
 | `POST /api/auth/logout` | | logs out |
+| `GET /api/auth/devices` | | [where the user is logged in](#a-list-of-devices) |
+| `DELETE /api/auth/devices/{id}` | | logs out one of them |
+| `POST /api/auth/token` | `email`, `password` | logs in an app: answers with [tokens](#login-for-mobile-apps) instead of a cookie |
+| `POST /api/auth/token/refresh` | `refresh_token` | the next tokens |
+| `POST /api/auth/token/logout` | `refresh_token` | logs out that app |
 | `POST /api/auth/logout-others` | `password` | logs out every other device |
 | `POST /api/auth/change-password` | `current_password`, `password`, `password_confirmation` | changes the password, and logs out every other device |
 | `POST /api/auth/forgot-password` | `email` | sends a link to choose a new password |
@@ -26,7 +31,8 @@ looks is up to you, in [views](views.md), [React](react.md) or an app of its own
 | `GET /api/auth/verify-email/{id}/{token}` | | the link in the email: confirms the address |
 | `POST /api/auth/resend-verification` | | sends that email again |
 
-A `POST` from a browser also needs the [CSRF token](#in-javascript).
+A `POST` from a browser also needs the [CSRF token](#in-javascript). The three `token` routes do not:
+they use no cookies.
 
 ### The page for a new password
 
@@ -164,7 +170,32 @@ session.logout_user(user.id).await?;     // everywhere, for example after a pass
 ```
 
 Ask for the password first, with the rule [`current_password`](validation.md#passwords).
-[API tokens](api-tokens.md) and JWTs are not sessions, and stay valid.
+Apps that logged in with [`Tokens`](#login-for-mobile-apps) are logged out too, when their access
+token expires. [API tokens](api-tokens.md) and a JWT you made with `jwt.issue` stay valid.
+
+### A list of devices
+
+Show users where they are logged in, and let them end a login they don't know. This needs
+[sessions in the database](#sessions-in-the-database) too:
+
+```rust
+async fn devices(session: Session) -> Result<Json<Vec<Device>>> {       // chyabrung::auth::Device
+    Ok(Json(session.devices().await?))
+}
+
+async fn logout_device(session: Session, Path(id): Path<String>) -> Result<NoContent> {
+    session.logout_device(&id).await?;       // 404 when it is not one of theirs
+    Ok(NoContent)
+}
+```
+
+| A `Device` has | |
+|---|---|
+| `id` | for `logout_device`; nobody can log in with it |
+| `name` | like `Chrome on Windows`, from the `User-Agent` header. A client can send any name, so don't decide anything by it |
+| `ip` | the address it logged in from. Behind a proxy, set `TRUST_PROXY` |
+| `logged_in_at`, `last_active_at` | the second one to the minute; for an app with tokens, its last refresh |
+| `current` | `true` for the device that asks, which is first in the list |
 
 ### Links in emails
 
@@ -215,6 +246,59 @@ have an `exp` claim (`issue` always adds one). Expired tokens return `401`
 with code `token_expired`. Without `JWT_SECRET`, a key derived from
 `APP_KEY` is used, so tokens and session cookies never share a key. Leave
 `JWT_SECRET` unset unless you need a separate secret.
+
+A JWT cannot be ended before it expires. For a login, use the `Tokens` below.
+
+### Login for mobile apps
+
+An app without cookies logs in with two tokens: an *access token* that works for some minutes,
+and a *refresh token* that gets the next pair. `chy make:auth` sets this up. By hand:
+
+```rust
+let jwt = Jwt::with_key(key.derive("jwt")).ttl(15.minutes());
+
+App::new()
+    .state(jwt.clone())
+    .middleware(database_sessions(key))                // the logins are kept there
+    .middleware(authenticate().jwt(jwt))
+    .middleware(csrf().exempt("/api/auth/token"))      // these routes use no cookies
+```
+
+```rust
+async fn token(tokens: Tokens, input: LoginRequest) -> Result<Json<TokenPair>> {
+    let user = check_login(input).await?;              // your password check
+    Ok(Json(tokens.login(&user.identity()).await?))
+}
+
+async fn refresh_token(tokens: Tokens, input: RefreshTokenRequest) -> Result<Json<TokenPair>> {
+    Ok(Json(tokens.refresh(&input.refresh_token, User::identity).await?))
+}
+
+async fn logout_token(tokens: Tokens, input: RefreshTokenRequest) -> Result<NoContent> {
+    tokens.logout(&input.refresh_token).await?;
+    Ok(NoContent)
+}
+```
+
+The answer is `{"access_token": "...", "refresh_token": "chyr_...", "token_type": "Bearer", "expires_in": 900}`.
+In the app:
+
+1. Keep both tokens in the safe storage of the phone.
+2. Send `Authorization: Bearer <access_token>` with each request.
+3. On a `401` with the code `token_expired`, refresh, **save both new tokens**, and send the
+   request again.
+4. On a `401` with the code `login_ended`, show the login.
+
+Each refresh token works once. When an old one comes back, somebody has a copy of it, and the
+login ends for both. Only for 30 seconds may the app send the last one again, in case the answer
+was lost; it gets the same new token.
+
+A refresh loads the user again, so a changed role counts from then on, and a deleted account is
+logged out. An app that does not refresh for 30 days is logged out (`jwt.refresh_ttl(...)`).
+
+These logins are in the [list of devices](#a-list-of-devices), and `logout_others` and
+`logout_user` end them. An access token that is already out works until it expires, so keep its
+time short.
 
 For tokens that users make, name and revoke themselves, see [API tokens](api-tokens.md).
 

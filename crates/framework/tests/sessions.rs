@@ -186,3 +186,17 @@ async fn a_login_of_the_cookie_store_is_not_taken_over() {
     let res = old.get("/others").header("cookie", &cookie(&me)).send().await;
     assert_eq!(res.status.as_u16(), 500, "cookies cannot be ended from the server");
 }
+
+#[chyabrung::test]
+async fn a_database_that_is_away_logs_nobody_out() {
+    let db = Db::memory().await.unwrap();
+    table(&db).await;
+    let c = TestClient::new(App::bare().state(db.clone()).middleware(database_sessions(key())).middleware(csrf()).routes(routes));
+    let (_, _, me) = body(&c, "/login/7", "").await;
+    db.execute_script("ALTER TABLE sessions RENAME TO away").await.unwrap();
+    let (status, _, set) = body(&c, "/size", &cookie(&me)).await;
+    assert!(set.is_none(), "the cookie of the login was replaced: {set:?}");
+    assert_eq!(status, 500);
+    db.execute_script("ALTER TABLE away RENAME TO sessions").await.unwrap();
+    assert_eq!(body(&c, "/me", &cookie(&me)).await.1, "7");
+}

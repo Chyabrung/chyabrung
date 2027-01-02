@@ -36,6 +36,9 @@ Every route appears with its method, path and path parameters. Methods of a
 | `-> NoContent` | a `204` response |
 | `-> StatusCode` on a `DELETE` | a `204` response |
 | `{id}` in the path | a `404` response |
+| `{page?}` in the path | both addresses, with and without it |
+| `.where_number("id")`, `.where_in(...)` | what the parameter allows |
+| `.deprecated("2027-01-01")` | marked as deprecated |
 | controller name | the tag (section): `PostController` → `Post` |
 
 ```rust

@@ -119,3 +119,42 @@ async fn log_out_other_devices() {
     me(&phone).await.assert_unauthorized();
     me(&laptop).await.assert_ok();
 }
+
+#[chyabrung::test]
+async fn see_and_end_devices() {
+    let app = app().await;
+    let (laptop, phone) = (device(&app).await, device(&app).await);
+    register(&laptop).await;
+    login(&phone, PASSWORD).await.assert_ok();
+    let list: JsonValue = laptop.get("/api/auth/devices").send().await.assert_ok().json();
+    let list = list["data"].as_array().unwrap();
+    assert!(list.len() == 2 && list[0]["current"] == true && list[1]["current"] == false);
+    let other = format!("/api/auth/devices/{}", list[1]["id"].as_str().unwrap());
+    laptop.delete(&other).csrf().send().await.assert_status(204);
+    laptop.delete(&other).csrf().send().await.assert_status(404);
+    me(&phone).await.assert_unauthorized();
+    me(&laptop).await.assert_ok();
+}
+
+#[chyabrung::test]
+async fn log_in_with_tokens() {
+    let app = app().await;
+    let (laptop, phone) = (device(&app).await, device(&app).await);
+    register(&laptop).await;
+    let wrong = json!({ "email": EMAIL, "password": "wrong password" });
+    phone.post("/api/auth/token").json(&wrong).send().await.assert_unauthorized();
+    let right = json!({ "email": EMAIL, "password": PASSWORD });
+    let first: JsonValue = phone.post("/api/auth/token").json(&right).send().await.assert_ok().json();
+    let refresh = |old: &JsonValue| phone.post("/api/auth/token/refresh").json(&json!({ "refresh_token": old["refresh_token"] })).send();
+    let second: JsonValue = refresh(&first).await.assert_ok().json();
+    let access = second["access_token"].as_str().unwrap();
+    phone.get("/api/auth/me").bearer(access).send().await.assert_ok().assert_json_path("data.name", "Ann");
+
+    let body = json!({ "current_password": PASSWORD, "password": NEW_PASSWORD, "password_confirmation": NEW_PASSWORD });
+    phone.post("/api/auth/change-password").bearer(access).json(&body).send().await.assert_status(204);
+    me(&laptop).await.assert_unauthorized();
+    let third: JsonValue = refresh(&second).await.assert_ok().json();
+    let end = json!({ "refresh_token": third["refresh_token"] });
+    phone.post("/api/auth/token/logout").json(&end).send().await.assert_status(204);
+    refresh(&third).await.assert_unauthorized().assert_json_path("error.code", "login_ended");
+}

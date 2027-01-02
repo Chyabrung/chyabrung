@@ -44,6 +44,7 @@ pub mod rate_limit;
 pub mod request;
 pub mod response;
 pub mod route;
+mod route_rules;
 pub mod router;
 #[doc(hidden)]
 pub mod react;
@@ -77,10 +78,13 @@ pub use extract::{
 pub use form::{CsrfToken, FormState};
 pub use handler::{Documented, Endpoint, Handler};
 pub use middleware::{Middleware, Next};
+#[doc(hidden)]
+pub use proxy::visitor_ip;
 pub use openapi::{OpenApi, RouteDoc, ToSchema};
 pub use request::{ConnectInfo, MatchedPath, PathParams, Request, RequestExt};
 pub use response::{Created, Html, IntoResponse, IntoResponseParts, Json, JsonResponse, NoContent, Redirect, Response, ResponseExt};
 pub use route::{Group, ResourceOptions, ResourceRoutes, Route, RouteOptions};
+pub use route_rules::ApiVersion;
 pub use router::{RouteInfo, Router, UrlFor};
 pub use time::{now, today};
 pub use validation::{Validate, ValidationErrors};
@@ -124,6 +128,7 @@ pub mod prelude {
     pub use crate::request::{Request, RequestExt};
     pub use crate::response::{Created, Html, IntoResponse, Json, NoContent, Redirect, Response, ResponseExt};
     pub use crate::route::Route;
+    pub use crate::route_rules::ApiVersion;
     pub use crate::router::UrlFor;
     pub use crate::sse::{Event, Sse};
     pub use crate::str::Str;

@@ -6,7 +6,7 @@ What Chyabrung gives you, and where to read more about each part.
 
 | | |
 |---|---|
-| [Routing](routing.md) | One line per route, with groups, names, controllers and full resources. |
+| [Routing](routing.md) | One line per route, with groups, names, rules for parameters, API versions and controllers that add themselves. |
 | [Reading requests](extractors.md) | Ask for what you need as a function argument: JSON, forms, uploads, or a model from the URL. |
 | [Validation](validation.md) | Over 70 rules for forms and JSON, with a clear message for each field. |
 | [Error handling](error-handling.md) | Return an error, and browsers get a page and API clients get JSON. |
@@ -49,7 +49,7 @@ What Chyabrung gives you, and where to read more about each part.
 
 | | |
 |---|---|
-| [Login](auth.md) | `chy make:auth`: register, login, password reset and email verification. Also JWT, roles, and sign-in with Google or GitHub. |
+| [Login](auth.md) | `chy make:auth`: register, login, password reset and email verification, with a list of devices and tokens for mobile apps. Also JWT, roles, and sign-in with Google or GitHub. |
 | [Two-factor login](two-factor.md) | Codes from an app, and recovery codes. |
 | [Passkeys](passkeys.md) | Log in with a fingerprint or face. |
 | [API tokens](api-tokens.md) | Tokens your users can create and revoke. |

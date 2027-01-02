@@ -418,6 +418,8 @@ struct Handler {
     owner: String,
     name: String,
     method: bool,
+    /// Added by `controllers!()`: `#[controller(resource = "/posts")]`.
+    listed: bool,
 }
 
 /// What `route.resource("/posts", PostController)` connects.
@@ -425,20 +427,21 @@ const ACTIONS: &[&str] = &["index", "create", "store", "show", "edit", "update",
 
 fn handlers(source: &Source) -> Vec<Handler> {
     let mut out = Vec::new();
-    let mut add = |owner: String, sig: &syn::Signature, method: bool| {
-        out.push(Handler { path: source.path.clone(), line: sig.ident.span().start().line, owner, name: sig.ident.to_string(), method });
+    let mut add = |owner: String, sig: &syn::Signature, method: bool, listed: bool| {
+        out.push(Handler { path: source.path.clone(), line: sig.ident.span().start().line, owner, name: sig.ident.to_string(), method, listed });
     };
     for item in &source.file.items {
         match item {
             syn::Item::Fn(f) if f.sig.asyncness.is_some() && matches!(f.vis, syn::Visibility::Public(_)) => {
-                add(source.module().to_string(), &f.sig, false);
+                add(source.module().to_string(), &f.sig, false, false);
             }
             syn::Item::Impl(i) if i.trait_.is_none() && has_attr(&i.attrs, "controller").is_some() => {
+                let listed = has_attr(&i.attrs, "controller").and_then(|a| option(a, "resource")).is_some();
                 let Some(owner) = inner_type(&i.self_ty) else { continue };
                 for item in &i.items {
                     if let syn::ImplItem::Fn(f) = item {
                         if f.sig.asyncness.is_some() {
-                            add(owner.clone(), &f.sig, true);
+                            add(owner.clone(), &f.sig, true, listed);
                         }
                     }
                 }
@@ -452,6 +455,9 @@ fn handlers(source: &Source) -> Vec<Handler> {
 /// Whether anything refers to this handler.
 fn is_used(h: &Handler, all: &[Handler], sources: &[Source]) -> bool {
     let action = h.method && ACTIONS.contains(&h.name.as_str());
+    if action && h.listed && sources.iter().any(|s| s.tokens.windows(2).any(|w| w[0] == "controllers" && w[1] == "!")) {
+        return true;
+    }
     sources.iter().any(|s| {
         let t = &s.tokens;
         (0..t.len()).any(|i| {
@@ -635,6 +641,8 @@ mod tests {
             }
             #[controller]
             impl TagController { async fn index() {} }
+            #[controller(resource = "/likes")]
+            impl LikeController { async fn index() {} async fn count() {} }
         "#;
         let sources = [
             src("src/controllers/post_controller.rs", controllers),
@@ -646,11 +654,12 @@ mod tests {
                     route.resource("/posts", PostController);
                     route.post("/p", PostController::publish);
                     route.get("/", home::page);
+                    route.controllers(controllers!());
                 }"#,
             ),
         ];
         let names: Vec<String> = unused_handlers(&sources).into_iter().map(|u| u.name).collect();
-        assert_eq!(names, ["PostController::archive", "TagController::index", "home::old", "about::page"]);
+        assert_eq!(names, ["PostController::archive", "TagController::index", "LikeController::count", "home::old", "about::page"]);
     }
 
     #[test]

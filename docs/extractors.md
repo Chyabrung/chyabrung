@@ -16,6 +16,7 @@ Handler arguments are extractors. All but the last implement
 | `Cookies` | request cookies | — |
 | `Method`, `Uri`, `MatchedPath`, `ConnectInfo` | request metadata | — |
 | `UrlFor` | URL generation for named routes | — |
+| `ApiVersion` | the [version of the API](routing.md#api-versions) | 500 (not in a version) |
 | `String`, `Bytes`, `Body`, `Request` | raw body / request | 413 |
 | a `#[derive(Validate)]` type, e.g. `input: PostRequest` | the request input (query for `GET`, JSON or form body otherwise), validated; may hold an `UploadedFile` | 422 |
 | a `#[model]` type, e.g. `post: Post` | the row named by `{post}` or `{id}` in the URL | 404 |
@@ -105,12 +106,12 @@ belongs in the [session](auth.md).
 ## Writing your own extractor
 
 ```rust
-struct ApiVersion(u8);
+struct Device(String);
 
-impl FromRequestParts for ApiVersion {
+impl FromRequestParts for Device {
     async fn from_request_parts(parts: &mut http::request::Parts) -> Result<Self> {
-        let v = parts.headers.get("x-api-version").and_then(|v| v.to_str().ok()).unwrap_or("1");
-        v.parse().map(ApiVersion).map_err(|_| Error::bad_request("bad X-Api-Version"))
+        let id = parts.headers.get("x-device-id").and_then(|v| v.to_str().ok());
+        id.map(|id| Device(id.to_string())).ok_or_else(|| Error::bad_request("send X-Device-Id"))
     }
 }
 ```

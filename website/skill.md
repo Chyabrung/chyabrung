@@ -52,7 +52,7 @@ chy make:model Tag --fields "name" -m               # model and migration
 chy make:view posts.index                           # views/posts/index.chy.rs
 chy make:live TodoList                              # a page whose buttons call Rust
 chy make:react Chart                                # a React component, after `chy add react`
-chy make:auth                                       # login API: register, login, password reset, email verification
+chy make:auth                                       # login API: register, login, password reset, email verification, devices, tokens for mobile apps
 chy make:service Payment                            # rules that several handlers share
 chy make:repository Post                            # the queries of a model in one place
 chy make:module Orders --fields "title,total:int"   # a whole subject in src/modules/orders/
@@ -84,6 +84,19 @@ async fn show(post: Post) -> View {
     view("posts.show", data! { post })
 }
 ```
+
+```rust
+route.get("/users/{id}", show).where_number("id");   // other values: the next route that fits, or 404
+route.get("/posts/{page?}", index);                  // Path(page): Path<Option<u64>>
+route.version("1").deprecated("2027-01-01").sunset("2027-12-31").group(v1::routes);   // /v1/...
+route.version("2").group(v2::routes);                // handlers can take `version: ApiVersion`
+route.controllers(controllers!());                   // every #[controller(resource = "/posts")] in src/controllers
+```
+
+More rules: `where_alpha`, `where_alpha_numeric`, `where_uuid`, `where_ulid`, `where_in("status", ["open"])`
+and `where_("slug", "[a-z-]+")`. If `src/routes/api.rs` uses `controllers!()`, do not add
+`route.resource(...)` for a controller that has `resource`. It includes subfolders: when one of them
+needs a login, name every folder, such as `controllers!("src/controllers/members")`.
 
 A model as an argument is loaded from the URL, or the visitor gets a 404. A type
 with `#[derive(Deserialize, Validate)]` as an argument is validated first. Return
@@ -129,7 +142,7 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 
 | Need | Read |
 |---|---|
-| Routes, parameters, controllers | https://chyabrung.com/docs/routing.md |
+| Routes, rules and optional parameters, API versions, controllers | https://chyabrung.com/docs/routing.md |
 | Forms and rules | https://chyabrung.com/docs/validation.md |
 | Returning errors, error pages | https://chyabrung.com/docs/error-handling.md |
 | Layouts, components, forms in HTML | https://chyabrung.com/docs/views.md |
@@ -188,6 +201,8 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 - A new app has a `User` model and the tables `users` and `sessions`. Do not make them again.
 - For a login, run `chy make:auth` first. It has no pages; build those if the user wants them.
 - Keep logins in the database with `database_sessions(key)`; `sessions(key)` cannot end a stolen one.
+- Mobile apps log in with `tokens: Tokens` (`tokens.login`, `tokens.refresh`), not with a long-lived `jwt.issue`.
+  `session.devices()` and `session.logout_device(&id)` list and end logins.
 - Keep passwords and keys in `.env`. Never print them or commit them.
 - Change tables with a new migration, never by editing one that has run. In `schema.alter`,
   `table.rename_column("old", "new")` renames and `.change()` at the end of a column changes it.

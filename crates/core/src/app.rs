@@ -329,6 +329,7 @@ impl App {
                     path: path.to_string(),
                     name: Some(name.into()),
                     middleware: global.clone(),
+                    version_header: None,
                 });
             }
         }

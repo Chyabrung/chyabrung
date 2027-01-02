@@ -28,6 +28,10 @@ pub struct Identity {
     /// The API token of this request, or `None` when the user logged in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<TokenGrant>,
+    /// The login an access token belongs to (the id of a [`Device`](crate::Device)),
+    /// or `None` for a session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
 }
 
 /// What the API token of a request allows. See `ApiToken`.

@@ -404,7 +404,7 @@ impl Check<'_> {
                 given.push(t[i - 1].text.as_str());
             }
         }
-        let wanted = path.split('/').filter_map(|s| s.strip_prefix('{')?.strip_suffix('}')).map(|s| s.trim_start_matches('*'));
+        let wanted = crate::route_rules::params(path).filter(|p| !p.optional).map(|p| p.name);
         let missing: Vec<String> = wanted.filter(|w| !given.contains(w)).map(|w| format!("{w}=...")).collect();
         if !missing.is_empty() {
             let message = format!("the route `{}` is `{path}`: write `route(\"{0}\", {})`", name.text, missing.join(", "));

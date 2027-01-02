@@ -22,6 +22,12 @@ pub struct LoginRequest {
 }
 
 #[derive(Debug, Deserialize, Validate)]
+pub struct RefreshTokenRequest {
+    #[validate(required)]
+    pub refresh_token: String,
+}
+
+#[derive(Debug, Deserialize, Validate)]
 pub struct ForgotPasswordRequest {
     #[validate(required, email)]
     pub email: String,

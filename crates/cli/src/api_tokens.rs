@@ -89,12 +89,28 @@ fn add_api_routes(src: &str) -> Option<String> {
 /// Next to JWTs, when the `User` model has the `identity` they are made of.
 fn accept_tokens(src: &str) -> Option<String> {
     let user = std::fs::read_to_string("src/models/user.rs").ok()?;
-    user.contains("fn identity(&self) -> Identity").then(|| insert_after(src, "authenticate().jwt(jwt)", ".api_tokens(models::User::identity)"))?
+    user.contains("fn identity(&self) -> Identity").then(|| connect_tokens(src))?
+}
+
+fn connect_tokens(src: &str) -> Option<String> {
+    if src.contains("authenticate()") {
+        return insert_after(src, "authenticate().jwt(jwt)", ".api_tokens(models::User::identity)");
+    }
+    insert_after(src, "\n        .middleware(database_sessions(key))", "\n        .middleware(authenticate().api_tokens(models::User::identity))")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_app_accepts_the_tokens() {
+        let app = include_str!("../starter/src/lib.rs").replace("\r\n", "\n");
+        let ready = connect_tokens(&app).unwrap();
+        assert!(ready.contains(".middleware(authenticate().api_tokens(models::User::identity))\n        .middleware(csrf())"), "{ready}");
+        let login = crate::auth::use_tokens(&app, "/api/auth/token").unwrap();
+        assert!(connect_tokens(&login).unwrap().contains("authenticate().jwt(jwt).api_tokens(models::User::identity)"));
+    }
 
     #[test]
     fn connects_routes() {

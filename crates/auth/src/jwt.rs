@@ -22,6 +22,7 @@ use std::time::Duration;
 pub struct Jwt {
     key: Key,
     ttl: Duration,
+    refresh_ttl: Duration,
     issuer: Option<String>,
     leeway: u64,
 }
@@ -38,7 +39,7 @@ impl Jwt {
 
     /// Create from a [`Key`].
     pub fn with_key(key: Key) -> Self {
-        Self { key, ttl: Duration::from_secs(3600), issuer: None, leeway: 30 }
+        Self { key, ttl: Duration::from_secs(3600), refresh_ttl: Duration::from_secs(60 * 60 * 24 * 30), issuer: None, leeway: 30 }
     }
 
     /// Use `JWT_SECRET`, or a key derived from `APP_KEY`.
@@ -55,6 +56,28 @@ impl Jwt {
     pub fn ttl(mut self, ttl: Duration) -> Self {
         self.ttl = ttl;
         self
+    }
+
+    /// How long an app stays logged in without refreshing (default 30 days).
+    /// Each refresh starts the time again. For `Tokens`.
+    pub fn refresh_ttl(mut self, ttl: Duration) -> Self {
+        self.refresh_ttl = ttl;
+        self
+    }
+
+    #[cfg(feature = "db")]
+    pub(crate) fn key(&self) -> &Key {
+        &self.key
+    }
+
+    #[cfg(feature = "db")]
+    pub(crate) fn access_ttl(&self) -> Duration {
+        self.ttl
+    }
+
+    #[cfg(feature = "db")]
+    pub(crate) fn longest_login(&self) -> Duration {
+        self.refresh_ttl
     }
 
     /// Set and require the `iss` claim.

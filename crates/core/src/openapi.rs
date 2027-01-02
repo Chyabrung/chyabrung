@@ -246,9 +246,20 @@ pub struct RouteDoc {
     validated: bool,
     deprecated: bool,
     hidden: bool,
+    /// What the route allows for its parameters (`.where_number("id")`).
+    param_rules: Vec<(String, Value)>,
+    /// The header with the version, its value, and whether it is required.
+    version_header: Option<(String, String, bool)>,
 }
 
 impl RouteDoc {
+    pub(crate) fn param_rule(&mut self, name: &str, schema: Value) {
+        self.param_rules.retain(|(n, _)| n != name);
+        self.param_rules.push((name.to_string(), schema));
+    }
+    pub(crate) fn version_header(&mut self, header: &str, version: &str, required: bool) {
+        self.version_header = Some((header.to_string(), version.to_string(), required));
+    }
     /// Short summary (the first line of a handler's doc comment).
     pub fn summary(mut self, s: impl Into<String>) -> Self {
         self.summary = Some(s.into()).filter(|s: &String| !s.is_empty());
@@ -406,8 +417,13 @@ impl OpenApi {
         let mut used_ids: HashMap<String, usize> = HashMap::new();
         let mut any_auth = false;
 
-        for (method, path, doc) in routes {
+        let routes: Vec<_> = routes.into_iter().collect();
+        for (i, &(method, path, doc)) in routes.iter().enumerate() {
             if doc.hidden || path == self.docs_path || path == self.spec_path {
+                continue;
+            }
+            // A spec has room for one version at the same address: the last one.
+            if doc.version_header.is_some() && routes[i + 1..].iter().any(|(m, p, d)| *m == method && *p == path && !d.hidden) {
                 continue;
             }
             let methods: Vec<String> = match method {
@@ -416,9 +432,10 @@ impl OpenApi {
                 None => ["get", "post", "put", "patch", "delete"].iter().map(|s| s.to_string()).collect(),
             };
             any_auth |= doc.auth;
-            let (oa_path, names) = openapi_path(path);
-            for m in methods {
-                let mut op = operation(doc, &m, &names, &mut components);
+            let all = crate::route_rules::params(path).count();
+            let paths_of: Vec<_> = crate::route_rules::expand(path).iter().map(|p| openapi_path(p)).collect();
+            for ((oa_path, names), m) in paths_of.iter().flat_map(|p| methods.iter().map(move |m| (p, m.clone()))) {
+                let mut op = operation(doc, &m, names, all, &mut components);
                 if let Some(id) = &doc.operation_id {
                     let n = used_ids.entry(id.clone()).or_insert(0);
                     *n += 1;
@@ -477,6 +494,16 @@ fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
+/// The schema without `null`: a parameter that is in the path has a value.
+fn not_null(mut schema: Value) -> Value {
+    if let Some([one, null]) = schema["type"].as_array().map(Vec::as_slice) {
+        if null == "null" {
+            schema["type"] = one.clone();
+        }
+    }
+    schema
+}
+
 /// `/users/{id}/{*rest}` → (`/users/{id}/{rest}`, `["id", "rest"]`).
 fn openapi_path(path: &str) -> (String, Vec<String>) {
     let mut names = Vec::new();
@@ -494,7 +521,8 @@ fn openapi_path(path: &str) -> (String, Vec<String>) {
     (p, names)
 }
 
-fn operation(doc: &RouteDoc, method: &str, path_names: &[String], c: &mut Components) -> Map<String, Value> {
+/// `all` is how many parameters the path has with the optional ones.
+fn operation(doc: &RouteDoc, method: &str, path_names: &[String], all: usize, c: &mut Components) -> Map<String, Value> {
     let mut op = Map::new();
     if let Some(s) = &doc.summary {
         op.insert("summary".into(), json!(s));
@@ -510,9 +538,18 @@ fn operation(doc: &RouteDoc, method: &str, path_names: &[String], c: &mut Compon
     }
 
     let mut params = Vec::new();
-    let typed = doc.path_params.len() == path_names.len();
+    if let Some((header, version, required)) = &doc.version_header {
+        params.push(json!({ "name": header, "in": "header", "required": required, "schema": { "type": "string", "enum": [version] } }));
+    }
+    let typed = doc.path_params.len() == all;
     for (i, name) in path_names.iter().enumerate() {
-        let schema = if typed { (doc.path_params[i])(c) } else { json!({ "type": "string" }) };
+        let mut schema = if typed { not_null((doc.path_params[i])(c)) } else { json!({ "type": "string" }) };
+        // A type such as `i64` already says more than the rule.
+        if schema["type"] == "string" {
+            if let Some(rule) = doc.param_rules.iter().find(|(n, _)| n == name).and_then(|(_, rule)| rule.as_object()) {
+                schema.as_object_mut().into_iter().for_each(|s| s.extend(rule.clone()));
+            }
+        }
         params.push(json!({ "name": name, "in": "path", "required": true, "schema": schema }));
     }
     if let Some(q) = doc.query {

@@ -87,6 +87,16 @@ fn parse_ip(text: &str) -> Option<IpAddr> {
     bare.parse().ok().or_else(|| text.parse::<SocketAddr>().ok().map(|a| a.ip()))
 }
 
+/// The address of the visitor, by the `TRUST_PROXY` setting.
+#[doc(hidden)]
+pub fn visitor_ip(req: &Request) -> Option<IpAddr> {
+    let ip = match proxy_client_ip(req.headers(), TrustedProxy::from_env()) {
+        Some(ip) => parse_ip(&ip),
+        None => req.client_ip(),
+    };
+    ip.map(|ip| ip.to_canonical())
+}
+
 /// What a visitor without a login is counted by. `trust_proxy` overrides the
 /// `TRUST_PROXY` setting.
 pub(crate) fn visitor_key(req: &Request, trust_proxy: Option<bool>) -> String {

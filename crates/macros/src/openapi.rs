@@ -53,6 +53,14 @@ const SCALARS: &[&str] = &[
     "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char", "String", "Uuid",
 ];
 
+/// A single value, or an `Option` of one.
+fn is_scalar(ty: &Type) -> bool {
+    seg(ty).is_some_and(|(ident, inner)| match inner {
+        Some(t) if ident == "Option" => is_scalar(t),
+        _ => SCALARS.contains(&ident.to_string().as_str()),
+    })
+}
+
 /// Doc comment lines of an item.
 pub fn doc_lines(attrs: &[Attribute]) -> Vec<String> {
     attrs
@@ -132,7 +140,7 @@ pub fn route_doc(sig: &Signature, attrs: &[Attribute], tag: Option<String>, oper
                         calls.push(quote!(.path_param(#p)));
                     }
                 }
-                t if seg(t).is_some_and(|(i, _)| SCALARS.contains(&i.to_string().as_str())) => {
+                t if is_scalar(t) => {
                     let p = probe(t);
                     calls.push(quote!(.path_param(#p)));
                 }

@@ -20,10 +20,9 @@ impl PasskeyController {
         Ok(Json(Passkey::challenge().await?))
     }
 
-    async fn login(State(jwt): State<Jwt>, input: PasskeyLoginRequest) -> Result<Json<JsonValue>> {
+    async fn login(tokens: Tokens, input: PasskeyLoginRequest) -> Result<Json<TokenPair>> {
         let user_id = Passkey::verify(&input.credential).await?;
-        let token = jwt.issue(&Identity::new(user_id))?;
-        Ok(Json(json!({ "token": token })))
+        Ok(Json(tokens.login(&Identity::new(user_id)).await?))
     }
 
     async fn index(user: Auth) -> Result<Json<JsonValue>> {

@@ -31,11 +31,16 @@ const ROUTES: &str = r#"    route.prefix("/auth").group(|route| {
         route.post("/register", AuthController::register).middleware(Throttle::per_minute(10).bucket("register"));
         route.post("/login", AuthController::login).middleware(Throttle::per_minute(10).bucket("login"));
         route.post("/logout", AuthController::logout);
+        route.post("/token", AuthController::token).middleware(Throttle::per_minute(10).bucket("login"));
+        route.post("/token/refresh", AuthController::refresh_token).middleware(Throttle::per_minute(30).bucket("refresh"));
+        route.post("/token/logout", AuthController::logout_token);
         route.post("/forgot-password", AuthController::forgot_password).middleware(Throttle::per_minute(5).bucket("forgot"));
         route.post("/reset-password", AuthController::reset_password).middleware(Throttle::per_minute(10).bucket("reset"));
         route.get("/verify-email/{id}/{token}", AuthController::verify_email);
         route.middleware(require_login()).group(|route| {
             route.get("/me", AuthController::me);
+            route.get("/devices", AuthController::devices);
+            route.delete("/devices/{id}", AuthController::logout_device);
             route.post("/resend-verification", AuthController::resend_verification).middleware(Throttle::per_minute(2).bucket("verify"));
             route.post("/change-password", AuthController::change_password).middleware(Throttle::per_minute(10).bucket("password"));
             route.post("/logout-others", AuthController::logout_others).middleware(Throttle::per_minute(10).bucket("password"));
@@ -113,7 +118,11 @@ pub fn run() -> CliResult {
                 .to_string(),
         );
     }
-    if connected && stored {
+    let tokens = edit("src/lib.rs", |src| use_tokens(src, "/api/auth/token"))?;
+    if !tokens {
+        todo.push(tokens_todo("/api/auth/token"));
+    }
+    if connected && stored && tokens {
         write_new(Path::new("tests/auth.rs"), &TESTS.replace("{{crate_name}}", &crate_name(&manifest)))?;
     }
 
@@ -123,6 +132,7 @@ pub fn run() -> CliResult {
     }
     println!("  next:  `chy db:migrate`, then `chy test`");
     println!("  API:   POST /api/auth/register, /login, /logout, /forgot-password, /reset-password; GET /api/auth/me");
+    println!("  apps:  POST /api/auth/token answers with tokens instead of a cookie, /token/refresh with the next ones; GET /api/auth/devices lists the logins");
     println!("  page:  the email for a new password links to /reset-password?id=..&token=.. on your site. Make that page, and send both to POST /api/auth/reset-password");
     println!("  rule:  `.middleware(crate::middleware::verified)` on a route asks for a confirmed email");
     println!("  mail:  emails show in the terminal until you set MAIL_MAILER; on a server also set APP_URL");
@@ -165,6 +175,32 @@ fn use_database_sessions(src: &str) -> Option<String> {
     Some(src.replacen(&format!("{old}@"), "\n        .state(key.clone())\n        .middleware(database_sessions(key))", 1))
 }
 
+/// Accept access tokens, and let apps without cookies reach the routes under
+/// `path` that give them.
+pub(crate) fn use_tokens(src: &str, path: &str) -> Option<String> {
+    let mut src = src.to_string();
+    if !(src.contains(".jwt(jwt)") && src.contains(".state(jwt")) {
+        if src.contains("jwt") || src.matches("\n    App::new()\n").count() != 1 {
+            return None;
+        }
+        let ready = "\n    let jwt = Jwt::with_key(key.derive(\"jwt\")).ttl(15.minutes());\n    App::new()\n        .state(jwt.clone())\n";
+        src = src.replacen("\n    App::new()\n", ready, 1);
+        src = match src.matches("authenticate()").count() {
+            0 => insert_after(&src, "\n        .middleware(database_sessions(key))", "\n        .middleware(authenticate().jwt(jwt))")?,
+            _ => insert_after(&src, "authenticate()", ".jwt(jwt)")?,
+        };
+    }
+    let exempt = format!(".exempt(\"{path}\")");
+    if src.contains("csrf()") && !src.contains(&exempt) {
+        src = insert_after(&src, "csrf()", &exempt)?;
+    }
+    Some(src)
+}
+
+pub(crate) fn tokens_todo(path: &str) -> String {
+    format!("accept access tokens in your App:\n      let jwt = Jwt::with_key(key.derive(\"jwt\")).ttl(15.minutes());\n      .state(jwt.clone())\n      .middleware(authenticate().jwt(jwt))\n      .middleware(csrf().exempt(\"{path}\"))")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +223,19 @@ mod tests {
     }
 
     #[test]
+    fn accepts_tokens() {
+        let app = unix(include_str!("../starter/src/lib.rs"));
+        let ready = use_tokens(&app, "/api/auth/token").unwrap();
+        syn::parse_file(&ready).unwrap();
+        assert!(ready.contains(".middleware(database_sessions(key))\n        .middleware(authenticate().jwt(jwt))\n        .middleware(csrf().exempt(\"/api/auth/token\"))"), "{ready}");
+        assert!(ready.contains("    App::new()\n        .state(jwt.clone())\n"), "{ready}");
+        assert_eq!(use_tokens(&ready, "/api/auth/token").unwrap(), ready);
+        assert!(use_tokens(&ready, "/api/passkey").unwrap().contains(".jwt(jwt)") && use_tokens("fn app() {}", "/x").is_none());
+        let api_tokens = app.replace(".middleware(csrf())", ".middleware(authenticate().api_tokens(models::User::identity))\n        .middleware(csrf())");
+        assert!(use_tokens(&api_tokens, "/x").unwrap().contains("authenticate().jwt(jwt).api_tokens("));
+    }
+
+    #[test]
     fn what_it_writes_is_rust_without_comments() {
         let tests = TESTS.replace("{{crate_name}}", "app");
         let rust = FILES.iter().filter(|(path, _)| path.ends_with(".rs")).map(|(path, src)| (*path, *src));
@@ -199,7 +248,7 @@ mod tests {
     #[test]
     fn two_factor_finds_the_login() {
         assert!(add_code_field(&unix(REQUESTS)).unwrap().contains("pub remember: bool,\n    pub code: Option<String>,\n}"));
-        assert!(add_api_check(&unix(CONTROLLER)).unwrap().contains("TwoFactor::check(user.id, input.code.as_deref())"));
+        assert!(add_api_check(&unix(CONTROLLER)).unwrap().contains("let user = user.ok_or_else(invalid)?;\n    TwoFactor::check(user.id, input.code.as_deref()).await?;"));
     }
 
     #[test]

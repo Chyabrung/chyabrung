@@ -133,7 +133,7 @@ pub(crate) fn add_code_field(src: &str) -> Option<String> {
 }
 
 pub(crate) fn add_api_check(src: &str) -> Option<String> {
-    insert_after(src, "\n        let user = user.ok_or_else(invalid)?;", &format!("\n        {API_CHECK}"))
+    insert_after(src, "\n    let user = user.ok_or_else(invalid)?;", &format!("\n    {API_CHECK}"))
 }
 
 #[cfg(test)]
@@ -146,7 +146,7 @@ mod tests {
         assert!(routes.contains("TwoFactorController::confirm") && routes.trim_end().ends_with("});\n}"), "{routes}");
         let request = add_code_field("pub struct LoginRequest {\n    pub password: String,\n}\n").unwrap();
         assert!(request.contains("pub password: String,\n    pub code: Option<String>,\n}"), "{request}");
-        assert!(add_api_check("fn login() {\n        let user = user.ok_or_else(invalid)?;\n}\n").unwrap().contains(API_CHECK));
+        assert!(add_api_check("fn check_login() {\n    let user = user.ok_or_else(invalid)?;\n}\n").unwrap().contains(API_CHECK));
     }
 
     #[test]
