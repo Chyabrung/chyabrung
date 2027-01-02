@@ -44,9 +44,39 @@ fn has_or(clauses: &[Clause]) -> bool {
     clauses.iter().skip(1).any(Clause::is_or)
 }
 
+/// Whether two names are one column to the database: it reads ` team_id`,
+/// `TEAM_ID` and `teams.team_id` as `team_id`.
+fn same_column(a: &str, b: &str) -> bool {
+    fn bare(name: &str) -> String {
+        let name = name.trim().rsplit('.').next().unwrap_or(name).trim().to_lowercase();
+        // Some letters have no lower case of their own: `İ` and `ſ` are `i` and `s` to MySQL.
+        name.replace('\u{307}', "").to_uppercase().to_lowercase()
+    }
+    a == b || bare(a) == bare(b)
+}
+
+/// The values of a row to insert, `None` for a column it leaves out.
+type Cells = Vec<Option<Value>>;
+
+/// Whether every digit of `f` fits in a `DECIMAL(65,30)`.
+fn fits_decimal(f: f64) -> bool {
+    let text = f.abs().to_string();
+    let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
+    f.is_finite() && whole.len() <= 35 && part.len() <= 30
+}
+
+/// Whether the database said that a key like `abc` can't be in a column of
+/// numbers or UUIDs, so that no row has it.
+pub(crate) fn no_such_key(e: &Error) -> bool {
+    matches!(e.downcast_ref::<sqlx::Error>(), Some(sqlx::Error::Database(d)) if matches!(d.code().as_deref(), Some("22P02" | "22003" | "22021")))
+}
+
+/// The highest `LIMIT` and `OFFSET` that every database takes.
+const MOST_ROWS: u64 = i64::MAX as u64;
+
 /// Rows before `page`, for any page number a visitor asks for.
-pub(crate) fn page_offset(page: u64, per_page: u64) -> u64 {
-    page.saturating_sub(1).saturating_mul(per_page).min(i64::MAX as u64)
+fn page_offset(page: u64, per_page: u64) -> u64 {
+    page.saturating_sub(1).saturating_mul(per_page).min(MOST_ROWS)
 }
 
 #[derive(Debug, Clone)]
@@ -86,25 +116,31 @@ const TEXT_PG: &[&str] = &["text", "varchar", "bpchar", "name", "bytea"];
 /// only bind so many (see [`Dialect::max_binds`]).
 const LONG_LIST: usize = 1000;
 
-/// Convert a JSON array (as text) into a Postgres array literal.
-fn pg_array_literal(json: &str) -> Option<String> {
-    let items: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
+/// A list as a Postgres array literal. Each element of a `json` array is JSON
+/// itself; elsewhere a list inside the list is one more dimension.
+fn pg_array_literal(items: &[serde_json::Value], json: bool) -> String {
+    let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let parts: Vec<String> = items
         .iter()
         .map(|v| match v {
             serde_json::Value::Null => "NULL".to_string(),
-            serde_json::Value::String(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
-            other => {
-                let s = other.to_string();
-                if other.is_object() || other.is_array() {
-                    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
-                } else {
-                    s
-                }
-            }
+            other if json => quoted(&other.to_string()),
+            serde_json::Value::String(s) => quoted(s),
+            serde_json::Value::Array(inner) => pg_array_literal(inner, json),
+            serde_json::Value::Object(_) => quoted(&v.to_string()),
+            other => other.to_string(),
         })
         .collect();
-    Some(format!("{{{}}}", parts.join(",")))
+    format!("{{{}}}", parts.join(","))
+}
+
+/// The list in a value, also when it is written as JSON text.
+fn list_in(v: &Value) -> Option<Vec<serde_json::Value>> {
+    match v {
+        Value::Json(serde_json::Value::Array(items)) => Some(items.clone()),
+        Value::Text(s) if s.trim_start().starts_with('[') => serde_json::from_str(s).ok(),
+        _ => None,
+    }
 }
 
 impl Sql {
@@ -124,16 +160,20 @@ impl Sql {
     /// for `TIMESTAMPTZ`, `UUID`, `JSONB`, `NUMERIC`, enums and arrays.
     fn bind_for(&mut self, table: &str, column: &str, v: Value) {
         let udt = self.pg_type(table, column);
-        let is_text = matches!(v, Value::Text(_));
+        let v = match (v, udt.as_deref()) {
+            // As a float it keeps 15 digits, and a comparison can't use the index.
+            (Value::Float(f), Some("numeric")) if f.is_finite() => Value::Text(f.to_string()),
+            (v @ (Value::Int(_) | Value::Float(_) | Value::Bool(_)), Some("json" | "jsonb")) => Value::Json(v.to_json()),
+            (v, Some(udt)) if udt.starts_with('_') => match list_in(&v) {
+                Some(items) => Value::Text(pg_array_literal(&items, matches!(udt, "_json" | "_jsonb"))),
+                None => v,
+            },
+            (v, _) => v,
+        };
+        let is_text = matches!(v, Value::Text(_) | Value::Json(_));
         let needs_cast = is_text || v.is_null();
         match udt {
             Some(udt) if !NATIVE_PG.contains(&udt.as_str()) || needs_cast && !(is_text && TEXT_PG.contains(&udt.as_str())) => {
-                let v = match (&v, udt.starts_with('_')) {
-                    (Value::Text(s), true) if s.trim_start().starts_with('[') => {
-                        pg_array_literal(s).map(Value::Text).unwrap_or(v)
-                    }
-                    _ => v,
-                };
                 self.bind(v);
                 if needs_cast {
                     self.text.push_str(&format!("::\"{}\"", udt.replace('"', "")));
@@ -316,16 +356,23 @@ pub struct QueryBuilder {
     lock: Option<Lock>,
     /// Columns of a model that hold bytes: JSON has only lists of numbers for them.
     bytes: &'static [&'static str],
+    /// Columns of a model that hold any JSON, also a plain text or number.
+    json: &'static [&'static str],
+    /// With a join, `*` is only this table: what a model can read.
+    own_columns: bool,
     error: Option<String>,
 }
 
 /// The values of a JSON object, by column.
-pub(crate) fn values_of(row: serde_json::Map<String, serde_json::Value>, bytes: &[&str]) -> Vec<(String, Value)> {
+pub(crate) fn values_of(row: serde_json::Map<String, serde_json::Value>, bytes: &[&str], json: &[&str]) -> Vec<(String, Value)> {
     let as_bytes = |v: &serde_json::Value| -> Option<Vec<u8>> {
         v.as_array()?.iter().map(|n| n.as_u64().and_then(|n| u8::try_from(n).ok())).collect()
     };
     row.into_iter()
         .map(|(column, v)| {
+            if json.contains(&column.as_str()) && !v.is_null() {
+                return (column, Value::Json(v));
+            }
             let found = if bytes.contains(&column.as_str()) { as_bytes(&v) } else { None };
             (column, found.map(Value::Bytes).unwrap_or_else(|| Value::from_json(v)))
         })
@@ -360,6 +407,8 @@ impl QueryBuilder {
             offset: None,
             lock: None,
             bytes: &[],
+            json: &[],
+            own_columns: false,
             error: None,
         }
     }
@@ -558,7 +607,8 @@ impl QueryBuilder {
     }
 
     fn push_always(&mut self, clauses: Vec<Clause>) {
-        if has_or(&clauses) {
+        // Also a first `or_where`: after other conditions its `OR` would count.
+        if clauses.iter().any(Clause::is_or) {
             self.always.push(Clause::Group { or: false, clauses });
         } else {
             self.always.extend(clauses);
@@ -605,9 +655,15 @@ impl QueryBuilder {
         self
     }
 
-    /// `WHERE column NOT IN (...)`.
+    /// `WHERE column NOT IN (...)`. A `NULL` in the list leaves out the rows
+    /// where the column is `NULL`.
     pub fn where_not_in<V: Into<Value>>(mut self, column: &str, values: impl IntoIterator<Item = V>) -> Self {
-        let values = values.into_iter().map(Into::into).collect();
+        let all: Vec<Value> = values.into_iter().map(Into::into).collect();
+        // For SQL, no value at all is outside a list with a `NULL` in it.
+        let values: Vec<Value> = all.iter().filter(|v| !v.is_null()).cloned().collect();
+        if values.is_empty() && !all.is_empty() {
+            return self.where_not_null(column);
+        }
         self.wheres.push(Clause::In { or: false, column: column.into(), values, not: true });
         self
     }
@@ -831,7 +887,7 @@ impl QueryBuilder {
 
     /// `LIMIT n`.
     pub fn limit(mut self, n: u64) -> Self {
-        self.limit = Some(n);
+        self.limit = Some(n.min(MOST_ROWS));
         self
     }
 
@@ -842,7 +898,7 @@ impl QueryBuilder {
 
     /// `OFFSET n`.
     pub fn offset(mut self, n: u64) -> Self {
-        self.offset = Some(n);
+        self.offset = Some(n.min(MOST_ROWS));
         self
     }
 
@@ -1071,7 +1127,8 @@ impl QueryBuilder {
         // Raw selects replace `*`; sub-selects add to `table.*` (so counts sit next to the row).
         let mut parts: Vec<String> = self.columns.iter().map(|c| d.quote_ident(c)).collect();
         if parts.is_empty() && self.raw_selects.is_empty() {
-            parts.push(if self.sub_selects.is_empty() { "*".into() } else { format!("{}.*", d.quote_ident(self.reference())) });
+            let all = self.sub_selects.is_empty() && (self.joins.is_empty() || !self.own_columns);
+            parts.push(if all { "*".into() } else { format!("{}.*", d.quote_ident(self.reference())) });
         }
         let mut first = parts.is_empty();
         sql.push(&parts.join(", "));
@@ -1164,15 +1221,26 @@ impl QueryBuilder {
 
     pub(crate) async fn get_rows(&self) -> Result<Vec<crate::de::Row>> {
         self.check()?;
+        if self.lock.is_some() && self.d() == Dialect::Postgres && (self.distinct || !self.groups.is_empty() || !self.unions.is_empty()) {
+            return Err(Error::internal(format!(
+                "PostgreSQL can't lock the rows of a query with `distinct`, `group_by` or `union` (on `{}`): get their ids first, then lock those rows",
+                self.table
+            )));
+        }
         let mut sql = self.new_sql().await?;
         self.render_select(&mut sql, true);
         self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await
     }
 
+    /// Whether the rows can be counted for each value of a column.
+    pub(crate) fn counts_per(&self) -> bool {
+        !self.distinct && self.unions.is_empty() && self.groups.is_empty()
+    }
+
     /// The rows, with the limit and offset counted for each value of `column`.
     pub(crate) async fn get_rows_per(&self, column: &str) -> Result<Vec<crate::de::Row>> {
         self.check()?;
-        if self.distinct || !self.unions.is_empty() || !self.groups.is_empty() {
+        if !self.counts_per() {
             return Err(Error::internal(format!("A limit for each parent can't be used with distinct, union or group_by on `{}`", self.table)));
         }
         let mut sql = self.new_sql().await?;
@@ -1197,11 +1265,21 @@ impl QueryBuilder {
 
     /// Write this query's table in front of its plain column names, so they
     /// stay clear next to a joined table.
-    pub(crate) fn qualified(mut self) -> Self {
+    pub(crate) fn qualified(self) -> Self {
+        self.qualify(|_| true)
+    }
+
+    /// [`qualified`](Self::qualified) for these columns only: other names may
+    /// belong to a joined table.
+    pub(crate) fn qualified_columns(self, columns: &[&str]) -> Self {
+        self.qualify(|name| columns.contains(&name))
+    }
+
+    fn qualify(mut self, ours: impl Fn(&str) -> bool) -> Self {
         let table = self.reference().to_string();
         let aliases: Vec<String> = self.sub_selects.iter().map(|(_, alias, _)| alias.clone()).collect();
         let full = |c: &mut String| {
-            if !c.contains(['.', '(']) && !aliases.contains(c) {
+            if !c.contains(['.', '(']) && !aliases.contains(c) && ours(c.split_whitespace().next().unwrap_or(c)) {
                 *c = format!("{table}.{c}");
             }
         };
@@ -1222,7 +1300,7 @@ impl QueryBuilder {
                 }
             }
         }
-        self.columns.iter_mut().for_each(full);
+        self.columns.iter_mut().chain(&mut self.groups).for_each(full);
         walk(&mut self.wheres, &full);
         walk(&mut self.always, &full);
         for order in &mut self.orders {
@@ -1288,12 +1366,12 @@ impl QueryBuilder {
     /// Find a row by a key column, failing with `404`.
     pub async fn find_by<T: DeserializeOwned>(&self, column: &str, id: impl Into<Value>) -> Result<T> {
         let id = id.into();
-        let shown = id.to_string();
-        self.clone()
-            .where_always(|q| q.where_(column, id))
-            .first()
-            .await?
-            .ok_or_else(|| Error::not_found(format!("Record {shown} not found in `{}`", self.table)))
+        let missing = Error::not_found(format!("Record {id} not found in `{}`", self.table));
+        let is_text = matches!(id, Value::Text(_));
+        match self.clone().where_always(|q| q.where_(column, id)).first().await {
+            Err(e) if is_text && no_such_key(&e) => Err(missing),
+            found => found?.ok_or(missing),
+        }
     }
 
     /// Count matching rows (correct with `GROUP BY`, `DISTINCT` and unions).
@@ -1356,13 +1434,23 @@ impl QueryBuilder {
             inner.orders.clear();
             inner.limit = None;
             inner.offset = None;
+            // PostgreSQL locks no rows of a grouped query, and counting needs no lock.
+            inner.lock = None;
+            inner.name_columns_apart();
             inner.render_select(&mut sql, true);
             sql.push(") AS chy_aggregate");
         } else {
             sql.push(&format!("SELECT {expr} AS aggregate"));
             self.render_from(&mut sql);
         }
-        let rows = self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await?;
+        let rows = self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await.map_err(|e| {
+            // 1060 of MySQL, for a `*` over joined tables.
+            if complex && e.message().contains("Duplicate column name") {
+                let why = "two columns have the same name: list the columns with `.select(..)`, and name one of them like `teams.id as team_id`";
+                return Error::internal(format!("The rows of this query on `{}` can't be counted, because {why}", self.table));
+            }
+            e
+        })?;
         match rows.into_iter().next() {
             Some(row) => from_row::<Option<T>>(row).map_err(row_err::<T>),
             None => Ok(None),
@@ -1374,16 +1462,71 @@ impl QueryBuilder {
         self.clone().select(&[column]).get().await
     }
 
-    /// Paginate results (`page` is 1-based).
-    pub async fn paginate<T: DeserializeOwned>(&self, page: u64, per_page: u64) -> Result<Page<T>> {
+    /// MySQL can't count rows with two columns of the same name (`users.id`, `teams.id`).
+    fn name_columns_apart(&mut self) {
+        let mut seen: Vec<String> = Vec::new();
+        for (i, column) in self.columns.iter_mut().enumerate() {
+            let name = column.rsplit(['.', ' ']).next().unwrap_or_default().to_lowercase();
+            if name != "*" && !column.contains(' ') && seen.contains(&name) {
+                *column = format!("{column} as chy_{i}");
+            }
+            seen.push(name);
+        }
+    }
+
+    /// The same order with a model's key at the end, so that rows that are
+    /// equal by the others stay in one place from page to page.
+    pub(crate) fn then_by_key(mut self, table: &str, key: &str) -> Self {
+        // These can only be ordered by what they select.
+        let whole = self.columns.is_empty() && self.raw_selects.is_empty();
+        if !self.groups.is_empty() || !self.unions.is_empty() || (self.distinct && !whole) {
+            return self;
+        }
+        let full = format!("{table}.{key}");
+        if self.orders.iter().any(|o| matches!(o, Order::Column(c, _) if *c == key || *c == full)) {
+            return self;
+        }
+        let down = matches!(self.orders.last(), Some(Order::Column(_, true)));
+        self.orders.push(Order::Column(full, down));
+        self
+    }
+
+    /// Read `*` with a join as the columns of this table only.
+    pub(crate) fn own_columns(mut self) -> Self {
+        self.own_columns = true;
+        self
+    }
+
+    pub(crate) fn has_joins(&self) -> bool {
+        !self.joins.is_empty()
+    }
+
+    /// The query of one page, and the page without its rows. No query for a
+    /// page after the last one: a visitor can ask for any number.
+    pub(crate) async fn page<T>(self, page: u64, per_page: u64) -> Result<(Option<Self>, Page<T>)> {
+        if self.window() != (None, 0) {
+            return Err(Error::internal(format!(
+                "`paginate` on `{}` chooses the limit and offset itself: remove `.limit(..)` and `.offset(..)`, or use `.get()`",
+                self.table
+            )));
+        }
         let per_page = per_page.clamp(1, 1000);
-        let page = page.max(1);
-        let mut counter = self.clone();
-        counter.orders.clear();
-        let total = counter.count().await?;
-        let data = self.clone().limit(per_page).offset(page_offset(page, per_page)).get().await?;
-        let last_page = (total.max(0) as u64).div_ceil(per_page);
-        Ok(Page { data, total, per_page, current_page: page, last_page: last_page.max(1) })
+        let current_page = page.max(1);
+        let total = self.clone().reorder().count().await?;
+        let last_page = (total.max(0) as u64).div_ceil(per_page).max(1);
+        let rows = (current_page <= last_page).then(|| self.limit(per_page).offset(page_offset(current_page, per_page)));
+        Ok((rows, Page { data: Vec::new(), total, per_page, current_page, last_page }))
+    }
+
+    /// Paginate results (`page` is 1-based). Give the query an order that no
+    /// two rows share, such as the `id` at the end: otherwise a row can be on
+    /// two pages, or on none.
+    pub async fn paginate<T: DeserializeOwned>(&self, page: u64, per_page: u64) -> Result<Page<T>> {
+        let (rows, mut page) = self.clone().page(page, per_page).await?;
+        if let Some(rows) = rows {
+            page.data = rows.get().await?;
+        }
+        Ok(page)
     }
 
     /// The query's own limit and offset.
@@ -1441,15 +1584,19 @@ impl QueryBuilder {
 
     // ---- writing ----------------------------------------------------------------------
 
-    /// Say which columns hold bytes.
-    pub(crate) fn bytes(mut self, columns: &'static [&'static str]) -> Self {
-        self.bytes = columns;
+    /// Say which columns hold bytes, and which hold any JSON.
+    pub(crate) fn holding(mut self, bytes: &'static [&'static str], json: &'static [&'static str]) -> Self {
+        (self.bytes, self.json) = (bytes, json);
         self
+    }
+
+    fn is_fixed(&self, column: &str) -> bool {
+        self.fixed.iter().any(|(fixed, _)| same_column(fixed, column))
     }
 
     fn object(&self, data: &impl Serialize) -> Result<Vec<(String, Value)>> {
         match serde_json::to_value(data)? {
-            serde_json::Value::Object(map) => Ok(values_of(map, self.bytes)),
+            serde_json::Value::Object(map) => Ok(values_of(map, self.bytes, self.json)),
             other => Err(Error::internal(format!("Expected a struct or JSON object to insert/update, got {other}"))),
         }
     }
@@ -1457,12 +1604,13 @@ impl QueryBuilder {
     /// A row to insert, with the columns [`scoped_to`](Self::scoped_to) sets.
     fn new_row(&self, data: &impl Serialize) -> Result<Vec<(String, Value)>> {
         let mut row = self.object(data)?;
-        row.retain(|(k, _)| !self.fixed.iter().any(|(f, _)| f == k));
+        row.retain(|(k, _)| !self.is_fixed(k));
         row.extend(self.fixed.iter().cloned());
         Ok(row)
     }
 
-    fn objects<T: Serialize>(&self, rows: &[T]) -> Result<(Vec<String>, Vec<Vec<Value>>)> {
+    /// The columns of all rows, and their values: `None` where a row leaves one out.
+    fn objects<T: Serialize>(&self, rows: &[T]) -> Result<(Vec<String>, Vec<Cells>)> {
         let mut columns: Vec<String> = Vec::new();
         let mut maps = Vec::with_capacity(rows.len());
         for r in rows {
@@ -1479,16 +1627,20 @@ impl QueryBuilder {
             .map(|obj| {
                 columns
                     .iter()
-                    .map(|c| obj.iter().find(|(k, _)| k == c).map(|(_, v)| v.clone()).unwrap_or(Value::Null))
+                    .map(|c| obj.iter().find(|(k, _)| k == c).map(|(_, v)| v.clone()))
                     .collect()
             })
             .collect();
         Ok((columns, values))
     }
 
-    fn insert_values_sql(&self, sql: &mut Sql, verb: &str, columns: &[String], rows: &[Vec<Value>]) {
+    fn insert_values_sql(&self, sql: &mut Sql, verb: &str, columns: &[String], rows: &[Cells]) {
         let d = self.d();
         let table = self.table_name().to_string();
+        if columns.is_empty() {
+            let values = if d == Dialect::MySql { "() VALUES ()" } else { "DEFAULT VALUES" };
+            return sql.push(&format!("{verb} {} {values}", d.quote_ident(&self.table)));
+        }
         sql.push(&format!("{verb} {} (", d.quote_ident(&self.table)));
         let names: Vec<String> = columns.iter().map(|k| d.quote_ident(k)).collect();
         sql.push(&names.join(", "));
@@ -1502,7 +1654,10 @@ impl QueryBuilder {
                 if i > 0 {
                     sql.push(", ");
                 }
-                sql.bind_for(&table, &columns[i], v.clone());
+                match v {
+                    Some(v) => sql.bind_for(&table, &columns[i], v.clone()),
+                    None => sql.push("DEFAULT"),
+                }
             }
             sql.push(")");
         }
@@ -1513,7 +1668,8 @@ impl QueryBuilder {
         self.insert_many(std::slice::from_ref(data)).await
     }
 
-    /// Insert several rows in one statement. Returns affected rows.
+    /// Insert several rows at once: all of them, or none. A column that a row
+    /// leaves out gets its default. Returns affected rows.
     pub async fn insert_many<T: Serialize>(&self, rows: &[T]) -> Result<u64> {
         self.check()?;
         if rows.is_empty() {
@@ -1525,13 +1681,27 @@ impl QueryBuilder {
 
     /// Insert in as many statements as the database needs for so many values.
     /// All rows are inserted, or none.
-    async fn insert_values(&self, verb: &str, columns: &[String], rows: &[Vec<Value>], end: &str) -> Result<u64> {
+    async fn insert_values(&self, verb: &str, columns: &[String], rows: &[Cells], end: &str) -> Result<u64> {
+        let most = self.d().max_binds();
         let mut statements = Vec::new();
-        for rows in rows.chunks((self.d().max_binds() / columns.len().max(1)).max(1)) {
-            let mut sql = self.new_sql().await?;
-            self.insert_values_sql(&mut sql, verb, columns, rows);
-            sql.push(end);
-            statements.push(sql);
+        // SQLite has no `DEFAULT` among the values: rows go together when they have the same columns.
+        let split = self.d() == Dialect::Sqlite;
+        for rows in rows.chunk_by(|a, b| !split || a.iter().map(Option::is_some).eq(b.iter().map(Option::is_some))) {
+            let (mut columns, mut rows) = (columns.to_vec(), rows.to_vec());
+            if split {
+                let first = rows[0].clone();
+                columns = columns.into_iter().zip(&first).filter(|(_, v)| v.is_some()).map(|(c, _)| c).collect();
+                rows.iter_mut().for_each(|row| row.retain(Option::is_some));
+            }
+            let size = if columns.is_empty() { 1 } else { (most / columns.len()).max(1) };
+            for rows in rows.chunks(size) {
+                let mut sql = self.new_sql().await?;
+                self.insert_values_sql(&mut sql, verb, &columns, rows);
+                if !columns.is_empty() {
+                    sql.push(end);
+                }
+                statements.push(sql);
+            }
         }
         if let [sql] = &statements[..] {
             return Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected);
@@ -1622,30 +1792,26 @@ impl QueryBuilder {
     /// Insert a row and return the new `id`. Fields that are `null` are skipped
     /// so auto-increment ids are generated.
     pub async fn insert_get_id(&self, data: &impl Serialize) -> Result<i64> {
-        self.insert_get_key(data, "id").await
+        let id = self.insert_get_key(data, "id").await?;
+        from_row::<i64>(vec![("id".into(), id)]).map_err(row_err::<i64>)
     }
 
-    pub(crate) async fn insert_get_key(&self, data: &impl Serialize, pk: &str) -> Result<i64> {
+    /// Insert a row and return the key the database gave it.
+    pub(crate) async fn insert_get_key(&self, data: &impl Serialize, pk: &str) -> Result<Value> {
         self.check()?;
-        let cols: Vec<(String, Value)> = self.new_row(data)?.into_iter().filter(|(_, v)| !v.is_null()).collect();
-        let (columns, values): (Vec<String>, Vec<Value>) = cols.into_iter().unzip();
+        let cols = self.new_row(data)?.into_iter().filter(|(_, v)| !v.is_null());
+        let (columns, values): (Vec<String>, Cells) = cols.map(|(c, v)| (c, Some(v))).unzip();
         let mut sql = self.new_sql().await?;
-        if columns.is_empty() {
-            sql.push(&match self.d() {
-                Dialect::MySql => format!("INSERT INTO {} () VALUES ()", self.d().quote_ident(&self.table)),
-                _ => format!("INSERT INTO {} DEFAULT VALUES", self.d().quote_ident(&self.table)),
-            });
-        } else {
-            self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &[values]);
-        }
+        self.insert_values_sql(&mut sql, "INSERT INTO", &columns, &[values]);
         if matches!(self.d(), Dialect::Postgres | Dialect::Sqlite) {
             sql.push(&format!(" RETURNING {}", self.d().quote_ident(pk)));
             let rows = self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await?;
-            let row = rows.into_iter().next().ok_or_else(|| Error::internal("INSERT ... RETURNING returned no row"))?;
-            return from_row::<i64>(row).map_err(row_err::<i64>);
+            let key = rows.into_iter().next().and_then(|row| row.into_iter().next());
+            return key.map(|(_, key)| key).ok_or_else(|| Error::internal("INSERT ... RETURNING returned no row"));
         }
         let res = self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?;
         res.last_insert_id
+            .map(Value::Int)
             .ok_or_else(|| Error::internal("The database did not report the inserted id"))
     }
 
@@ -1655,7 +1821,7 @@ impl QueryBuilder {
     pub async fn update(&self, data: &impl Serialize) -> Result<u64> {
         self.check()?;
         let mut cols = self.object(data)?;
-        cols.retain(|(k, _)| !self.fixed.iter().any(|(f, _)| f == k));
+        cols.retain(|(k, _)| !self.is_fixed(k));
         if cols.is_empty() {
             return Ok(0);
         }
@@ -1686,11 +1852,22 @@ impl QueryBuilder {
 
     async fn adjust(&self, column: &str, sign: &str, by: Value) -> Result<u64> {
         self.check()?;
+        if self.is_fixed(column) {
+            return Err(Error::internal(format!("`{column}` chooses the rows this query on `{}` may change, so it can't change itself", self.table)));
+        }
         let d = self.d();
         let c = d.quote_ident(column);
         let mut sql = self.new_sql().await?;
         sql.push(&format!("UPDATE {} SET {c} = {c} {sign} ", d.quote_ident(&self.table)));
-        sql.bind_for(self.table_name(), column, by);
+        match by {
+            // As a float, MySQL would calculate a `DECIMAL` with about 16 digits.
+            Value::Float(f) if d == Dialect::MySql && fits_decimal(f) => {
+                sql.push("CAST(");
+                sql.bind(Value::Text(f.to_string()));
+                sql.push(" AS DECIMAL(65,30))");
+            }
+            by => sql.bind_for(self.table_name(), column, by),
+        }
         self.render_write_target(&mut sql)?;
         Ok(self.db.exec.execute(&sql.text, &sql.binds, self.db.log).await?.rows_affected)
     }

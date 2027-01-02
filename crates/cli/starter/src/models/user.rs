@@ -1,6 +1,6 @@
 use chyabrung::prelude::*;
 
-#[model]
+#[model(guarded = ["email_verified_at"])]
 pub struct User {
     pub id: i64,
     pub name: String,

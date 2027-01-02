@@ -4,6 +4,7 @@ use crate::util::{ok, step, CliResult};
 use chyabrung_core::prelude::*;
 use chyabrung_core::sse::{Event, Sse};
 use notify::{RecursiveMode, Watcher};
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -11,6 +12,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
+/// What makes the app change, in its folder.
 const WATCH: &[&str] = &["src", "views", "lang", "templates", "migrations", "plugins", "public", "chyabrung.toml", "Cargo.toml", ".env"];
 
 /// How to compile the app.
@@ -131,7 +133,8 @@ fn inside(path: &Path) -> PathBuf {
 }
 
 fn relevant(path: &Path) -> bool {
-    !path.to_string_lossy().ends_with('~') && !inside(path).components().any(|c| c.as_os_str() == "target" || c.as_os_str() == ".git")
+    let watched = inside(path).components().next().is_some_and(|c| WATCH.iter().any(|w| c.as_os_str() == *w));
+    watched && !path.to_string_lossy().ends_with('~') && !inside(path).components().any(|c| c.as_os_str() == "target" || c.as_os_str() == ".git")
 }
 
 /// Views, mail designs and public files are read by the running app: a change
@@ -139,6 +142,22 @@ fn relevant(path: &Path) -> bool {
 fn needs_build(path: &Path) -> bool {
     let path = inside(path);
     !["views", "lang", "templates", "public"].iter().any(|dir| path.starts_with(dir))
+}
+
+/// Watch the folders of `WATCH` that are not in `watched` yet: `lang/` and
+/// others are often made while `chy dev` runs.
+fn watch_folders(watcher: &mut impl Watcher, watched: &mut HashSet<&'static str>) {
+    watched.retain(|folder| Path::new(folder).is_dir());
+    for folder in WATCH {
+        if Path::new(folder).is_dir() && !watched.contains(folder) && watcher.watch(Path::new(folder), RecursiveMode::Recursive).is_ok() {
+            watched.insert(folder);
+        }
+    }
+}
+
+/// Whether the app has ended by itself, such as after a failed migration.
+fn has_stopped(app: &mut Child) -> bool {
+    !matches!(app.try_wait(), Ok(None))
 }
 
 /// Run the dev loop.
@@ -199,21 +218,19 @@ pub fn run(features: Option<&str>, turbo: bool, reload_port: u16) -> CliResult {
         }
     })
     .map_err(|e| format!("cannot watch files: {e}"))?;
-    for w in WATCH {
-        let p = Path::new(w);
-        if p.exists() {
-            let mode = if p.is_dir() { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
-            let _ = watcher.watch(p, mode);
-        }
-    }
+    // The folder of the app itself: for its files, and for new folders.
+    watcher.watch(Path::new("."), RecursiveMode::NonRecursive).map_err(|e| format!("cannot watch files: {e}"))?;
+    let mut watched = HashSet::new();
+    watch_folders(&mut watcher, &mut watched);
 
     let tables = crate::schema_check::Watch::default();
     step("building…");
-    let mut child = match build_all(profile, features) {
+    // The app and its program.
+    let mut running = match build_all(profile, features) {
         Ok(exe) => {
             let app = spawn_app(&exe, &reload_url, &start_env)?;
             tables.app_started(start_env.clone());
-            Some(app)
+            Some((app, exe))
         }
         Err(e) => {
             eprintln!("{e} — waiting for changes");
@@ -223,6 +240,7 @@ pub fn run(features: Option<&str>, turbo: bool, reload_port: u16) -> CliResult {
     ok(&format!("watching for changes (live reload on :{reload_port}); Ctrl-C to stop"));
 
     while let Ok(mut build) = fs_rx.recv() {
+        watch_folders(&mut watcher, &mut watched);
         // Debounce bursts of events.
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(300) {
@@ -230,8 +248,16 @@ pub fn run(features: Option<&str>, turbo: bool, reload_port: u16) -> CliResult {
                 build |= b;
             }
         }
-        if !build && child.is_some() {
+        watch_folders(&mut watcher, &mut watched);
+        if let Some((app, exe)) = running.as_mut().filter(|_| !build) {
             build_scripts();
+            if has_stopped(app) {
+                step("the app had stopped; starting it again");
+                *app = spawn_app(exe, &reload_url, &start_env)?;
+                tables.app_started(start_env.clone());
+                let _ = tx.send(());
+                continue;
+            }
             let _ = tx.send(());
             ok("page updated");
             continue;
@@ -239,11 +265,11 @@ pub fn run(features: Option<&str>, turbo: bool, reload_port: u16) -> CliResult {
         step("change detected, rebuilding…");
         match build_all(profile, features) {
             Ok(exe) => {
-                if let Some(mut c) = child.take() {
+                if let Some((mut c, _)) = running.take() {
                     let _ = c.kill();
                     let _ = c.wait();
                 }
-                child = Some(spawn_app(&exe, &reload_url, &start_env)?);
+                running = Some((spawn_app(&exe, &reload_url, &start_env)?, exe));
                 tables.app_started(start_env.clone());
                 // The browser waits until the app answers.
                 let _ = tx.send(());
@@ -252,7 +278,7 @@ pub fn run(features: Option<&str>, turbo: bool, reload_port: u16) -> CliResult {
             Err(e) => eprintln!("{e} — keeping the previous version running"),
         }
     }
-    if let Some(mut c) = child {
+    if let Some((mut c, _)) = running {
         let _ = c.kill();
     }
     if let Some(t) = tailwind.as_mut() {
@@ -313,6 +339,8 @@ mod tests {
             assert!(needs_build(Path::new(p)), "{p}");
         }
         assert!(relevant(Path::new("views/targets.chy.rs")) && relevant(&absolute));
+        assert!(relevant(Path::new("./.env")) && relevant(Path::new("lang")));
+        assert!(!relevant(Path::new("./Cargo.lock")) && !relevant(Path::new("app.db")) && !relevant(Path::new(".")));
         assert!(!relevant(Path::new("target/debug/app")) && !relevant(Path::new("views/home.chy.rs~")));
     }
 }

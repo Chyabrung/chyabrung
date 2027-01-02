@@ -29,11 +29,11 @@ fn boxed<'a, T>(future: impl Future<Output = T> + Send + 'a) -> Boxed<'a, T> {
 }
 
 tokio::task_local! {
-    static SCOPED_DB: Db;
+    static SCOPED_DB: Option<Db>;
 }
 
 pub(crate) fn scoped_db() -> Option<Db> {
-    SCOPED_DB.try_with(Db::clone).ok()
+    SCOPED_DB.try_with(Clone::clone).ok().flatten()
 }
 
 /// The global default database (see [`Db::current`]).
@@ -101,11 +101,55 @@ type TxSlot<DB> = Arc<Slot<DB>>;
 pub(crate) struct Slot<DB: sqlx::Database> {
     tx: Mutex<Option<sqlx::Transaction<'static, DB>>>,
     inner: std::sync::Mutex<Savepoints>,
+    #[cfg_attr(not(any(feature = "postgres", feature = "mysql")), allow(dead_code))]
+    failed: std::sync::Mutex<Option<Failed>>,
+}
+
+/// The last statement that failed in a transaction.
+#[derive(Clone)]
+struct Failed {
+    message: String,
+    /// MySQL undid the whole transaction, to end a deadlock.
+    ended: bool,
+}
+
+impl Failed {
+    fn error(&self) -> Error {
+        let why = if self.ended {
+            "the database undid all of it to end a deadlock. Run the transaction again"
+        } else {
+            "a statement in it failed, and PostgreSQL then saves none of it. Return that error, or run the statement that may fail in a `tx.transaction(..)` of its own"
+        };
+        Error::internal(format!("The transaction was not saved: {why} ({})", self.message))
+    }
 }
 
 impl<DB: sqlx::Database> Slot<DB> {
     fn new(tx: sqlx::Transaction<'static, DB>) -> Arc<Self> {
-        Arc::new(Self { tx: Mutex::new(Some(tx)), inner: std::sync::Mutex::default() })
+        Arc::new(Self { tx: Mutex::new(Some(tx)), inner: Default::default(), failed: Default::default() })
+    }
+
+    #[cfg(any(feature = "postgres", feature = "mysql"))]
+    fn failed(&self) -> Option<Failed> {
+        self.failed.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Without its transaction, a statement would be saved on its own.
+    #[cfg(feature = "mysql")]
+    fn check(&self) -> Result<()> {
+        self.failed().filter(|failed| failed.ended).map_or(Ok(()), |failed| Err(failed.error()))
+    }
+
+    #[cfg(any(feature = "postgres", feature = "mysql"))]
+    fn note<T>(&self, result: &Result<T>) {
+        if let Err(e) = result {
+            let code = match e.downcast_ref::<sqlx::Error>() {
+                Some(sqlx::Error::Database(d)) => d.code(),
+                _ => None,
+            };
+            let ended = DB::NAME == "MySQL" && code.as_deref() == Some("40001");
+            *self.failed.lock().unwrap_or_else(|e| e.into_inner()) = Some(Failed { message: e.to_string(), ended });
+        }
     }
 }
 
@@ -178,6 +222,7 @@ macro_rules! bind_all {
                 Value::Float(f) => q.bind(*f),
                 Value::Text(s) => q.bind(s.clone()),
                 Value::Bytes(b) => q.bind(b.clone()),
+                Value::Json(j) => q.bind(j.to_string()),
             };
         }
         q
@@ -221,7 +266,9 @@ macro_rules! on_executor {
                 let t = guard.as_mut().ok_or_else(tx_done)?;
                 undo_dropped!(tx, t);
                 let $e = &mut **t;
-                $body
+                let done = $body;
+                tx.note(&done);
+                done
             }
             #[cfg(feature = "mysql")]
             Executor::MySql(pool) => {
@@ -235,10 +282,13 @@ macro_rules! on_executor {
                 #[allow(dead_code)]
                 type Driver = sqlx::MySql;
                 let mut guard = tx.tx.lock().await;
+                tx.check()?;
                 let t = guard.as_mut().ok_or_else(tx_done)?;
                 undo_dropped!(tx, t);
                 let $e = &mut **t;
-                $body
+                let done = $body;
+                tx.note(&done);
+                done
             }
             Executor::Disconnected(why) => Err(not_connected(why)),
         }
@@ -325,11 +375,6 @@ macro_rules! try_decode {
 }
 
 #[allow(dead_code)]
-fn json_text<T: serde::Serialize>(v: T) -> Value {
-    Value::Text(serde_json::to_string(&v).unwrap_or_default())
-}
-
-#[allow(dead_code)]
 fn rfc3339(v: OffsetDateTime) -> Value {
     let utc = v.to_offset(sqlx::types::time::UtcOffset::UTC);
     Value::Text(format!("{}T{}Z", date_text(utc.date()), time_text(utc.time())))
@@ -370,7 +415,7 @@ fn numeric_text(row: &sqlx::postgres::PgRow, i: usize) -> Option<String> {
 
 /// Count of digits, weight of the first, sign and decimals, then the digits in base 10000.
 #[cfg(feature = "postgres")]
-fn numeric_digits(raw: &[u8]) -> Option<String> {
+pub(crate) fn numeric_digits(raw: &[u8]) -> Option<String> {
     let mut parts = raw.as_chunks::<2>().0.iter().map(|b| u16::from_be_bytes(*b));
     let (_, weight, sign, decimals) = (parts.next()?, parts.next()? as i16, parts.next()?, parts.next()?);
     let mut out = match sign {
@@ -472,25 +517,16 @@ impl NativeRow for sqlx::postgres::PgRow {
                 "BOOL" | "BOOLEAN" => try_decode!(self, i, bool => Value::Bool),
                 "BYTEA" => try_decode!(self, i, Vec<u8> => Value::Bytes),
                 "UUID" => try_decode!(self, i, Uuid => |v: Uuid| Value::Text(v.to_string())),
-                "JSON" | "JSONB" => try_decode!(self, i, serde_json::Value => |v: serde_json::Value| Value::Text(v.to_string())),
-                "TIMESTAMPTZ" => try_decode!(self, i, OffsetDateTime => rfc3339),
-                "TIMESTAMP" => try_decode!(self, i, PrimitiveDateTime => naive_dt),
-                "DATE" => try_decode!(self, i, Date => |v: Date| Value::Text(date_text(v))),
-                "TIME" => try_decode!(self, i, Time => |v: Time| Value::Text(time_text(v))),
-                "TEXT[]" | "VARCHAR[]" | "BPCHAR[]" | "NAME[]" => try_decode!(self, i, Vec<String> => json_text),
-                "INT2[]" => try_decode!(self, i, Vec<i16> => json_text),
-                "INT4[]" => try_decode!(self, i, Vec<i32> => json_text),
-                "INT8[]" => try_decode!(self, i, Vec<i64> => json_text),
-                "FLOAT4[]" => try_decode!(self, i, Vec<f32> => json_text),
-                "FLOAT8[]" => try_decode!(self, i, Vec<f64> => json_text),
-                "BOOL[]" => try_decode!(self, i, Vec<bool> => json_text),
+                "JSON" | "JSONB" => try_decode!(self, i, serde_json::Value => Value::Json),
                 _ if matches!(col.type_info().kind(), sqlx::postgres::PgTypeKind::Enum(_)) => {
                     self.try_get_unchecked::<String, _>(i).ok().map(Value::Text)
                 }
-                "UUID[]" => try_decode!(self, i, Vec<Uuid> => |v: Vec<Uuid>| json_text(v.iter().map(Uuid::to_string).collect::<Vec<_>>())),
-                "JSONB[]" | "JSON[]" => try_decode!(self, i, Vec<serde_json::Value> => json_text),
                 _ => None,
             }
+            .or_else(|| {
+                let raw = self.try_get_raw(i).ok().filter(|raw| raw.format() == sqlx::postgres::PgValueFormat::Binary)?;
+                crate::pg_types::decode(col.type_info(), raw.as_bytes().ok()?).map(Value::from_json)
+            })
             .or_else(|| try_decode!(self, i, String => Value::Text))
             .unwrap_or_else(|| unsupported(&head.name, &head.ty));
             out.push((head.name.clone(), v));
@@ -522,15 +558,14 @@ impl NativeRow for sqlx::mysql::MySqlRow {
                 "FLOAT" => try_decode!(self, i, f32 => |v: f32| Value::Float(v.into())),
                 "DOUBLE" => try_decode!(self, i, f64 => Value::Float),
                 "DECIMAL" => self.try_get_unchecked::<String, _>(i).ok().map(Value::Text),
-                "JSON" => try_decode!(self, i, serde_json::Value => |v: serde_json::Value| Value::Text(v.to_string())),
+                "JSON" => try_decode!(self, i, serde_json::Value => Value::Json),
                 "DATETIME" => try_decode!(self, i, PrimitiveDateTime => naive_dt),
                 "TIMESTAMP" => try_decode!(self, i, OffsetDateTime => rfc3339),
                 "DATE" => try_decode!(self, i, Date => |v: Date| Value::Text(date_text(v))),
                 "TIME" => try_decode!(self, i, Time => |v: Time| Value::Text(time_text(v)), sqlx::mysql::types::MySqlTime => long_time),
                 "YEAR" => try_decode!(self, i, u16 => |v: u16| Value::Int(v.into())),
-                "BLOB" | "TINYBLOB" | "MEDIUMBLOB" | "LONGBLOB" | "BINARY" | "VARBINARY" | "BIT" => {
-                    try_decode!(self, i, Vec<u8> => Value::Bytes)
-                }
+                // Text that is compared byte by byte, and so the JSON of MariaDB, is called
+                // `BLOB` too: only real bytes are not a `String`.
                 _ => None,
             }
             .or_else(|| try_decode!(self, i, String => Value::Text, Vec<u8> => Value::Bytes))
@@ -705,14 +740,43 @@ async fn create_local_pg_database(url: &str) -> Result<()> {
         Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("3D000") => {}
         Err(_) => return Ok(()),
     }
-    let fail = |e: sqlx::Error| Error::unavailable(format!("Could not create the database `{name}`: {e}")).with_source(e);
-    let mut conn = options.clone().database("postgres").connect().await.map_err(fail)?;
-    let sql = format!("CREATE DATABASE \"{}\"", name.replace('"', "\"\""));
-    let created = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut conn).await;
-    let _ = conn.close().await;
-    created.map_err(fail)?;
+    create_pg_database(options, &name).await?;
     tracing::info!("created the database `{name}`");
     Ok(())
+}
+
+/// The name of a database, where a `.` is part of it.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+fn quoted(name: &str, quote: char) -> String {
+    format!("{quote}{}{quote}", name.replace(quote, &format!("{quote}{quote}")))
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+fn not_created(name: &str, e: sqlx::Error) -> Error {
+    Error::unavailable(format!("Could not create the database `{name}`: {e}")).with_source(e)
+}
+
+#[cfg(feature = "postgres")]
+async fn create_pg_database(options: sqlx::postgres::PgConnectOptions, name: &str) -> Result<()> {
+    use sqlx::{ConnectOptions, Connection};
+    // The server would cut it off, and two such names could become the same.
+    if name.len() > 63 {
+        return Err(Error::bad_request(format!("The database name `{name}` is too long: PostgreSQL allows 63 characters")));
+    }
+    let mut conn = options.database("postgres").connect().await.map_err(|e| not_created(name, e))?;
+    let sql = format!("CREATE DATABASE {}", quoted(name, '"'));
+    let created = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut conn).await;
+    let _ = conn.close().await;
+    created.map(|_| ()).map_err(|e| not_created(name, e))
+}
+
+/// The address of the server alone: `mysql://root@host/shop?x=1` → `mysql://root@host/?x=1`.
+#[cfg(feature = "mysql")]
+fn without_database(url: &str) -> String {
+    let (address, query) = url.split_once('?').map_or((url, None), |(address, query)| (address, Some(query)));
+    let host = address.find("://").map_or(0, |i| i + 3);
+    let end = address[host..].find('/').map_or(address.len(), |i| host + i);
+    format!("{}/{}", &address[..end], query.map(|q| format!("?{q}")).unwrap_or_default())
 }
 
 impl Db {
@@ -780,6 +844,60 @@ impl Db {
         Ok(Self::with_exec(exec, dialect, opts.log_queries))
     }
 
+    /// Create the database of `url` on its server, unless it is there.
+    /// Returns whether it was created. A SQLite file is made by connecting to it.
+    pub async fn create_database(url: &str) -> Result<bool> {
+        let invalid = |e: sqlx::Error| Error::internal(format!("The database URL is not valid: {e}"));
+        let _ = &invalid;
+        match Dialect::from_url(url) {
+            #[cfg(feature = "postgres")]
+            Some(Dialect::Postgres) => {
+                use sqlx::{ConnectOptions, Connection};
+                let options = url.parse::<sqlx::postgres::PgConnectOptions>().map_err(invalid)?;
+                let name = options.get_database().unwrap_or_default().to_string();
+                match options.connect().await {
+                    Ok(conn) => {
+                        let _ = conn.close().await;
+                        Ok(false)
+                    }
+                    Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("3D000") => create_pg_database(options, &name).await.map(|()| true),
+                    Err(e) => Err(not_created(&name, e)),
+                }
+            }
+            #[cfg(feature = "mysql")]
+            Some(Dialect::MySql) => {
+                use sqlx::{ConnectOptions, Connection};
+                let options = url.parse::<sqlx::mysql::MySqlConnectOptions>().map_err(invalid)?;
+                let name = options.get_database().unwrap_or_default().to_string();
+                match options.connect().await {
+                    Ok(conn) => {
+                        let _ = conn.close().await;
+                        return Ok(false);
+                    }
+                    // 1049: unknown database. 1044: this user may not see it, or it is not there.
+                    Err(sqlx::Error::Database(e)) if e.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>().is_some_and(|e| matches!(e.number(), 1049 | 1044)) => {}
+                    Err(e) => return Err(not_created(&name, e)),
+                }
+                let server = without_database(url);
+                let mut conn = server.parse::<sqlx::mysql::MySqlConnectOptions>().map_err(invalid)?.connect().await.map_err(|e| not_created(&name, e))?;
+                let sql = format!("CREATE DATABASE {} CHARACTER SET utf8mb4", quoted(&name, '`'));
+                let created = sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&mut conn).await;
+                let _ = conn.close().await;
+                created.map(|_| true).map_err(|e| not_created(&name, e))
+            }
+            Some(Dialect::Sqlite) => {
+                let path = url.trim_start_matches("sqlite://").trim_start_matches("sqlite:");
+                let path = path.split('?').next().unwrap_or("");
+                let there = std::path::Path::new(path).exists();
+                Self::connect(url).await?.close().await;
+                Ok(!there)
+            }
+            // Says which driver is missing, or what is wrong with the URL.
+            #[allow(unreachable_patterns)]
+            _ => Self::connect(url).await.map(|_| false),
+        }
+    }
+
     /// Connect using the database settings in `.env`: `DATABASE_URL`, or
     /// `DB_CONNECTION` with `DB_HOST`, `DB_PORT`, `DB_DATABASE`,
     /// `DB_USERNAME` and `DB_PASSWORD` (see [`chyabrung_core::config::database_url`]).
@@ -827,7 +945,7 @@ impl Db {
     /// 3. the global default: the first [`Db::connect_env`] connection, or
     ///    one set with [`Db::set_global`].
     pub fn current() -> Result<Db> {
-        if let Ok(db) = SCOPED_DB.try_with(Db::clone) {
+        if let Some(db) = scoped_db() {
             return Ok(db);
         }
         if let Some(db) = chyabrung_core::extract::current_state::<Db>() {
@@ -878,15 +996,21 @@ impl Db {
     /// # }
     /// ```
     pub async fn scope<F: Future>(&self, fut: F) -> F::Output {
-        // A WebSocket opened in here keeps using this database.
+        // What starts in here keeps using this database: a task, a stream, a WebSocket.
         static CARRIED: std::sync::Once = std::sync::Once::new();
         CARRIED.call_once(|| {
             chyabrung_core::task::carry(|| {
                 let db = scoped_db()?;
-                Some(Box::new(move |fut| Box::pin(SCOPED_DB.scope(db, fut))))
+                Some(Arc::new(move |fut| Box::pin(SCOPED_DB.scope(Some(db.clone()), fut)) as _))
             })
         });
-        SCOPED_DB.scope(self.clone(), fut).await
+        SCOPED_DB.scope(Some(self.clone()), fut).await
+    }
+
+    /// Run `fut` with the database of the app, also inside [`scope`](Db::scope).
+    #[doc(hidden)]
+    pub async fn unscoped<F: Future>(fut: F) -> F::Output {
+        SCOPED_DB.scope(None, fut).await
     }
 
     /// A fresh in-memory SQLite database (great for tests).
@@ -1026,6 +1150,43 @@ impl Db {
         Ok(types)
     }
 
+    /// Whether `table` has this column.
+    #[doc(hidden)]
+    pub async fn has_column(&self, table: &str, column: &str) -> Result<bool> {
+        let known = self.types.read().unwrap_or_else(|p| p.into_inner()).get(table).cloned();
+        let types = match (known, self.dialect) {
+            (Some(types), _) => types,
+            (None, Dialect::Postgres) => self.types_of(table).await?,
+            (None, dialect) => {
+                let (schema, name) = table.rsplit_once('.').map_or((None, table), |(schema, name)| (Some(schema), name));
+                let names: Vec<String> = match dialect {
+                    Dialect::Sqlite => self.select("SELECT name FROM pragma_table_info(?)", [name]).await?,
+                    _ => {
+                        let sql = "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_NAME = ? AND TABLE_SCHEMA = COALESCE(?, DATABASE())";
+                        self.select(sql, [Value::from(name), schema.map_or(Value::Null, Value::from)]).await?
+                    }
+                };
+                let types = Arc::new(names.into_iter().map(|name| (name, String::new())).collect::<HashMap<_, _>>());
+                if !types.is_empty() {
+                    self.types.write().unwrap_or_else(|p| p.into_inner()).insert(table.to_string(), types.clone());
+                }
+                types
+            }
+        };
+        Ok(types.keys().any(|name| name.eq_ignore_ascii_case(column)))
+    }
+
+    /// A query on a table known by its name only: the rows of the current
+    /// tenant when the table has a `tenant_id`.
+    #[doc(hidden)]
+    pub async fn tenant_table(&self, table: &str) -> Result<QueryBuilder> {
+        let query = self.table(table);
+        match crate::tenant::of(&[crate::tenant::COLUMN]) {
+            Some(id) if self.has_column(table, crate::tenant::COLUMN).await? => Ok(query.scoped_to(crate::tenant::COLUMN, id)),
+            _ => Ok(query),
+        }
+    }
+
     /// Forget cached column types (after migrations change tables).
     pub fn clear_schema_cache(&self) {
         if let Ok(mut c) = self.types.write() {
@@ -1088,7 +1249,7 @@ impl Db {
     {
         let tx = self.begin().await?;
         // Model calls without `&db` inside the closure use the transaction.
-        match SCOPED_DB.scope(tx.db.clone(), f(tx.db.clone())).await {
+        match SCOPED_DB.scope(Some(tx.db.clone()), f(tx.db.clone())).await {
             Ok(v) => {
                 tx.commit().await?;
                 Ok(v)
@@ -1199,7 +1360,32 @@ impl Tx {
     pub async fn commit(self) -> Result<()> {
         match self.savepoint {
             Some(id) => self.end_inside(id, &["RELEASE SAVEPOINT"]).await,
-            None => finish_tx!(self, commit),
+            None => match self.lost().await? {
+                Some(failed) => {
+                    let _: Result<()> = async { finish_tx!(self, rollback) }.await;
+                    Err(failed.error())
+                }
+                None => finish_tx!(self, commit),
+            },
+        }
+    }
+
+    /// The failure that makes the database save nothing, though a commit would report no error.
+    async fn lost(&self) -> Result<Option<Failed>> {
+        match &self.db.exec {
+            #[cfg(feature = "postgres")]
+            Executor::PgTx(slot) => {
+                let Some(failed) = slot.failed() else { return Ok(None) };
+                let mut tx = slot.tx.lock().await;
+                let t = tx.as_mut().ok_or_else(tx_done)?;
+                undo_dropped!(slot, t);
+                // Going back to a savepoint made the transaction work again.
+                let works = sqlx::raw_sql("SELECT 1").execute(&mut **t).await.is_ok();
+                Ok((!works).then_some(failed))
+            }
+            #[cfg(feature = "mysql")]
+            Executor::MySqlTx(slot) => Ok(slot.failed().filter(|failed| failed.ended)),
+            _ => Ok(None),
         }
     }
 

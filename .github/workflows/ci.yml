@@ -64,7 +64,7 @@ jobs:
       - run: cargo test -p chyabrung-db --all-features --test queries --test schema -- --nocapture
       - run: cargo test -p chyabrung-jobs --all-features -- --nocapture
       - run: cargo test -p chyabrung-cli schema_check -- --nocapture
-      - run: cargo test -p chyabrung-services -p chyabrung-grpc --all-features
+      - run: cargo test -p chyabrung-services -p chyabrung-grpc -p chyabrung-mqtt --all-features
 
   wasm:
     name: Browser (wasm32) build

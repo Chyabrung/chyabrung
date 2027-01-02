@@ -6,6 +6,11 @@
 //! the tenant — either by a `tenant_id` column (shared database) or by
 //! connecting to a per-tenant database ([`TenantDatabases`]).
 //!
+//! Inside a request of a tenant, models whose table has a `tenant_id` only
+//! find and change the rows of that tenant, and the cache, rate limits, live
+//! updates and jobs are its own. [`without_tenant`] leaves the tenant for a
+//! moment, and [`Tenants`] enters one outside a request.
+//!
 //! ```
 //! # use chyabrung::prelude::*;
 //! # use chyabrung::tenancy::*;
@@ -20,11 +25,13 @@
 //! ```
 
 use chyabrung_core::middleware::{Middleware, Next};
+use chyabrung_core::tenant::{self, Current, Enter};
 use chyabrung_core::{Error, FromRequestParts, IntoResponse, Request, RequestExt, Response, Result};
 use futures_util::future::BoxFuture;
 use http::request::Parts;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::Arc;
 
 use crate::futures_util;
@@ -71,6 +78,12 @@ impl Tenant {
     }
 }
 
+impl Tenant {
+    fn current(&self, host: Option<String>, own_database: bool) -> Current {
+        Current { id: self.id.clone(), slug: self.slug.clone(), host, own_database }
+    }
+}
+
 impl FromRequestParts for Tenant {
     async fn from_request_parts(parts: &mut Parts) -> Result<Self> {
         parts
@@ -84,8 +97,12 @@ impl FromRequestParts for Tenant {
 /// Looks tenants up by slug.
 #[async_trait::async_trait]
 pub trait TenantResolver: Send + Sync {
-    /// Resolve a slug.
+    /// Resolve a slug. It comes in small letters.
     async fn resolve(&self, slug: &str) -> Result<Option<Tenant>>;
+    /// Every tenant, for [`Tenants::each`] and [`Tenants::migrate`].
+    async fn all(&self) -> Result<Vec<Tenant>> {
+        Err(Error::internal("This `TenantResolver` can't list its tenants: give it an `all` function too"))
+    }
 }
 
 /// A fixed set of tenants.
@@ -101,7 +118,7 @@ impl StaticResolver {
     }
     /// Add a tenant.
     pub fn tenant(mut self, t: Tenant) -> Self {
-        self.map.insert(t.slug.clone(), t);
+        self.map.insert(t.slug.to_lowercase(), t);
         self
     }
 }
@@ -110,6 +127,11 @@ impl StaticResolver {
 impl TenantResolver for StaticResolver {
     async fn resolve(&self, slug: &str) -> Result<Option<Tenant>> {
         Ok(self.map.get(slug).cloned())
+    }
+    async fn all(&self) -> Result<Vec<Tenant>> {
+        let mut all: Vec<Tenant> = self.map.values().cloned().collect();
+        all.sort_by(|a, b| a.slug.cmp(&b.slug));
+        Ok(all)
     }
 }
 
@@ -132,23 +154,34 @@ impl DbResolver {
         self.table = t.into();
         self
     }
+    fn tenant(mut row: serde_json::Value) -> Tenant {
+        let text = |v: &serde_json::Value| v.as_str().map(str::to_owned);
+        let slug = text(&row["slug"]).unwrap_or_default();
+        Tenant {
+            id: text(&row["id"]).unwrap_or_else(|| row["id"].to_string()),
+            name: text(&row["name"]).unwrap_or_else(|| slug.clone()),
+            slug,
+            database_url: row.as_object_mut().and_then(|o| o.remove("database_url")).and_then(|v| text(&v)),
+            data: row,
+        }
+    }
 }
 
 #[cfg(feature = "db")]
 #[async_trait::async_trait]
 impl TenantResolver for DbResolver {
     async fn resolve(&self, slug: &str) -> Result<Option<Tenant>> {
-        let row: Option<serde_json::Value> = self.db.table(&self.table).where_("slug", slug).first().await?;
-        Ok(row.map(|mut r| Tenant {
-            id: match &r["id"] {
-                serde_json::Value::String(s) => s.clone(),
-                other => other.to_string(),
-            },
-            slug: r["slug"].as_str().unwrap_or(slug).to_string(),
-            name: r["name"].as_str().unwrap_or(slug).to_string(),
-            database_url: r.as_object_mut().and_then(|o| o.remove("database_url")).and_then(|v| v.as_str().map(str::to_owned)),
-            data: r,
-        }))
+        let mut row: Option<serde_json::Value> = self.db.table(&self.table).where_("slug", slug).first().await?;
+        if row.is_none() {
+            // Written with capitals in the table. Addresses are in small letters.
+            let column = self.db.dialect().quote_ident("slug");
+            row = self.db.table(&self.table).where_raw(&format!("lower({column}) = ?"), [slug.into()]).first().await?;
+        }
+        Ok(row.map(Self::tenant))
+    }
+    async fn all(&self) -> Result<Vec<Tenant>> {
+        let rows: Vec<serde_json::Value> = self.db.table(&self.table).order_by("slug").get().await?;
+        Ok(rows.into_iter().map(Self::tenant).collect())
     }
 }
 
@@ -205,71 +238,254 @@ impl Tenancy {
         self
     }
 
-    /// Extract the tenant slug from a host name.
+    /// Extract the tenant slug from a host name. `x.acme.example.com` is not
+    /// the address of `acme`.
     pub fn slug_from_host(&self, host: &str) -> Option<String> {
+        self.split_host(host).map(|(slug, _)| slug)
+    }
+
+    /// The slug, and the domain it is under.
+    fn split_host(&self, host: &str) -> Option<(String, &str)> {
         let host = host.split(':').next().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
-        for base in &self.base_domains {
-            if let Some(sub) = host.strip_suffix(&format!(".{base}")) {
-                let slug = sub.rsplit('.').next().unwrap_or(sub);
-                if !slug.is_empty() && !self.reserved.iter().any(|r| r == slug) {
-                    return Some(slug.to_string());
-                }
-            }
-        }
-        None
+        self.base_domains.iter().find_map(|base| {
+            let slug = host.strip_suffix(base.as_str())?.strip_suffix('.')?;
+            let known = !slug.is_empty() && !slug.contains('.') && !self.reserved.iter().any(|r| r == slug);
+            known.then(|| (slug.to_string(), base.as_str()))
+        })
+    }
+
+    fn host_of(&self, req: &Request) -> String {
+        // With several proxies, each adds its own: the first is what the visitor asked for.
+        let forwarded = if self.trust_forwarded { req.header("x-forwarded-host") } else { None };
+        let host = forwarded.and_then(|h| h.split(',').next()).map(str::trim).filter(|h| !h.is_empty());
+        host.or_else(|| req.header("host")).or_else(|| req.uri().host()).unwrap_or("").to_string()
     }
 }
+
+/// Whether tenancy let a request through that is for no tenant.
+#[derive(Clone, Copy)]
+struct NoTenant;
 
 impl Middleware for Tenancy {
     fn handle(&self, mut req: Request, next: Next) -> BoxFuture<'static, Response> {
         let this = self.clone();
         Box::pin(async move {
-            let host = if this.trust_forwarded { req.header("x-forwarded-host") } else { None }
-                .or_else(|| req.header("host"))
-                .or_else(|| req.uri().host())
-                .unwrap_or("")
-                .to_string();
-            let slug = this
-                .slug_from_host(&host)
-                .or_else(|| this.header.as_ref().and_then(|h| req.header(h)).map(str::to_owned));
-            match slug {
-                Some(slug) => match this.resolver.resolve(&slug).await {
-                    Ok(Some(t)) => {
-                        tracing::Span::current().record("tenant", t.slug.as_str());
-                        req.extensions_mut().insert(t);
-                    }
-                    Ok(None) => return Error::not_found(format!("Unknown tenant `{slug}`")).into_response(),
-                    Err(e) => return e.into_response(),
-                },
-                None if this.required => {
-                    return Error::not_found("This page must be accessed on a tenant subdomain").into_response()
+            let found = this.split_host(&this.host_of(&req)).map(|(slug, base)| (slug, base.to_string()));
+            let named = || {
+                let slug = req.header(this.header.as_ref()?)?.trim().to_lowercase();
+                (!slug.is_empty()).then(|| (slug, this.base_domains[0].clone()))
+            };
+            let Some((slug, base)) = found.or_else(named) else {
+                if this.required {
+                    return Error::not_found("This page must be accessed on a tenant subdomain").into_response();
                 }
-                None => {}
-            }
+                req.extensions_mut().insert(NoTenant);
+                return next(req).await;
+            };
+            let tenant = match this.resolver.resolve(&slug).await {
+                Ok(Some(tenant)) => tenant,
+                Ok(None) => return Error::not_found(format!("Unknown tenant `{slug}`")).into_response(),
+                Err(e) => return e.into_response(),
+            };
+            tracing::Span::current().record("tenant", tenant.slug.as_str());
+            req.extensions_mut().insert(tenant.clone());
+            let host = Some(format!("{slug}.{base}"));
             // Database per tenant: models without `&db` (`Post::find(id)`)
             // must use the tenant's database for the rest of the request.
             #[cfg(feature = "db")]
-            if let Some(t) = req.extensions().get::<Tenant>().cloned() {
+            {
                 let dbs = chyabrung_core::extract::app_context(req.extensions())
                     .and_then(|c| c.state().get::<TenantDatabases>().cloned());
                 if let Some(dbs) = dbs {
-                    return match dbs.get(&t).await {
-                        Ok(db) => db.scope(next(req)).await,
+                    return match dbs.get(&tenant).await {
+                        Ok(db) => tenant::scope(Some(tenant.current(host, true)), db.scope(next(req))).await,
                         Err(e) => e.into_response(),
                     };
                 }
             }
-            next(req).await
+            tenant::scope(Some(tenant.current(host, false)), next(req)).await
         })
+    }
+}
+
+/// Run `work` for no tenant in particular: models see the rows of every
+/// tenant, and with a database per tenant they use the database of the app.
+/// The cache, rate limits and live updates are those of the app too.
+///
+/// ```ignore
+/// let all = without_tenant(async { Project::query().count().await }).await?;
+/// ```
+///
+/// Use it for your own overviews, never for what a tenant sees.
+pub async fn without_tenant<F: Future>(work: F) -> F::Output {
+    // Boxed, like the work of `Tenants`: nested, such futures fill the stack.
+    let work = Box::pin(work);
+    #[cfg(feature = "db")]
+    if tenant::current().is_some_and(|t| t.own_database) {
+        return tenant::scope(None, chyabrung_db::Db::unscoped(work)).await;
+    }
+    tenant::scope(None, work).await
+}
+
+/// The tenants outside a request: in queue workers, the schedule, commands
+/// and migrations.
+///
+/// ```ignore
+/// let tenants = Tenants::new(DbResolver::new(db.clone())).databases(dbs.clone());
+///
+/// tenants.run("acme", async { Project::query().count().await }).await?;
+/// tenants.each(|tenant| async move { send_report(&tenant).await }).await?;
+/// ```
+#[derive(Clone)]
+pub struct Tenants {
+    resolver: Arc<dyn TenantResolver>,
+    #[cfg(feature = "db")]
+    databases: Option<TenantDatabases>,
+}
+
+impl std::fmt::Debug for Tenants {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tenants").finish_non_exhaustive()
+    }
+}
+
+impl Tenants {
+    /// The tenants of this resolver, the same as for [`tenancy`].
+    pub fn new(resolver: impl TenantResolver + 'static) -> Self {
+        Self {
+            resolver: Arc::new(resolver),
+            #[cfg(feature = "db")]
+            databases: None,
+        }
+    }
+
+    /// Each tenant has its own database, the same as in `App::state`.
+    #[cfg(feature = "db")]
+    pub fn databases(mut self, databases: TenantDatabases) -> Self {
+        self.databases = Some(databases);
+        self
+    }
+
+    /// Every tenant, by slug.
+    pub async fn all(&self) -> Result<Vec<Tenant>> {
+        without_tenant(self.resolver.all()).await
+    }
+
+    /// Run `work` for the tenant with this slug, as in a request of it.
+    pub async fn run<T>(&self, slug: &str, work: impl Future<Output = Result<T>>) -> Result<T> {
+        self.within(slug, None, Box::pin(work)).await
+    }
+
+    async fn within<T>(&self, slug: &str, host: Option<String>, work: impl Future<Output = Result<T>>) -> Result<T> {
+        let found = without_tenant(self.resolver.resolve(&slug.to_lowercase())).await?;
+        let tenant = found.ok_or_else(|| Error::not_found(format!("Unknown tenant `{slug}`")))?;
+        self.work(&tenant, host, work).await
+    }
+
+    async fn work<T>(&self, tenant: &Tenant, host: Option<String>, work: impl Future<Output = Result<T>>) -> Result<T> {
+        #[cfg(feature = "db")]
+        if let Some(dbs) = &self.databases {
+            let db = dbs.get(tenant).await?;
+            return tenant::scope(Some(tenant.current(host, true)), db.scope(work)).await;
+        }
+        tenant::scope(Some(tenant.current(host, false)), work).await
+    }
+
+    /// Run `work` for every tenant, one after the other. When it fails for
+    /// one, the others still get their turn, and the error names those that failed.
+    pub async fn each<F, Fut>(&self, work: F) -> Result<()>
+    where
+        F: Fn(Tenant) -> Fut,
+        Fut: Future<Output = Result<()>>,
+    {
+        let mut failed = Vec::new();
+        for tenant in self.all().await? {
+            if let Err(e) = self.work(&tenant, None, Box::pin(work(tenant.clone()))).await {
+                tracing::error!(tenant = %tenant.slug, "failed for this tenant: {}", e.message());
+                failed.push(format!("{}: {}", tenant.slug, e.message()));
+            }
+        }
+        match failed.is_empty() {
+            true => Ok(()),
+            false => Err(Error::internal(format!("It failed for these tenants: {}", failed.join("; ")))),
+        }
+    }
+
+    /// Run the pending migrations in the database of every tenant. Call it in
+    /// `src/main.rs`, after the migrations of the app's own database.
+    ///
+    /// When the app is started by `chy db:migrate --tenants`, `db:rollback
+    /// --tenants` or `db:status --tenants`, this performs that command for
+    /// every tenant instead, and exits. `chy tenant:create` starts it too, and
+    /// then it also creates the database of the new tenant.
+    #[cfg(feature = "db")]
+    pub async fn migrate(&self, migrator: &chyabrung_db::Migrator) -> Result<()> {
+        let Some(dbs) = &self.databases else {
+            return Err(Error::internal("`tenants.migrate(..)` is for tenants with databases of their own: add `.databases(dbs)`"));
+        };
+        if let Some(command) = chyabrung_db::migrate::asked_command() {
+            let one = chyabrung_core::config::env_value("CHY_TENANT");
+            let done = match &one {
+                Some(slug) => self.create(slug, dbs, migrator).await,
+                None => {
+                    self.each(|tenant| {
+                        let command = command.clone();
+                        async move {
+                            println!("\n{}", tenant.slug);
+                            let done = migrator.command(&chyabrung_db::Db::current()?, &command).await;
+                            dbs.close(&tenant);
+                            done
+                        }
+                    })
+                    .await
+                }
+            };
+            if let Err(e) = &done {
+                eprintln!("\x1b[31merror:\x1b[0m {}", e.message());
+            }
+            std::process::exit(i32::from(done.is_err()));
+        }
+        if chyabrung_core::check::only_looking() {
+            return Ok(());
+        }
+        // One at a time: open databases of many tenants are more than a server accepts.
+        self.each(|tenant| async move {
+            let done = migrator.run(&chyabrung_db::Db::current()?).await;
+            dbs.close(&tenant);
+            done.map(|_| ())
+        })
+        .await
+    }
+
+    /// The database of a new tenant, with its tables.
+    #[cfg(feature = "db")]
+    async fn create(&self, slug: &str, dbs: &TenantDatabases, migrator: &chyabrung_db::Migrator) -> Result<()> {
+        let found = without_tenant(self.resolver.resolve(slug)).await?;
+        let tenant = found.ok_or_else(|| Error::not_found(format!("Unknown tenant `{slug}`")))?;
+        match chyabrung_db::Db::create_database(&dbs.url(&tenant)?).await? {
+            true => println!("\x1b[32m✓\x1b[0m created the database of {slug}"),
+            false => println!("  the database of {slug} was there already"),
+        }
+        self.work(&tenant, None, Box::pin(async { migrator.command(&chyabrung_db::Db::current()?, "run").await })).await
+    }
+}
+
+/// Jobs run for the tenant that sent them: `Worker::new(queue).tenants(tenants)`.
+impl Enter for Tenants {
+    fn enter<'a>(&'a self, tenant: &'a Current, job: BoxFuture<'static, Result<()>>) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.within(&tenant.slug, tenant.host.clone(), job))
     }
 }
 
 /// Middleware that keeps sessions inside their tenant.
 ///
-/// Requires a resolved [`Tenant`] (404 otherwise) and, when someone is
-/// signed in, that their [`Identity`](chyabrung_auth::Identity) belongs to
-/// that tenant (`Identity::with_tenant(tenant.slug)`), returning 403 if not.
-/// Add it **after** `tenancy(..)` and your session or JWT middleware:
+/// When someone is signed in, their [`Identity`](chyabrung_auth::Identity)
+/// must belong to the tenant of the request, or the answer is a 403. With a
+/// database per tenant, a login belongs to its tenant by itself; with a shared
+/// one, add `.in_this_tenant()` where you make the identity of a user.
+///
+/// On the main site (with [`Tenancy::optional`]), only logins without a tenant
+/// pass. Add it after `tenancy(..)`:
 ///
 /// ```ignore
 /// App::new()
@@ -291,12 +507,15 @@ pub struct TenantGuard;
 impl Middleware for TenantGuard {
     fn handle(&self, req: Request, next: Next) -> BoxFuture<'static, Response> {
         Box::pin(async move {
-            let Some(tenant) = req.extensions().get::<Tenant>().cloned() else {
+            let known = req.extensions().get::<Tenant>().is_some() || req.extensions().get::<NoTenant>().is_some();
+            if !known {
                 return Error::not_found("Open this on your workspace subdomain").into_response();
-            };
+            }
+            // Also for who is recognized later, by middleware of a route.
+            tenant::protect();
             if let Some(id) = req.extensions().get::<chyabrung_auth::Identity>() {
-                if id.tenant.as_deref() != Some(tenant.slug.as_str()) {
-                    return Error::forbidden("This session belongs to another workspace").into_response();
+                if let Err(e) = tenant::admit(id.tenant.as_deref()) {
+                    return e.into_response();
                 }
             }
             next(req).await
@@ -330,7 +549,8 @@ mod scoped {
     /// connections of a tenant nobody visits are closed after 15 minutes.
     #[derive(Clone)]
     pub struct TenantDatabases {
-        template: String,
+        /// Or why there is none.
+        template: std::result::Result<String, String>,
         open: Arc<Mutex<HashMap<String, Open>>>,
         pub(super) keep: Duration,
     }
@@ -345,18 +565,37 @@ mod scoped {
 
     impl std::fmt::Debug for TenantDatabases {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.debug_struct("TenantDatabases").field("template", &self.template).finish()
+            f.debug_struct("TenantDatabases").finish_non_exhaustive()
         }
     }
 
     impl TenantDatabases {
         /// Create with a URL template.
         pub fn new(template: impl Into<String>) -> Self {
-            Self { template: template.into(), open: Arc::default(), keep: KEEP }
+            Self { template: Ok(template.into()), open: Arc::default(), keep: KEEP }
+        }
+        /// Next to the database of the app, with the settings in `.env`: for an
+        /// app with the database `shop`, the tenant `acme` has `shop_acme`. For
+        /// `database/database.sqlite` it is `database/tenants/acme.sqlite`.
+        pub fn from_env() -> Self {
+            let template = chyabrung_core::config::database_url().and_then(|url| beside(&url));
+            Self { template, open: Arc::default(), keep: KEEP }
+        }
+        pub(super) fn url(&self, t: &Tenant) -> Result<String> {
+            if let Some(url) = &t.database_url {
+                return Ok(url.clone());
+            }
+            let template = self.template.as_ref().map_err(|why| Error::internal(why.clone()))?;
+            Ok(template.replace("{tenant}", &t.slug))
+        }
+        /// Forget the connections of a tenant. The next use connects again.
+        pub(super) fn close(&self, t: &Tenant) {
+            let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+            open.retain(|slug, o| *slug != t.slug || o.url.contains(":memory:"));
         }
         /// The database for a tenant.
         pub async fn get(&self, t: &Tenant) -> Result<Db> {
-            let url = t.database_url.clone().unwrap_or_else(|| self.template.replace("{tenant}", &t.slug));
+            let url = self.url(t)?;
             // Not locked while connecting: a tenant whose database is down
             // must not hold up the others.
             let db = self.opened(&t.slug, &url);
@@ -378,6 +617,24 @@ mod scoped {
         #[cfg(test)]
         pub(super) fn count(&self) -> usize {
             self.open.lock().unwrap().len()
+        }
+    }
+
+    /// The URL for the databases of tenants, from that of the app.
+    pub(super) fn beside(url: &str) -> std::result::Result<String, String> {
+        if url.contains(":memory:") {
+            return Ok(url.to_string());
+        }
+        let (address, query) = url.split_at(url.find('?').unwrap_or(url.len()));
+        if chyabrung_db::Dialect::from_url(url) == Some(chyabrung_db::Dialect::Sqlite) {
+            let name = address.rfind(['/', ':']).map_or(0, |i| i + 1);
+            let extension = address[name..].rfind('.').map_or("", |i| &address[name + i..]);
+            return Ok(format!("{}tenants/{{tenant}}{extension}{query}", &address[..name]));
+        }
+        let host = address.find("://").map_or(0, |i| i + 3);
+        match address[host..].split_once('/') {
+            Some((_, name)) if !name.is_empty() => Ok(format!("{address}_{{tenant}}{query}")),
+            _ => Err("The database URL names no database, and those of tenants are named after it".into()),
         }
     }
 
@@ -450,6 +707,19 @@ mod tests {
         assert!(!serde_json::to_string(&t).unwrap().contains("s3cret"));
     }
 
+    #[cfg(feature = "db")]
+    #[test]
+    fn databases_beside_the_one_of_the_app() {
+        let beside = |url| scoped::beside(url).unwrap();
+        assert_eq!(beside("postgres://u:p%40@db:5432/shop?sslmode=require"), "postgres://u:p%40@db:5432/shop_{tenant}?sslmode=require");
+        assert_eq!(beside("mysql://root@localhost/shop"), "mysql://root@localhost/shop_{tenant}");
+        assert_eq!(beside("sqlite://database/database.sqlite"), "sqlite://database/tenants/{tenant}.sqlite");
+        assert_eq!(beside("sqlite://C:/my.apps/data?mode=rwc"), "sqlite://C:/my.apps/tenants/{tenant}?mode=rwc");
+        assert_eq!(beside("sqlite:app.db"), "sqlite:tenants/{tenant}.db");
+        assert_eq!(beside("sqlite::memory:"), "sqlite::memory:");
+        assert!(scoped::beside("postgres://localhost").is_err() && scoped::beside("postgres://localhost/").is_err());
+    }
+
     #[cfg(all(feature = "db", feature = "sqlite"))]
     #[tokio::test]
     async fn tenant_databases_follow_a_new_url_and_close_when_unused() {
@@ -499,6 +769,8 @@ mod tests {
         assert_eq!(t.slug_from_host("acme.localhost:2007").as_deref(), Some("acme"));
         assert_eq!(t.slug_from_host("example.com"), None);
         assert_eq!(t.slug_from_host("www.example.com"), None);
+        assert_eq!(t.slug_from_host("x.acme.example.com"), None);
+        assert_eq!(t.slug_from_host("notexample.com"), None);
         assert_eq!(t.slug_from_host("evil.com"), None);
         assert_eq!(t.slug_from_host("acme.example.com.evil.com"), None);
     }

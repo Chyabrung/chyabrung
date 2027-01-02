@@ -80,7 +80,7 @@ impl Ctx {
             return Ok(content);
         }
         // Ignore it first: the file holds secrets from the moment it exists.
-        let ignore = std::fs::read_to_string(".gitignore").unwrap_or_default();
+        let ignore = crate::util::read_or_empty(Path::new(".gitignore"))?;
         if let Some(new) = env::gitignore_with(&ignore, file) {
             std::fs::write(".gitignore", new).map_err(|e| format!("cannot write .gitignore: {e}"))?;
         }

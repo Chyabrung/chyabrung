@@ -175,7 +175,8 @@ async fn mount(&mut self, Path(id): Path<i64>) -> Result<()> {
 ## Security
 
 - **Everyone who can open the page can call every `async fn` in the `#[live]` block,
-  with any values.** Check in the action what the user may do, as in a handler.
+  with any values.** Check in the action what the user may do, as in a handler. A check in
+  `mount` is not enough: it runs only when the page is opened, not for the buttons.
   A plain `fn` is a helper the browser cannot call.
 - Middleware protects the page and its actions:
   `route.live("/todos", TodoList).middleware(require_auth())`.

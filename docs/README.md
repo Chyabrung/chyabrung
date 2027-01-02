@@ -83,6 +83,12 @@ Where it is going: [Roadmap to 1.0](roadmap.md).
 - [File storage](storage.md): uploads, downloads and temporary URLs, on disk, S3 or Cloudflare R2
 - [Multi-tenancy](tenancy.md)
 
+## MQTT
+- [MQTT](mqtt.md): listen to devices, answer them, and show their messages on a page
+- [Client](mqtt-client.md): sessions, last wills, questions and logins
+- [Your own broker](mqtt-broker.md): accounts, encryption, browsers and limits
+- [Several brokers](mqtt-cluster.md): clusters and bridges
+
 ## Microservices
 - [Overview](services.md): several apps that ask each other questions and tell each other what happened
 - Message servers: [Redis](services-redis.md), [MQTT](services-mqtt.md), [NATS](services-nats.md), [RabbitMQ](services-rabbitmq.md), [Kafka](services-kafka.md)

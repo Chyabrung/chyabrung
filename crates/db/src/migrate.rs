@@ -23,7 +23,7 @@
 
 use crate::db::Db;
 use crate::dialect::Dialect;
-use crate::schema::{Schema, Step};
+use crate::schema::{index_name, Schema, Step};
 use chyabrung_core::{Error, Result};
 use std::sync::Arc;
 
@@ -43,6 +43,17 @@ pub struct MigrationStatus {
     pub batch: Option<i64>,
 }
 
+/// An index or unique rule as the database has it.
+struct Index {
+    name: String,
+    unique: bool,
+    /// Made by a `UNIQUE` in the table, so it is dropped as a constraint.
+    constraint: bool,
+    columns: Vec<String>,
+    /// The name to use in a statement; on SQLite the statement that made it.
+    sql: String,
+}
+
 /// Runs migrations and records them in the `chy_migrations` table.
 /// Build it with `chyabrung::db::migrations!()`.
 #[derive(Default)]
@@ -60,6 +71,24 @@ impl std::fmt::Debug for Migrator {
 const TABLE: &str = "chy_migrations";
 /// MySQL locks belong to the whole server, so the name has the database in it.
 const MYSQL_LOCK: &str = "CONCAT('chy_migrate_', MD5(DATABASE()))";
+
+/// What MySQL answers to a statement it does not know.
+fn is_syntax_error(e: &Error) -> bool {
+    matches!(e.downcast_ref::<sqlx::Error>(), Some(sqlx::Error::Database(d)) if d.code().as_deref() == Some("42000") && d.message().contains("SQL syntax"))
+}
+
+/// What follows the name of a column in `SHOW CREATE TABLE`, which has a line for each.
+fn column_definition<'a>(made: &'a str, quoted: &str) -> Option<&'a str> {
+    let lines = made.lines().map(str::trim);
+    let mut found = lines.filter_map(|line| line.get(..quoted.len()).filter(|name| name.eq_ignore_ascii_case(quoted)).map(|_| &line[quoted.len()..]));
+    Some(found.next()?.trim().trim_end_matches(','))
+}
+
+/// The command of `chy db:*`, when it started the app.
+#[doc(hidden)]
+pub fn asked_command() -> Option<String> {
+    std::env::var("CHY_MIGRATE").ok().filter(|c| !c.is_empty())
+}
 
 impl Migrator {
     /// An empty migrator.
@@ -168,18 +197,221 @@ impl Migrator {
         Ok(rows.into_iter().map(|r| (r.migration, r.batch)).collect())
     }
 
-    /// MySQL refuses to drop a column that still has a foreign key.
-    async fn drop_foreign_keys(tx: &Db, table: &str, column: &str) -> Result<()> {
+    /// Drop the foreign keys of a column (not on SQLite) and return how many
+    /// there were. With `alone`, those over several columns stay.
+    async fn drop_foreign_keys(tx: &Db, table: &str, column: &str, alone: bool) -> Result<usize> {
         let d = tx.dialect();
-        let keys: Vec<String> = tx
+        let (sql, kind, of) = match d {
+            Dialect::Sqlite => return Ok(0),
+            Dialect::MySql => (
+                "SELECT k.CONSTRAINT_NAME AS name, (SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE a \
+                 WHERE a.TABLE_SCHEMA = k.TABLE_SCHEMA AND a.TABLE_NAME = k.TABLE_NAME AND a.CONSTRAINT_NAME = k.CONSTRAINT_NAME) AS width \
+                 FROM information_schema.KEY_COLUMN_USAGE k \
+                 WHERE k.TABLE_SCHEMA = DATABASE() AND k.TABLE_NAME = ? AND k.COLUMN_NAME = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL",
+                "FOREIGN KEY",
+                table.to_string(),
+            ),
+            Dialect::Postgres => (
+                "SELECT c.conname::text AS name, cardinality(c.conkey)::bigint AS width FROM pg_constraint c \
+                 JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey) \
+                 WHERE c.contype = 'f' AND c.conrelid = to_regclass(?) AND a.attname::text = ?",
+                "CONSTRAINT",
+                d.quote_ident(table),
+            ),
+        };
+        let keys: Vec<(String, i64)> = tx.select(sql, [of.as_str(), column]).await?;
+        let mut dropped = 0;
+        for (key, _) in keys.iter().filter(|(_, width)| !alone || *width == 1) {
+            let key = format!("ALTER TABLE {} DROP {kind} {}", d.quote_ident(table), d.quote_ident(key));
+            tx.execute(&key, Vec::<crate::Value>::new()).await?;
+            dropped += 1;
+        }
+        Ok(dropped)
+    }
+
+    /// The foreign key a column has by itself, as SQLite writes it after a column.
+    async fn sqlite_foreign_key(tx: &Db, table: &str, column: &str) -> Result<Option<String>> {
+        #[derive(serde::Deserialize)]
+        struct Key {
+            target: String,
+            key: Option<String>,
+            on_update: String,
+            on_delete: String,
+        }
+        let found: Vec<Key> = tx
             .select(
-                "SELECT CONSTRAINT_NAME AS name FROM information_schema.KEY_COLUMN_USAGE \
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL",
+                "SELECT \"table\" AS target, \"to\" AS key, on_update, on_delete FROM pragma_foreign_key_list(?1) k \
+                 WHERE lower(\"from\") = lower(?2) AND (SELECT COUNT(*) FROM pragma_foreign_key_list(?1) a WHERE a.id = k.id) = 1",
                 [table, column],
             )
             .await?;
-        for key in keys {
-            tx.execute(&format!("ALTER TABLE {} DROP FOREIGN KEY {}", d.quote_ident(table), d.quote_ident(&key)), Vec::<crate::Value>::new()).await?;
+        let d = tx.dialect();
+        let sql: Vec<String> = found
+            .iter()
+            .map(|k| {
+                let to = k.key.as_ref().map(|key| format!(" ({})", d.quote_ident(key))).unwrap_or_default();
+                format!("REFERENCES {}{to} ON UPDATE {} ON DELETE {}", d.quote_ident(&k.target), k.on_update, k.on_delete)
+            })
+            .collect();
+        Ok(Some(sql.join(" ")).filter(|sql| !sql.is_empty()))
+    }
+
+    /// SQLite can't drop a foreign key: a column without one takes the place of the old one.
+    async fn sqlite_drop_foreign(tx: &Db, table: &str, column: &str) -> Result<usize> {
+        if Self::sqlite_foreign_key(tx, table, column).await?.is_none() {
+            return Ok(0);
+        }
+        let found: Vec<(String, String, i64, Option<String>)> = tx
+            .select("SELECT name, type, \"notnull\", dflt_value FROM pragma_table_info(?) WHERE lower(name) = lower(?)", [table, column])
+            .await?;
+        let Some((name, ty, required, default)) = found.into_iter().next() else { return Ok(0) };
+        let d = tx.dialect();
+        let (on, temporary, name) = (d.quote_ident(table), d.quote_ident(&format!("chy_new_{name}")), d.quote_ident(&name));
+        if required == 1 && default.is_none() {
+            tracing::warn!("SQLite can't keep the column `{table}.{column}` required without its foreign key, so it allows NULL now");
+        }
+        let null = if required == 1 && default.is_some() { "NOT NULL" } else { "NULL" };
+        let default = default.map(|v| format!(" DEFAULT {v}")).unwrap_or_default();
+        let none = Vec::<crate::Value>::new;
+        tx.execute(&format!("ALTER TABLE {on} ADD COLUMN {temporary} {ty} {null}{default}"), none()).await?;
+        tx.execute(&format!("UPDATE {on} SET {temporary} = {name}"), none()).await?;
+        let indexes = Self::drop_indexes(tx, table, column).await?;
+        tx.execute(&format!("ALTER TABLE {on} DROP COLUMN {name}"), none()).await?;
+        tx.execute(&format!("ALTER TABLE {on} RENAME COLUMN {temporary} TO {name}"), none()).await?;
+        for index in indexes {
+            tx.execute(&index, none()).await?;
+        }
+        Ok(1)
+    }
+
+    /// The indexes and unique rules of a table, without its primary key.
+    async fn indexes(tx: &Db, table: &str) -> Result<Vec<Index>> {
+        #[derive(serde::Deserialize)]
+        struct Part {
+            name: String,
+            is_unique: i64,
+            is_constraint: i64,
+            col: Option<String>,
+            made: Option<String>,
+        }
+        let d = tx.dialect();
+        let (sql, of) = match d {
+            Dialect::Sqlite => (
+                "SELECT m.name AS name, l.\"unique\" AS is_unique, 0 AS is_constraint, i.name AS col, m.sql AS made FROM sqlite_master m \
+                 JOIN pragma_index_list(m.tbl_name) l ON l.name = m.name JOIN pragma_index_info(m.name) i \
+                 WHERE m.type = 'index' AND m.sql IS NOT NULL AND lower(m.tbl_name) = lower(?) ORDER BY m.name, i.seqno",
+                table.to_string(),
+            ),
+            Dialect::MySql => (
+                "SELECT INDEX_NAME AS name, CASE WHEN NON_UNIQUE = 0 THEN 1 ELSE 0 END AS is_unique, 0 AS is_constraint, \
+                 COLUMN_NAME AS col, NULL AS made FROM information_schema.STATISTICS \
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME <> 'PRIMARY' AND INDEX_TYPE <> 'FULLTEXT' \
+                 ORDER BY INDEX_NAME, SEQ_IN_INDEX",
+                table.to_string(),
+            ),
+            Dialect::Postgres => (
+                "SELECT c.relname::text AS name, CASE WHEN i.indisunique THEN 1 ELSE 0 END::bigint AS is_unique, \
+                 CASE WHEN u.oid IS NULL THEN 0 ELSE 1 END::bigint AS is_constraint, a.attname::text AS col, \
+                 i.indexrelid::regclass::text AS made FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid \
+                 CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY k (attnum, place) \
+                 LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum \
+                 LEFT JOIN pg_constraint u ON u.conindid = i.indexrelid AND u.contype = 'u' \
+                 WHERE i.indrelid = to_regclass(?) AND NOT i.indisprimary ORDER BY c.relname, k.place",
+                d.quote_ident(table),
+            ),
+        };
+        let parts: Vec<Part> = tx.select(sql, [of.as_str()]).await?;
+        let mut out: Vec<Index> = Vec::new();
+        for p in parts {
+            if out.last().map(|i| &i.name) != Some(&p.name) {
+                let sql = p.made.unwrap_or_else(|| d.quote_ident(&p.name));
+                out.push(Index { name: p.name, unique: p.is_unique == 1, constraint: p.is_constraint == 1, columns: Vec::new(), sql });
+            }
+            if let Some(index) = out.last_mut() {
+                index.columns.push(p.col.unwrap_or_default());
+            }
+        }
+        Ok(out)
+    }
+
+    /// Drop the index over exactly these columns.
+    async fn drop_index(tx: &Db, table: &str, columns: &[String], unique: bool) -> Result<()> {
+        let d = tx.dialect();
+        let on = d.quote_ident(table);
+        let found: Vec<Index> = Self::indexes(tx, table).await?.into_iter().filter(|i| i.unique == unique && i.columns == columns).collect();
+        if found.is_empty() {
+            let kind = if unique { "unique rule" } else { "index" };
+            return Err(Error::internal(format!("The table `{table}` has no {kind} over the columns {columns:?}")));
+        }
+        for index in found {
+            let sql = match d {
+                Dialect::MySql => format!("DROP INDEX {} ON {on}", index.sql),
+                Dialect::Postgres if index.constraint => format!("ALTER TABLE {on} DROP CONSTRAINT {}", d.quote_ident(&index.name)),
+                Dialect::Postgres => format!("DROP INDEX {}", index.sql),
+                Dialect::Sqlite => format!("DROP INDEX {}", d.quote_ident(&index.name)),
+            };
+            tx.execute(&sql, Vec::<crate::Value>::new()).await?;
+        }
+        Ok(())
+    }
+
+    /// Rename a column on MariaDB before 10.5 and MySQL before 8, which have no
+    /// `RENAME COLUMN`: `CHANGE` needs the whole definition of the column.
+    async fn change_name(tx: &Db, table: &str, from: &str, to: &str) -> Result<u64> {
+        let d = tx.dialect();
+        let (on, old, new) = (d.quote_ident(table), d.quote_ident(from), d.quote_ident(to));
+        let made: Option<serde_json::Value> = tx.select_one(&format!("SHOW CREATE TABLE {on}"), Vec::<crate::Value>::new()).await?;
+        let definition = made.as_ref().and_then(|row| column_definition(row["Create Table"].as_str()?, &old));
+        let definition = definition.ok_or_else(|| Error::internal(format!("The table `{table}` has no column `{from}` to rename")))?;
+        // The rule of a JSON column names the column itself.
+        let definition = match definition.rsplit_once(" CHECK (") {
+            Some((start, rule)) if !rule.contains('\'') => format!("{start} CHECK ({}", rule.replace(&old, &new)),
+            _ => definition.to_string(),
+        };
+        tx.execute(&format!("ALTER TABLE {on} CHANGE COLUMN {old} {new} {definition}"), Vec::<crate::Value>::new()).await
+    }
+
+    /// The name of an index comes from its table and columns. Without this, a
+    /// new column with the old name could not have an index any more.
+    async fn rename_indexes(tx: &Db, table: &str, old_table: &str, column: Option<&(String, String)>) -> Result<()> {
+        let d = tx.dialect();
+        let none = Vec::<crate::Value>::new;
+        let all = Self::indexes(tx, table).await?;
+        for index in &all {
+            let old: Vec<String> = index
+                .columns
+                .iter()
+                .map(|c| column.filter(|(_, to)| to == c).map_or(c, |(from, _)| from).clone())
+                .collect();
+            let (before, after) = (index_name(old_table, &old, index.unique), index_name(table, &index.columns, index.unique));
+            if index.constraint || index.name != before || before == after || all.iter().any(|i| i.name == after) {
+                continue;
+            }
+            let (from, to) = (d.quote_ident(&before), d.quote_ident(&after));
+            match d {
+                Dialect::MySql => {
+                    let on = d.quote_ident(table);
+                    match tx.execute(&format!("ALTER TABLE {on} RENAME INDEX {from} TO {to}"), none()).await {
+                        Ok(done) => done,
+                        // MariaDB before 10.5 can't rename an index, but make it again.
+                        Err(_) => {
+                            let columns: Vec<String> = index.columns.iter().map(|c| d.quote_ident(c)).collect();
+                            let unique = if index.unique { "UNIQUE " } else { "" };
+                            let sql = format!("ALTER TABLE {on} DROP INDEX {from}, ADD {unique}INDEX {to} ({})", columns.join(", "));
+                            tx.execute(&sql, none()).await?
+                        }
+                    }
+                }
+                Dialect::Postgres => tx.execute(&format!("ALTER INDEX {} RENAME TO {to}", index.sql), none()).await?,
+                Dialect::Sqlite => {
+                    let made = index.sql.replacen(&from, &to, 1);
+                    if made == index.sql {
+                        continue;
+                    }
+                    tx.execute(&format!("DROP INDEX {from}"), none()).await?;
+                    tx.execute(&made, none()).await?
+                }
+            };
         }
         Ok(())
     }
@@ -221,16 +453,58 @@ impl Migrator {
                 let mut indexes = Vec::new();
                 for (n, s) in schema.statements().iter().enumerate() {
                     let step = schema.step(n);
+                    let mut sql = std::borrow::Cow::Borrowed(s.as_str());
                     match step {
-                        Some(Step::DropForeignKeys { table, column }) => Self::drop_foreign_keys(&tx, table, column).await?,
+                        Some(Step::DropForeignKeys { table, column, alone }) => {
+                            Self::drop_foreign_keys(&tx, table, column, *alone).await?;
+                        }
                         Some(Step::DropIndexes { table, column }) => indexes = Self::drop_indexes(&tx, table, column).await?,
+                        Some(Step::KeepForeignKey { table, column }) => {
+                            if let Some(key) = Self::sqlite_foreign_key(&tx, table, column).await? {
+                                sql = format!("{s} {key}").into();
+                            }
+                        }
+                        Some(Step::DropForeign { table, column }) => {
+                            let dropped = match tx.dialect() {
+                                Dialect::Sqlite => Self::sqlite_drop_foreign(&tx, table, column).await?,
+                                _ => Self::drop_foreign_keys(&tx, table, column, true).await?,
+                            };
+                            if dropped == 0 {
+                                return Err(Error::internal(format!("The column `{table}.{column}` has no foreign key")));
+                            }
+                            continue;
+                        }
+                        Some(Step::DropIndex { table, columns, unique }) => {
+                            Self::drop_index(&tx, table, columns, *unique).await?;
+                            continue;
+                        }
                         _ => {}
                     }
-                    tx.execute(s, Vec::<crate::Value>::new()).await?;
-                    if step == Some(&Step::RestoreIndexes) {
-                        for index in std::mem::take(&mut indexes) {
-                            tx.execute(&index, Vec::<crate::Value>::new()).await?;
+                    let mut done = tx.execute(&sql, Vec::<crate::Value>::new()).await;
+                    if let (Err(e), Some(Step::RenameIndexes { table, column: Some((from, to)), .. })) = (&done, step) {
+                        if tx.dialect() == Dialect::MySql && is_syntax_error(e) {
+                            done = Self::change_name(&tx, table, from, to).await;
                         }
+                    }
+                    if let Err(e) = done {
+                        if e.message().contains("Cannot add a REFERENCES column with non-NULL default") {
+                            return Err(Error::internal(format!(
+                                "SQLite can't give a column both a foreign key and a default when the table has rows: \
+                                 write `.nullable()` instead of `.default(..)`, and fill in the rows with `schema.raw(\"UPDATE ...\")`. It was: {sql}"
+                            )));
+                        }
+                        return Err(e);
+                    }
+                    match step {
+                        Some(Step::RestoreIndexes) => {
+                            for index in std::mem::take(&mut indexes) {
+                                tx.execute(&index, Vec::<crate::Value>::new()).await?;
+                            }
+                        }
+                        Some(Step::RenameIndexes { table, old_table, column }) => {
+                            Self::rename_indexes(&tx, table, old_table, column.as_ref()).await?;
+                        }
+                        _ => {}
                     }
                 }
                 if up {
@@ -272,7 +546,11 @@ impl Migrator {
     /// variable), this performs that command instead, prints the result and
     /// exits, so the app's own startup code runs its migrations for the CLI.
     pub async fn run(&self, db: &Db) -> Result<Vec<String>> {
-        if let Some(cmd) = std::env::var("CHY_MIGRATE").ok().filter(|c| !c.is_empty()) {
+        if let Some(cmd) = asked_command() {
+            // `--tenants` is about the databases of the tenants, which come after this one.
+            if std::env::var_os("CHY_TENANTS").is_some() {
+                return Ok(Vec::new());
+            }
             let code = match self.command(db, &cmd).await {
                 Ok(()) => 0,
                 Err(e) => {

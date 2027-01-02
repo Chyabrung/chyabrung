@@ -140,6 +140,13 @@ test("an error is shown and a redirect is followed", async ({ page, room }) => {
   expect(await stayed(page)).toBe(true);
 });
 
+test("a redirect to a script does not run it", async ({ page, room }) => {
+  await open(page, room);
+  await page.click("#run-script");
+  await expect(page.locator("#chy-toasts")).toContainText("Could not reach");
+  expect(await page.evaluate(() => window.ran)).toBe(undefined);
+});
+
 test("the layout stays when moving to and from a live page", async ({ page, room }) => {
   await open(page, room);
   await page.click("#add");

@@ -357,6 +357,10 @@ impl Router {
         self
     }
 
+    pub(crate) fn has_mount(&self, prefix: &str) -> bool {
+        self.mounts.iter().any(|(p, _)| p == prefix)
+    }
+
     /// Every route with its name and middleware; `outer` is middleware that
     /// wraps this router from the outside (the app's global middleware).
     pub fn route_table(&self, outer: &[String]) -> Vec<RouteInfo> {

@@ -265,6 +265,18 @@ fn make_room(m: &mut HashMap<String, Kept>, max: usize, now: Instant) {
     }
 }
 
+/// Remember that a session ended. Of more than `max`, the oldest are forgotten.
+fn remember_ended(ended: &mut HashMap<String, Instant>, id: String, max: usize) {
+    if ended.len() >= max && !ended.contains_key(&id) {
+        let mut times: Vec<Instant> = ended.values().copied().collect();
+        times.sort_unstable();
+        // A tenth at once, so that this does not run for every logout.
+        let newest = times[times.len() / 10];
+        ended.retain(|_, at| *at > newest);
+    }
+    ended.insert(id, clock::instant());
+}
+
 #[async_trait::async_trait]
 impl SessionStore for MemoryStore {
     async fn load(&self, cookie: &str) -> Result<Option<(String, Data)>> {
@@ -314,7 +326,7 @@ impl SessionStore for MemoryStore {
     async fn destroy(&self, id: &str) -> Result<()> {
         let mut m = self.lock();
         m.remove(id);
-        self.ended.lock().unwrap_or_else(|p| p.into_inner()).insert(id.to_string(), clock::instant());
+        remember_ended(&mut self.ended.lock().unwrap_or_else(|p| p.into_inner()), id.to_string(), self.max);
         Ok(())
     }
     fn page_key(&self) -> Option<Key> {
@@ -326,7 +338,7 @@ impl SessionStore for MemoryStore {
         m.retain(|id, s| {
             let other = user_of(&s.data) != Some(user_id);
             if !other {
-                ended.insert(id.clone(), clock::instant());
+                remember_ended(&mut ended, id.clone(), self.max);
             }
             other
         });
@@ -493,12 +505,13 @@ impl Session {
     /// Log an identity in: regenerates the id, issues a new CSRF token and
     /// stores the identity.
     pub fn login(&self, identity: &Identity) -> Result<()> {
+        let identity = identity.clone().placed()?;
         self.regenerate();
         self.lock().destroyed = false;
         self.remove::<serde_json::Value>(crate::csrf::SESSION_KEY);
         let device = self.device();
         self.insert(DEVICE_KEY, &device)?;
-        self.insert(AUTH_KEY, identity)
+        self.insert(AUTH_KEY, &identity)
     }
 
     /// What is kept about the device of this request.
@@ -786,6 +799,9 @@ impl Middleware for SessionMiddleware {
             }
             if let Some(mut identity) = session.identity() {
                 if req.extensions().get::<Identity>().is_none() {
+                    if let Err(e) = chyabrung_core::tenant::admit(identity.tenant.as_deref()) {
+                        return e.into_response();
+                    }
                     // Give role permissions from a `Roles` registry, as `authenticate()` does.
                     if let Some(roles) = app_context(req.extensions()).and_then(|c| c.state().get::<Roles>()) {
                         roles.expand(&mut identity);
@@ -868,6 +884,16 @@ mod tests {
         store.destroy("a").await.unwrap();
         assert_eq!(store.save(&id, &slow, ttl).await.unwrap_err().code(), ENDED);
         assert!(store.load(&cookie).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn ended_sessions_do_not_fill_the_memory() {
+        let store = MemoryStore::new(Key::generate()).max_sessions(10);
+        for id in 0..100 {
+            store.destroy(&id.to_string()).await.unwrap();
+        }
+        assert!(store.ended.lock().unwrap().len() <= 10);
+        assert_eq!(store.save("99", &data(true), Duration::from_secs(60)).await.unwrap_err().code(), ENDED, "the latest are kept");
     }
 
     #[tokio::test]

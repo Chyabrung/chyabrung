@@ -33,6 +33,7 @@ use crate::db::Db;
 use crate::de::{from_row, Row};
 use crate::model::{current_db, Model, ModelQuery};
 use crate::query::QueryBuilder;
+use crate::tenant;
 use crate::value::Value;
 use chyabrung_core::debug::{LoadedModel, LoadedRelation};
 use chyabrung_core::{Error, Result};
@@ -105,6 +106,10 @@ pub struct RelationDef {
     pub related_morph: &'static str,
     /// The related model's own relations (for nested loading).
     pub related_relations: fn() -> &'static [RelationDef],
+    /// The related model's columns.
+    pub related_columns: fn() -> &'static [&'static str],
+    /// The related model's fields that hold any JSON.
+    pub related_json: &'static [&'static str],
     /// Map a related row to normalized JSON (through the related model type).
     pub normalize: fn(Row) -> Result<serde_json::Value>,
 }
@@ -113,7 +118,17 @@ pub struct RelationDef {
 /// booleans, JSON text...) before nesting it in a parent. Keeps fields that
 /// JSON hides.
 pub fn normalize<T: Model>(row: Row) -> Result<serde_json::Value> {
-    from_row::<T>(row).map_err(crate::db::row_err::<T>)?.stored()
+    model_of::<T>(row)?.stored()
+}
+
+/// A row as its model. Not every database says which of its texts are JSON.
+pub(crate) fn model_of<M: Model>(mut row: Row) -> Result<M> {
+    for (_, v) in row.iter_mut().filter(|(column, _)| M::JSON.contains(&&**column)) {
+        if let Some(json) = v.as_text().and_then(|text| serde_json::from_str(text).ok()) {
+            *v = Value::Json(json);
+        }
+    }
+    from_row(row).map_err(crate::db::row_err::<M>)
 }
 
 fn q(table: &str, col: &str) -> String {
@@ -146,8 +161,16 @@ pub(crate) fn related_subquery(base: &QueryBuilder, parent_table: &str, parent_m
     if def.related_soft_deletes {
         sub = sub.where_always(|s| s.where_null(&q(rt, "deleted_at")));
     }
+    if let Some(id) = tenant::of((def.related_columns)()) {
+        sub = sub.where_always(|s| s.where_(&q(rt, tenant::COLUMN), id));
+    }
     // A scope may also sort, which a count refuses.
-    sub.apply_scope(def.related_scope).reorder()
+    sub = sub.apply_scope(def.related_scope).reorder();
+    // The pivot table can have columns with the same names.
+    match def.kind {
+        RelationKind::BelongsToMany { .. } => sub.qualified_columns((def.related_columns)()),
+        _ => sub,
+    }
 }
 
 fn find_def<'a>(rels: &'a [RelationDef], table: &str, name: &str) -> Result<&'a RelationDef> {
@@ -243,7 +266,7 @@ fn parent_key<'a>(def: &RelationDef, row: &'a Row) -> Option<&'a Value> {
 
 /// Whether a relation field holds something.
 fn is_filled(row: &Row, name: &str) -> bool {
-    column(row, name).is_some_and(|v| !v.is_null() && !matches!(v, Value::Text(t) if t == "[]"))
+    column(row, name).is_some_and(|v| !v.is_null() && !matches!(v, Value::Json(j) if j.as_array().is_some_and(Vec::is_empty)))
 }
 
 /// Load relations for `rows` of a table, attaching each as a JSON column the
@@ -316,6 +339,9 @@ async fn load_relation(
     if def.related_soft_deletes {
         query = query.where_always(|s| s.where_null(&q(rt, "deleted_at")));
     }
+    if let Some(id) = tenant::of((def.related_columns)()) {
+        query = query.where_always(|s| s.where_(&q(rt, tenant::COLUMN), id));
+    }
     // What links a row to its parent, and what its own relations need.
     let mut needed = vec![q(rt, def.related_key)];
     for load in nested {
@@ -346,7 +372,8 @@ async fn load_relation(
     }
     let parents = keys.len();
     query = query.where_always(|s| s.where_in(&link, keys));
-    if chosen.is_some() && matches!(def.kind, RelationKind::HasOne | RelationKind::MorphOne { .. }) && query.window().0.is_none() {
+    let one = matches!(def.kind, RelationKind::HasOne | RelationKind::MorphOne { .. });
+    if one && query.window().0.is_none() && query.counts_per() {
         query = query.limit(1);
     }
     let mut children = match (parents, query.window()) {
@@ -364,9 +391,9 @@ async fn load_relation(
     for i in picked {
         let items = parent_key(def, &rows[*i]).and_then(|key| grouped.get(&key.key()));
         let value = if def.kind.is_many() {
-            Value::Text(serde_json::Value::Array(items.cloned().unwrap_or_default()).to_string())
+            Value::Json(serde_json::Value::Array(items.cloned().unwrap_or_default()))
         } else {
-            items.and_then(|v| v.first()).map_or(Value::Null, |one| Value::Text(one.to_string()))
+            items.and_then(|v| v.first()).map_or(Value::Null, |one| Value::Json(one.clone()))
         };
         set_column(&mut rows[*i], def.name, value);
     }
@@ -379,7 +406,7 @@ async fn load_inside(db: &Db, def: &RelationDef, rows: &mut [Row], picked: &[usi
     let mut counts = Vec::with_capacity(picked.len());
     for i in picked {
         let held = match column(&rows[*i], def.name) {
-            Some(Value::Text(text)) => serde_json::from_str(text)?,
+            Some(Value::Json(held)) => held.clone(),
             _ => serde_json::Value::Null,
         };
         let held = match held {
@@ -387,21 +414,21 @@ async fn load_inside(db: &Db, def: &RelationDef, rows: &mut [Row], picked: &[usi
             one => vec![one],
         };
         counts.push(held.len());
-        children.extend(held.into_iter().map(|child| row_of(child, &[])));
+        children.extend(held.into_iter().map(|child| row_of(child, &[], def.related_json)));
     }
     load(db, def.related_table, def.related_morph, (def.related_relations)(), &mut children, nested, true).await?;
     let mut children = children.into_iter();
     for (i, count) in picked.iter().zip(counts) {
         let held = children.by_ref().take(count).map(def.normalize).collect::<Result<Vec<_>>>()?;
         let value = if def.kind.is_many() { Some(serde_json::Value::Array(held)) } else { held.into_iter().next() };
-        set_column(&mut rows[*i], def.name, value.map_or(Value::Null, |v| Value::Text(v.to_string())));
+        set_column(&mut rows[*i], def.name, value.map_or(Value::Null, Value::Json));
     }
     Ok(())
 }
 
-fn row_of(value: serde_json::Value, bytes: &[&str]) -> Row {
+fn row_of(value: serde_json::Value, bytes: &[&str], json: &[&str]) -> Row {
     match value {
-        serde_json::Value::Object(o) => crate::query::values_of(o, bytes).into_iter().map(|(column, v)| (column.into(), v)).collect(),
+        serde_json::Value::Object(o) => crate::query::values_of(o, bytes, json).into_iter().map(|(column, v)| (column.into(), v)).collect(),
         _ => Vec::new(),
     }
 }
@@ -411,10 +438,10 @@ fn row_of(value: serde_json::Value, bytes: &[&str]) -> Row {
 pub async fn load_all<M: Model>(db: &Db, models: &mut [M], loads: &[Load], missing: bool) -> Result<()> {
     let mut rows = Vec::with_capacity(models.len());
     for model in models.iter() {
-        rows.push(row_of(model.stored()?, M::BYTES));
+        rows.push(row_of(model.stored()?, M::BYTES, M::JSON));
     }
     load(db, M::TABLE, M::MORPH_NAME, M::relations(), &mut rows, loads, missing).await?;
-    let loaded: Vec<M> = rows.into_iter().map(|row| from_row(row).map_err(crate::db::row_err::<M>)).collect::<Result<_>>()?;
+    let loaded: Vec<M> = rows.into_iter().map(model_of).collect::<Result<_>>()?;
     for (model, loaded) in models.iter_mut().zip(loaded) {
         *model = loaded;
     }

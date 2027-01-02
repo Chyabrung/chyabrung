@@ -289,8 +289,11 @@ impl PostController {
 
     /// Publish a post (logged in).
     async fn publish(user: Auth, mut post: Post) -> Result<Post> {
-        post.published = true;
-        post.save().await?;
+        post.edit(|post| {
+            post.published = true;
+            Ok(())
+        })
+        .await?;
         Ok(post)
     }
 

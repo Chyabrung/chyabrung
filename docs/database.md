@@ -23,7 +23,7 @@ native pool: `db.pg_pool()`, `db.mysql_pool()` or `db.sqlite_pool()`.
 
 ## Column types
 
-Every column type is readable. Values map as follows:
+Values map as follows:
 
 | database type | Rust field |
 |---------------|------------|
@@ -36,8 +36,19 @@ Every column type is readable. Values map as follows:
 | `TIMESTAMP` / `DATETIME`, `TIME` | `String` (ISO 8601) |
 | `UUID` | `Uuid` or `String` |
 | `JSON` / `JSONB` | `serde_json::Value` or any `Deserialize` struct / `Vec` |
-| Postgres arrays (`TEXT[]`, `INT4[]`...) | `Vec<T>` |
+| Postgres arrays (`TEXT[]`, `INT4[]`, `NUMERIC[]`...) | `Vec<T>`, or `Vec<Option<T>>` when it can hold `NULL` |
+| Postgres `INTERVAL`, `INET`, `CIDR`, `MACADDR`, `TIMETZ`, `BIT` | `String` |
 | `BYTEA` / `BLOB` | `Vec<u8>` |
+
+A few PostgreSQL types, such as `MONEY`, `TSVECTOR` and ranges, have no Rust type. They read as
+`NULL`, with a warning in the log. Cast them to text in the query: `select_raw("price::text AS price", [])`.
+
+PostgreSQL can hold dates that no Rust date can, such as `infinity` or a year after 9999. They come
+as text, so read such a column into a `String`.
+
+SQLite and MariaDB keep JSON as plain text. A field of a model or a struct still gets the parsed
+value. Only when you read rows without a type (`get_json()`, or a `serde_json::Value` for the row)
+it is a text there.
 
 SQLite has no exact decimals: it keeps `19.10` as the number `19.1`. For money on SQLite, use
 a whole number of cents in an `i64`.
@@ -102,6 +113,10 @@ db.transaction(|tx| async move {
     Ok(())
 }).await?;
 ```
+
+Use this for every statement that may fail. After a failed statement, PostgreSQL saves nothing of
+the transaction anymore. If you go on without an inner transaction, `db.transaction` returns an
+error at the end, so you know that nothing was saved.
 
 Nothing is final until the outer transaction commits. If that one fails, everything is undone.
 Run inner transactions one after another, not at the same time: they share one connection.

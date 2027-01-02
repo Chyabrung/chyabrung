@@ -24,7 +24,7 @@
 use crate::body::Body;
 use crate::dev_page::escape;
 use crate::handler::Endpoint;
-use crate::proxy::{proxy_client_ip, TrustedProxy};
+use crate::proxy::{parse_ip, proxy_client_ip, TrustedProxy};
 use crate::request::{Request, RequestExt};
 use crate::response::Response;
 use http::{header, HeaderValue, StatusCode};
@@ -129,15 +129,12 @@ impl Maintenance {
     /// The visitor's address: the connection's, or the proxy's report of it
     /// when the connection comes from a trusted proxy.
     fn client_ip(&self, req: &Request) -> Option<std::net::IpAddr> {
-        let direct = req.client_ip();
+        let direct = req.client_ip().map(|ip| ip.to_canonical());
         let proxy = match TrustedProxy::from_env() {
             TrustedProxy::None if self.trust_proxy || direct.is_some_and(|ip| ip.is_loopback()) => TrustedProxy::Any,
             proxy => proxy,
         };
-        if let Some(ip) = proxy_client_ip(req.headers(), proxy).and_then(|s| s.parse().ok()) {
-            return Some(ip);
-        }
-        direct
+        proxy_client_ip(req.headers(), proxy).and_then(|s| parse_ip(&s)).map(|ip| ip.to_canonical()).or(direct)
     }
 
     /// Watch another file.
@@ -206,7 +203,7 @@ impl Maintenance {
             return Decision::Pass;
         }
         if let Some(ip) = self.client_ip(req) {
-            if state.allow.iter().any(|a| a.parse::<std::net::IpAddr>().is_ok_and(|x| x == ip)) {
+            if state.allow.iter().any(|a| parse_ip(a).is_some_and(|x| x.to_canonical() == ip)) {
                 return Decision::Pass;
             }
         }
@@ -318,6 +315,26 @@ mod tests {
         // A remote client cannot claim an allowed address with a header.
         assert!(matches!(m.decide(&req("198.51.100.1", "203.0.113.7"), &state), Decision::Block));
         assert!(matches!(m.clone().trust_proxy(true).decide(&req("10.0.0.2", "203.0.113.7"), &state), Decision::Pass));
+    }
+
+    #[test]
+    fn allowed_ip_is_recognized_however_it_is_written() {
+        let pass = |allowed: &str, peer: &str, real_ip: Option<&str>| {
+            let state = DownState { message: None, retry: None, secret: None, allow: vec![allowed.into()], since: 1 };
+            let mut r = http::Request::builder().uri("/").body(Body::empty()).unwrap();
+            if let Some(ip) = real_ip {
+                r.headers_mut().insert("x-real-ip", ip.parse().unwrap());
+            }
+            r.extensions_mut().insert(crate::request::ConnectInfo(peer.parse().unwrap()));
+            matches!(Maintenance::new().decide(&r, &state), Decision::Pass)
+        };
+        // A server that listens on `[::]` sees IPv4 visitors as `::ffff:...`.
+        assert!(pass("203.0.113.7", "[::ffff:203.0.113.7]:5000", None));
+        assert!(pass("::ffff:203.0.113.7", "203.0.113.7:5000", None));
+        assert!(pass("203.0.113.7", "[::ffff:127.0.0.1]:5000", Some("203.0.113.7")));
+        // Some proxies add the port.
+        assert!(pass("203.0.113.7", "127.0.0.1:5000", Some("203.0.113.7:41000")));
+        assert!(!pass("203.0.113.7", "[::ffff:198.51.100.1]:5000", Some("203.0.113.7")));
     }
 
     #[test]

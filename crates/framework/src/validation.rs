@@ -99,13 +99,13 @@ async fn all_exist(db: &chyabrung_db::Db, rule: &DatabaseRule) -> Result<bool> {
     values.sort_by_key(|v| v.to_string());
     values.dedup();
     let wanted = values.len();
-    let found = db.table(rule.table).select(&[rule.column]).distinct().where_in(rule.column, values).get_json().await?;
+    let found = db.tenant_table(rule.table).await?.select(&[rule.column]).distinct().where_in(rule.column, values).get_json().await?;
     Ok(found.len() >= wanted)
 }
 
 #[cfg(feature = "db")]
 async fn taken(db: &chyabrung_db::Db, rule: &DatabaseRule, row: Option<String>, ignore_case: bool) -> Result<bool> {
-    let mut query = db.table(rule.table);
+    let mut query = db.tenant_table(rule.table).await?;
     if ignore_case {
         let column = db.dialect().quote_ident(rule.column);
         let marks = vec!["lower(?)"; rule.values.len()].join(", ");

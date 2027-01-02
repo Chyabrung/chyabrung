@@ -8,13 +8,12 @@ chy add storage     # saves the files
 chy add images      # shows them in several sizes
 ```
 
-In `src/lib.rs`, serve the folder of the `public` disk and allow bigger forms:
+In `src/lib.rs`, give the app its disks and allow bigger forms:
 
 ```rust
 App::new()
     .storage(config::filesystems::filesystems())
-    .static_files("/storage", "storage/app/public")    // lets image() resize uploads
-    .body_limit(20 * 1024 * 1024)                      // 20 MB for a whole form; 2 MB without this
+    .body_limit(20 * 1024 * 1024)    // 20 MB for a whole form; 2 MB without this
 ```
 
 ## The model
@@ -93,7 +92,8 @@ async fn store(input: NewPhoto) -> Result<Redirect> {
 | `max_kilobytes = 4096` | be at most 4 MB |
 | `dimensions(min_width = 200, ratio = "1/1")` | have this size in pixels |
 
-The rules look at the contents of the file, not at its name. SVG files are not accepted
+The rules look at the contents of the file, not at its name. They read the start of it, so a
+damaged picture can still get through; it then shows as a broken picture on the page. SVG files are not accepted
 by `image`, because they can hold scripts. All rules are in
 [Validation](validation.md#files).
 
@@ -147,9 +147,15 @@ they come into view, and the page does not jump.
 | `sizes="50vw"` | says how much of the screen it fills |
 | `eager=true` | loads it at once; for the picture at the top of the page |
 
-- JPEG, PNG and WebP get smaller versions. Other kinds are shown as they are.
+- JPEG, PNG and WebP get smaller versions. Other kinds are shown as they are, and so are
+  moving pictures, very large ones (over about 50 megapixels) and those that would not get
+  smaller.
+- It works for files on the `public` disk, on your own disks with `.public()`, and in
+  folders served with `.static_files(…)`.
 - The smaller files are made the first time someone needs them, and kept in
-  `storage/cache/images`. You can empty that folder at any time.
+  `storage/cache/images`. Deleting or replacing a picture through its disk deletes them too.
+  You can empty that folder at any time.
+- You can save a new picture under the same name: its address changes, so browsers load it.
 - The page fails when the file is missing, so change the database and the files together,
   as below.
 

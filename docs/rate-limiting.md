@@ -80,13 +80,13 @@ match rate_limit::attempt("newsletter", Limit::per_day(1)).await? {
 | `rate_limit::hit(key, limit)` | counts, without asking |
 | `rate_limit::clear(key)` | starts again from zero |
 
-`check` and `hit` together count only what went wrong, such as wrong passwords:
+For passwords, count every try before you look, so that many at once count too, and start
+again after the right one:
 
 ```rust
 let key = format!("login:{}", input.email);
-rate_limit::check(&key, Limit::per_minute(5)).await??;
+rate_limit::attempt(&key, Limit::per_hour(30)).await??;
 if !password::verify(&input.password, &user.password) {
-    rate_limit::hit(&key, Limit::per_minute(5)).await?;
     return Err(Error::unauthorized("Wrong email or password"));
 }
 rate_limit::clear(&key).await?;
@@ -115,6 +115,8 @@ Throttle::per_minute(300).store(Cache::store("redis")?)
 ```
 
 If the cache cannot be reached, a `Throttle` lets requests through and logs the error.
+`rate_limit::attempt(..).await?` gives the error instead. The login of `chy make:auth` uses it, so
+nobody can guess passwords in that time.
 
 Behind a proxy, set `TRUST_PROXY` to the header it always writes, `x-real-ip` or
 `x-forwarded-for`, so clients are counted by their own address and not the proxy's.

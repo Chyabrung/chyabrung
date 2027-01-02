@@ -50,7 +50,9 @@ struct Task {
 /// `chy schedule:list`
 pub fn list(features: Option<&str>, json: bool) -> CliResult {
     crate::util::package_name()?;
-    step("building the app to read its schedule");
+    if !json {
+        step("building the app to read its schedule");
+    }
     let exe = crate::dev::cargo_build(crate::dev::Profile::Dev, features)?;
     let tasks: Vec<Task> = crate::routes::ask(&exe, "schedule:list", "CHY_SCHEDULE", "CHY_SCHEDULE_JSON:")?;
     if json {

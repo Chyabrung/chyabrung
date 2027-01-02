@@ -70,6 +70,13 @@ What Chyabrung gives you, and where to read more about each part.
 | [Numbers and money](numbers.md) | `125000.money("NPR")`, and numbers in words, in English and Nepali. |
 | [Dates](time.md) and [strings](strings.md) | Readable helpers like `now().plus(1.week())` and `"Hello World".slug()`. |
 
+## Devices
+
+| | |
+|---|---|
+| [MQTT](mqtt.md) | `mqtt.on("home/{room}/temperature", measured)`: handlers for the messages of devices, and live pages that show them. |
+| [MQTT broker](mqtt-broker.md) | Your app can be the broker, with accounts, encryption, limits and [clusters](mqtt-cluster.md). |
+
 ## Several services
 
 | | |
@@ -107,6 +114,7 @@ Turn on only what your app uses, or everything with `full`.
 | `http-client` | Requests to other services |
 | `tenancy` | Multi-tenancy by subdomain |
 | `full` | All of the above |
+| `mqtt` | [Devices over MQTT](mqtt.md): a client, a broker and handlers for topics. Not part of `full` |
 
 ## Architecture
 

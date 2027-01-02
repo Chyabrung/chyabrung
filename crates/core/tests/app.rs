@@ -510,6 +510,90 @@ async fn slow_clients_are_disconnected() {
     let _ = server.await;
 }
 
+/// A connection that never says which protocol it speaks must not keep its
+/// place forever: a few thousand of them would fill `max_connections`.
+#[tokio::test]
+async fn silent_clients_are_disconnected() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let svc = App::bare()
+        .header_read_timeout(std::time::Duration::from_millis(300))
+        .routes(|route| {
+            route.get("/", || async { "hi" });
+        })
+        .into_service()
+        .unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(chyabrung_core::serve(listener, svc, async {
+        let _ = rx.await;
+    }));
+
+    // Nothing at all, and the first bytes of an HTTP/2 connection.
+    for start in [&b""[..], b"PRI * HT"] {
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s.write_all(start).await.unwrap();
+        let mut buf = Vec::new();
+        let read = tokio::time::timeout(std::time::Duration::from_secs(5), s.read_to_end(&mut buf)).await;
+        assert!(read.is_ok(), "server kept a silent connection open after {start:?}");
+    }
+
+    let _ = tx.send(());
+    let _ = server.await;
+}
+
+/// Asking for something large and not reading it must not keep a place either.
+#[tokio::test]
+async fn clients_that_do_not_read_are_disconnected() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let svc = App::bare()
+        .max_connections(1)
+        .write_timeout(std::time::Duration::from_millis(500))
+        .routes(|route| {
+            // In pieces: Windows takes one large write at once, however slow the client is.
+            route.get("/large", || async {
+                let piece = bytes::Bytes::from(vec![1u8; 64 * 1024]);
+                let pieces = futures_util::stream::iter((0..800).map(move |_| Ok::<_, std::io::Error>(piece.clone())));
+                Body::from_stream(pieces).into_response()
+            });
+            route.get("/", || async { "hi" });
+        })
+        .into_service()
+        .unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(chyabrung_core::serve(listener, svc, async {
+        let _ = rx.await;
+    }));
+    let ask = |path: &'static str| async move {
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        s
+    };
+
+    // Slow, but it goes on: everything arrives.
+    let mut slow = ask("/large").await;
+    let (mut part, mut total) = (vec![0u8; 8 * 1024 * 1024], 0);
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        match slow.read(&mut part).await.unwrap() {
+            0 => break,
+            n => total += n,
+        }
+    }
+    assert!(total >= 50 * 1024 * 1024, "only {total} bytes");
+
+    let _stalled = ask("/large").await;
+    let mut next = ask("/").await;
+    let mut answer = String::new();
+    let read = tokio::time::timeout(std::time::Duration::from_secs(5), next.read_to_string(&mut answer)).await;
+    assert!(read.is_ok() && answer.ends_with("hi"), "the client that does not read keeps the only place");
+
+    let _ = tx.send(());
+    let _ = server.await;
+}
+
 async fn audit(req: Request, next: Next) -> Response {
     next(req).await
 }

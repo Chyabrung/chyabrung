@@ -254,6 +254,7 @@ impl Filesystems {
                 fallback: self.named(&d.fallback, depth + 1)?.driver,
                 promote: d.promote,
                 throw_on_promotion_failure: d.throw,
+                locks: Default::default(),
             }),
             DiskConfig::Ready(d) => d,
         })

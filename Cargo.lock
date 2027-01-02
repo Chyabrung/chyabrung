@@ -555,26 +555,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "async-tungstenite"
-version = "0.35.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6ab5b7664abf9ccae07576888c72bc93750c7090c1ff4ffee9317cc05d11618"
-dependencies = [
- "atomic-waker",
- "futures-core",
- "futures-io",
- "futures-task",
- "futures-util",
- "log",
- "pin-project-lite",
- "rustls-native-certs",
- "rustls-pki-types",
- "tokio",
- "tokio-rustls",
- "tungstenite 0.30.0",
-]
-
-[[package]]
 name = "asynk-strim"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -695,6 +675,15 @@ name = "base64ct"
 version = "1.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
+
+[[package]]
+name = "bit-vec"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "bitflags"
@@ -957,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -969,6 +958,7 @@ dependencies = [
  "chyabrung-jobs",
  "chyabrung-macros",
  "chyabrung-mail",
+ "chyabrung-mqtt",
  "chyabrung-notifications",
  "chyabrung-services",
  "chyabrung-storage",
@@ -991,7 +981,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-auth"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "argon2 0.5.3",
  "async-trait",
@@ -1033,7 +1023,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-cli"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "base64 0.22.1",
  "chyabrung-core",
@@ -1059,7 +1049,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-core"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-graphql",
  "base64 0.22.1",
@@ -1095,12 +1085,13 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "tracing-subscriber",
+ "unicode-segmentation",
  "uuid",
 ]
 
 [[package]]
 name = "chyabrung-db"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-trait",
  "chyabrung-core",
@@ -1120,7 +1111,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-diagram"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "chyabrung-source",
  "clap",
@@ -1132,7 +1123,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-graphql"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-graphql",
  "chyabrung-core",
@@ -1147,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-grpc"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1169,7 +1160,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-jobs"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-trait",
  "chyabrung-core",
@@ -1185,7 +1176,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-macros"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1195,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-mail"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1210,8 +1201,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "chyabrung-mqtt"
+version = "0.4.3"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "chyabrung-auth",
+ "chyabrung-core",
+ "chyabrung-ws",
+ "crc32fast",
+ "futures-util",
+ "hmac 0.12.1",
+ "http",
+ "percent-encoding",
+ "rand 0.8.8",
+ "rcgen",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "x509-parser",
+]
+
+[[package]]
 name = "chyabrung-notifications"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-trait",
  "chyabrung-core",
@@ -1225,19 +1248,19 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-services"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-nats",
  "async-trait",
  "bytes",
  "chyabrung-core",
+ "chyabrung-mqtt",
  "futures-util",
  "http",
  "krafka",
  "lapin",
  "percent-encoding",
  "redis",
- "rumqttc-v5-next",
  "rustls",
  "serde",
  "serde_json",
@@ -1249,7 +1272,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-source"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1259,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-storage"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1284,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-testing"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -1302,7 +1325,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-ui"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "js-sys",
  "serde",
@@ -1314,7 +1337,7 @@ dependencies = [
 
 [[package]]
 name = "chyabrung-ws"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "chyabrung-core",
  "futures-util",
@@ -2215,12 +2238,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
 
 [[package]]
-name = "fixedbitset"
-version = "0.5.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
-
-[[package]]
 name = "flagset"
 version = "0.4.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2788,9 +2805,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-util"
-version = "0.1.21"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
+checksum = "3ed6bc133d1596e01ed1c7cffec4c4e3cf6de9ff0e22bd3e805c89977614a2a7"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2805,6 +2822,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "socket2 0.6.5",
+ "sync_wrapper",
  "tokio",
  "tower-service",
  "tracing",
@@ -3723,16 +3741,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mqttbytes-core-next"
-version = "0.35.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce8c5522d88f3aa40fd5639754944b44932aa5a49a980f2e7e8a32bad844ad7b"
-dependencies = [
- "bytes",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "multer"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4077,6 +4085,16 @@ checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
 dependencies = [
  "digest 0.11.3",
  "hmac 0.13.0",
+]
+
+[[package]]
+name = "pem"
+version = "4.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
+dependencies = [
+ "base64 0.23.1",
+ "serde_core",
 ]
 
 [[package]]
@@ -4759,6 +4777,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcgen"
+version = "0.14.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
+dependencies = [
+ "pem",
+ "ring",
+ "rustls-pki-types",
+ "time",
+ "x509-parser",
+ "yasna",
+]
+
+[[package]]
 name = "redis"
 version = "0.27.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4939,45 +4971,6 @@ dependencies = [
  "signature 3.0.0",
  "spki 0.8.1",
  "zeroize",
-]
-
-[[package]]
-name = "rumqttc-core-next"
-version = "0.35.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74c0ec585af44e96b4e54c87bf85d21288d6e77ca99b3c1dcb41bbc0f064f635"
-dependencies = [
- "async-tungstenite",
- "rustls-native-certs",
- "rustls-pki-types",
- "rustls-webpki",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tokio-util",
-]
-
-[[package]]
-name = "rumqttc-v5-next"
-version = "0.35.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d731a2aa1ea8568770737b49619d2d1f19ef7cf29c459448b1312c26a247236"
-dependencies = [
- "async-tungstenite",
- "bytes",
- "fixedbitset",
- "flume",
- "futures-util",
- "log",
- "mqttbytes-core-next",
- "rumqttc-core-next",
- "rustls-native-certs",
- "rustls-pki-types",
- "rustls-webpki",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tokio-util",
 ]
 
 [[package]]
@@ -6144,7 +6137,7 @@ dependencies = [
  "futures-util",
  "log",
  "tokio",
- "tungstenite 0.24.0",
+ "tungstenite",
 ]
 
 [[package]]
@@ -6448,24 +6441,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tungstenite"
-version = "0.30.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e48ac77174b19c110a50ab2128b24215ac9cb40e0e12e093fb602d175c569d22"
-dependencies = [
- "bytes",
- "data-encoding",
- "http",
- "httparse",
- "log",
- "rand 0.10.4",
- "rustls",
- "rustls-pki-types",
- "sha1 0.11.0",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "twox-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6515,6 +6490,12 @@ name = "unicode-properties"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "993ad287eb20e8ba755312801cfe1413e0f25d604075863acaddca10b04c1833"
+
+[[package]]
+name = "unicode-segmentation"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "unicode-width"
@@ -6894,7 +6875,7 @@ dependencies = [
 
 [[package]]
 name = "website"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "chyabrung",
  "pulldown-cmark",
@@ -7267,8 +7248,19 @@ dependencies = [
  "lazy_static",
  "nom 7.1.3",
  "oid-registry",
+ "ring",
  "rusticata-macros",
  "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
+name = "yasna"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5f6765e852b9b4dc8e2a76843e4d64d1cea8e79bcde0b6901aea8e7c7f08282"
+dependencies = [
+ "bit-vec",
  "time",
 ]
 

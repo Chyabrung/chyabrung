@@ -124,7 +124,7 @@ impl Tokens {
     fn pair(&self, mut identity: Identity, id: String, login: &str, secret: &str) -> Result<TokenPair> {
         identity.device = Some(id);
         Ok(TokenPair {
-            access_token: self.jwt.issue(&identity)?,
+            access_token: self.jwt.issue_identity(&identity)?,
             refresh_token: format!("{PREFIX}{login}.{secret}"),
             token_type: "Bearer",
             expires_in: self.jwt.access_ttl().as_secs(),
@@ -141,6 +141,7 @@ impl Tokens {
         if identity.token.is_some() {
             return Err(Error::forbidden("An API token cannot log in"));
         }
+        let identity = &identity.clone().placed()?;
         let store = self.store()?;
         let (login, secret) = (random_token(24), random_token(32));
         let (id, now) = (row_id(&login), unix_now());

@@ -173,6 +173,27 @@ impl ByteStream {
     pub async fn try_next(&mut self) -> Result<Option<Bytes>> {
         self.0.next().await.transpose()
     }
+
+    /// Only the bytes `first` to `last`, counted from the start of this stream.
+    pub(crate) fn part(self, first: u64, last: u64) -> Self {
+        let left = last.saturating_sub(first).saturating_add(1);
+        Self::new(stream::try_unfold((self, first, left), |(mut data, mut skip, left)| async move {
+            if left == 0 {
+                return Ok(None);
+            }
+            while let Some(mut chunk) = data.try_next().await? {
+                let before = skip.min(chunk.len() as u64);
+                skip -= before;
+                chunk = chunk.split_off(before as usize);
+                if !chunk.is_empty() {
+                    chunk.truncate(usize::try_from(left).unwrap_or(usize::MAX));
+                    let left = left - chunk.len() as u64;
+                    return Ok::<_, Error>(Some((chunk, (data, skip, left))));
+                }
+            }
+            Ok(None)
+        }))
+    }
 }
 
 impl fmt::Debug for ByteStream {
@@ -279,6 +300,11 @@ pub struct TemporaryUpload {
 pub trait Driver: Send + Sync + 'static {
     /// Open a file.
     async fn read(&self, path: &str) -> Result<FileStream>;
+    /// The bytes `first` to `last` (both included) of a file, for videos that
+    /// seek and downloads that resume. Both are inside the file.
+    async fn read_range(&self, path: &str, first: u64, last: u64) -> Result<ByteStream> {
+        Ok(self.read(path).await?.stream.part(first, last))
+    }
     /// Write a file, replacing any old one.
     async fn write(&self, path: &str, data: Bytes, content_type: &str) -> Result<()>;
     /// Write a file from a stream. When the stream fails, no partial file
@@ -333,6 +359,14 @@ pub trait Driver: Send + Sync + 'static {
     fn path(&self, path: &str) -> Option<PathBuf> {
         let _ = path;
         None
+    }
+
+    /// Every place this path can lead to, each written in one way only, like
+    /// `s3:host/bucket/key`. Two disks that give the same place share the
+    /// file, so moving it between them must not delete it.
+    fn places(&self, path: &str) -> Vec<String> {
+        let _ = path;
+        Vec::new()
     }
 
     /// The S3 bucket behind the disk, if there is one.

@@ -317,7 +317,8 @@ fn fingerprint(method: &Method, uri: &str, content_type: &str, body: &[u8]) -> S
         .filter_map(|p| p.trim().split_once('='))
         .find(|(name, _)| name.eq_ignore_ascii_case("boundary"))
         .map(|(_, value)| value.trim_matches('"'))
-        .filter(|b| kind.starts_with("multipart/") && !b.is_empty());
+        // RFC 2046 allows 70 characters. A longer one would take long to look for.
+        .filter(|b| kind.starts_with("multipart/") && (1..=70).contains(&b.len()));
     let Some(boundary) = boundary else { return hash(head.into_iter().chain([body])) };
     let mut pieces = Vec::new();
     let (mut start, mut at) = (0, 0);

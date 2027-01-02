@@ -10,6 +10,7 @@
 <p id="only-add" chy:loading="add">Adding</p>
 <button id="fail" chy:click="fail">Fail</button>
 <button id="leave" chy:click="leave">Leave</button>
+<button id="run-script" chy:click="run_script">Run script</button>
 
 <form chy:submit="save">
     <input id="title" chy:model="title"><span id="title-error">{{ error("title") }}</span>

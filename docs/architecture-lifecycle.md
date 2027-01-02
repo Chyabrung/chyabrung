@@ -42,7 +42,8 @@ Before the first request, `main.rs` runs once:
 ## 1. The server
 
 It takes the connection and reads the headers. The body, such as an upload, is only read
-when something asks for it. A client that is too slow is cut off after 30 seconds.
+when something asks for it. A client that is too slow, in sending or in
+reading its answer, is cut off after 30 seconds.
 
 `GET /_chy/health` is answered here, before everything else, so a
 [health check](deployment.md#health-check) needs no login.

@@ -58,3 +58,16 @@ test("says why an address cannot have passkeys", async ({ page }) => {
   await page.click("text=Log in with a passkey");
   await expect(page.locator("#chy-toasts")).toContainText(/Open http:\/\/localhost:2117|need a newer browser/);
 });
+
+test("a form with a passkey asks for confirmation once", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "needs the virtual authenticator of Chrome");
+  await reader(page);
+  await page.goto("/enter-once/enter");
+  await page.evaluate(() => document.querySelector("form").setAttribute("chy:confirm", "Sure?"));
+  let asked = 0;
+  page.on("dialog", (d) => (asked++, d.accept()));
+  await page.fill("[name=name]", "My laptop");
+  await page.click("text=Add a passkey");
+  await expect(page.locator("li strong")).toHaveText("My laptop");
+  expect(asked).toBe(1);
+});

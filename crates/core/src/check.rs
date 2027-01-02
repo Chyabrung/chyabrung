@@ -17,7 +17,9 @@ pub const CHECK_MARKER: &str = "CHY_CHECK_JSON:";
 /// Whether `chy routes` or `chy check` started the app, only to look at it: it
 /// is not served, and nothing is written to the database.
 pub fn only_looking() -> bool {
+    // `chy schedule:run` starts a task (`run:<name>`), which may need the newest tables.
     ["CHY_ROUTES", "CHY_CHECK"].iter().any(|name| std::env::var_os(name).is_some())
+        || std::env::var("CHY_SCHEDULE").is_ok_and(|asked| !asked.is_empty() && !asked.starts_with("run:"))
 }
 
 /// A mistake `chy check` found.

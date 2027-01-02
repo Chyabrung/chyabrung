@@ -14,6 +14,7 @@
     [...nodes].flatMap((n) => (n.nodeType === Node.ELEMENT_NODE ? [...(n.matches(selector) ? [n] : []), ...n.querySelectorAll(selector)] : []));
   // `form.id` and `form.type` are the fields with those names, if the form has them.
   const idOf = (el) => el.getAttribute("id");
+  const isOurSite = (url) => url.origin === location.origin;
   const resetForm = (form) => HTMLFormElement.prototype.reset.call(form);
   const find = (selector, doc = document) => {
     try {
@@ -120,7 +121,10 @@
       try {
         if (src !== el.dataset.src) {
           const wanted = el.dataset.src;
-          const [module] = await Promise.all([import(new URL(wanted, location.href).href), addStyles(el.dataset.css)]);
+          // Only what `chy` built: HTML of a user must not start other scripts.
+          const [js, css] = [wanted, el.dataset.css].map((file) => file && new URL(file, location.href));
+          for (const url of [js, css]) if (url && !(isOurSite(url) && url.pathname.startsWith("/_chy/react/"))) throw new Error(`${url} is not a built component`);
+          const [module] = await Promise.all([import(js.href), addStyles(el.dataset.css)]);
           // Changed again, or gone, while it was loading.
           if (mine !== turn) return;
           if (shown) shown.unmount();
@@ -243,6 +247,27 @@
   function sameAssets(doc) {
     const now = assets(document);
     return assets(doc).every((url) => now.includes(url));
+  }
+
+  // After a deploy a stylesheet has another `?v=`. The new one takes the place
+  // of the old one, which stays until the new one is there.
+  async function renewStyles(doc) {
+    const sheets = (html) => [...html.head.querySelectorAll("link[rel=stylesheet][href]")];
+    const pathOf = (link) => new URL(link.getAttribute("href"), location.href).pathname;
+    const mine = sheets(document);
+    const next = sheets(doc);
+    const has = (list, link) => list.some((l) => l.getAttribute("href") === link.getAttribute("href"));
+    await Promise.all(
+      next.map((link) => {
+        const old = !has(mine, link) && mine.find((l) => pathOf(l) === pathOf(link) && !has(next, l));
+        if (!old) return null;
+        const fresh = document.importNode(link, true);
+        return new Promise((done) => {
+          fresh.onload = fresh.onerror = () => done(old.remove());
+          old.after(fresh);
+        });
+      }),
+    );
   }
 
   // ---- layouts that stay ----
@@ -445,11 +470,19 @@
     return fetch(url, { headers: { accept: "text/html", "x-chy-nav": "1" }, ...options });
   }
 
+  // Open another site. A browser never runs a `javascript:` address it is
+  // redirected to, but `location.assign` does.
+  function leave(url) {
+    if (url.protocol === "javascript:") throw new Error("A redirect to a javascript: address was stopped");
+    location.assign(url);
+  }
+
   const MAX_REDIRECTS = 20;
 
   // Fetch, and follow redirects. `null` when the browser left for another site.
   async function request(url, { body, signal, background, redirects = 0 } = {}) {
     url = new URL(url, location.href);
+    if (!isOurSite(url)) throw new Error(`${url} is on another site`);
     const isPost = body !== undefined;
     const key = url.pathname + url.search;
     const ready = prefetched.get(key);
@@ -462,10 +495,10 @@
     }
     res ||= await send(url, { method: isPost ? "POST" : "GET", body, signal });
     const target = res.headers.get("x-chy-location");
-    if (!target) return { res, url, isPost };
+    if (!target) return { res, url, isPost, redirected: redirects > 0 };
     const next = new URL(target, res.url);
     if (next.origin !== location.origin) {
-      if (!background) location.assign(next);
+      if (!background) leave(next);
       return null;
     }
     if (redirects === MAX_REDIRECTS) throw new Error(`${key} redirects without end`);
@@ -621,22 +654,33 @@
   async function showAnswer(answer, got, options) {
     const doc = parse(got.html);
     const url = addressOf(answer);
+    const turn = visits;
+    if (content(doc)) await renewStyles(doc);
+    // The user went on to another page meanwhile.
+    if (turn !== visits) return got.stop();
     if (isOurs(doc)) {
       await display(doc, url, options);
       got.follow();
       return;
     }
-    if (!answer.isPost) {
+    // The messages for the page after a form are in this answer only, so it
+    // cannot be fetched again.
+    const once = answer.isPost || answer.redirected || options.redirected;
+    if (!once) {
       got.stop();
       return location.assign(url);
     }
     const html = await got.whole();
+    if (turn !== visits) return;
+    if (!answer.isPost) setUrl(url, options.back || url.pathname + url.search === here);
+    streams.forEach((source) => source.close());
+    clearInterval(polling);
     document.open();
     document.write(html);
     document.close();
   }
 
-  // options: body (a POST), and those of `display`
+  // options: body (a POST), redirected (by a live page), and those of `display`
   async function visit(url, options = {}) {
     const visitId = ++visits;
     const stale = () => visitId !== visits;
@@ -890,6 +934,7 @@
 
   function listen(url) {
     if (streams.has(url)) return;
+    if (!isOurSite(new URL(url, location.href))) return console.error(`data-live: ${url} is on another site`);
     const source = new EventSource(url);
     streams.set(url, source);
     const each = (f) => document.querySelectorAll("[data-live]").forEach((el) => el.dataset.live === url && f(el));
@@ -982,13 +1027,24 @@
 
   // ---- answers that are not pages ----
 
+  // `filename*=UTF-8''%E0%A4%A8.txt` has any letter, and goes before `filename="_.txt"`.
+  function fileName(header) {
+    const [, encoded] = /(?:^|;)\s*filename\*\s*=\s*UTF-8'[^']*'([^;\s]+)/i.exec(header) || [];
+    try {
+      if (encoded) return decodeURIComponent(encoded);
+    } catch (_) {
+      // Not encoded well: the plain name is next.
+    }
+    const [, quoted, plain] = /(?:^|;)\s*filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))/i.exec(header) || [];
+    return quoted !== undefined ? quoted.replace(/\\(.)/g, "$1") : plain || "";
+  }
+
   // A form answered with something that is not a page.
   async function showOther(res) {
     if (/^attachment/i.test(res.headers.get("content-disposition") || "")) {
-      const name = /filename="?([^";]+)/i.exec(res.headers.get("content-disposition"));
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await res.blob());
-      a.download = name ? name[1] : "";
+      a.download = fileName(res.headers.get("content-disposition"));
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     } else if (res.status !== 204) {
@@ -1013,6 +1069,8 @@
     const ask = (event) => {
       const el = event.target.closest && event.target.closest("[chy\\:confirm]");
       if (!el || el instanceof HTMLFormElement !== (type === "submit")) return;
+      // Sent again with its passkey: that was asked before.
+      if (type === "submit" && el.hasAttribute("chy:passkey") && el.querySelector("[name=credential]")?.value) return;
       if (confirm(el.getAttribute("chy:confirm") || "Are you sure?")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1224,7 +1282,7 @@
     const target = res.headers.get("x-chy-location");
     if (target) {
       const next = new URL(target, res.url);
-      return next.origin === location.origin ? visit(next) : location.assign(next);
+      return next.origin === location.origin ? visit(next, { redirected: true }) : leave(next);
     }
     if (res.status === 401 || res.status === 419) {
       // Logged out, or the page is too old: open it again with what was typed.
@@ -1672,7 +1730,7 @@
   window.chy = {
     go: (url) => {
       const to = new URL(url, location.href);
-      return to.origin === location.origin ? visit(to) : location.assign(to);
+      return to.origin === location.origin ? visit(to) : leave(to);
     },
     refresh: () => (livePage ? refreshLive() : visit(new URL(location.href), { keep: true })),
     toast,

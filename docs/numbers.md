@@ -50,7 +50,8 @@ number::plain_digits("९८-४१००");        // "98-4100"
 ```
 
 `money` takes any currency code. `NPR`, `INR`, `USD`, `EUR`, `GBP` and `JPY` have their
-sign, others their code: `AED 1,250.00`. Amounts round half up: `2.675` is `$2.68`.
+sign, others their code: `AED 1,250.00`. Each currency has its own decimals:
+`KRW 5,000`, `KWD 1.250`. Amounts round half up: `2.675` is `$2.68`.
 
 For bills and cheques in rupees:
 

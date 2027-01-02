@@ -32,7 +32,8 @@ impl JsonResource for PostResource {
 ```
 
 `#[resource(Post)]` connects the resource to its model, and `to_array`
-returns the JSON for one item. Create one with `chy make:response Post`.
+returns the JSON for one item. Create one with `chy make:response Post`
+(the model comes first: `chy make:model Post -m`).
 
 ## Returning resources
 
@@ -47,10 +48,13 @@ returns the JSON for one item. Create one with `chy make:response Post`.
 | `.without_wrapping()` | the JSON without the `data` wrapper |
 
 ```rust
+#[derive(Deserialize)]
+struct Paging { page: Option<u64> }
+
 #[controller]
 impl PostController {
-    async fn index(input: PageQuery) -> Result<ResourceCollection<PostResource>> {
-        let page = Post::query().with(&["author"]).latest().paginate(input.page.unwrap_or(1), 10).await?;
+    async fn index(Query(paging): Query<Paging>) -> Result<ResourceCollection<PostResource>> {
+        let page = Post::query().with(&["author"]).latest().paginate(paging.page.unwrap_or(1), 10).await?;
         Ok(PostResource::collection(page))
     }
 

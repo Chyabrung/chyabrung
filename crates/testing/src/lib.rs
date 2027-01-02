@@ -63,6 +63,7 @@ use std::sync::{Arc, Mutex};
 pub struct TestClient {
     svc: AppService,
     jar: Arc<Mutex<HashMap<String, String>>>,
+    host: Option<HeaderValue>,
 }
 
 impl std::fmt::Debug for TestClient {
@@ -82,7 +83,17 @@ impl TestClient {
 
     /// Wrap an already compiled service.
     pub fn from_service(svc: AppService) -> Self {
-        Self { svc, jar: Arc::new(Mutex::new(HashMap::new())) }
+        Self { svc, jar: Arc::new(Mutex::new(HashMap::new())), host: None }
+    }
+
+    /// Visit the app at this address, such as that of a tenant:
+    /// `TestClient::new(app).host("acme.localhost")`.
+    pub fn host(mut self, host: &str) -> Self {
+        match HeaderValue::from_str(host) {
+            Ok(host) => self.host = Some(host),
+            Err(_) => panic!("TestClient: `{host}` is not a valid host"),
+        }
+        self
     }
 
     /// The underlying service.
@@ -96,7 +107,7 @@ impl TestClient {
             client: self.clone(),
             method,
             path: path.to_string(),
-            headers: HeaderMap::new(),
+            headers: self.host.iter().map(|host| (header::HOST, host.clone())).collect(),
             body: Bytes::new(),
             extensions: http::Extensions::new(),
             multipart: Vec::new(),

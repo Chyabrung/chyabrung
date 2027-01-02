@@ -127,12 +127,40 @@ impl std::fmt::Debug for Sse {
 }
 
 impl Sse {
-    /// Create an SSE response from a stream of events.
+    /// Create an SSE response from a stream of events. The stream keeps the
+    /// context of the request: its app, database and tenant.
     pub fn new<S>(stream: S) -> Self
     where
         S: Stream<Item = Event> + Send + 'static,
     {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        Self::written(rx, async move {
+            let mut stream = std::pin::pin!(stream);
+            while let Some(event) = stream.next().await {
+                if tx.send(event).await.is_err() {
+                    break;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// A stream that needs nothing of the request.
+    pub(crate) fn plain(stream: impl Stream<Item = Event> + Send + 'static) -> Self {
         Self { stream: stream.boxed(), keep_alive: None }
+    }
+
+    /// What arrives at `rx` while `write` runs in the context of the request.
+    fn written(rx: tokio::sync::mpsc::Receiver<Event>, write: impl Future<Output = Result<()>> + Send + 'static) -> Self {
+        let events = futures_util::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|e| (e, rx)) });
+        let writer = crate::task::Context::capture().scope(write);
+        let writer = futures_util::stream::once(writer).filter_map(|done| {
+            if let Err(e) = done {
+                tracing::error!("SSE stream stopped: {}", e.message());
+            }
+            std::future::ready(None)
+        });
+        Self::plain(futures_util::stream::select(events, writer))
     }
 
     /// Create from a fallible stream; the stream ends at the first error.
@@ -175,15 +203,7 @@ impl Sse {
         Fut: Future<Output = Result<()>> + Send + 'static,
     {
         let (tx, rx) = tokio::sync::mpsc::channel(16);
-        let events = futures_util::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|e| (e, rx)) });
-        let writer = crate::task::Context::capture().scope(write(SseSender { tx }));
-        let writer = futures_util::stream::once(writer).filter_map(|done| {
-            if let Err(e) = done {
-                tracing::error!("SSE stream stopped: {}", e.message());
-            }
-            std::future::ready(None)
-        });
-        Self::new(futures_util::stream::select(events, writer))
+        Self::written(rx, write(SseSender { tx }))
     }
 
     /// Send a comment every `interval` to keep proxies from closing the connection.

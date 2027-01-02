@@ -4,7 +4,7 @@ use chyabrung::prelude::*;
 pub struct RegisterRequest {
     #[validate(required, max = 255)]
     pub name: String,
-    #[validate(required, email, max = 255, unique("users", "email", ignore_case))]
+    #[validate(required, email, max = 255)]
     pub email: String,
     #[validate(required, password, confirmed)]
     pub password: String,
@@ -13,7 +13,7 @@ pub struct RegisterRequest {
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct LoginRequest {
-    #[validate(required)]
+    #[validate(required, max = 255)]
     pub email: String,
     #[validate(required)]
     pub password: String,
@@ -29,7 +29,7 @@ pub struct RefreshTokenRequest {
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct ForgotPasswordRequest {
-    #[validate(required, email)]
+    #[validate(required, email, max = 255)]
     pub email: String,
 }
 

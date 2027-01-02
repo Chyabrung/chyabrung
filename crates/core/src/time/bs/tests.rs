@@ -57,6 +57,13 @@ fn reads_and_writes() {
     assert_eq!(BsDate::strptime("%-d %B %Y", "9 ashwin 2083").unwrap(), day);
     assert_eq!(BsDate::strptime("%Y %B %-d, %A", "२०८३ असोज ९, शुक्रबार").unwrap(), day);
     assert!(BsDate::strptime("%d/%m", "09/06").is_err());
+    for text in ["2083-06-09 Fri", "2083-06-09 शुक्र"] {
+        assert_eq!(BsDate::strptime("%Y-%m-%d %a", text).unwrap(), day);
+    }
+    assert_eq!(
+        BsDate::strptime("%Y-%m-%d %A", "2083-06-19 Friday").unwrap_err().to_string(),
+        "`2083-06-19 Friday` has the wrong weekday: 2083-06-19 is a Monday"
+    );
     assert_eq!(serde_json::to_string(&day).unwrap(), "\"2083-06-09\"");
     assert_eq!(serde_json::from_str::<BsDate>("\"2083-06-09\"").unwrap(), day);
 }

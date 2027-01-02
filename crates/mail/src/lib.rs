@@ -315,7 +315,7 @@ impl PendingMail {
         self
     }
 
-    fn prepare(self, mail: &impl Mailable) -> Result<(Mailer, Email)> {
+    fn prepare(self, mail: &impl Mailable) -> Result<(Mailer, Email, lettre::Message)> {
         let mailer = match self.mailer {
             Some(m) => m,
             None => Mailer::current()?,
@@ -332,14 +332,16 @@ impl PendingMail {
             html,
             attachments: mail.attachments(),
         };
-        email.message()?; // addresses and attachments are checked before sending
-        Ok((mailer, email))
+        // Addresses and attachments are checked before sending. Every try sends this
+        // same message, so that one that arrives twice can be told by its Message-ID.
+        let message = email.message()?;
+        Ok((mailer, email, message))
     }
 
     /// Send now, and wait for the mail server to accept it.
     pub async fn send(self, mail: impl Mailable) -> Result<()> {
-        let (mailer, email) = self.prepare(&mail)?;
-        mailer.deliver(email).await
+        let (mailer, email, message) = self.prepare(&mail)?;
+        mailer.deliver(email, message).await
     }
 
     /// Send in the background and return at once, so the visitor doesn't
@@ -350,7 +352,7 @@ impl PendingMail {
     /// Mail waiting here is lost if the app stops. For mail that must survive
     /// a restart, send it from a background job.
     pub fn send_later(self, mail: impl Mailable) -> Result<()> {
-        let (mailer, email) = self.prepare(&mail)?;
+        let (mailer, email, message) = self.prepare(&mail)?;
         if !matches!(mailer.transport, Transport::Smtp(_)) {
             // `log` and `memory` never wait: tests see the mail at once.
             mailer.record(email);
@@ -358,7 +360,7 @@ impl PendingMail {
         }
         tokio::spawn(async move {
             for (attempt, delay) in [1u64, 5, 0].into_iter().enumerate() {
-                match mailer.deliver(email.clone()).await {
+                match mailer.deliver(email.clone(), message.clone()).await {
                     Ok(()) => return,
                     Err(e) if attempt < 2 => {
                         tracing::warn!(to = ?email.to, subject = %email.subject, "mail not sent, trying again: {}", e.message());
@@ -398,24 +400,24 @@ pub struct Email {
 
 impl Email {
     fn message(&self) -> Result<lettre::Message> {
-        let parse = |a: &str| -> Result<Mailbox> {
-            a.parse::<Mailbox>().map_err(|e| Error::bad_request(format!("Invalid email address `{a}`: {e}")))
-        };
         if self.to.is_empty() {
             return Err(Error::bad_request("The email has no recipient"));
         }
-        let mut b = lettre::Message::builder().from(parse(&self.from)?).subject(&self.subject);
+        let from = mailbox(&self.from)?;
+        // Mail without an id often counts as spam.
+        let id = format!("<{}@{}>", chyabrung_core::str::uuid(), Some(from.email.domain()).filter(|d| d.is_ascii()).unwrap_or("localhost"));
+        let mut b = lettre::Message::builder().message_id(Some(id)).from(from).subject(&self.subject);
         for t in &self.to {
-            b = b.to(parse(t)?);
+            b = b.to(mailbox(t)?);
         }
         for t in &self.cc {
-            b = b.cc(parse(t)?);
+            b = b.cc(mailbox(t)?);
         }
         for t in &self.bcc {
-            b = b.bcc(parse(t)?);
+            b = b.bcc(mailbox(t)?);
         }
         if let Some(r) = &self.reply_to {
-            b = b.reply_to(parse(r)?);
+            b = b.reply_to(mailbox(r)?);
         }
         let text = self.text.clone().unwrap_or_default();
         let body = match &self.html {
@@ -424,11 +426,31 @@ impl Email {
         };
         let mut mixed = MultiPart::mixed().multipart(body);
         for a in &self.attachments {
-            let ct = ContentType::parse(&a.content_type).unwrap_or(ContentType::TEXT_PLAIN);
+            let ct = ContentType::parse(&a.content_type).map_err(|_| {
+                Error::bad_request(format!("The attachment `{}` has the content type `{}`; it must look like `application/pdf`", a.filename, a.content_type))
+            })?;
             mixed = mixed.singlepart(lettre::message::Attachment::new(a.filename.clone()).body(a.data()?, ct));
         }
         b.multipart(mixed).map_err(|e| Error::internal(format!("Could not build the email: {e}")))
     }
+}
+
+/// `ann@example.com` or `Ann <ann@example.com>`. The name can have any
+/// characters: `Acme, Inc. <hello@acme.test>`.
+fn mailbox(address: &str) -> Result<Mailbox> {
+    let wrong = match address.parse::<Mailbox>() {
+        Ok(mailbox) => return Ok(mailbox),
+        Err(e) => e,
+    };
+    let named = address.trim().strip_suffix('>').and_then(|a| a.rsplit_once('<')).and_then(|(name, email)| {
+        // Two addresses, or a line break, are a mistake or a trick, not a name.
+        if name.contains(|c: char| c == '<' || c == '>' || c.is_control()) {
+            return None;
+        }
+        let name = name.trim().trim_matches('"').trim();
+        Some(Mailbox::new(Some(name.to_string()).filter(|n| !n.is_empty()), email.trim().parse().ok()?))
+    });
+    named.ok_or_else(|| Error::bad_request(format!("Invalid email address `{address}`: {wrong}")))
 }
 
 // ---- templates -----------------------------------------------------------------------
@@ -604,8 +626,8 @@ impl Mailer {
     /// |---|---|
     /// | `MAIL_MAILER` | `smtp` (default), `log` (write mail to the log) or `memory` (keep it, for tests) |
     /// | `MAIL_HOST`, `MAIL_PORT` | the SMTP server (port: 587, or 465 with `smtps`) |
-    /// | `MAIL_SCHEME` | `smtps` for TLS on 465; empty for STARTTLS (plain SMTP for `127.0.0.1`/`localhost`) |
-    /// | `MAIL_USERNAME`, `MAIL_PASSWORD` | login |
+    /// | `MAIL_SCHEME` | `smtps` for TLS on 465; `plain` for no encryption; empty for STARTTLS (plain for `127.0.0.1`/`localhost`) |
+    /// | `MAIL_USERNAME`, `MAIL_PASSWORD` | login: both, or none |
     /// | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | the sender |
     ///
     /// Empty values and `null` count as unset. Without `MAIL_HOST`, mail is
@@ -632,14 +654,15 @@ impl Mailer {
             tracing::warn!("MAIL_HOST is not set; mail will be logged instead of sent");
             return Ok(Self::log(&from));
         };
-        let local = matches!(host.as_str(), "127.0.0.1" | "localhost");
+        let local = matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1");
         let enc = match var("MAIL_SCHEME").as_deref() {
             Some("smtps") => Encryption::Tls,
+            Some("plain") => Encryption::None,
             None if local => Encryption::None,
             None | Some("smtp") => Encryption::StartTls,
             Some(other) => {
                 return Err(Error::internal(format!(
-                    "MAIL_SCHEME is `{other}`; use `smtps` for TLS on port 465, or leave it empty for STARTTLS on 587"
+                    "MAIL_SCHEME is `{other}`; use `smtps` for TLS on port 465, leave it empty for STARTTLS on 587, or use `plain` for a local mail catcher without encryption"
                 )))
             }
         };
@@ -654,7 +677,11 @@ impl Mailer {
         };
         let creds = match (var("MAIL_USERNAME"), var("MAIL_PASSWORD")) {
             (Some(u), Some(p)) => Some((u, p)),
-            _ => None,
+            (None, None) => None,
+            (user, _) => {
+                let (set, missing) = if user.is_some() { ("MAIL_USERNAME", "MAIL_PASSWORD") } else { ("MAIL_PASSWORD", "MAIL_USERNAME") };
+                return Err(Error::internal(format!("{set} is set but {missing} is not; set both to log in to the mail server, or none")));
+            }
         };
         Self::smtp(&host, port, creds, enc, &from)
     }
@@ -744,10 +771,9 @@ impl Mailer {
         }
     }
 
-    async fn deliver(&self, email: Email) -> Result<()> {
+    async fn deliver(&self, email: Email, message: lettre::Message) -> Result<()> {
         match &self.transport {
             Transport::Smtp(t) => {
-                let message = email.message()?;
                 t.send(message)
                     .await
                     .map(|_| ())
@@ -913,6 +939,47 @@ mod tests {
             .add("welcome_mail.html", "{% extends \"layout.html\" %}{% block content %}<h1>Hi {{ name }}</h1>{% endblock %}")
     }
 
+    async fn one_from(from: &str) -> Email {
+        let mailer = Mailer::memory(from);
+        mailer.to("ann@example.com").send(MailMessage::new("x").text("y")).await.unwrap();
+        mailer.sent().remove(0)
+    }
+
+    fn raw(email: &Email) -> String {
+        String::from_utf8(email.message().unwrap().formatted()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn names_can_have_any_characters() {
+        for name in ["Acme, Inc.", "Shop (Nepal)", "A @ B", "Shop: Nepal", "a\\b", "O'Neil & Co", "च्याब्रुङ", "Say \"Hi\""] {
+            let mailer = Mailer::memory(&format!("{name} <app@example.com>"));
+            let sent = mailer.to(format!("{name} <ann@example.com>")).send(MailMessage::new("x").text("y")).await;
+            assert!(sent.is_ok(), "{name}: {sent:?}");
+            let message = mailer.sent()[0].message().unwrap();
+            assert_eq!(message.envelope().from().unwrap().to_string(), "app@example.com", "{name}");
+            assert_eq!(message.envelope().to().iter().map(|a| a.to_string()).collect::<Vec<_>>(), ["ann@example.com"], "{name}");
+        }
+        let from = raw(&one_from("Acme, Inc. <a@b.co>").await);
+        assert!(from.contains("From: =?utf-8?b?QWNtZSwgSW5jLg==?= <a@b.co>"), "{from}");
+        for bad in ["Ann <a@b.co>, Bob <b@b.co>", "a@b.co, Bob <b@b.co>\r\nBcc: c@b.co", "Ann\r\nBcc: c@b.co <a@b.co>", "Ann <not an email>", "<>"] {
+            assert!(mailbox(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[tokio::test]
+    async fn every_mail_has_an_id_of_the_sender() {
+        let (a, b) = (raw(&one_from("App <app@shop.test>").await), raw(&one_from("App <app@shop.test>").await));
+        let id = |raw: &str| raw.lines().find(|l| l.starts_with("Message-ID: <") && l.ends_with("@shop.test>")).map(str::to_string);
+        assert!(id(&a).is_some() && id(&a) != id(&b), "{a}");
+    }
+
+    #[tokio::test]
+    async fn a_wrong_content_type_is_an_error() {
+        let file = Attachment::bytes("a.pdf", b"x".to_vec()).content_type("pdf");
+        let e = Mailer::memory("a@b.co").to("c@d.co").send(MailMessage::new("x").attach(file)).await.unwrap_err();
+        assert!(e.message().contains("a.pdf") && e.message().contains("application/pdf"), "{}", e.message());
+    }
+
     #[test]
     fn view_names_follow_the_struct() {
         assert_eq!(view_name("my_app::mail::OrderShipped"), "order_shipped");
@@ -999,6 +1066,17 @@ mod tests {
         std::env::set_var("MAIL_HOST", "smtp.example.com");
         std::env::set_var("MAIL_SCHEME", "tls");
         assert!(Mailer::from_env().unwrap_err().message().contains("MAIL_SCHEME is `tls`"));
+        for scheme in ["plain", "smtps", "smtp", ""] {
+            std::env::set_var("MAIL_SCHEME", scheme);
+            assert!(Mailer::from_env().is_ok(), "{scheme}");
+        }
+        std::env::set_var("MAIL_USERNAME", "ann");
+        assert!(Mailer::from_env().unwrap_err().message().contains("MAIL_PASSWORD is not"));
+        std::env::set_var("MAIL_PASSWORD", "secret");
+        assert!(Mailer::from_env().is_ok());
+        std::env::remove_var("MAIL_USERNAME");
+        assert!(Mailer::from_env().unwrap_err().message().contains("MAIL_USERNAME is not"));
+        std::env::remove_var("MAIL_PASSWORD");
         for k in ["MAIL_MAILER", "MAIL_HOST", "MAIL_SCHEME"] {
             std::env::remove_var(k);
         }

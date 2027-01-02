@@ -13,6 +13,8 @@ fn case() {
     assert_eq!("HTTPServer".camel(), "httpServer");
     assert_eq!("a nice title, it's ANN'S".title(), "A Nice Title, It's Ann's");
     assert_eq!(("ann lee".upper_first(), "Ann".lower_first(), "élan".upper_first()), ("Ann lee".into(), "ann".into(), "Élan".into()));
+    assert_eq!("cafe\u{301}s re\u{301}sume\u{301}".title(), "Cafe\u{301}s Re\u{301}sume\u{301}");
+    assert_eq!(("IDs".snake(), "userIDsList".snake(), "APIKeys".kebab()), ("ids".into(), "user_ids_list".into(), "api-keys".into()));
     assert_eq!("blogPost".split_upper(), ["blog", "Post"]);
     assert_eq!("Post".split_upper(), ["Post"]);
     assert_eq!("Hello World!".slug(), "hello-world");
@@ -56,12 +58,70 @@ fn plurals() {
         ("database", "databases"),
         ("thesis", "theses"),
         ("process", "processes"),
+        ("APIKey", "APIKeys"),
+        ("HTTPUser", "HTTPUsers"),
+        ("policeman", "policemen"),
+        ("Saleswoman", "Saleswomen"),
+        ("human", "humans"),
+        ("specimen", "specimens"),
+        ("grandchild", "grandchildren"),
+        ("housewife", "housewives"),
+        ("bookshelf", "bookshelves"),
+        ("penknife", "penknives"),
+        ("olive", "olives"),
+        ("dormouse", "dormice"),
+        ("bacterium", "bacteria"),
+        ("axis", "axes"),
+        ("bureau", "bureaus"),
+        ("submenu", "submenus"),
+        ("taxi", "taxis"),
+        ("api", "apis"),
+        ("stomach", "stomachs"),
+        ("epoch", "epochs"),
+        ("monarch", "monarchs"),
+        ("church", "churches"),
+        ("calorie", "calories"),
+        ("selfie", "selfies"),
+        ("brownie", "brownies"),
+        ("necktie", "neckties"),
+        ("city", "cities"),
+        ("greenhouse", "greenhouses"),
+        ("pause", "pauses"),
+        ("abuse", "abuses"),
+        ("refuse", "refuses"),
+        ("recluse", "recluses"),
+        ("virus", "viruses"),
+        ("campus", "campuses"),
+        ("mousse", "mousses"),
+        ("class", "classes"),
+        ("avalanche", "avalanches"),
+        ("toothache", "toothaches"),
+        ("coach", "coaches"),
+        ("geocache", "geocaches"),
+        ("synthesis", "syntheses"),
+        ("prognosis", "prognoses"),
+        ("nemesis", "nemeses"),
+        ("rose", "roses"),
+        ("base", "bases"),
+        ("phase", "phases"),
+        ("waltz", "waltzes"),
+        ("fez", "fezzes"),
+        ("iris", "irises"),
+        ("metropolis", "metropolises"),
+        ("canoe", "canoes"),
+        ("shoe", "shoes"),
+        ("id", "ids"),
+        ("yes", "yeses"),
+        ("chaos", "chaos"),
+        ("sms", "sms"),
     ] {
         assert_eq!(one.plural(), many);
         assert_eq!(many.singular(), one);
         assert_eq!(many.plural(), many, "already plural");
         assert_eq!(one.singular(), one, "already singular");
     }
+    assert_eq!(("IDs".singular(), "IDs".plural(), "APIs".singular()), ("ID".into(), "IDs".into(), "API".into()));
+    assert_eq!(("volcanoes".singular(), "mosquitoes".singular()), ("volcano".into(), "mosquito".into()));
 }
 
 #[test]
@@ -105,6 +165,26 @@ fn shortening() {
     assert_eq!(fox.word_wrap(10), "The quick\nbrown fox");
     assert_eq!("a verylongword b\nc".word_wrap(4), "a\nverylongword\nb\nc");
     assert_eq!("Hello   world".word_count(), 2);
+}
+
+#[test]
+fn excerpt_finds_long_phrases_fast() {
+    let started = std::time::Instant::now();
+    let long = "नेपाली भाषा ".repeat(20_000);
+    assert!(long.excerpt(&long, 1).is_some());
+    assert_eq!("क".repeat(50_000).excerpt(&("क".repeat(16_000) + "ख"), 1), None);
+    assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+    assert_eq!("Die Straße ÉTÉ now".excerpt("été", 4).as_deref(), Some("...aße ÉTÉ now"));
+    assert_eq!("İİİ Name".excerpt("name", 0).as_deref(), Some("...Name"));
+    assert_eq!("abc".excerpt("", 1).as_deref(), Some("a..."));
+}
+
+#[test]
+fn letters_with_marks_stay_whole() {
+    assert_eq!(("किताब".take(1), "किताब".take(2), "👨‍👩‍👧 family".take(1)), ("कि", "किता", "👨‍👩‍👧"));
+    assert_eq!(("नेपाली भाषा".limit(1), "किताब".mask('*', 1..)), ("ने...".into(), "कि**".into()));
+    assert_eq!(("किताब".pad_end(5, '.'), "किताब".pad_start(5, '.')), ("किताब..".into(), "..किताब".into()));
+    assert_eq!("मेरो किताब राम्रो".excerpt("किताब", 2).as_deref(), Some("...रो किताब रा..."));
 }
 
 #[test]

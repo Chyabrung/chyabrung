@@ -122,7 +122,7 @@ pub struct PostRequest {
 | `.OrderByDescending(p => p.CreatedAt).Take(10)` | `.latest().limit(10)` |
 | `.Include(p => p.Author)` | `Post::with(&["author"])` |
 | `.Skip(20).Take(20)` and a count | `.paginate(2, 20).await?` |
-| `SaveChangesAsync()` | `post.save().await?`, one record at a time |
+| `SaveChangesAsync()` | `post.edit(..).await?`, one record at a time |
 | `BeginTransactionAsync()` | [Transactions](database.md#transactions-and-locking) |
 | LINQ on a list | iterators ([Collections](collections.md)) |
 
@@ -130,7 +130,7 @@ pub struct PostRequest {
 
 - **Column names are text** in a query, so a typo there shows when it runs, not when it compiles.
   A test finds it.
-- **There is no change tracker.** Only `save`, `create`, `update` and `delete` write something.
+- **There is no change tracker.** Only `edit`, `save`, `create`, `update` and `delete` write something.
 - **Migrations are not made from the model.** `chy make:resource` and `chy make:model -m` write
   both for you once; after that you change both.
 - **There are no exceptions.** A function that can fail returns a `Result`, and you can see it.

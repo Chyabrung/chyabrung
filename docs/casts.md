@@ -66,8 +66,11 @@ pub enum Status {
 async fn publish(id: i64) -> Result<Post> {
     let mut post = Post::find(id).await?;
     if post.status == Status::Draft {
-        post.status = Status::Published;
-        post.save().await?;
+        post.edit(|post| {
+            post.status = Status::Published;
+            Ok(())
+        })
+        .await?;
     }
     Ok(post)
 }
@@ -105,9 +108,12 @@ pub struct Settings {
 ```rust
 async fn close_comments(id: i64) -> Result<()> {
     let mut post = Post::find(id).await?;
-    post.settings.comments = false;
-    post.tags.push("closed".into());
-    post.save().await
+    post.edit(|post| {
+        post.settings.comments = false;
+        post.tags.push("closed".into());
+        Ok(())
+    })
+    .await
 }
 ```
 

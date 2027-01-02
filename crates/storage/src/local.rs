@@ -6,14 +6,20 @@ use crate::sigv4::encode_path;
 use bytes::Bytes;
 use chyabrung_core::{Error, Result};
 use futures_util::stream;
-use std::collections::BTreeMap;
+use chyabrung_core::static_files::{forget_resized, has_resized};
+use std::collections::{BTreeMap, HashMap};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 /// Files being written have this prefix until they are complete.
 const PARTIAL: &str = ".chy-partial-";
+/// A partial file nobody wrote to for this long was left by an app that stopped.
+const ABANDONED: Duration = Duration::from_secs(24 * 60 * 60);
+/// How often a folder is searched for them.
+const SWEEP_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// Where a local disk is served over HTTP.
 #[derive(Debug, Clone)]
@@ -41,6 +47,36 @@ impl Drop for Partial {
             let _ = std::fs::remove_file(p);
         }
     }
+}
+
+/// Delete partial files that are older than `age`.
+fn sweep(dir: &Path, age: Duration) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = || Some(SystemTime::now().duration_since(entry.metadata().ok()?.modified().ok()?).ok()? >= age);
+        if entry.file_name().to_string_lossy().starts_with(PARTIAL) && old() == Some(true) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Sweep a folder that is written to, now and then, in the background.
+fn sweep_sometimes(dir: &Path) {
+    static DONE: OnceLock<Mutex<HashMap<PathBuf, Instant>>> = OnceLock::new();
+    let mut done = DONE.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner());
+    if done.get(dir).is_some_and(|at| at.elapsed() < SWEEP_EVERY) {
+        return;
+    }
+    if done.len() >= 1000 {
+        done.clear();
+    }
+    done.insert(dir.to_path_buf(), Instant::now());
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || sweep(&dir, ABANDONED));
+}
+
+/// Forget the smaller versions of a picture that is gone or has changed.
+async fn forget(path: PathBuf) {
+    let _ = tokio::task::spawn_blocking(move || forget_resized(&path)).await;
 }
 
 fn is_missing(e: &std::io::Error) -> bool {
@@ -86,6 +122,17 @@ impl LocalDriver {
         Ok((format!("{}{}/{}", app.trim_end_matches('/'), mount.prefix, encode_path(path)), mount))
     }
 
+    /// An open file and what it is.
+    async fn open(&self, path: &str) -> Result<(tokio::fs::File, Metadata)> {
+        let missing = |e: std::io::Error| if is_missing(&e) { not_found(path) } else { e.into() };
+        // On Windows, opening a folder is an error of its own.
+        self.metadata(path).await?;
+        let file = tokio::fs::File::open(self.full(path)).await.map_err(missing)?;
+        // Asked again, because the file may just have been replaced.
+        let meta = file.metadata().await?;
+        Ok((file, Metadata { size: meta.len(), last_modified: meta.modified()?.into(), content_type: guess_type(path) }))
+    }
+
     async fn walk(self, dir: String, nested: bool, want_dirs: bool) -> Result<Vec<String>> {
         let mut found = Vec::new();
         let mut pending = vec![dir];
@@ -124,6 +171,7 @@ impl LocalDriver {
         let target = self.resolve(path).await?;
         let dir = target.parent().unwrap_or(&self.root);
         tokio::fs::create_dir_all(dir).await?;
+        sweep_sometimes(dir);
         let temp = dir.join(format!("{PARTIAL}{}", uuid::Uuid::new_v4().simple()));
         let mut partial = Partial(Some(temp.clone()));
         let mut file = tokio::fs::File::create(&temp).await?;
@@ -134,6 +182,7 @@ impl LocalDriver {
         drop(file.into_std().await);
         replace(&temp, &target).await?;
         partial.0 = None;
+        forget(target).await;
         Ok(())
     }
 }
@@ -153,18 +202,26 @@ async fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
+fn chunks(file: tokio::fs::File) -> ByteStream {
+    ByteStream::new(stream::try_unfold(file, |mut file| async move {
+        let mut buf = vec![0u8; 64 * 1024];
+        let n = file.read(&mut buf).await?;
+        buf.truncate(n);
+        Ok::<_, std::io::Error>((n > 0).then(|| (Bytes::from(buf), file)))
+    }))
+}
+
 #[async_trait::async_trait]
 impl Driver for LocalDriver {
     async fn read(&self, path: &str) -> Result<FileStream> {
-        let metadata = self.metadata(path).await?;
-        let file = tokio::fs::File::open(self.full(path)).await.map_err(|e| if is_missing(&e) { not_found(path) } else { e.into() })?;
-        let chunks = stream::try_unfold(file, |mut file| async move {
-            let mut buf = vec![0u8; 64 * 1024];
-            let n = file.read(&mut buf).await?;
-            buf.truncate(n);
-            Ok::<_, std::io::Error>((n > 0).then(|| (Bytes::from(buf), file)))
-        });
-        Ok(FileStream { stream: ByteStream::new(chunks), metadata })
+        let (file, metadata) = self.open(path).await?;
+        Ok(FileStream { stream: chunks(file), metadata })
+    }
+
+    async fn read_range(&self, path: &str, first: u64, last: u64) -> Result<ByteStream> {
+        let (mut file, _) = self.open(path).await?;
+        file.seek(std::io::SeekFrom::Start(first)).await?;
+        Ok(chunks(file).part(0, last.saturating_sub(first)))
     }
 
     async fn write(&self, path: &str, data: Bytes, _content_type: &str) -> Result<()> {
@@ -188,7 +245,10 @@ impl Driver for LocalDriver {
     async fn delete(&self, path: &str) -> Result<()> {
         match tokio::fs::remove_file(self.resolve(path).await?).await {
             Err(e) if !is_missing(&e) => Err(e.into()),
-            _ => Ok(()),
+            _ => {
+                forget(self.full(path)).await;
+                Ok(())
+            }
         }
     }
 
@@ -205,10 +265,16 @@ impl Driver for LocalDriver {
     }
 
     async fn delete_directory(&self, dir: &str) -> Result<()> {
-        match tokio::fs::remove_dir_all(self.resolve(dir).await?).await {
-            Err(e) if !is_missing(&e) => Err(e.into()),
-            _ => Ok(()),
+        let folder = self.resolve(dir).await?;
+        let files = if has_resized() { self.clone().walk(dir.to_string(), true, false).await.unwrap_or_default() } else { Vec::new() };
+        match tokio::fs::remove_dir_all(folder).await {
+            Err(e) if !is_missing(&e) => return Err(e.into()),
+            _ => {}
         }
+        for file in files {
+            forget(self.full(&file)).await;
+        }
+        Ok(())
     }
 
     async fn move_to(&self, from: &str, to: &str) -> Result<()> {
@@ -217,7 +283,10 @@ impl Driver for LocalDriver {
         if let Some(dir) = target.parent() {
             tokio::fs::create_dir_all(dir).await?;
         }
-        Ok(replace(&source, &target).await?)
+        replace(&source, &target).await?;
+        forget(source).await;
+        forget(target).await;
+        Ok(())
     }
 
     async fn url(&self, path: &str) -> Result<String> {
@@ -246,5 +315,28 @@ impl Driver for LocalDriver {
 
     fn path(&self, path: &str) -> Option<PathBuf> {
         Some(self.full(path))
+    }
+
+    fn places(&self, path: &str) -> Vec<String> {
+        let full = self.full(path);
+        let real = std::fs::canonicalize(&full).or_else(|_| std::path::absolute(&full)).unwrap_or(full);
+        vec![format!("file:{}", real.display())]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abandoned_partial_files_are_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let partial = dir.path().join(format!("{PARTIAL}1"));
+        std::fs::write(&partial, "half").unwrap();
+        std::fs::write(dir.path().join("whole.txt"), "x").unwrap();
+        sweep(dir.path(), ABANDONED);
+        assert!(partial.exists(), "it may still be written");
+        sweep(dir.path(), Duration::ZERO);
+        assert!(!partial.exists() && dir.path().join("whole.txt").exists());
     }
 }

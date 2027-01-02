@@ -52,6 +52,8 @@ pub struct AppContext {
     pub(crate) router: Arc<crate::router::CompiledRouter>,
     /// Address and folder of each `static_files`.
     pub(crate) static_dirs: Vec<(String, std::path::PathBuf)>,
+    /// Address of each mount with files anyone may see, and how to find one.
+    pub(crate) mounted_files: Vec<(String, crate::static_files::FileFinder)>,
     pub(crate) settings: crate::optimize::Settings,
 }
 

@@ -59,7 +59,7 @@ fn driver(url: &str, parsed: &Url, feature: &str) -> Option<Result<Arc<dyn Trans
         #[cfg(feature = "nats")]
         "nats" => Some(crate::nats::Nats::new(url).map(|t| Arc::new(crate::transport::Steady(Arc::new(t))) as _)),
         #[cfg(feature = "mqtt")]
-        "mqtt" => Some(crate::mqtt::Mqtt::new(parsed).map(|t| Arc::new(t) as _)),
+        "mqtt" => Some(crate::mqtt::Mqtt::new(url).map(|t| Arc::new(t) as _)),
         #[cfg(feature = "rabbitmq")]
         "rabbitmq" => Some(crate::rabbitmq::RabbitMq::new(url).map(|t| Arc::new(crate::transport::Steady(Arc::new(t))) as _)),
         #[cfg(feature = "kafka")]
@@ -92,7 +92,7 @@ pub(crate) fn connect(url: &str) -> Result<Arc<dyn Transport>> {
 }
 
 /// Encrypted connections all use the same library.
-#[cfg(any(feature = "nats", feature = "mqtt", feature = "rabbitmq", feature = "kafka"))]
+#[cfg(any(feature = "nats", feature = "rabbitmq", feature = "kafka"))]
 #[allow(deprecated)]
 pub(crate) fn tls() {
     let _ = rustls::crypto::ring::default_provider().install_default();

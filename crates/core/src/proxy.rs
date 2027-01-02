@@ -82,7 +82,7 @@ fn client_key(ip: IpAddr) -> String {
 
 /// The address in a proxy header. Some proxies add the port, which is another
 /// one for each connection.
-fn parse_ip(text: &str) -> Option<IpAddr> {
+pub(crate) fn parse_ip(text: &str) -> Option<IpAddr> {
     let bare = text.trim_start_matches('[').trim_end_matches(']');
     bare.parse().ok().or_else(|| text.parse::<SocketAddr>().ok().map(|a| a.ip()))
 }

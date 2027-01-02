@@ -53,10 +53,11 @@ chy make:view posts.index                           # views/posts/index.chy.rs
 chy make:live TodoList                              # a page whose buttons call Rust
 chy make:react Chart                                # a React component, after `chy add react`
 chy make:auth                                       # login API: register, login, password reset, email verification, devices, tokens for mobile apps
+chy make:migration add_bio_and_city_to_users_table  # a migration that adds two columns
 chy make:service Payment                            # rules that several handlers share
 chy make:repository Post                            # the queries of a model in one place
 chy make:module Orders --fields "title,total:int"   # a whole subject in src/modules/orders/
-chy make:job SendInvoice
+chy make:job SendInvoice                             # background work; turns on the `jobs` feature
 chy make:notification OrderShipped                  # tell a user: email, list on the site, own channels
 chy make:plugin Reports                             # a crate in plugins/ that other apps can use too
 chy make:schedule
@@ -124,12 +125,23 @@ for a `DECIMAL` column, which keeps it exact (on SQLite, store cents in an `i64`
 for the generators: string, text, int, float, decimal, bool, date, bs_date, timestamp, uuid, json.
 In a model, a `uuid` column is a `Uuid` (`use chyabrung::str::Uuid;`) and a `binary` column a `Vec<u8>`.
 
+Lengths of time can't be negative: write `now().minus(3.days())`; `(-3).days()` panics. Text lengths
+(`take`, `limit`) count characters as people see them, so use `text.chars().take(255)` to fit a column.
+
 A column that must never reach JSON or GraphQL, such as a password, gets
 `#[serde(skip_serializing, default)]` on its field. Write both words: without
-`default`, loading the model fails. `save()` still stores the field.
+`default`, loading the model fails. `edit()` and `save()` still store the field.
+
+Change a row with `edit`, which saves only the changed columns: `post.edit(|p| p.fill(&input)).await?`, or
+`post.edit(|p| { p.published = true; Ok(()) }).await?`. `save()` writes every column and can undo what
+another request just saved. Count with `db.table("posts").where_("id", id).increment("views", 1)`.
+`create` ignores an `id` in the data; use `force_create` for trusted data. `user.roles().create(&input)`
+also links the new role.
 
 Writes that belong together go in `db.transaction(|tx| async move { ... }).await?`. A transaction inside
 another one undoes only its own changes when it fails; return the error with `?` to undo everything.
+On PostgreSQL, put a statement that may fail in a `tx.transaction(..)` of its own: after a failed statement
+nothing of the transaction is saved, and it returns an error.
 
 ```html
 {% extends "layouts.app" %}
@@ -158,6 +170,28 @@ service::emit("orders.paid", data! { order: 7 }).await?;                     // 
 Start with one app. Split it into services only when the user asks for it. They
 reach each other through the server in `MESSAGES_URL`; without one, messages stay
 inside the app. An event can arrive twice, so its handler must be able to run twice.
+
+## Devices over MQTT
+
+```rust
+pub fn topics(mqtt: &mut Topics) {                                   // src/topics.rs, after `chy add mqtt`
+    mqtt.on("home/{room}/temperature", measured);                    // a handler with Path, Json, State, mqtt::Message
+    mqtt.on("orders/{id}", print_label).qos(2).group("printers");    // each message to one copy of the app
+    mqtt.refresh("home/#", "rooms");                                 // live pages that listen to `rooms` load again
+    mqtt.forward("alarm/#", "https://example.com/hooks/alarm");      // on to a web address
+}
+
+App::new().mqtt(Mqtt::new(topics::topics))                           // the broker in MQTT_URL, or `.broker(&broker)`
+
+mqtt::publish("home/lamp", data! { on: true }).retain().await?;      // anywhere in the app
+let answer = mqtt::ask("lamps/kitchen/status", "").await?;
+mqtt::sse("home/#").await                                            // a route's answer; `mqtt::socket(ws, ..)` too
+```
+
+A broker inside the app: `Broker::new().listen("0.0.0.0:1883").account(Account::new("sensor").password(secret).publish("home/#")).start().await?`.
+An account may do nothing until `publish`, `subscribe` or `topics` allows it. Never write its
+password into the code. Outside the own computer use `listen_tls`. Browsers connect with
+`route.get("/mqtt", mqtt::websocket)`. A message can arrive twice, so its handler must be able to run twice.
 
 ## Which page for what
 
@@ -200,6 +234,8 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 | Several services that send each other messages | https://chyabrung.com/docs/services.md |
 | Errors and retries between services | https://chyabrung.com/docs/services-errors.md |
 | Redis, NATS, RabbitMQ, Kafka, MQTT or gRPC between services | https://chyabrung.com/docs/services-redis.md, https://chyabrung.com/docs/services-nats.md, https://chyabrung.com/docs/services-rabbitmq.md, https://chyabrung.com/docs/services-kafka.md, https://chyabrung.com/docs/services-mqtt.md, https://chyabrung.com/docs/services-grpc.md |
+| Devices, sensors, MQTT: handlers, live pages | https://chyabrung.com/docs/mqtt.md, https://chyabrung.com/docs/mqtt-client.md |
+| An MQTT broker in the app, accounts, clusters, bridges | https://chyabrung.com/docs/mqtt-broker.md, https://chyabrung.com/docs/mqtt-cluster.md |
 | Orders or payments sent twice | https://chyabrung.com/docs/idempotency.md |
 | Tests: which kind to use, requests, fakes | https://chyabrung.com/docs/testing.md, https://chyabrung.com/docs/testing-requests.md, https://chyabrung.com/docs/testing-fakes.md |
 | Tests on PostgreSQL, in a browser, snapshots, load | https://chyabrung.com/docs/testing-database.md, https://chyabrung.com/docs/testing-browser.md, https://chyabrung.com/docs/testing-snapshots.md, https://chyabrung.com/docs/testing-load.md |
@@ -218,11 +254,12 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 - Prefer views and live pages. Write JavaScript only when the user asks for it.
 - `{{ value }}` is escaped. Use `|safe` only for HTML you made yourself.
 - New routes are open to everyone. Add `.middleware(require_auth())` or a policy
-  where a login is needed, and check in every action who may do it.
+  where a login is needed, and check in every action who may do it, not only in `mount`.
 - `cors()` alone lets every website call the app. Name the frontend's address with
   `.allow_origin("https://...")`, and do not turn off CSRF protection to fix a `419`.
 - A new app has a `User` model and the tables `users` and `sessions`. Do not make them again.
 - For a login, run `chy make:auth` first. It has no pages; build those if the user wants them.
+  Users confirm their email before the first login, and no answer tells who has an account: keep it so.
 - Keep logins in the database with `database_sessions(key)`; `sessions(key)` cannot end a stolen one.
 - Mobile apps log in with `tokens: Tokens` (`tokens.login`, `tokens.refresh`), not with a long-lived `jwt.issue`.
   `session.devices()` and `session.logout_device(&id)` list and end logins. `session.logout_others()` ends
@@ -231,9 +268,18 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 - A request may be 2 MB. Raise it with `App::new().body_limit(...)` for uploads. Behind a proxy, set `TRUST_PROXY`.
 - Keep passwords and keys in `.env`. Never print them or commit them.
 - Change tables with a new migration, never by editing one that has run. In `schema.alter`,
-  `table.rename_column("old", "new")` renames and `.change()` at the end of a column changes it.
+  `table.rename_column("old", "new")` renames and `.change()` at the end of a column changes it (its foreign key stays).
+  `table.drop_index(&["title"])`, `table.drop_unique(&["slug"])` and `table.drop_foreign("user_id")` take away what a column got.
+- Show lists with `.paginate(page, 20)`, never `.limit(..)` with it. Without a model (`db.table(..)`), end the
+  order with the key: `.order_by_desc("created_at").order_by_desc("id")`.
 - Give a many-to-many table `table.primary(&["user_id", "role_id"])`, so a link is never made twice.
 - Do not deploy, or drop tables with `chy db:fresh`, unless the user asks.
+
+- In an app with tenants, a table of a tenant has a `tenant_id` and its model a field for it: the model
+  then keeps to the tenant by itself. Never read `tenant_id` from the input.
+- Set tenancy up with `chy add tenancy --by column` (one database) or `--by database` (one for each
+  tenant): ask the user which. Add tenants with `chy tenant:create acme --name "Acme Inc."`. With
+  `--by column`, tests need a tenant: `TestClient::new(app).host("acme.localhost")`.
 
 ## Before you say it is done
 

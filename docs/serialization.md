@@ -90,12 +90,15 @@ pub struct Account {
 }
 ```
 
-Now it is never in any JSON, whatever you return. `save()` still stores it:
+Now it is never in any JSON, whatever you return. `edit()` and `save()` still store it:
 
 ```rust
 async fn change_password(mut account: Account, hash: String) -> Result<()> {
-    account.password_hash = hash;
-    account.save().await
+    account.edit(|account| {
+        account.password_hash = hash;
+        Ok(())
+    })
+    .await
 }
 ```
 
@@ -105,9 +108,13 @@ and save it.
 
 ## Other names and formats
 
-A model's field names are its column names, so don't rename them with
-`#[serde(rename)]`: the model would no longer find its column. The same goes for formats, such
-as a date written another way. Give the JSON its own names and formats in a resource:
+A field name of a model is also the name of its column. `#[serde(rename = "type")]` changes both,
+for a column like `type` that you want to call something else in Rust. To change only the JSON, write
+`#[serde(rename(serialize = "firstName"))]` on the field, or
+`#[serde(rename_all(serialize = "camelCase"))]` on the model.
+
+For other formats, such as a date written another way, or other fields for other visitors, use a
+resource:
 
 ```rust
 #[resource(User)]

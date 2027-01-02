@@ -22,8 +22,9 @@ There are three types, all in the prelude:
 | `Date` | a day without a time | a birthday, a due date |
 | `ZonedDateTime` | a moment on the clocks of one timezone | what `now()` returns |
 
-Use `Timestamp` and `Date` for the fields of models and requests. The three
-share the methods below.
+Use `Timestamp` and `Date` for the fields of models and requests. The methods
+below work on all three, except those about hours, minutes and seconds: a
+`Date` has no time.
 
 For the Nepali calendar there is [`BsDate`](bs-date.md): `today().to_bs()?`.
 
@@ -45,6 +46,7 @@ t.format("%A at %H:%M");                // "Monday at 14:30"
 | `%H:%M:%S` | time: `14:30:00` |
 | `%I:%M %p` | time: `02:30 PM` |
 | `%Z` | timezone: `UTC`, `CDT` |
+| `%x`, `%c` | the day, or day and time: `05 Oct 2026`, `Mon, 05 Oct 2026 14:30:00` |
 
 `format` panics if a directive doesn't exist. For a format that comes from
 outside, `try_format` returns an error instead.
@@ -98,7 +100,9 @@ now().plus(1.month());                  // January 31 → February 28
 today().plus(1.year());
 ```
 
-Every unit from `seconds` to `years` works, in singular and plural.
+Every unit from `seconds` to `years` works, in singular and plural. A length
+can't be negative: `(-3).days()` panics, so write `minus(3.days())`. Check a
+number that comes from outside first.
 
 In a timezone, days, weeks, months and years keep the time on the clock, also
 when daylight saving time starts or ends in between. A whole number of days
@@ -116,6 +120,9 @@ now().last_of_month()?;
 now().round(Unit::Minute)?;             // use chyabrung::time::Unit;
 ```
 
+On a `Date`, `first_of_month()` and `last_of_month()` need no `?`, and the other
+three don't exist.
+
 ## Comparing
 
 ```rust
@@ -125,7 +132,7 @@ t.is_past();      t.is_future();
 t.is_today();     t.is_tomorrow();     t.is_yesterday();
 t.is_weekend();   t.is_weekday();
 
-t.is_same_day(&other);
+t.is_same_day(&other);                  // not on a Date: compare with ==
 t.is_between(&start, &end);             // both ends included
 ```
 
@@ -137,7 +144,13 @@ birthday.diff_in_years(today());        // an age
 ```
 
 There are `diff_in_years`, `_months`, `_days`, `_hours`, `_minutes` and
-`_seconds`. They count whole units. For a countdown:
+`_seconds`. They count whole units. A `Date` has the first three.
+
+Months and years count the way `plus` adds them: January 31 to February 28 is one
+month, and someone born on February 29 turns a year older on February 28 in other
+years.
+
+For a countdown between two moments:
 
 ```rust
 let left = now().until(&sale_ends_at);
@@ -154,6 +167,8 @@ let day: Date = "2026-10-05".parse()?;
 let time: Timestamp = "2026-10-05T19:30:00Z".parse()?;
 let typed = Date::strptime("%d/%m/%Y", "05/10/2026")?;
 ```
+
+A weekday in the text (`%A` or `%a`) must be the right one for the day.
 
 `civil::date` panics if there is no such day. For numbers from outside use
 `Date::new(year, month, day)?`.
@@ -177,6 +192,9 @@ let recent = Invoice::query().where_op("created_at", ">", now().minus(7.days()))
 A `Date` fits a `table.date(...)` column and a `Timestamp` fits
 `table.timestamp(...)`. In JSON they are `"2026-10-05"` and
 `"2026-10-05T14:30:00Z"`. A `Timestamp` is stored and sent to the second.
+
+For something that never ends, use an `Option` that is `None`. The last day of a
+`Date` is 9999-12-31, but a `Timestamp` ends a day earlier.
 
 `chy make:resource Invoice --fields "due_on:date,paid_at:timestamp?"` writes
 all of it for you. To check dates in a request, see

@@ -257,7 +257,8 @@ pub(crate) fn share_request(uri: &http::Uri, headers: &http::HeaderMap) {
     let theme = cookies.get("chy_theme").filter(|t| matches!(*t, "dark" | "light")).unwrap_or_default();
     let locale = crate::lang::locale();
     with_request(|r| {
-        r.shared.insert("path", uri.path());
+        // A link to `//example.com` leaves the site, and a visitor can be sent to such a path here.
+        r.shared.insert("path", &format!("/{}", uri.path().trim_start_matches(['/', '\\'])));
         r.shared.insert("theme", theme);
         r.shared.insert("locale", &locale);
         r.query = uri.query().unwrap_or_default().to_string();

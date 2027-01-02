@@ -22,7 +22,17 @@ pub(crate) async fn connect() -> CliResult<Db> {
 /// Migrations are compiled into the app (`migrations!()`), so the commands
 /// build and start it with `CHY_MIGRATE=<cmd>`: its `migrator().run(&db)`
 /// performs the command, prints the result and exits.
-fn run_in_app(cmd: &str) -> CliResult {
+/// With `tenants` it does so for the database of every tenant instead.
+fn run_in_app(cmd: &str, tenants: bool) -> CliResult {
+    start_app(cmd, tenants, None)
+}
+
+/// Create the database of this new tenant, with its tables.
+pub(crate) fn migrate_tenant(slug: &str) -> CliResult {
+    start_app("run", true, Some(slug))
+}
+
+fn start_app(cmd: &str, tenants: bool, tenant: Option<&str>) -> CliResult {
     let pkg = crate::util::package_name()?;
     step("building the app to run its migrations…");
     let mut c = std::process::Command::new("cargo");
@@ -31,22 +41,28 @@ fn run_in_app(cmd: &str) -> CliResult {
         c.args(["--bin", &pkg]);
     }
     c.env("CHY_MIGRATE", cmd);
+    if tenants {
+        c.env("CHY_TENANTS", "1");
+    }
+    if let Some(slug) = tenant {
+        c.env("CHY_TENANT", slug);
+    }
     crate::util::run(&mut c).map_err(|_| "the migration command failed (see the messages above)".to_string())
 }
 
 /// Apply pending migrations.
-pub fn migrate() -> CliResult {
-    run_in_app("run")
+pub fn migrate(tenants: bool) -> CliResult {
+    run_in_app("run", tenants)
 }
 
 /// Roll back batches.
-pub fn rollback(steps: u32) -> CliResult {
-    run_in_app(&format!("rollback:{steps}"))
+pub fn rollback(steps: u32, tenants: bool) -> CliResult {
+    run_in_app(&format!("rollback:{steps}"), tenants)
 }
 
 /// Print status.
-pub fn status() -> CliResult {
-    run_in_app("status")
+pub fn status(tenants: bool) -> CliResult {
+    run_in_app("status", tenants)
 }
 
 /// Commands that delete all data need `--force` when `APP_ENV` is production.
@@ -60,13 +76,13 @@ fn check_production(command: &str, force: bool) -> CliResult {
 /// Drop every table and migrate.
 pub fn fresh(force: bool) -> CliResult {
     check_production("db:fresh", force)?;
-    run_in_app("fresh")
+    run_in_app("fresh", false)
 }
 
 /// Roll back every migration and migrate again.
 pub fn refresh(force: bool) -> CliResult {
     check_production("db:refresh", force)?;
-    run_in_app("refresh")
+    run_in_app("refresh", false)
 }
 
 /// Run SQL seeds and the optional seed binary.
@@ -90,6 +106,7 @@ pub fn seed() -> CliResult {
                 db.execute_script(&sql).await.map_err(|e| format!("{}: {}", f.display(), e.message()))?;
                 ok(&format!("seeded {}", f.display()));
             }
+            chyabrung_db::seed::count_in_ids(&db).await.map_err(|e| e.message().to_string())?;
         }
         Ok::<_, String>(())
     })?;

@@ -1,6 +1,8 @@
 //! Snapshots: compare a text with the one saved by an earlier run.
 
 use crate::TestResponse;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -143,7 +145,7 @@ impl TestResponse {
                 );
                 let mut text = hide_attribute(&self.text(), "data-state=\"");
                 if let Some(token) = self.csrf.as_deref().filter(|t| !t.is_empty()) {
-                    text = text.replace(token, HIDDEN);
+                    text = hide_token(&text, token).replace(token, HIDDEN);
                 }
                 text
             }
@@ -153,9 +155,30 @@ impl TestResponse {
     }
 }
 
+/// Leave out the CSRF token as pages show it: a mask, and the token under it.
+fn hide_token(text: &str, token: &str) -> String {
+    let in_token = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    let is_token = |word: &str| {
+        let Ok(both) = URL_SAFE_NO_PAD.decode(word) else { return false };
+        let (mask, hidden) = both.split_at(both.len() / 2);
+        URL_SAFE_NO_PAD.encode(mask.iter().zip(hidden).map(|(a, b)| a ^ b).collect::<Vec<u8>>()) == token
+    };
+    let words = text.split(|c| !in_token(c)).filter(|word| word.len() == 86);
+    words.filter(|word| is_token(word)).fold(text.to_owned(), |text, word| text.replace(word, HIDDEN))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_out_the_csrf_token() {
+        let (token, mask) = ([7u8; 32], [9u8; 32]);
+        let both: Vec<u8> = mask.iter().copied().chain(token.iter().zip(mask).map(|(a, b)| a ^ b)).collect();
+        let page = format!("<input value=\"{}\"> {}", URL_SAFE_NO_PAD.encode(both), "x".repeat(86));
+        let hidden = hide_token(&page, &URL_SAFE_NO_PAD.encode(token));
+        assert_eq!(hidden, format!("<input value=\"{HIDDEN}\"> {}", "x".repeat(86)));
+    }
 
     #[test]
     fn saves_compares_and_updates() {

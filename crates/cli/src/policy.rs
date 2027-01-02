@@ -74,6 +74,7 @@ pub fn run(name: &str) -> CliResult {
     if n.ty.is_empty() {
         return Err("give the model a name, e.g. `chy make:policy Post`".into());
     }
+    crate::util::in_app()?;
     let Some((model, module)) = crate::module::find_model(&n.file) else {
         return Err(format!("there is no model `{0}`; create it with `chy make:model {0}`", n.ty));
     };
@@ -87,7 +88,7 @@ pub fn run(name: &str) -> CliResult {
     register_module(Path::new("src/policies"), &n.file, Some(&format!("{}Policy", n.ty)))?;
     crate::make::declare_mod("policies")?;
     let manifest = std::fs::read_to_string("Cargo.toml").unwrap_or_default();
-    if !manifest.contains("\"auth\"") && !manifest.contains("\"full\"") {
+    if !crate::util::has_feature(&manifest, "auth") {
         println!("  turn auth on with `chy add auth`");
     }
     let user = if setup.user_model { "Auth<User>" } else { "Auth" };

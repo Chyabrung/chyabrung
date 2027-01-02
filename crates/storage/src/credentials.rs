@@ -65,7 +65,17 @@ impl Provider {
         let fresh = |k: &Keys| k.expires.is_none_or_after(now().plus(5.minutes()).timestamp());
         let keys = match cached.as_ref().filter(|k| fresh(k)) {
             Some(k) => k.clone(),
-            None => cached.insert(find().await?).clone(),
+            None => match find().await {
+                Ok(k) => cached.insert(k).clone(),
+                // The old keys work a little longer than they are `fresh`.
+                Err(e) => match cached.as_ref().filter(|k| k.expires.is_none_or_after(now().timestamp())) {
+                    Some(k) => {
+                        tracing::warn!("could not get new keys for the s3 disk: {}", e.message());
+                        k.clone()
+                    }
+                    None => return Err(e),
+                },
+            },
         };
         Ok(Credentials {
             access_key: keys.access_key,

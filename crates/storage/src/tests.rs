@@ -5,7 +5,7 @@ use chyabrung_core::reexports::http::{self, HeaderMap, Method, StatusCode};
 use chyabrung_core::now;
 use chyabrung_core::test_run::scope;
 use chyabrung_core::{App, AppService, Body, IntoResponse, Request, RequestExt, Response};
-use futures_util::stream;
+use futures_util::stream::{self, StreamExt};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -60,6 +60,15 @@ async fn conformance(d: &Disk) {
     assert!(d.write_stream("s.bin", broken).await.is_err());
     assert_eq!(d.get("s.bin").await.unwrap(), "abcd", "a broken stream keeps the old file");
 
+    for (first, last, part) in [(0, 0, "a"), (1, 2, "bc"), (3, 3, "d"), (0, 3, "abcd")] {
+        let mut data = d.driver.read_range("s.bin", first, last).await.unwrap();
+        let mut got = Vec::new();
+        while let Some(chunk) = data.try_next().await.unwrap() {
+            got.extend(chunk);
+        }
+        assert_eq!(got, part.as_bytes());
+    }
+
     d.delete("nope").await.unwrap();
     d.delete_many(["s.bin", "nope", "a/b/two words&.json"]).await.unwrap();
     assert!(d.missing("s.bin").await.unwrap() && d.missing("a/b/two words&.json").await.unwrap());
@@ -112,6 +121,88 @@ async fn files_move_between_disks() {
     let again = build(LocalDisk::new(b.path("").unwrap().unwrap())).unwrap();
     b.move_to_disk(&again, "x.txt").await.unwrap();
     assert_eq!(b.get("x.txt").await.unwrap(), "hi");
+    // Also when one path is written another way.
+    let root = b.path("").unwrap().unwrap();
+    let other = build(LocalDisk::new(root.join("..").join("root"))).unwrap();
+    b.move_to_disk(&other, "x.txt").await.unwrap();
+    assert_eq!(b.get("x.txt").await.unwrap(), "hi");
+}
+
+/// A local disk whose reads take a moment, like one far away.
+struct Slow(Disk, Arc<tokio::sync::Notify>);
+
+#[async_trait::async_trait]
+impl Driver for Slow {
+    async fn read(&self, path: &str) -> Result<FileStream> {
+        let file = self.0.read_stream(path).await?;
+        self.1.notify_one();
+        let wait = stream::once(tokio::time::sleep(Duration::from_millis(150))).filter_map(|()| async { None });
+        Ok(FileStream { stream: ByteStream::new(wait.chain(file.stream)), metadata: file.metadata })
+    }
+    async fn write(&self, path: &str, data: Bytes, _: &str) -> Result<()> {
+        self.0.put(path, data).await
+    }
+    async fn write_stream(&self, path: &str, data: ByteStream, _: &str) -> Result<()> {
+        self.0.write_stream(path, data).await
+    }
+    async fn metadata(&self, path: &str) -> Result<Metadata> {
+        self.0.metadata(path).await
+    }
+    async fn delete(&self, path: &str) -> Result<()> {
+        self.0.delete(path).await
+    }
+    fn files(&self, _: &str, _: bool) -> Paths {
+        unimplemented!()
+    }
+    fn directories(&self, _: &str, _: bool) -> Paths {
+        unimplemented!()
+    }
+    async fn make_directory(&self, dir: &str) -> Result<()> {
+        self.0.make_directory(dir).await
+    }
+    async fn delete_directory(&self, dir: &str) -> Result<()> {
+        self.0.delete_directory(dir).await
+    }
+    async fn url(&self, _: &str) -> Result<String> {
+        unimplemented!()
+    }
+    async fn temporary_url(&self, _: &str, _: Duration, _: &FileOptions) -> Result<String> {
+        unimplemented!()
+    }
+    async fn temporary_upload_url(&self, _: &str, _: Duration, _: Option<&str>) -> Result<TemporaryUpload> {
+        unimplemented!()
+    }
+}
+
+#[tokio::test]
+async fn an_old_copy_never_replaces_a_newer_file() {
+    let ((_a, new), (_b, old)) = (temp(), temp());
+    let started = Arc::new(tokio::sync::Notify::new());
+    let both = Filesystems::from_env()
+        .add_disk("new", new.clone())
+        .add_disk("old", Disk::custom(Slow(old.clone(), started.clone())))
+        .add_disk("both", ReadThroughDisk::new("new", "old"))
+        .disk("both")
+        .unwrap();
+    for change in ["put", "delete", "delete_many", "delete_directory"] {
+        old.put("d/a.txt", "old").await.unwrap();
+        let reader = both.clone();
+        let reading = tokio::spawn(async move { reader.get("d/a.txt").await });
+        started.notified().await;
+        match change {
+            "put" => both.put("d/a.txt", "new").await.unwrap(),
+            "delete" => both.delete("d/a.txt").await.unwrap(),
+            "delete_many" => both.delete_many(["d/a.txt"]).await.unwrap(),
+            _ => both.delete_directory("d").await.unwrap(),
+        }
+        assert_eq!(reading.await.unwrap().unwrap(), "old");
+        let left = both.exists("d/a.txt").await.unwrap();
+        assert_eq!(left, change == "put", "{change}");
+        if left {
+            assert_eq!(both.get("d/a.txt").await.unwrap(), "new");
+        }
+        both.delete("d/a.txt").await.unwrap();
+    }
 }
 
 #[tokio::test]
@@ -348,6 +439,9 @@ impl Server {
                 let xml = String::from_utf8(body.to_vec()).unwrap();
                 let mut errors = String::new();
                 for k in xml.split("<Key>").skip(1).map(|s| s.split("</Key>").next().unwrap()) {
+                    if k.contains("down") {
+                        return "<Error><Code>InternalError</Code><Message>try later</Message></Error>".into_response();
+                    }
                     if k.contains("locked") {
                         errors += &format!("<Error><Key>{k}</Key><Code>AccessDenied</Code><Message>no</Message></Error>");
                     } else {
@@ -403,12 +497,63 @@ async fn s3_disk() {
     let failed: Vec<_> = e.downcast_ref::<DeleteFailed>().unwrap().failures().map(|(p, e)| (p, e.message().contains("AccessDenied"))).collect();
     assert_eq!(failed, [("locked.pdf", true)]);
     assert!(d.missing("may.pdf").await.unwrap());
+    let e = d.delete_many(["a.pdf", "down.pdf"]).await.unwrap_err();
+    assert_eq!(e.downcast_ref::<DeleteFailed>().unwrap().failures().count(), 2, "an error about the whole request");
 
     let bucket = d.s3_bucket().unwrap();
     let key = bucket.key("raw.txt").unwrap();
     bucket.put(&key).header("Content-Type", "text/plain").body("raw").send().await.unwrap();
     assert_eq!(bucket.get(&key).send().await.unwrap().text(), "raw");
     assert_eq!(d.get("raw.txt").await.unwrap(), "raw");
+}
+
+#[tokio::test]
+async fn a_service_may_leave_out_the_size() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let service = App::bare().routes(|route| {
+        route.any("/{*path}", || async { Response::new(Body::from_stream(stream::iter([Ok::<_, std::io::Error>(Bytes::from("hello"))]))) });
+    });
+    tokio::spawn(chyabrung_core::serve(listener, service.into_service().unwrap(), std::future::pending()));
+    let disk = build(S3Disk::new("box", "auto").credentials("AK", "SK").endpoint(endpoint).path_style()).unwrap();
+    let app = App::bare().routes(move |route| {
+        route.get("/file", move || {
+            let disk = disk.clone();
+            async move { disk.response("a.txt") }
+        });
+    });
+    let app = app.into_service().unwrap();
+    for headers in [&[][..], &[("range", "bytes=0-1")][..]] {
+        let (status, headers, body) = ask(&app, Method::GET, "/file", headers, "").await;
+        assert_eq!((status.as_u16(), &body[..]), (200, &b"hello"[..]));
+        assert!(!headers.contains_key("content-length"));
+    }
+}
+
+#[tokio::test]
+async fn disks_in_one_bucket_share_their_files() {
+    let server = Server::default();
+    let config = server.start().await;
+    let (a, b) = (build(config.clone()).unwrap(), build(config.clone()).unwrap());
+    a.put("x.txt", "hi").await.unwrap();
+    a.move_to_disk(&b, "x.txt").await.unwrap();
+    assert_eq!(b.get("x.txt").await.unwrap(), "hi");
+    // The same file, seen from a folder of the bucket.
+    a.put("team/y.txt", "yo").await.unwrap();
+    a.move_to_disk_as(&build(config.clone().prefix("team")).unwrap(), "team/y.txt", "y.txt").await.unwrap();
+    assert_eq!(a.get("team/y.txt").await.unwrap(), "yo");
+    a.move_to_disk_as(&b, "x.txt", "z.txt").await.unwrap();
+    assert!(a.missing("x.txt").await.unwrap() && a.exists("z.txt").await.unwrap());
+
+    // A read-through disk and each of its own two disks.
+    let (_dir, old) = temp();
+    let disks = Filesystems::from_env().add_disk("new", config).add_disk("old", old.clone()).add_disk("both", ReadThroughDisk::new("new", "old"));
+    let (both, new) = (disks.disk("both").unwrap(), disks.disk("new").unwrap());
+    both.put("b.txt", "1").await.unwrap();
+    both.move_to_disk(&new, "b.txt").await.unwrap();
+    assert_eq!(new.get("b.txt").await.unwrap(), "1");
+    both.move_to_disk(&old, "b.txt").await.unwrap();
+    assert_eq!(old.get("b.txt").await.unwrap(), "1");
 }
 
 #[tokio::test]

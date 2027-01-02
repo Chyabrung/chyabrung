@@ -1,7 +1,7 @@
 //! AD dates written in Nepali.
 
-use super::bs::DAYS_NE;
-use super::{write_format, Result};
+use super::bs::{DAYS_NE, SHORT_DAYS_NE};
+use super::{expand, write_format, Result};
 use crate::number;
 use jiff::Zoned;
 
@@ -14,9 +14,10 @@ fn month(z: &Zoned) -> &'static str {
 
 pub(super) fn format(pattern: &str, z: &Zoned) -> Result<String> {
     write_format(pattern, z)?;
-    let weekday = DAYS_NE[z.weekday().to_sunday_zero_offset() as usize];
+    let weekday = z.weekday().to_sunday_zero_offset() as usize;
     let mut out = String::new();
-    let mut rest = pattern;
+    let pattern = expand(pattern);
+    let mut rest = pattern.as_str();
     while let Some(at) = rest.find('%') {
         out.push_str(&rest[..at]);
         // A directive is `%`, its options such as `-` or `3`, and a letter.
@@ -25,8 +26,8 @@ pub(super) fn format(pattern: &str, z: &Zoned) -> Result<String> {
         rest = &rest[end..];
         match directive.chars().last() {
             Some('B' | 'b' | 'h') => out.push_str(month(z)),
-            Some('A') => out.push_str(weekday),
-            Some('a') => out.push_str(weekday.trim_end_matches("बार")),
+            Some('A') => out.push_str(DAYS_NE[weekday]),
+            Some('a') => out.push_str(SHORT_DAYS_NE[weekday]),
             Some('p' | 'P') => out.push_str(if z.hour() < 12 { "पूर्वाह्न" } else { "अपराह्न" }),
             _ => out.push_str(&number::nepali_digits(&write_format(directive, z)?)),
         }

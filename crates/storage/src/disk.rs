@@ -70,8 +70,14 @@ impl Disk {
 
     /// Whether both are the same file.
     fn same_file(&self, from: &str, other: &Disk, to: &str) -> bool {
-        (from == to && Arc::ptr_eq(&self.driver, &other.driver))
-            || self.driver.path(from).is_some_and(|p| Some(p) == other.driver.path(to))
+        let places = self.driver.places(from);
+        (from == to && Arc::ptr_eq(&self.driver, &other.driver)) || (!places.is_empty() && places == other.driver.places(to))
+    }
+
+    /// Whether deleting `from` here would also delete `to` there.
+    fn shares_file(&self, from: &str, other: &Disk, to: &str) -> bool {
+        let places = other.driver.places(to);
+        self.driver.places(from).iter().any(|p| places.contains(p))
     }
 
     // ---- reading ---------------------------------------------------------
@@ -259,6 +265,10 @@ impl Disk {
             return self.driver.move_to(from, to).await;
         }
         self.copy_to_disk_as(disk, from, to).await?;
+        // A read-through disk and one of its own two disks.
+        if self.shares_file(from, disk, to) {
+            return Ok(());
+        }
         self.driver.delete(from).await
     }
 

@@ -6,7 +6,7 @@
     <h1 class="mb-6 text-3xl font-bold">Two-factor authentication</h1>
     {% if enabled %}
         {% if session("recovery_codes") %}
-            <div class="mb-6 rounded border border-amber-300 bg-amber-50 p-4">
+            <div class="mb-6 rounded border border-amber-300 bg-amber-50 p-4 text-stone-900">
                 <p class="mb-2">Save these recovery codes. They are shown only once, and each works one time.</p>
                 <pre>{{ session("recovery_codes")|join("\n") }}</pre>
             </div>
@@ -14,7 +14,9 @@
         <p class="mb-6">Two-factor authentication is on.</p>
         <form method="post" action="/settings/two-factor/off" class="space-y-4">
             {{ csrf_field() }}
-            <input name="code" placeholder="Code from your app" autocomplete="one-time-code" class="w-full rounded border px-3 py-2">
+            <label class="block">Code
+                <input name="code" placeholder="Code from your app" autocomplete="one-time-code" class="mt-1 w-full rounded border px-3 py-2">
+            </label>
             <p class="text-sm text-red-700">{{ error("code") }}</p>
             <button class="rounded bg-red-700 px-4 py-2 text-white">Turn off</button>
         </form>
@@ -24,7 +26,9 @@
         <p class="mb-6 text-sm text-stone-600">No camera? Type this key: <code>{{ secret }}</code></p>
         <form method="post" action="/settings/two-factor" class="space-y-4">
             {{ csrf_field() }}
-            <input name="code" placeholder="6-digit code" autocomplete="one-time-code" class="w-full rounded border px-3 py-2">
+            <label class="block">Code
+                <input name="code" placeholder="6-digit code" autocomplete="one-time-code" class="mt-1 w-full rounded border px-3 py-2">
+            </label>
             <p class="text-sm text-red-700">{{ error("code") }}</p>
             <button class="rounded bg-stone-900 px-4 py-2 text-white">Turn on</button>
         </form>

@@ -22,6 +22,8 @@ const FILES: &[(&str, &str)] = &[
     (CONTROLLER_FILE, CONTROLLER),
     ("src/middleware/verified.rs", include_str!("../assets/auth/verified.rs")),
     ("src/mail/reset_password.rs", include_str!("../assets/auth/reset_password.rs")),
+    ("src/mail/account_exists.rs", include_str!("../assets/auth/account_exists.rs")),
+    ("templates/mail/account_exists.html", include_str!("../assets/auth/account_exists.html")),
     ("src/mail/verify_email.rs", include_str!("../assets/auth/verify_email.rs")),
     ("templates/mail/reset_password.html", include_str!("../assets/auth/reset_password.html")),
     ("templates/mail/verify_email.html", include_str!("../assets/auth/verify_email.html")),
@@ -37,11 +39,11 @@ const ROUTES: &str = r#"    route.prefix("/auth").group(|route| {
         route.post("/forgot-password", AuthController::forgot_password).middleware(Throttle::per_minute(5).bucket("forgot"));
         route.post("/reset-password", AuthController::reset_password).middleware(Throttle::per_minute(10).bucket("reset"));
         route.get("/verify-email/{id}/{token}", AuthController::verify_email);
+        route.post("/resend-verification", AuthController::resend_verification).middleware(Throttle::per_minute(5).bucket("verify"));
         route.middleware(require_login()).group(|route| {
             route.get("/me", AuthController::me);
             route.get("/devices", AuthController::devices);
             route.delete("/devices/{id}", AuthController::logout_device);
-            route.post("/resend-verification", AuthController::resend_verification).middleware(Throttle::per_minute(2).bucket("verify"));
             route.post("/change-password", AuthController::change_password).middleware(Throttle::per_minute(10).bucket("password"));
             route.post("/logout-others", AuthController::logout_others).middleware(Throttle::per_minute(10).bucket("password"));
         });
@@ -73,7 +75,7 @@ pub fn run() -> CliResult {
         fits(&path, &std::fs::read_to_string(&path).unwrap_or_default(), &["password_hash", "email_verified_at"])?;
     }
     if !has("mail") {
-        crate::add::run_add(&["mail".into()])?;
+        crate::add::run_add(&["mail".into()], None)?;
     }
     crate::make::setup_mail()?;
 
@@ -92,12 +94,13 @@ pub fn run() -> CliResult {
     register_module(Path::new("src/models"), "user", Some("User"))?;
     register_module(Path::new("src/middleware"), "verified", Some("verified"))?;
     register_module(Path::new("src/mail"), "reset_password", Some("ResetPassword"))?;
+    register_module(Path::new("src/mail"), "account_exists", Some("AccountExists"))?;
     register_module(Path::new("src/mail"), "verify_email", Some("VerifyEmail"))?;
     for folder in ["requests", "controllers", "models", "middleware"] {
         crate::make::declare_mod(folder)?;
     }
 
-    let ts = crate::util::timestamp();
+    let ts = crate::util::migration_timestamp();
     if users_table.is_none() {
         write_new(Path::new(&format!("migrations/{ts}_create_users_table.rs")), USERS_TABLE)?;
     }
@@ -107,6 +110,9 @@ pub fn run() -> CliResult {
     rebuild_migrations();
 
     let mut todo = Vec::new();
+    if crate::tenancy::of_app() == Some(crate::tenancy::By::Column) {
+        todo.extend(crate::tenancy::users()?);
+    }
     let connected = edit("src/routes/api.rs", add_routes)?;
     if !connected {
         todo.push(format!("add to `pub fn routes` in src/routes/api.rs:\n{ROUTES}"));
@@ -123,7 +129,7 @@ pub fn run() -> CliResult {
         todo.push(tokens_todo("/api/auth/token"));
     }
     if connected && stored && tokens {
-        write_new(Path::new("tests/auth.rs"), &TESTS.replace("{{crate_name}}", &crate_name(&manifest)))?;
+        write_new(Path::new("tests/auth.rs"), &crate::tenancy::test(TESTS.replace("\r\n", "\n").replace("{{crate_name}}", &crate_name(&manifest))))?;
     }
 
     println!();
@@ -134,7 +140,7 @@ pub fn run() -> CliResult {
     println!("  API:   POST /api/auth/register, /login, /logout, /forgot-password, /reset-password; GET /api/auth/me");
     println!("  apps:  POST /api/auth/token answers with tokens instead of a cookie, /token/refresh with the next ones; GET /api/auth/devices lists the logins");
     println!("  page:  the email for a new password links to /reset-password?id=..&token=.. on your site. Make that page, and send both to POST /api/auth/reset-password");
-    println!("  rule:  `.middleware(crate::middleware::verified)` on a route asks for a confirmed email");
+    println!("  rule:  users confirm their email before the first login; nobody can find out who has an account");
     println!("  mail:  emails show in the terminal until you set MAIL_MAILER; on a server also set APP_URL");
     Ok(())
 }

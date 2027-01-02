@@ -61,7 +61,7 @@ else than your database, such as the API of another company.
 chy make:repository Post
 ```
 
-This makes `src/repositories/post_repository.rs`, with `page`, `find`, `create`, `save` and
+This makes `src/repositories/post_repository.rs`, with `page`, `find`, `create`, `update` and
 `delete`, and adds it to your app. Add your own queries, with names that say what they mean:
 
 ```rust
@@ -95,8 +95,7 @@ pub struct PostService {
 impl PostService {
     pub async fn rename(&self, id: i64, title: String) -> Result<Post> {
         let mut post = self.posts.find(id).await?;
-        post.title = title;
-        self.posts.save(&mut post).await?;
+        self.posts.update(&mut post, &json!({ "title": title })).await?;
         Ok(post)
     }
 }
@@ -141,7 +140,7 @@ this is not needed: every test already gets [a database of its own](testing-data
 | Pattern | Means | In Chyabrung |
 |---|---|---|
 | MVC | data, page and logic apart | models, views, controllers |
-| Active record | a row that can save itself | [`post.save()`](models.md) |
+| Active record | a row that can save itself | [`post.edit(..)`, `post.save()`](models.md) |
 | Dependency injection | get what you need, don't make it | [handler arguments and `State`](architecture-state.md) |
 | Chain of responsibility | steps that pass a request on | [middleware](middleware.md) |
 | Data transfer object | a type for what comes in | [request types](validation.md) |

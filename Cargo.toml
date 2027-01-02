@@ -9,6 +9,7 @@ members = [
     "crates/ui",
     "crates/jobs",
     "crates/services",
+    "crates/mqtt",
     "crates/grpc",
     "crates/mail",
     "crates/ws",
@@ -25,7 +26,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.2"
+version = "0.4.3"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Chyabrung/chyabrung"
@@ -36,26 +37,28 @@ keywords = ["web", "framework", "http", "fullstack", "async"]
 categories = ["web-programming::http-server", "asynchronous"]
 
 [workspace.dependencies]
-chyabrung = { path = "crates/framework", version = "0.4.2" }
-chyabrung-core = { path = "crates/core", version = "0.4.2" }
-chyabrung-macros = { path = "crates/macros", version = "0.4.2" }
-chyabrung-db = { path = "crates/db", version = "0.4.2", default-features = false }
-chyabrung-auth = { path = "crates/auth", version = "0.4.2" }
-chyabrung-ui = { path = "crates/ui", version = "0.4.2" }
-chyabrung-jobs = { path = "crates/jobs", version = "0.4.2" }
-chyabrung-services = { path = "crates/services", version = "0.4.2" }
-chyabrung-mail = { path = "crates/mail", version = "0.4.2" }
-chyabrung-storage = { path = "crates/storage", version = "0.4.2" }
-chyabrung-ws = { path = "crates/ws", version = "0.4.2" }
-chyabrung-notifications = { path = "crates/notifications", version = "0.4.2" }
-chyabrung-graphql = { path = "crates/graphql", version = "0.4.2" }
-chyabrung-grpc = { path = "crates/grpc", version = "0.4.2" }
-chyabrung-testing = { path = "crates/testing", version = "0.4.2" }
-chyabrung-source = { path = "crates/source", version = "0.4.2" }
+chyabrung = { path = "crates/framework", version = "0.4.3" }
+chyabrung-core = { path = "crates/core", version = "0.4.3" }
+chyabrung-macros = { path = "crates/macros", version = "0.4.3" }
+chyabrung-db = { path = "crates/db", version = "0.4.3", default-features = false }
+chyabrung-auth = { path = "crates/auth", version = "0.4.3" }
+chyabrung-ui = { path = "crates/ui", version = "0.4.3" }
+chyabrung-jobs = { path = "crates/jobs", version = "0.4.3" }
+chyabrung-services = { path = "crates/services", version = "0.4.3" }
+chyabrung-mail = { path = "crates/mail", version = "0.4.3" }
+chyabrung-storage = { path = "crates/storage", version = "0.4.3" }
+chyabrung-ws = { path = "crates/ws", version = "0.4.3" }
+chyabrung-notifications = { path = "crates/notifications", version = "0.4.3" }
+chyabrung-graphql = { path = "crates/graphql", version = "0.4.3" }
+chyabrung-mqtt = { path = "crates/mqtt", version = "0.4.3" }
+chyabrung-grpc = { path = "crates/grpc", version = "0.4.3" }
+chyabrung-testing = { path = "crates/testing", version = "0.4.3" }
+chyabrung-source = { path = "crates/source", version = "0.4.3" }
 
 tokio = { version = "1", features = ["full"] }
 hyper = { version = "1", features = ["server", "http1", "http2"] }
-hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "tokio", "service"] }
+# Before 0.1.22, a connection that sent nothing stayed open forever.
+hyper-util = { version = "0.1.22", features = ["server-auto", "server-graceful", "tokio", "service"] }
 http = "1"
 http-body = "1"
 http-body-util = "0.1"
@@ -85,13 +88,17 @@ httpdate = "1"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "time", "uuid", "json"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 async-nats = { version = "0.53", default-features = false, features = ["ring", "nkeys", "nuid"] }
-rumqttc = { package = "rumqttc-v5-next", version = "0.35", default-features = false, features = ["use-rustls-ring"] }
 lapin = { version = "4.13", default-features = false, features = ["default-runtime", "rustls--ring", "rustls-webpki-roots-certs"] }
 krafka = { version = "0.44", default-features = false, features = ["ring"] }
 tonic = { version = "0.14", default-features = false, features = ["transport", "tls-ring", "tls-webpki-roots"] }
 protox = "0.10"
 prost-reflect = { version = "0.16", features = ["serde"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-native-certs = "0.8"
+x509-parser = "0.18"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+crc32fast = "1"
 argon2 = "0.5"
 hmac = "0.12"
 sha2 = "0.10"
@@ -110,6 +117,7 @@ minijinja = { version = "2", features = ["json", "loader", "loop_controls", "url
 async-graphql = { version = "7.2", default-features = false, features = ["dataloader", "tokio-timer", "uuid"] }
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 deunicode = "1"
+unicode-segmentation = "1"
 clap = { version = "4", features = ["derive"] }
 notify = "6"
 include_dir = "0.7"

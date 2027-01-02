@@ -150,9 +150,10 @@ impl Jwt {
         serde_json::from_value(payload).map_err(|e| invalid(&format!("unexpected claims: {e}")))
     }
 
-    /// Issue a token for an [`Identity`].
+    /// Issue a token for an [`Identity`]. In a tenant with its own database, the
+    /// token is for that tenant.
     pub fn issue_identity(&self, id: &Identity) -> Result<String> {
-        self.issue(id)
+        self.issue(&id.clone().placed()?)
     }
 }
 

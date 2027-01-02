@@ -212,8 +212,23 @@ pub fn is_timezone(name: &str) -> bool {
     zone(name).is_ok()
 }
 
+/// `%c`, `%x` and `%r` written out. Without this, `%x` is `2026 M10 5`.
+fn expand(pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        match (c, if c == '%' { chars.next() } else { None }) {
+            ('%', Some('c')) => out.push_str("%a, %d %b %Y %H:%M:%S"),
+            ('%', Some('x')) => out.push_str("%d %b %Y"),
+            ('%', Some('r')) => out.push_str("%-I:%M:%S %p"),
+            (c, next) => out.extend([Some(c), next].into_iter().flatten()),
+        }
+    }
+    out
+}
+
 fn write_format(pattern: &str, z: &Zoned) -> Result<String> {
-    jiff::fmt::strtime::format(pattern, z)
+    jiff::fmt::strtime::format(expand(pattern), z)
         .map_err(|_| TimeError(format!("`{pattern}` is not a date format (expected e.g. `%d %b %Y`)")))
 }
 
@@ -362,11 +377,13 @@ shared!(Timestamp, |t| t.0.to_zoned(TimeZone::UTC));
 shared!(ZonedDateTime, |t| t.0.clone());
 shared!(Date, |t| midnight(t.0));
 
-/// Midnight UTC. Only days at the very edge of the calendar have none.
+/// Midnight UTC. The first and last day of the calendar have none (9999-12-31,
+/// often used for "never ends"), so they get midnight on clocks that do.
 fn midnight(d: jc::Date) -> Zoned {
     d.to_zoned(TimeZone::UTC).unwrap_or_else(|_| {
-        let end = if d.year() < 0 { jiff::Timestamp::MIN } else { jiff::Timestamp::MAX };
-        end.to_zoned(TimeZone::UTC)
+        let (end, edge) = if d.year() < 0 { (jiff::Timestamp::MIN, jiff::tz::Offset::MIN) } else { (jiff::Timestamp::MAX, jiff::tz::Offset::MAX) };
+        let zone = TimeZone::fixed(edge);
+        d.to_zoned(zone.clone()).unwrap_or_else(|_| end.to_zoned(zone))
     })
 }
 
@@ -376,6 +393,34 @@ fn current() -> jiff::Timestamp {
 
 fn days_between(from: jc::Date, to: jc::Date) -> i64 {
     from.duration_until(to).as_secs() / 86_400
+}
+
+/// Whole months from one time to another, the way `plus(1.month())` adds them:
+/// January 31 to February 28 is one. `number` is how many months the calendar
+/// shows between the two, and `add` gives the first time that many months later.
+fn whole_months<T: PartialOrd>(number: i64, to: &T, add: impl FnOnce(jiff::Span) -> Option<T>) -> i64 {
+    let too_far = match jiff::Span::new().try_months(number).ok().and_then(add) {
+        Some(reached) if number > 0 => reached > *to,
+        Some(reached) => reached < *to,
+        None => true,
+    };
+    if too_far {
+        number - number.signum()
+    } else {
+        number
+    }
+}
+
+fn months_between_days(from: jc::Date, to: jc::Date) -> i64 {
+    let number = |d: jc::Date| i64::from(d.year()) * 12 + i64::from(d.month());
+    whole_months(number(to) - number(from), &to, |span| from.checked_add(span).ok())
+}
+
+/// On the clocks of `from`.
+fn months_between(from: &Zoned, to: jiff::Timestamp) -> i64 {
+    let to = to.to_zoned(from.time_zone().clone());
+    let number = |z: &Zoned| i64::from(z.year()) * 12 + i64::from(z.month());
+    whole_months(number(&to) - number(from), &to, |span| from.checked_add(span).ok())
 }
 
 /// Methods of the types that are a moment.
@@ -467,11 +512,12 @@ macro_rules! moment {
             }
             /// Whole years until `other`; negative if `other` is earlier.
             pub fn diff_in_years(&self, other: impl Into<Timestamp>) -> i64 {
-                self.whole(other, Unit::Year).get_years().into()
+                self.diff_in_months(other) / 12
             }
             /// Whole months until `other`; negative if `other` is earlier.
+            /// January 31 to February 28 is one, as with [`plus`](Self::plus).
             pub fn diff_in_months(&self, other: impl Into<Timestamp>) -> i64 {
-                self.whole(other, Unit::Month).get_months().into()
+                months_between(&self.zoned(), other.into().0)
             }
             /// Whole days until `other`; negative if `other` is earlier.
             pub fn diff_in_days(&self, other: impl Into<Timestamp>) -> i64 {
@@ -537,11 +583,10 @@ macro_rules! moment {
                         let now = current().to_zoned(TimeZone::UTC);
                         let step = jiff::SignedDuration::from_secs(s);
                         let then = if future { now.checked_add(step) } else { now.checked_sub(step) };
-                        let d = then.and_then(|t| now.until((Unit::Year, &t))).unwrap_or_default().abs();
-                        match (i64::from(d.get_years()), i64::from(d.get_months())) {
-                            (0, 0) => (s / 604_800, "week"),
-                            (0, m) => (m, "month"),
-                            (y, _) => (y, "year"),
+                        match then.map_or(0, |t| months_between(&now, t.timestamp()).abs()) {
+                            0 => (s / 604_800, "week"),
+                            m if m < 12 => (m, "month"),
+                            m => (m / 12, "year"),
                         }
                     }
                 };
@@ -598,9 +643,9 @@ impl ZonedDateTime {
     pub fn timestamp(&self) -> Timestamp {
         Timestamp(self.0.timestamp())
     }
-    /// The name of the timezone.
-    pub fn timezone(&self) -> &str {
-        self.0.time_zone().iana_name().unwrap_or("UTC")
+    /// The name of the timezone, or its offset (`+05:45`) if it has no name.
+    pub fn timezone(&self) -> String {
+        self.0.time_zone().iana_name().map_or_else(|| self.0.strftime("%:z").to_string(), Into::into)
     }
 }
 
@@ -690,13 +735,15 @@ impl Date {
         start.into() <= *self && *self <= end.into()
     }
     /// Whole years until `other`; negative if `other` is earlier. An age:
-    /// `birthday.diff_in_years(today())`.
+    /// `birthday.diff_in_years(today())`. Someone born on February 29 turns a
+    /// year older on February 28 in other years.
     pub fn diff_in_years(&self, other: impl Into<Date>) -> i64 {
-        self.0.until((Unit::Year, other.into().0)).unwrap_or_default().get_years().into()
+        self.diff_in_months(other) / 12
     }
-    /// Whole months until `other`; negative if `other` is earlier.
+    /// Whole months until `other`; negative if `other` is earlier. January 31
+    /// to February 28 is one, as with [`plus`](Self::plus).
     pub fn diff_in_months(&self, other: impl Into<Date>) -> i64 {
-        self.0.until((Unit::Month, other.into().0)).unwrap_or_default().get_months().into()
+        months_between_days(self.0, other.into().0)
     }
     /// Days until `other`; negative if `other` is earlier.
     pub fn diff_in_days(&self, other: impl Into<Date>) -> i64 {
@@ -766,6 +813,15 @@ impl FromStr for ZonedDateTime {
     }
 }
 
+/// Whether the text after a day is nothing or midnight: ` 00:00:00`,
+/// `T00:00:00.000Z`, ` 00:00:00+00`.
+fn is_midnight(text: &str) -> bool {
+    let Some(time) = text.strip_prefix(['T', ' ']) else { return text.is_empty() };
+    let time = ["Z", "+00:00", "+00"].iter().find_map(|zone| time.strip_suffix(zone)).unwrap_or(time);
+    let (clock, fraction) = time.split_once('.').unwrap_or((time, "0"));
+    matches!(clock, "00:00" | "00:00:00") && !fraction.is_empty() && fraction.bytes().all(|b| b == b'0')
+}
+
 impl FromStr for Date {
     type Err = TimeError;
 
@@ -774,10 +830,8 @@ impl FromStr for Date {
     fn from_str(s: &str) -> Result<Self> {
         let t = s.trim();
         let (day, time) = t.split_at_checked(10).unwrap_or((t, ""));
-        let time = time.trim_start_matches(['T', ' ']).trim_end_matches('Z').trim_end_matches("+00:00");
-        let midnight = time.is_empty() || (time.starts_with("00:00") && time.chars().all(|c| matches!(c, '0' | ':' | '.')));
         let written_in_full = day.len() == 10 && day.bytes().filter(|b| *b == b'-').count() == 2;
-        let day = day.parse::<jc::Date>().ok().filter(|_| midnight && written_in_full);
+        let day = day.parse::<jc::Date>().ok().filter(|_| is_midnight(time) && written_in_full);
         day.map(Self).ok_or_else(|| TimeError(format!("`{t}` is not a date (expected e.g. 2026-10-05)")))
     }
 }

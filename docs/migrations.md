@@ -59,7 +59,7 @@ The schema builder writes the right SQL for the database in `.env`
 | `chy make:migration create_posts_table` | `schema.create("posts", ...)` with `id`, `name` and timestamps |
 | `chy new my-app` | `create_users_table` and `create_sessions_table`, ready to run |
 | `chy make:migration create_sessions_table` | a table the framework uses, with its columns. Also for `cache`, `api_tokens`, `two_factor` and `passkeys` |
-| `chy make:migration add_bio_to_users_table` | `schema.alter("users", ...)` adding `bio`, and `drop_column` in `down` |
+| `chy make:migration add_bio_to_users_table` | `schema.alter("users", ...)` adding `bio`, and `drop_column` in `down`. For several columns: `add_bio_and_city_to_users_table` |
 | `chy make:migration anything_else` | empty `up` / `down` |
 | `chy make:model Post -m` | the model and its `create_posts_table` migration |
 | `chy make:resource Post --fields "title:string,body:text"` | the migration with those columns (and model, controller...) |
@@ -97,11 +97,30 @@ schema.alter("posts", |table| {
 
 End a line with `.change()` when the table already has the column. Write the column as it
 should be from now on: a `.nullable()` or `.default(..)` you leave out is taken away. The rows,
-indexes and unique rules stay.
+indexes, unique rules and the foreign key stay. Write `.constrained()` again only to replace the
+foreign key with another one.
 
 - Renames happen first, so use the new name in the rest of the same `alter`.
 - The values must fit the new type. Text like `"abc"` can't become a number.
 - On SQLite, a changed column that is not `.nullable()` and has no `.default(..)` allows `NULL`.
+- On SQLite, a column with a foreign key can't have a `.default(..)` when the table already has
+  rows. Make it `.nullable()` and fill in the rows with `schema.raw("UPDATE ...")`.
+
+### Drop an index, unique rule or foreign key
+
+```rust
+schema.alter("posts", |table| {
+    table.drop_index(&["title"]);               // made with `.index()` or `index_on`
+    table.drop_unique(&["user_id", "slug"]);    // made with `.unique()` or `unique_on`
+    table.drop_foreign("user_id");              // the column stays
+});
+```
+
+Name the columns, not the index: Chyabrung finds it. This is what `down` needs after an `up` that
+added one. On MySQL, drop the foreign key of a column before its index.
+
+An index is named after its table and columns, like `posts_title_index`. When you rename one of
+them, the index gets the new name too.
 
 ### Choose the primary key
 

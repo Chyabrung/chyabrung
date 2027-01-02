@@ -79,7 +79,8 @@ Show the page at once and fetch the slow part after it:
 ```
 
 `/dashboard/stats` answers with a view without a `<body>`, which takes the place of
-the element when it scrolls into view.
+the element when it scrolls into view. The addresses in `data-load` and `data-live` are
+always of your own site; those of another site are not opened.
 
 When the part is always needed, send it in the same answer instead, with no second
 route:
@@ -236,7 +237,8 @@ Phones get a small file and large screens a sharp one. Images load when they com
 view, and the page does not jump. The smaller files are made on the first request and
 kept in `storage/cache/images`.
 
-- The file must be in a folder served with `.static_files(…)`. JPEG, PNG and WebP get
+- The file must be in a folder served with `.static_files(…)`, or on a
+  [public disk](storage.md#disks). JPEG, PNG and WebP get
   several sizes; other files are shown as they are.
 - `alt` is needed: it is read to people who cannot see the image. Use `alt=""` for decoration.
 - `class`, `sizes` and `eager=true` (for the image at the top of the page) are optional.

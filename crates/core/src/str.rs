@@ -12,8 +12,8 @@
 //! let id = str::uuid7();
 //! ```
 //!
-//! The prelude has [`Str`]. Lengths and positions count characters, not
-//! bytes, so they work in every language.
+//! The prelude has [`Str`]. Lengths and positions count characters as people
+//! see them, not bytes: `कि` is one, and so is `é` or a family emoji.
 
 mod inflect;
 mod ulid;
@@ -28,6 +28,7 @@ use rand::Rng;
 use regex::Regex;
 use std::ops::{Bound, RangeBounds};
 use std::sync::OnceLock;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// A random text of letters and digits, safe to use as a secret token:
 /// `str::random(40)`.
@@ -183,21 +184,27 @@ pub trait Str {
     fn resembles(&self, pattern: &str) -> bool;
 }
 
+/// Whether an upper case letter after `prev` and before `rest` starts a new word
+/// after an acronym: the `K` of `APIKey`, not the `D` of `IDs`.
+fn ends_acronym(prev: Option<char>, rest: &str) -> bool {
+    let mut rest = rest.chars();
+    let (next, after) = (rest.next(), rest.next());
+    let only_an_s = next == Some('s') && !after.is_some_and(char::is_lowercase);
+    prev.is_some_and(char::is_uppercase) && next.is_some_and(char::is_lowercase) && !only_an_s
+}
+
 /// The words of a name in any style: `BlogPost`, `blog_post`, `blog post`, `HTTPServer`.
 fn name_words(s: &str) -> Vec<&str> {
     let mut words = Vec::new();
     let mut start = 0;
     let mut prev: Option<char> = None;
-    let mut chars = s.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        let next = chars.peek().map(|(_, n)| *n);
+    for (i, c) in s.char_indices() {
         if c == '_' || c == '-' || c.is_whitespace() {
             words.push(&s[start..i]);
             start = i + c.len_utf8();
         } else if c.is_uppercase() {
             let after_word = prev.is_some_and(|p| p.is_lowercase() || p.is_numeric());
-            let ends_acronym = prev.is_some_and(char::is_uppercase) && next.is_some_and(char::is_lowercase);
-            if after_word || ends_acronym {
+            if after_word || ends_acronym(prev, &s[i + c.len_utf8()..]) {
                 words.push(&s[start..i]);
                 start = i;
             }
@@ -215,7 +222,25 @@ fn join_lower(s: &str, separator: &str) -> String {
 
 /// The byte position of character `n`, or the end.
 fn position(s: &str, n: usize) -> usize {
-    s.char_indices().nth(n).map_or(s.len(), |(i, _)| i)
+    s.grapheme_indices(true).nth(n).map_or(s.len(), |(i, _)| i)
+}
+
+/// How many characters people see: `कि` is one.
+fn letters(s: &str) -> usize {
+    s.graphemes(true).count()
+}
+
+/// Without upper and lower case, one letter for one letter.
+fn fold(s: &str) -> String {
+    fn only(mut letters: impl Iterator<Item = char>) -> Option<char> {
+        let first = letters.next()?;
+        letters.next().is_none().then_some(first)
+    }
+    let fold = |c: char| {
+        let upper = only(c.to_uppercase()).unwrap_or(c);
+        only(upper.to_lowercase()).unwrap_or(upper)
+    };
+    s.chars().map(fold).collect()
 }
 
 fn fill(with: char, n: usize) -> impl Iterator<Item = char> {
@@ -239,13 +264,13 @@ impl Str for str {
     fn title(&self) -> String {
         let mut out = String::with_capacity(self.len());
         let mut inside = false;
-        for c in self.chars() {
+        for letter in self.graphemes(true) {
             if inside {
-                out.extend(c.to_lowercase());
+                out.push_str(&letter.to_lowercase());
             } else {
-                out.extend(c.to_uppercase());
+                out.push_str(&letter.upper_first());
             }
-            inside = c.is_alphanumeric() || (inside && matches!(c, '\'' | '’'));
+            inside = letter.starts_with(char::is_alphanumeric) || (inside && letter.starts_with(['\'', '’']));
         }
         out
     }
@@ -406,16 +431,19 @@ impl Str for str {
         self.to_string()
     }
     fn excerpt(&self, phrase: &str, radius: usize) -> Option<String> {
-        let found = Regex::new(&format!("(?i){}", regex::escape(phrase))).ok()?.find(self)?;
-        let (left, right) = (self[..found.start()].trim_start(), self[found.end()..].trim_end());
-        let near_left = &left[position(left, left.chars().count().saturating_sub(radius))..];
+        let (text, phrase) = (fold(self), fold(phrase));
+        let before = text[..text.find(&phrase)?].chars().count();
+        let at = |n: usize| self.char_indices().nth(n).map_or(self.len(), |(i, _)| i);
+        let (start, end) = (at(before), at(before + phrase.chars().count()));
+        let (left, right) = (self[..start].trim_start(), self[end..].trim_end());
+        let near_left = &left[position(left, letters(left).saturating_sub(radius))..];
         let near_right = right.take(radius);
         let dots = |cut: bool| if cut { "..." } else { "" };
         Some(format!(
             "{}{}{}{}{}",
             dots(near_left.len() < left.len()),
             near_left.trim_start(),
-            found.as_str(),
+            &self[start..end],
             near_right.trim_end(),
             dots(near_right.len() < right.len()),
         ))
@@ -426,7 +454,7 @@ impl Str for str {
             let mut current = String::new();
             let mut length = 0;
             for (i, word) in line.split(' ').enumerate() {
-                let n = word.chars().count();
+                let n = letters(word);
                 if i > 0 {
                     if length + 1 + n > width {
                         lines.push(std::mem::take(&mut current));
@@ -448,18 +476,20 @@ impl Str for str {
     }
 
     fn pad_start(&self, width: usize, with: char) -> String {
-        fill(with, width.saturating_sub(self.chars().count())).chain(self.chars()).collect()
+        fill(with, width.saturating_sub(letters(self))).chain(self.chars()).collect()
     }
     fn pad_end(&self, width: usize, with: char) -> String {
-        self.chars().chain(fill(with, width.saturating_sub(self.chars().count()))).collect()
+        self.chars().chain(fill(with, width.saturating_sub(letters(self)))).collect()
     }
     fn pad_both(&self, width: usize, with: char) -> String {
-        let missing = width.saturating_sub(self.chars().count());
+        let missing = width.saturating_sub(letters(self));
         fill(with, missing / 2).chain(self.chars()).chain(fill(with, missing - missing / 2)).collect()
     }
     fn mask(&self, with: char, range: impl RangeBounds<usize>) -> String {
         let range = (clone_bound(range.start_bound()), clone_bound(range.end_bound()));
-        self.chars().enumerate().map(|(i, c)| if range.contains(&i) { with } else { c }).collect()
+        let mut hidden = [0; 4];
+        let hidden: &str = with.encode_utf8(&mut hidden);
+        self.graphemes(true).enumerate().map(|(i, letter)| if range.contains(&i) { hidden } else { letter }).collect()
     }
     fn squish(&self) -> String {
         self.split_whitespace().collect::<Vec<_>>().join(" ")

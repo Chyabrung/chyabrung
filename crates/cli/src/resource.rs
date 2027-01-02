@@ -2,7 +2,7 @@
 //! route + test, all in one command (like `nest g resource`).
 
 use crate::make::declare_mod;
-use crate::util::{check_name, ok, package_name, pascal, plural, rust_name, snake, write_new, CliResult};
+use crate::util::{check_name, ok, package_name, pascal, read_or_empty, rust_name, snake, table_of, write_new, CliResult};
 use std::path::{Path, PathBuf};
 
 /// One column, from `--fields "title:string,body:text,views:int,bio:text?"`.
@@ -124,7 +124,18 @@ impl Names {
     pub fn new(name: &str) -> Self {
         let base = snake(name);
         let base = base.trim_end_matches("_controller").to_string();
-        Self { ty: pascal(&base), table: plural(&base), file: base }
+        let ty = pascal(&base);
+        // The table `#[model]` looks for.
+        Self { table: table_of(&ty), ty, file: base }
+    }
+
+    /// The variable that holds a record. The generated handlers have an
+    /// `input` and a `service` of their own.
+    pub fn var(&self) -> &str {
+        match self.file.as_str() {
+            "input" | "service" => "record",
+            file => file,
+        }
     }
 }
 
@@ -268,7 +279,7 @@ pub fn request(name: &str, fields: Option<&str>) -> CliResult {
 
 /// The API resource for a model: how it looks as JSON. `columns` are the
 /// model's fields between `id` and the timestamps.
-pub fn response_source(n: &Names, columns: &[String]) -> String {
+pub fn response_source(n: &Names, module: &str, columns: &[String]) -> String {
     let mut keys = vec!["id".to_string()];
     keys.extend(columns.iter().filter(|c| !matches!(c.as_str(), "id" | "created_at" | "updated_at")).cloned());
     keys.extend(["created_at".to_string(), "updated_at".to_string()]);
@@ -278,7 +289,7 @@ pub fn response_source(n: &Names, columns: &[String]) -> String {
         .map(|k| format!("            \"{k}\": {pad}self.{field},\n", field = rust_name(k), pad = " ".repeat(width - k.len())))
         .collect();
     format!(
-        r#"use crate::models::{ty};
+        r#"use {module}::{ty};
 use chyabrung::prelude::*;
 
 #[resource({ty})]
@@ -336,8 +347,8 @@ pub fn model_columns(source: &str) -> Vec<String> {
 }
 
 /// Write `src/responses/<file>_resource.rs` and list it in `src/responses/mod.rs`.
-fn write_response(n: &Names, columns: &[String]) -> CliResult {
-    write_new(&PathBuf::from(format!("src/responses/{}_resource.rs", n.file)), &response_source(n, columns))?;
+fn write_response(n: &Names, module: &str, columns: &[String]) -> CliResult {
+    write_new(&PathBuf::from(format!("src/responses/{}_resource.rs", n.file)), &response_source(n, module, columns))?;
     register_module(Path::new("src/responses"), &format!("{}_resource", n.file), Some(&format!("{}Resource", n.ty)))?;
     declare_mod("responses")
 }
@@ -358,42 +369,36 @@ pub fn response(name: &str) -> CliResult {
     if path.exists() {
         return Err(format!("{} already exists; nothing was created", path.display()));
     }
-    let model = format!("src/models/{}.rs", n.file);
-    let columns = match std::fs::read_to_string(&model) {
-        Ok(src) => model_columns(&src),
-        Err(_) => {
-            println!("  {model} not found: the resource lists `id` and the timestamps; add the other fields by hand");
-            Vec::new()
-        }
+    let Some((model, module)) = crate::module::find_model(&n.file) else {
+        return Err(format!("there is no model `{0}`; create it with `chy make:model {0} -m`", n.ty));
     };
-    write_response(&n, &columns)?;
+    let source = std::fs::read_to_string(&model).map_err(|e| format!("cannot read {}: {e}", model.display()))?;
+    write_response(&n, &module, &model_columns(&source))?;
     println!();
     println!("  next: return it from a controller:");
-    println!("      async fn show({}: {}) -> Resource<{}Resource> {{ {}Resource::make({}) }}", n.file, n.ty, n.ty, n.ty, n.file);
+    println!("      async fn show({}: {}) -> Resource<{}Resource> {{ {}Resource::make({}) }}", n.var(), n.ty, n.ty, n.ty, n.var());
     Ok(())
 }
 
-pub fn controller_source(n: &Names, fields: &[FieldSpec], page_query: bool) -> String {
-    let var = &n.file;
-    let assign: String = fields.iter().map(|f| format!("        {var}.{0} = input.{0};\n", rust_name(&f.name))).collect();
-    let (index_args, page) = if page_query {
-        ("q: PageQuery", ".paginate(q.page.unwrap_or(1), q.per_page.unwrap_or(20))")
-    } else {
-        ("", ".paginate(1, 20)")
-    };
-    let requests = if page_query { format!("{{PageQuery, {}Request}}", n.ty) } else { format!("{}Request", n.ty) };
+pub fn controller_source(n: &Names) -> String {
+    let var = n.var();
     format!(
         r#"use crate::models::{ty};
-use crate::requests::{requests};
+use crate::requests::{ty}Request;
 use crate::responses::{ty}Resource;
 use chyabrung::prelude::*;
+
+#[derive(Deserialize)]
+struct Paging {{
+    page: Option<u64>,
+}}
 
 pub struct {ty}Controller;
 
 #[controller]
 impl {ty}Controller {{
-    async fn index({index_args}) -> Result<ResourceCollection<{ty}Resource>> {{
-        Ok({ty}Resource::collection({ty}::query().latest(){page}.await?))
+    async fn index(Query(paging): Query<Paging>) -> Result<ResourceCollection<{ty}Resource>> {{
+        Ok({ty}Resource::collection({ty}::query().latest().paginate(paging.page.unwrap_or(1), 20).await?))
     }}
 
     async fn store(input: {ty}Request) -> Result<Resource<{ty}Resource>> {{
@@ -405,7 +410,7 @@ impl {ty}Controller {{
     }}
 
     async fn update(mut {var}: {ty}, input: {ty}Request) -> Result<Resource<{ty}Resource>> {{
-{assign}        {var}.save().await?;
+        {var}.edit(|{var}| {var}.fill(&input)).await?;
         Ok({ty}Resource::make({var}.refresh().await?))
     }}
 
@@ -465,6 +470,7 @@ async fn client() -> TestClient {{
 async fn {file}_crud() {{
     let c = client().await;
     c.get("/api/{table}").send().await.assert_ok();
+    c.get("/api/{table}?page=2").send().await.assert_ok().assert_json_path("meta.current_page", 2);
 {invalid}
     let item: serde_json::Value = c.post("/api/{table}").csrf().json(&{created}).send().await.assert_status(201).json();
     let id = item["data"]["id"].as_i64().unwrap();
@@ -492,7 +498,7 @@ fn rust_ty(f: &FieldSpec) -> String {
 /// Add `pub mod x;` and (optionally) `pub use x::Item;` to a folder's `mod.rs`.
 pub fn register_module(dir: &Path, module: &str, reexport: Option<&str>) -> CliResult {
     let mod_rs = dir.join("mod.rs");
-    let mut content = std::fs::read_to_string(&mod_rs).unwrap_or_default();
+    let mut content = read_or_empty(&mod_rs)?;
     let mod_line = format!("pub mod {module};");
     if !content.lines().any(|l| l.trim() == mod_line) {
         content = insert_after_last(&content, "pub mod ", &mod_line);
@@ -506,10 +512,10 @@ pub fn register_module(dir: &Path, module: &str, reexport: Option<&str>) -> CliR
     std::fs::write(&mod_rs, content).map_err(|e| format!("cannot write {}: {e}", mod_rs.display()))
 }
 
-/// Insert `line` after the last line starting with `prefix` (or at the end).
+/// Insert `line` after the last whole line starting with `prefix` (or at the end).
 fn insert_after_last(content: &str, prefix: &str, line: &str) -> String {
     let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
-    match lines.iter().rposition(|l| l.starts_with(prefix)) {
+    match lines.iter().rposition(|l| l.starts_with(prefix) && l.contains(';')) {
         Some(i) => lines.insert(i + 1, line.to_string()),
         None => {
             if lines.last().is_some_and(|l| !l.trim().is_empty()) {
@@ -529,7 +535,7 @@ fn insert_after_last(content: &str, prefix: &str, line: &str) -> String {
 /// `pub fn routes`.
 pub fn add_route(routes: &str, n: &Names) -> Option<String> {
     let line = format!("route.resource(\"/{}\", {}Controller);", n.table, n.ty);
-    if routes.contains(&line) {
+    if routes.lines().any(|l| !l.trim_start().starts_with("//") && l.contains(&line)) {
         return Some(routes.to_string());
     }
     let mut lines: Vec<String> = add_to_routes(routes, &line, "route.resource(")?.lines().map(str::to_owned).collect();
@@ -593,26 +599,25 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
             return Err(format!("{} already exists; nothing was created", p.display()));
         }
     }
-    let page_query = std::fs::read_to_string("src/requests/mod.rs").is_ok_and(|s| s.contains("PageQuery"));
 
     // model + migration
-    write_new(&PathBuf::from(format!("src/models/{}.rs", n.file)), &model_source(&n, &fields))?;
+    write_new(&PathBuf::from(format!("src/models/{}.rs", n.file)), &crate::tenancy::model(model_source(&n, &fields)))?;
     register_module(Path::new("src/models"), &n.file, Some(&n.ty))?;
     declare_mod("models")?;
-    let ts = crate::util::timestamp();
+    let ts = crate::util::migration_timestamp();
     let base = format!("{ts}_create_{}_table", n.table);
-    write_new(&PathBuf::from(format!("migrations/{base}.rs")), &migration_rs(&n, &fields))?;
+    write_new(&PathBuf::from(format!("migrations/{base}.rs")), &crate::tenancy::migration(migration_rs(&n, &fields)))?;
     rebuild_migrations();
 
     // request + controller
     write_new(&PathBuf::from(format!("src/requests/{}.rs", n.file)), &request_source(&n, &fields))?;
     register_module(Path::new("src/requests"), &n.file, Some(&format!("{}Request", n.ty)))?;
     declare_mod("requests")?;
-    write_response(&n, &fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>())?;
+    write_response(&n, "crate::models", &fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>())?;
     let routes_path = Path::new("src/routes/api.rs");
     let routes = std::fs::read_to_string(routes_path).unwrap_or_default();
     let found = finds_controllers(&routes);
-    let controller = controller_source(&n, &fields, page_query);
+    let controller = controller_source(&n);
     write_new(&controller_file, &if found { with_address(&controller, &n.table) } else { controller })?;
     register_module(Path::new("src/controllers"), &format!("{}_controller", n.file), Some(&format!("{}Controller", n.ty)))?;
     declare_mod("controllers")?;
@@ -631,7 +636,7 @@ pub fn run(name: &str, fields: Option<&str>) -> CliResult {
     };
 
     // test
-    write_new(&PathBuf::from(format!("tests/{}.rs", n.file)), &test_source(&n, &fields, &krate))?;
+    write_new(&PathBuf::from(format!("tests/{}.rs", n.file)), &crate::tenancy::test(test_source(&n, &fields, &krate)))?;
 
     println!();
     if !mounted {
@@ -653,8 +658,19 @@ mod tests {
     fn controllers_name_their_address() {
         assert!(finds_controllers("    route.controllers(controllers!());\n"));
         assert!(!finds_controllers("    // route.controllers(controllers!());\n    route.resource(\"/a\", A);\n"));
-        let source = with_address(&controller_source(&Names::new("Comment"), &[], false), "comments");
+        let source = with_address(&controller_source(&Names::new("Comment")), "comments");
         assert!(source.contains("#[controller(resource = \"/comments\")]\nimpl CommentController"), "{source}");
+    }
+
+    #[test]
+    fn names_fit_the_generated_code() {
+        for name in ["Input", "Service"] {
+            let source = controller_source(&Names::new(name));
+            assert!(source.contains(&format!("async fn update(mut record: {name}, input: {name}Request)")), "{source}");
+        }
+        let n = Names::new("post_2");
+        assert_eq!((n.ty.as_str(), n.file.as_str(), n.table.as_str()), ("Post2", "post_2", "post2s"), "the table of `struct Post2`");
+        assert_eq!(insert_after_last("pub mod a;\npub mod b {\n}\n", "pub mod ", "pub mod c;"), "pub mod a;\npub mod c;\npub mod b {\n}\n");
     }
 
     #[test]
@@ -713,10 +729,10 @@ mod tests {
         assert!(model.contains("pub r#type: String,"));
         assert!(request_source(&n, &fields).contains("pub r#type: String,"));
         assert!(migration_rs(&n, &fields).contains("table.string(\"type\")"));
-        assert!(controller_source(&n, &fields, true).contains("room.r#type = input.r#type;"));
-        let response = response_source(&n, &model_columns(&model));
+        assert!(controller_source(&n).contains("room.edit(|room| room.fill(&input)).await?;"));
+        let response = response_source(&n, "crate::models", &model_columns(&model));
         assert!(response.contains("\"type\":       self.r#type,"), "{response}");
-        for source in [model, response, request_source(&n, &fields), controller_source(&n, &fields, true)] {
+        for source in [model, response, request_source(&n, &fields), controller_source(&n)] {
             syn::parse_file(&source).unwrap();
         }
     }
@@ -735,10 +751,11 @@ mod tests {
         assert!(rs.contains("table.big_integer(\"user_id\").index();"));
         assert!(rs.contains("schema.drop_if_exists(\"blog_posts\")"));
         assert!(request_source(&n, &f).contains("#[validate(required, max = 255)]\n    pub title: String,"));
-        let c = controller_source(&n, &f, true);
+        let c = controller_source(&n);
+        assert!(c.contains("paginate(paging.page.unwrap_or(1), 20)"), "{c}");
         assert!(c.contains("#[controller]\nimpl BlogPostController"));
         assert!(!c.contains("#[get"), "no route attributes");
-        assert!(c.contains("blog_post.draft = input.draft;"));
+        assert!(c.contains("blog_post.edit(|blog_post| blog_post.fill(&input)).await?;"));
         assert!(c.contains("async fn show(blog_post: BlogPost) -> Resource<BlogPostResource>"));
         assert!(!c.contains("Valid"), "no old extractor wrappers");
         assert!(test_source(&n, &f, "app").contains("assert_invalid(\"title\")"));
@@ -748,11 +765,11 @@ mod tests {
     fn writes_responses_from_model_fields() {
         let model = "use chyabrung::prelude::*;\n\n#[model]\npub struct Post {\n    pub id: i64,\n    pub title: String,\n    #[serde(skip_serializing, default)]\n    pub secret: String,\n    #[belongs_to]\n    pub author: Option<User>,\n    #[has_many(foreign_key = \"post_id\")]\n    pub comments: Vec<Comment>,\n    #[not_column]\n    pub score: Option<i64>,\n    pub created_at: Option<String>,\n}\n";
         assert_eq!(model_columns(model), vec!["id", "title", "created_at"]);
-        let src = response_source(&Names::new("BlogPost"), &["title".into(), "draft".into()]);
+        let src = response_source(&Names::new("BlogPost"), "crate::models", &["title".into(), "draft".into()]);
         assert!(src.contains("#[resource(BlogPost)]\npub struct BlogPostResource;"));
         assert!(src.contains("\"title\":      self.title,"), "{src}");
         assert!(src.contains("\"updated_at\": self.updated_at,"));
-        let c = controller_source(&Names::new("BlogPost"), &parse_fields(Some("title")).unwrap(), false);
+        let c = controller_source(&Names::new("BlogPost"));
         assert!(c.contains("BlogPostResource::collection("));
         assert!(c.contains("BlogPostResource::make(BlogPost::create(&input).await?).created()"));
     }
@@ -777,6 +794,8 @@ pub fn routes(route: &mut Route) {
 "), "{out}");
         assert!(!out.contains("use crate::controllers::CommentController;"), "the glob import covers it");
         assert_eq!(add_route(&out, &n).unwrap(), out, "running twice changes nothing");
+        let old = routes.replace("route.get(\"/stats\"", "// route.resource(\"/comments\", CommentController);\n    route.get(\"/stats\"");
+        assert!(add_route(&old, &n).unwrap().contains("\n    route.resource(\"/comments\", CommentController);\n"), "a comment is not a route");
         assert!(add_route("fn r() {}", &n).is_none());
         let out = add_route("use chyabrung::prelude::*;
 

@@ -150,6 +150,7 @@ let users: Vec<User> = db.table("users")
 operator the query returns an error.
 
 An empty list is fine: `where_in` then finds nothing, and `where_not_in` leaves out nothing.
+A `NULL` in the list of `where_not_in` leaves out the rows where the column is `NULL`.
 
 ### Or
 
@@ -199,7 +200,8 @@ let posts = db.table("posts")
 ```
 
 `scoped_to("team_id", 7)` goes further: reads, updates and deletes only see the rows of
-that team, and inserted rows get its `team_id`.
+that team, and inserted rows get its `team_id`. No update can change the `team_id` of a row: in
+`update` it is ignored, and `increment` returns an error.
 
 ### Optional filters
 
@@ -259,6 +261,20 @@ let rows = db.table("users")
 
 `right_join` keeps every row of the joined table instead. Older SQLite versions don't
 have it.
+
+When two tables have a column with the same name, such as `id`, write the table before it and give
+one of them another name: `.select(&["users.id", "teams.id as team_id"])`.
+
+On a model, a join finds and sorts rows, and you get the model with its own columns:
+
+```rust
+let users = User::query()
+    .join("teams", "teams.id", "=", "users.team_id")
+    .where_("teams.city", "Pokhara")
+    .latest()
+    .get()
+    .await?;
+```
 
 When both tables have a column with the same name, write the table in front:
 `where_("users.name", "Ann")`.
@@ -340,6 +356,9 @@ db.table("users").insert_many(&[
     json!({ "name": "Di", "email": "di@example.com" }),
 ]).await?;
 ```
+
+`insert_many` inserts all rows or none. A column that a row leaves out gets its default from
+the migration.
 
 When a row may exist already:
 

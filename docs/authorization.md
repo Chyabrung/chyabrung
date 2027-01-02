@@ -43,8 +43,7 @@ plain `impl PostPolicy { ... }` block.
 ```rust
 async fn update(user: Auth<User>, mut post: Post, input: PostRequest) -> Result<Post> {
     user.authorize(PostPolicy::update, &post).await?;      // stops here with 403 when denied
-    post.title = input.title;
-    post.save().await?;
+    post.edit(|post| post.fill(&input)).await?;
     Ok(post)
 }
 

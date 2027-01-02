@@ -256,7 +256,7 @@ fn in_option(ty: &syn::Type) -> Option<&syn::Type> {
 }
 
 /// The table of a model without `table = "..."`, named like `#[model]` does.
-fn table_of(model: &str) -> String {
+pub fn table_of(model: &str) -> String {
     plural(&snake(model))
 }
 

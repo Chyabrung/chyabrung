@@ -21,7 +21,7 @@ sqlite = ["db", "chyabrung-db/sqlite"]
 postgres = ["db", "chyabrung-db/postgres"]
 mysql = ["db", "chyabrung-db/mysql"]
 redis = ["db", "chyabrung-db/redis", "chyabrung-jobs?/redis", "chyabrung-services?/redis"]
-auth = ["dep:chyabrung-auth"]
+auth = ["dep:chyabrung-auth", "chyabrung-mqtt?/auth"]
 passkeys = ["auth", "db", "chyabrung-auth/passkeys"]
 jobs = ["dep:chyabrung-jobs", "chyabrung-notifications?/jobs"]
 jobs-db = ["jobs", "db", "chyabrung-jobs/database"]
@@ -35,7 +35,7 @@ tenancy = []
 # Messages between services; the others are the servers they travel through.
 services = ["dep:chyabrung-services"]
 nats = ["services", "chyabrung-services/nats"]
-mqtt = ["services", "chyabrung-services/mqtt"]
+mqtt = ["services", "dep:chyabrung-mqtt", "chyabrung-services/mqtt"]
 rabbitmq = ["services", "chyabrung-services/rabbitmq"]
 kafka = ["services", "chyabrung-services/kafka"]
 grpc = ["services", "dep:chyabrung-grpc"]
@@ -56,6 +56,7 @@ chyabrung-notifications = { workspace = true, optional = true }
 chyabrung-storage = { workspace = true, optional = true }
 chyabrung-services = { workspace = true, optional = true }
 chyabrung-grpc = { workspace = true, optional = true }
+chyabrung-mqtt = { workspace = true, optional = true }
 tokio.workspace = true
 tracing.workspace = true
 async-trait.workspace = true
@@ -79,6 +80,10 @@ image.workspace = true
 tempfile.workspace = true
 
 [[test]]
+name = "mqtt"
+required-features = ["mqtt", "auth"]
+
+[[test]]
 name = "compile_errors"
 required-features = ["full"]
 
@@ -98,11 +103,23 @@ required-features = ["full"]
 all-features = true
 
 [[test]]
+name = "tenancy"
+required-features = ["full"]
+
+[[test]]
 name = "safety"
 required-features = ["full"]
 
 [[test]]
 name = "orm"
+required-features = ["full"]
+
+[[test]]
+name = "orm_results"
+required-features = ["full"]
+
+[[test]]
+name = "pagination"
 required-features = ["full"]
 
 [[test]]

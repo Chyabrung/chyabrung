@@ -63,7 +63,10 @@ impl Authenticate {
             let identity = identity.clone();
             Box::pin(async move {
                 let (user, grant) = crate::api_tokens::verify::<U>(&token).await?;
-                Ok((identity(&user), grant))
+                let identity = identity(&user);
+                // Found with the rows of this tenant only, so it is theirs.
+                let theirs = identity.tenant.is_none() && (U::columns().contains(&"tenant_id") || own_database());
+                Ok((if theirs { identity.in_this_tenant() } else { identity }, grant))
             })
         }));
         self
@@ -79,8 +82,17 @@ impl Authenticate {
 /// What every API token starts with. It tells them from JWTs.
 pub(crate) const TOKEN_PREFIX: &str = "chy_";
 
-/// Give the identity its roles' permissions and show it to the views.
-fn admit(req: &mut Request, token: Option<TokenGrant>) {
+#[cfg(feature = "db")]
+fn own_database() -> bool {
+    chyabrung_core::tenant::current().is_some_and(|t| t.own_database)
+}
+
+/// Give the identity its roles' permissions and show it to the views. An error
+/// when it belongs to another tenant, also if `tenant_guard()` came first.
+fn admit(req: &mut Request, token: Option<TokenGrant>) -> Result<(), Error> {
+    if let Some(id) = req.extensions().get::<Identity>() {
+        chyabrung_core::tenant::admit(id.tenant.as_deref())?;
+    }
     let roles = app_context(req.extensions()).and_then(|c| c.state().get::<Roles>()).cloned();
     if let Some(id) = req.extensions_mut().get_mut::<Identity>() {
         if let Some(roles) = roles {
@@ -93,6 +105,7 @@ fn admit(req: &mut Request, token: Option<TokenGrant>) {
     if let Some(id) = req.extensions().get::<Identity>() {
         chyabrung_core::view::share("auth", id);
     }
+    Ok(())
 }
 
 impl Middleware for Authenticate {
@@ -107,7 +120,9 @@ impl Middleware for Authenticate {
                     Ok((identity, grant)) => {
                         req.extensions_mut().insert(identity);
                         req.extensions_mut().remove::<FromSession>();
-                        admit(&mut req, Some(grant));
+                        if let Err(e) = admit(&mut req, Some(grant)) {
+                            return e.into_response();
+                        }
                         next(req).await
                     }
                     Err(e) => e.into_response(),
@@ -137,7 +152,10 @@ impl Middleware for Authenticate {
                 }
             }
         }
-        admit(&mut req, None);
+        if let Err(e) = admit(&mut req, None) {
+            let res = e.into_response();
+            return Box::pin(async move { res });
+        }
         next(req)
     }
 }

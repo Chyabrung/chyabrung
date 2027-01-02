@@ -1,6 +1,6 @@
 //! `chy new <app>`
 
-use crate::util::{ok, step, CliResult};
+use crate::util::{ok, slashes, step, CliResult};
 use include_dir::{include_dir, Dir};
 use std::path::{Path, PathBuf};
 
@@ -20,17 +20,12 @@ fn local_root(explicit: Option<&str>) -> Option<PathBuf> {
     candidate.join("crates/framework/Cargo.toml").is_file().then_some(candidate)
 }
 
-fn norm(p: &Path) -> String {
-    let s = p.to_string_lossy().replace('\\', "/");
-    s.strip_prefix("//?/").map(str::to_owned).unwrap_or(s)
-}
-
 /// `(chyabrung dependency line, chyabrung-testing dependency line)`.
 fn dependencies(explicit: Option<&str>, features: &str, testing_features: &str) -> (String, String) {
     match local_root(explicit) {
         Some(root) => (
-            format!("chyabrung = {{ path = \"{}\", features = [{features}] }}", norm(&root.join("crates/framework"))),
-            format!("chyabrung-testing = {{ path = \"{}\", features = [{testing_features}] }}", norm(&root.join("crates/testing"))),
+            format!("chyabrung = {{ path = \"{}\", features = [{features}] }}", slashes(&root.join("crates/framework"))),
+            format!("chyabrung-testing = {{ path = \"{}\", features = [{testing_features}] }}", slashes(&root.join("crates/testing"))),
         ),
         None => (
             format!("chyabrung = {{ version = \"0.4\", features = [{features}] }}"),
@@ -85,10 +80,27 @@ fn extract(dir: &Dir<'_>, out: &Path, vars: &dyn Fn(&str) -> String) -> CliResul
     Ok(())
 }
 
+/// Names that Cargo keeps for itself, and the crates an app starts with.
+const TAKEN: &[&str] = &[
+    "test", "core", "std", "alloc", "proc_macro", "build", "deps", "examples", "incremental", "chyabrung", "chyabrung_testing", "tokio", "serde", "serde_json",
+];
+
+fn check_app_name(name: &str) -> CliResult {
+    if !name.starts_with(|c: char| c.is_ascii_alphabetic()) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("the name of an app starts with a letter, and has only letters, digits, `-` and `_`".into());
+    }
+    let krate = name.replace('-', "_");
+    if crate::util::is_keyword(&krate) || TAKEN.contains(&krate.as_str()) {
+        return Err(format!("an app cannot be called `{name}`, because Rust or Cargo uses that name; choose another one"));
+    }
+    Ok(())
+}
+
 /// Create a new project.
 pub fn run(name: &str, chyabrung_path: Option<&str>) -> CliResult {
-    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err("app names may only contain letters, digits, `-` and `_`".into());
+    check_app_name(name)?;
+    if let Some(path) = chyabrung_path.filter(|p| local_root(Some(p)).is_none()) {
+        return Err(format!("--chyabrung-path {path}: there is no Chyabrung checkout (it has no crates/framework)"));
     }
     let out = Path::new(name);
     if out.exists() {
@@ -114,6 +126,17 @@ mod tests {
     fn renders_placeholders() {
         let s = render("name={{app_name}} crate={{crate_name}} {{chyabrung_dep}}", "my-app", "dep", "t", "k");
         assert_eq!(s, "name=my-app crate=my_app dep");
+    }
+
+    #[test]
+    fn names_that_cargo_takes() {
+        for good in ["shop", "my-app", "App2", "test-shop"] {
+            check_app_name(good).unwrap();
+        }
+        for bad in ["", "1app", "-app", "_app", "a.b", "../x", "self", "match", "test", "std", "serde-json"] {
+            assert!(check_app_name(bad).is_err(), "{bad}");
+        }
+        assert!(run("shop", Some("no/such/checkout")).unwrap_err().contains("no/such/checkout"));
     }
 
     #[test]

@@ -183,7 +183,7 @@ impl WebSocketUpgrade {
             max_frame_size: Some(self.max_message_size),
             ..Default::default()
         };
-        chyabrung_core::task::spawn_carried(async move {
+        chyabrung_core::task::spawn(async move {
             match on_upgrade.await {
                 Ok(upgraded) => {
                     let stream = WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, Some(config)).await;

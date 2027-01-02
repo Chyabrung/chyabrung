@@ -105,6 +105,9 @@ async fn reloads(State(rooms): State<Rooms>) -> Sse {
     })
 }
 
+/// What a visitor could send as the address to go to next.
+const SCRIPT: &str = "javascript:void(window.ran=true)";
+
 #[live]
 #[derive(Validate)]
 struct Board {
@@ -138,6 +141,10 @@ impl Board {
 
     async fn leave(&self) -> Redirect {
         Redirect::to(format!("/{}/todos", self.room))
+    }
+
+    async fn run_script(&self) -> Redirect {
+        Redirect::to(SCRIPT)
     }
 
     async fn save(&mut self, State(rooms): State<Rooms>) -> Result<()> {
@@ -208,6 +215,7 @@ fn routes(route: &mut Route) {
     route.get("/{room}/todos", todos);
     route.post("/{room}/todos", store);
     route.get("/{room}/say", say);
+    route.get("/{room}/script", || async { Redirect::to(SCRIPT) });
     route.get("/{room}/loop", |Path(room): Path<String>| async move { Redirect::to(format!("/{room}/loop")) });
     route.get("/{room}/live", |Path(room): Path<String>| async move { live::listen(&room) });
     route.get("/{room}/list", list);

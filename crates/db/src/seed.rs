@@ -11,10 +11,13 @@
 //! ```
 
 use crate::db::Db;
+use crate::dialect::Dialect;
 use crate::model::Model;
 use chyabrung_core::Result;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::LazyLock;
 
 /// A database seeder.
 #[async_trait::async_trait]
@@ -27,11 +30,55 @@ pub trait Seeder: Send + Sync {
     async fn run(&self, db: &Db) -> Result<()>;
 }
 
-/// Run several seeders in order.
+/// Run several seeders in order. Rows they gave an `id` of their own are
+/// counted in, so that the next row gets a free one.
 pub async fn run_seeders(db: &Db, seeders: &[&dyn Seeder]) -> Result<()> {
     for s in seeders {
         tracing::info!("seeding: {}", s.name());
         s.run(db).await?;
+    }
+    count_in_ids(db).await
+}
+
+/// PostgreSQL gives the next row an id that is already taken when a row was
+/// saved with an id of its own (MySQL and SQLite count those in themselves).
+/// Moves the counters of all tables past the highest id, never back.
+#[doc(hidden)]
+pub async fn count_in_ids(db: &Db) -> Result<()> {
+    if db.dialect() != Dialect::Postgres {
+        return Ok(());
+    }
+    let none = Vec::<crate::Value>::new;
+    // The CASE is there because has_sequence_privilege fails for anything but a counter,
+    // and PostgreSQL may look at the conditions in any order.
+    let counters: Vec<(String, String, String)> = db
+        .select(
+            "SELECT quote_ident(n.nspname) || '.' || quote_ident(r.relname) AS t, quote_ident(a.attname) AS c, \
+             quote_ident(m.nspname) || '.' || quote_ident(q.relname) AS s \
+             FROM pg_depend d JOIN pg_class q ON q.oid = d.objid AND q.relkind = 'S' JOIN pg_namespace m ON m.oid = q.relnamespace \
+             JOIN pg_class r ON r.oid = d.refobjid AND r.relkind IN ('r', 'p') JOIN pg_namespace n ON n.oid = r.relnamespace \
+             JOIN pg_attribute a ON a.attrelid = r.oid AND a.attnum = d.refobjsubid \
+             WHERE d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i') \
+             AND n.nspname = current_schema() AND has_table_privilege(r.oid, 'SELECT') AND CASE WHEN q.relkind = 'S' \
+             THEN has_sequence_privilege(q.oid, 'SELECT') AND has_sequence_privilege(q.oid, 'UPDATE') END",
+            none(),
+        )
+        .await?;
+    for (table, column, counter) in counters {
+        let sql = format!(
+            "SELECT setval('{}'::regclass, m.top) AS moved FROM (SELECT MAX({column})::bigint AS top FROM {table}) m, {counter} s \
+             WHERE m.top > s.last_value OR (m.top = s.last_value AND NOT s.is_called)",
+            counter.replace('\'', "''")
+        );
+        let moved = db.transaction(|tx| async move { tx.select::<i64>(&sql, none()).await }).await;
+        if let Err(e) = moved {
+            // 42P01: somebody else has dropped the table meanwhile.
+            let gone = matches!(e.source_error().and_then(|e| e.downcast_ref::<sqlx::Error>()),
+                Some(sqlx::Error::Database(d)) if d.code().as_deref() == Some("42P01"));
+            if !gone {
+                return Err(e);
+            }
+        }
     }
     Ok(())
 }
@@ -53,12 +100,17 @@ const WORDS: &[&str] = &[
 #[derive(Debug)]
 pub struct Faker {
     rng: StdRng,
-    counter: u64,
+    /// The last number of a seeded faker; the others share one.
+    counter: Option<u64>,
 }
+
+/// The last number in an email or slug. It starts somewhere else each time the
+/// app starts, so that seeding twice does not give the same ones.
+static LAST_NUMBER: LazyLock<AtomicU64> = LazyLock::new(|| AtomicU64::new(rand::thread_rng().gen_range(1_000..100_000_000)));
 
 impl Default for Faker {
     fn default() -> Self {
-        Self { rng: StdRng::from_entropy(), counter: 0 }
+        Self { rng: StdRng::from_entropy(), counter: None }
     }
 }
 
@@ -69,7 +121,18 @@ impl Faker {
     }
     /// A deterministic faker.
     pub fn seeded(seed: u64) -> Self {
-        Self { rng: StdRng::seed_from_u64(seed), counter: 0 }
+        // Other seeds get other numbers too.
+        let start = StdRng::seed_from_u64(!seed).gen_range(1_000..100_000_000);
+        Self { rng: StdRng::seed_from_u64(seed), counter: Some(start) }
+    }
+    fn next_number(&mut self) -> u64 {
+        match &mut self.counter {
+            Some(n) => {
+                *n += 1;
+                *n
+            }
+            None => LAST_NUMBER.fetch_add(1, Ordering::Relaxed),
+        }
     }
     fn pick(&mut self, list: &[&str]) -> String {
         list[self.rng.gen_range(0..list.len())].to_string()
@@ -88,9 +151,8 @@ impl Faker {
     }
     /// A unique email address.
     pub fn email(&mut self) -> String {
-        self.counter += 1;
-        let n: u32 = self.rng.gen_range(100..999);
-        format!("{}.{}{}{}@example.com", self.first_name().to_lowercase(), self.last_name().to_lowercase(), n, self.counter)
+        let n = self.next_number();
+        format!("{}.{}{n}@example.com", self.first_name().to_lowercase(), self.last_name().to_lowercase())
     }
     /// A random word.
     pub fn word(&mut self) -> String {
@@ -120,10 +182,10 @@ impl Faker {
     pub fn boolean(&mut self) -> bool {
         self.rng.gen_bool(0.5)
     }
-    /// A URL-friendly slug.
+    /// A unique, URL-friendly slug.
     pub fn slug(&mut self) -> String {
-        self.counter += 1;
-        format!("{}-{}-{}", self.word(), self.word(), self.counter)
+        let n = self.next_number();
+        format!("{}-{}-{n}", self.word(), self.word())
     }
 }
 

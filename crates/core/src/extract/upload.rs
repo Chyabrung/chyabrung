@@ -104,6 +104,7 @@ impl UploadedFile {
     /// WebP, AVIF or BMP). SVG doesn't count, because it can hold scripts.
     pub fn is_image(&self) -> bool {
         matches!(self.extension(), Some("jpg" | "png" | "gif" | "webp" | "avif" | "bmp"))
+            && imagesize::blob_size(&self.data).is_ok_and(|size| size.width > 0 && size.height > 0)
     }
 }
 
@@ -181,7 +182,7 @@ mod tests {
     use super::*;
     use crate::body::Body;
 
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
 
     #[derive(Debug, Deserialize)]
     struct Album {
@@ -253,5 +254,6 @@ mod tests {
             assert_eq!(ext("x.png", page.as_bytes()), None, "{page}");
         }
         assert_eq!(ext("x.png", &[0, 1, 2, 3]), None);
+        assert!(!UploadedFile::new("x.png", &PNG[..16]).is_image(), "only the start of a picture");
     }
 }

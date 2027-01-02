@@ -51,6 +51,7 @@ mod memcached;
 mod memo;
 mod memory;
 mod null;
+mod tenant;
 mod rate;
 #[cfg(feature = "redis")]
 pub(crate) mod redis;
@@ -269,18 +270,27 @@ impl CacheStore {
     /// 2. in a request, the `CacheStore` registered with `App::state(store)`;
     /// 3. otherwise the default store of the [`CacheConfig`] in use: the one
     ///    named by `CACHE_STORE` in `.env` (default `memory`).
+    ///
+    /// In a request or job of a tenant, the store has keys of its own for that
+    /// tenant.
     pub fn current() -> Result<Self> {
-        if let Some(s) = scoped_store() {
-            return Ok(s);
-        }
-        if let Some(s) = chyabrung_core::extract::current_state::<CacheStore>() {
-            return Ok(s);
-        }
-        CacheConfig::current().default_store()
+        let store = match scoped_store().or_else(chyabrung_core::extract::current_state::<CacheStore>) {
+            Some(store) => store,
+            None => CacheConfig::current().default_store()?,
+        };
+        Ok(tenant::part_of(store))
     }
 
     /// Run `fut` with this as the [current](CacheStore::current) store.
     pub async fn scope<F: Future>(&self, fut: F) -> F::Output {
+        // What starts in here keeps using this store.
+        static CARRIED: std::sync::Once = std::sync::Once::new();
+        CARRIED.call_once(|| {
+            chyabrung_core::task::carry(|| {
+                let store = scoped_store()?;
+                Some(Arc::new(move |fut| Box::pin(SCOPED_STORE.scope(store.clone(), fut)) as _))
+            })
+        });
         SCOPED_STORE.scope(self.clone(), fut).await
     }
 
@@ -589,7 +599,7 @@ impl Cache {
     /// # Ok(()) }
     /// ```
     pub fn store(name: &str) -> Result<CacheStore> {
-        CacheConfig::current().store(name)
+        CacheConfig::current().store(name).map(tenant::part_of)
     }
 
     /// The default store, remembering what it reads for the rest of the

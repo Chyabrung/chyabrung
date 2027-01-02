@@ -12,7 +12,7 @@ rust-version.workspace = true
 default = []
 redis = ["dep:redis"]
 nats = ["dep:async-nats", "dep:rustls"]
-mqtt = ["dep:rumqttc", "dep:rustls"]
+mqtt = ["dep:chyabrung-mqtt"]
 rabbitmq = ["dep:lapin", "dep:rustls"]
 kafka = ["dep:krafka", "dep:rustls"]
 
@@ -30,7 +30,7 @@ uuid.workspace = true
 percent-encoding.workspace = true
 redis = { workspace = true, optional = true }
 async-nats = { workspace = true, optional = true }
-rumqttc = { workspace = true, optional = true }
+chyabrung-mqtt = { workspace = true, optional = true }
 lapin = { workspace = true, optional = true }
 krafka = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }

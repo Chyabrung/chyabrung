@@ -24,14 +24,15 @@
 //! ```
 
 use crate::db::Db;
-use crate::de::from_row;
-use crate::query::{Page, QueryBuilder};
+use crate::query::{no_such_key, Page, QueryBuilder};
 use crate::relation::{self, Load, LoadRelations, RelationDef};
+use crate::tenant;
 use crate::value::Value;
 use chyabrung_core::str::Str;
 use chyabrung_core::{Error, Result};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::future::Future;
 use std::marker::PhantomData;
 
@@ -78,7 +79,7 @@ pub trait ModelHooks: Sized + Send + Sync {
         let _ = db;
         async { Ok(()) }
     }
-    /// Before update (via `save`); may modify the data.
+    /// Before update (via `save` or `edit`); may modify the data.
     fn updating(data: &mut serde_json::Value, db: &Db) -> impl Future<Output = Result<()>> + Send {
         let _ = (data, db);
         async { Ok(()) }
@@ -129,6 +130,10 @@ fn mass_assign<M: Model>(value: &mut serde_json::Value) {
         if M::SOFT_DELETES {
             obj.remove("deleted_at");
         }
+        // A chosen number would collide with one the database gives out later.
+        if M::AUTO_KEY && !M::FILLABLE.contains(&M::PRIMARY_KEY) {
+            obj.remove(M::PRIMARY_KEY);
+        }
         obj.retain(|k, _| !M::GUARDED.contains(&k.as_str()));
         if !M::FILLABLE.is_empty() {
             obj.retain(|k, _| M::FILLABLE.contains(&k.as_str()));
@@ -144,20 +149,88 @@ fn fill_relation_keys(value: &mut serde_json::Value, keys: Vec<(String, serde_js
     }
 }
 
-async fn insert_model<M: Model>(db: Db, mut value: serde_json::Value) -> Result<M> {
+/// Insert a row and return its key.
+async fn insert_row<M: Model>(db: &Db, value: &serde_json::Value) -> Result<Value> {
+    let qb = tenant::scope(db.table(M::TABLE), M::columns()).holding(M::BYTES, M::JSON);
+    match value.get(M::PRIMARY_KEY).filter(|key| !key.is_null()) {
+        Some(key) => qb.insert(value).await.map(|_| Value::from_json(key.clone())),
+        None => qb.insert_get_key(value, M::PRIMARY_KEY).await,
+    }
+}
+
+/// Insert a row, and link it when `query` is a many-to-many relation.
+async fn insert_model<M: Model>(query: ModelQuery<M>, mut value: serde_json::Value) -> Result<M> {
+    let db = query.db.clone();
     prepare_insert::<M>(&mut value);
     M::creating(&mut value, &db).await?;
-    let has_pk = value.get(M::PRIMARY_KEY).map(|v| !v.is_null()).unwrap_or(false);
-    let qb = db.table(M::TABLE).bytes(M::BYTES);
-    let id: Value = if has_pk {
-        qb.insert(&value).await?;
-        Value::from_json(value.get(M::PRIMARY_KEY).cloned().unwrap_or_default())
+    let id = if query.pivot.is_some() {
+        db.transaction(|tx| async {
+            let id = insert_row::<M>(&tx, &value).await?;
+            query.in_db(tx).attach(id.clone()).await?;
+            Ok(id)
+        })
+        .await?
     } else {
-        Value::Int(qb.insert_get_key(&value, M::PRIMARY_KEY).await?)
+        insert_row::<M>(&db, &value).await?
     };
-    let model = M::on(&db).with_trashed().without_global_scope().find(id).await?;
-    model.created(&db).await?;
+    let model = M::on(&db).with_trashed().without_global_scope().find(id.clone()).await?;
+    // Not in a transaction: a job that the hook sends could run before the row is there.
+    if let Err(e) = model.created(&db).await {
+        let undo = async {
+            if query.pivot.is_some() {
+                query.detach(id.clone()).await?;
+            }
+            db.table(M::TABLE).where_(M::PRIMARY_KEY, id.clone()).delete().await
+        };
+        if let Err(undo) = undo.await {
+            tracing::error!("`created` of `{}` failed, and row {id} could not be removed: {undo}", M::TABLE);
+        }
+        return Err(e);
+    }
     Ok(model)
+}
+
+fn edit_model<'a, M, F>(model: &'a mut M, db: Db, change: F) -> impl Future<Output = Result<()>> + Send + use<'a, M, F>
+where
+    M: Model,
+    F: FnOnce(&mut M) -> Result<()>,
+{
+    let pk = model.primary_key_value();
+    let before = model.stored();
+    let changed = change(model);
+    let model = &*model;
+    async move {
+        let before = before?;
+        changed?;
+        if model.primary_key_value() != pk {
+            return Err(Error::internal(format!("`edit` can't change the `{}` of a row in `{}`", M::PRIMARY_KEY, M::TABLE)));
+        }
+        let mut value = model.stored()?;
+        let only_changed = |value: &mut serde_json::Value| {
+            if let Some(obj) = value.as_object_mut() {
+                obj.retain(|k, v| (M::columns().is_empty() || M::columns().contains(&k.as_str())) && before.get(k) != Some(v));
+            }
+            value.as_object().is_some_and(|obj| !obj.is_empty())
+        };
+        if !only_changed(&mut value.clone()) {
+            return Ok(());
+        }
+        if let Some(obj) = value.as_object_mut() {
+            obj.remove(M::PRIMARY_KEY);
+            if M::TIMESTAMPS {
+                obj.insert("updated_at".into(), now().into());
+            }
+        }
+        // The hook sees every column, as with `save`.
+        M::updating(&mut value, &db).await?;
+        // Also when both changes are in one second, and the time looks the same.
+        let time = value.get("updated_at").cloned();
+        only_changed(&mut value);
+        if let (true, Some(time)) = (M::TIMESTAMPS, time) {
+            value["updated_at"] = time;
+        }
+        model.update_row(&db, pk, &value).await
+    }
 }
 
 /// A database-backed model. Write `#[model]` on a struct to make one.
@@ -184,6 +257,12 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     /// The columns of type `Vec<u8>`.
     #[doc(hidden)]
     const BYTES: &'static [&'static str] = &[];
+    /// The columns of type `serde_json::Value`: also a plain text in them is JSON.
+    #[doc(hidden)]
+    const JSON: &'static [&'static str] = &[];
+    /// Whether the database counts up the primary key.
+    #[doc(hidden)]
+    const AUTO_KEY: bool = false;
     /// Every field, also what `#[serde(skip_serializing)]` leaves out of JSON:
     /// hidden from visitors, but still saved.
     #[doc(hidden)]
@@ -212,7 +291,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     /// `Post::on(&db).find(1).await?`.
     fn on(db: &Db) -> ModelQuery<Self> {
         ModelQuery {
-            qb: db.table(Self::TABLE).bytes(Self::BYTES),
+            qb: db.table(Self::TABLE).holding(Self::BYTES, Self::JSON),
             db: db.clone(),
             with_trashed: false,
             no_global_scope: false,
@@ -286,7 +365,55 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
         Ok(())
     }
 
-    /// Persist changes to all columns of this instance (by primary key).
+    /// Change some fields and save only those:
+    ///
+    /// ```ignore
+    /// post.edit(|p| p.fill(&input)).await?;
+    /// post.edit(|p| {
+    ///     p.published = true;
+    ///     Ok(())
+    /// })
+    /// .await?;
+    /// ```
+    ///
+    /// What another request saved in the other columns since this model was
+    /// loaded stays. Nothing is sent when nothing changed, or when `change`
+    /// returns an error. To count up, use
+    /// [`increment`](QueryBuilder::increment): the database adds the numbers.
+    fn edit<F>(&mut self, change: F) -> impl Future<Output = Result<()>> + Send
+    where
+        F: FnOnce(&mut Self) -> Result<()>,
+    {
+        let db = current_db();
+        edit_model(self, db, change)
+    }
+
+    /// [`edit`](Model::edit) on a specific database (or transaction).
+    fn edit_on<F>(&mut self, db: &Db, change: F) -> impl Future<Output = Result<()>> + Send
+    where
+        F: FnOnce(&mut Self) -> Result<()>,
+    {
+        edit_model(self, db.clone(), change)
+    }
+
+    /// Write `value` to the row with key `pk`, or fail with `404`.
+    #[doc(hidden)]
+    fn update_row(&self, db: &Db, pk: Value, value: &serde_json::Value) -> impl Future<Output = Result<()>> + Send {
+        async move {
+            let rows = tenant::scope(db.table(Self::TABLE), Self::columns()).holding(Self::BYTES, Self::JSON);
+            let n = rows.where_(Self::PRIMARY_KEY, pk).update(value).await?;
+            if n == 0 {
+                return Err(Error::not_found(format!("{} record no longer exists", Self::TABLE)));
+            }
+            self.updated(db).await
+        }
+    }
+
+    /// Write every column of this instance (by primary key), also the ones you
+    /// did not change: what another request saved in them since this model was
+    /// loaded is lost. [`edit`](Model::edit) writes only what you change.
+    /// `deleted_at` stays as it is; use [`delete`](Model::delete) and
+    /// [`restore`](Model::restore).
     fn save(&self) -> impl Future<Output = Result<()>> + Send {
         let db = current_db();
         async move { self.save_on(&db).await }
@@ -306,13 +433,12 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
                     obj.insert("updated_at".into(), now().into());
                     obj.remove("created_at");
                 }
+                if Self::SOFT_DELETES {
+                    obj.remove("deleted_at");
+                }
             }
             Self::updating(&mut value, &db).await?;
-            let n = db.table(Self::TABLE).bytes(Self::BYTES).where_(Self::PRIMARY_KEY, pk).update(&value).await?;
-            if n == 0 {
-                return Err(Error::not_found(format!("{} record no longer exists", Self::TABLE)));
-            }
-            self.updated(&db).await
+            self.update_row(&db, pk, &value).await
         }
     }
 
@@ -325,7 +451,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     /// [`delete`](Model::delete) on a specific database (or transaction).
     fn delete_on(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
         let db = db.clone();
-        let q = db.table(Self::TABLE).where_(Self::PRIMARY_KEY, self.primary_key_value());
+        let q = tenant::scope(db.table(Self::TABLE), Self::columns()).where_(Self::PRIMARY_KEY, self.primary_key_value());
         async move {
             self.deleting(&db).await?;
             if Self::SOFT_DELETES {
@@ -346,7 +472,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     /// [`force_delete`](Model::force_delete) on a specific database (or transaction).
     fn force_delete_on(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
         let db = db.clone();
-        let q = db.table(Self::TABLE).where_(Self::PRIMARY_KEY, self.primary_key_value());
+        let q = tenant::scope(db.table(Self::TABLE), Self::columns()).where_(Self::PRIMARY_KEY, self.primary_key_value());
         async move {
             self.deleting(&db).await?;
             q.delete().await?;
@@ -362,7 +488,7 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
 
     /// [`restore`](Model::restore) on a specific database (or transaction).
     fn restore_on(&self, db: &Db) -> impl Future<Output = Result<()>> + Send {
-        let q = db.table(Self::TABLE).where_(Self::PRIMARY_KEY, self.primary_key_value());
+        let q = tenant::scope(db.table(Self::TABLE), Self::columns()).where_(Self::PRIMARY_KEY, self.primary_key_value());
         async move { q.update(&serde_json::json!({ "deleted_at": null })).await.map(|_| ()) }
     }
 
@@ -425,6 +551,18 @@ struct Pivot {
     parent_column: String,
     related_column: String,
     parent: Value,
+}
+
+impl Pivot {
+    /// The row that links `id` to the parent.
+    fn row(&self, id: &Value) -> serde_json::Value {
+        serde_json::json!({ &self.parent_column: self.parent.to_json(), &self.related_column: id.to_json() })
+    }
+}
+
+/// A key to compare: a database may write a UUID in other letters than you do.
+fn link_key(id: &Value) -> String {
+    id.as_text().and_then(|text| sqlx::types::Uuid::parse_str(text).ok()).map_or_else(|| id.key(), |uuid| uuid.to_string())
 }
 
 /// The [current database](Db::current), or a handle whose queries explain
@@ -704,7 +842,10 @@ impl<M: Model> ModelQuery<M> {
     fn push_has(mut self, name: &str, not: bool, or: bool, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
         match self.relation(name) {
             Some(def) => {
-                let sub = f(relation::related_subquery(&self.qb, M::TABLE, M::MORPH_NAME, def).select_raw("1", []));
+                let mut sub = f(relation::related_subquery(&self.qb, M::TABLE, M::MORPH_NAME, def).select_raw("1", []));
+                if matches!(def.kind, relation::RelationKind::BelongsToMany { .. }) {
+                    sub = sub.qualified_columns((def.related_columns)());
+                }
                 self.qb = match (not, or) {
                     (false, false) => self.qb.where_exists(sub),
                     (false, true) => self.qb.or_where_exists(sub),
@@ -749,12 +890,16 @@ impl<M: Model> ModelQuery<M> {
 
     /// The underlying untyped builder (with global and soft-delete scopes applied).
     pub fn builder(&self) -> QueryBuilder {
-        let mut q = self.qb.clone();
+        let mut q = tenant::scope(self.qb.clone(), M::columns());
         if !self.no_global_scope {
             q = q.apply_scope(M::global_scope);
         }
         if M::SOFT_DELETES && !self.with_trashed {
             q = q.where_always(|q| q.where_null(&format!("{}.deleted_at", M::TABLE)));
+        }
+        // The pivot or joined table can have an `id` and timestamps of its own.
+        if self.pivot.is_some() || q.has_joins() {
+            q = q.own_columns().qualified_columns(M::columns());
         }
         q
     }
@@ -765,7 +910,7 @@ impl<M: Model> ModelQuery<M> {
             chyabrung_core::debug::record_model(|| relation::describe::<M>());
         }
         relation::load(&self.db, M::TABLE, M::MORPH_NAME, M::relations(), &mut rows, &self.withs, false).await?;
-        rows.into_iter().map(|r| from_row(r).map_err(crate::db::row_err::<M>)).collect()
+        rows.into_iter().map(relation::model_of).collect()
     }
 
     /// Fetch all.
@@ -774,27 +919,26 @@ impl<M: Model> ModelQuery<M> {
     }
     /// Insert a row from user data (respecting `FILLABLE`/`GUARDED`) on this
     /// query's database: `Post::on(&db).create(&input)`. On a relation query the
-    /// relation's keys are filled in: `post.comments().create(&input)` sets `post_id`.
+    /// relation's keys are filled in: `post.comments().create(&input)` sets `post_id`,
+    /// and `user.roles().create(&input)` links the new role to the user.
     pub fn create<D: Serialize>(&self, data: &D) -> impl Future<Output = Result<M>> + Send {
-        let db = self.db.clone();
+        let query = self.clone();
         let value = serde_json::to_value(data);
-        let keys = self.relation_keys.clone();
         async move {
             let mut value = value?;
             mass_assign::<M>(&mut value);
-            fill_relation_keys(&mut value, keys);
-            insert_model::<M>(db, value).await
+            fill_relation_keys(&mut value, query.relation_keys.clone());
+            insert_model(query, value).await
         }
     }
     /// Insert without mass-assignment protection (trusted data only).
     pub fn force_create<D: Serialize>(&self, data: &D) -> impl Future<Output = Result<M>> + Send {
-        let db = self.db.clone();
+        let query = self.clone();
         let value = serde_json::to_value(data);
-        let keys = self.relation_keys.clone();
         async move {
             let mut value = value?;
-            fill_relation_keys(&mut value, keys);
-            insert_model::<M>(db, value).await
+            fill_relation_keys(&mut value, query.relation_keys.clone());
+            insert_model(query, value).await
         }
     }
     /// A column every row created through this query gets (used by relation queries).
@@ -825,6 +969,10 @@ impl<M: Model> ModelQuery<M> {
         })
     }
 
+    fn in_db(&self, db: Db) -> Self {
+        Self { db, ..self.clone() }
+    }
+
     fn pivot_rows(&self, p: &Pivot) -> QueryBuilder {
         self.db.table(&p.table).where_(&p.parent_column, p.parent.clone())
     }
@@ -837,10 +985,7 @@ impl<M: Model> ModelQuery<M> {
         if self.pivot_rows(p).where_(&p.related_column, id.clone()).exists().await? {
             return Ok(());
         }
-        let mut row = serde_json::Map::new();
-        row.insert(p.parent_column.clone(), p.parent.to_json());
-        row.insert(p.related_column.clone(), id.to_json());
-        let row = serde_json::Value::Object(row);
+        let row = p.row(&id);
         let pivot = self.db.table(&p.table);
         // Another request may link the same row right now: with a primary key
         // or unique index on the two columns, only one of them adds it.
@@ -875,13 +1020,26 @@ impl<M: Model> ModelQuery<M> {
         let ids: Vec<Value> = ids.into_iter().map(Into::into).collect();
         self.db
             .transaction(|db| async move {
-                let mut relation = self.clone();
-                relation.db = db;
+                let relation = self.in_db(db);
                 relation.pivot_rows(p).where_not_in(&p.related_column, ids.clone()).delete().await?;
-                for id in ids {
-                    relation.attach(id).await?;
+                let linked = relation.pivot_rows(p).pluck::<serde_json::Value>(&p.related_column).await?;
+                let mut seen: HashSet<String> = linked.into_iter().map(|id| link_key(&Value::from_json(id))).collect();
+                let ids: Vec<Value> = ids.into_iter().filter(|id| seen.insert(link_key(id))).collect();
+                let rows: Vec<_> = ids.iter().map(|id| p.row(id)).collect();
+                let pivot = relation.db.table(&p.table);
+                if relation.db.dialect() != crate::Dialect::MySql {
+                    return pivot.insert_or_ignore(&rows).await.map(|_| ());
                 }
-                Ok(())
+                match pivot.insert_many(&rows).await {
+                    // Another request linked one of them just now.
+                    Err(e) if e.status() == 409 => {
+                        for id in ids {
+                            relation.attach(id).await?;
+                        }
+                        Ok(())
+                    }
+                    done => done.map(|_| ()),
+                }
             })
             .await
     }
@@ -896,13 +1054,13 @@ impl<M: Model> ModelQuery<M> {
     /// Find by primary key or 404.
     pub async fn find(&self, id: impl Into<Value>) -> Result<M> {
         let id = id.into();
-        let shown = id.to_string();
+        let missing = Error::not_found(format!("{} {id} not found", singular(M::TABLE)));
+        let is_text = matches!(id, Value::Text(_));
         let q = self.builder().where_always(|q| q.where_(&format!("{}.{}", M::TABLE, M::PRIMARY_KEY), id)).limit(1);
-        self.load(q)
-            .await?
-            .into_iter()
-            .next()
-            .ok_or_else(|| Error::not_found(format!("{} {shown} not found", singular(M::TABLE))))
+        match self.load(q).await {
+            Err(e) if is_text && no_such_key(&e) => Err(missing),
+            found => found?.into_iter().next().ok_or(missing),
+        }
     }
     /// Find several by primary key.
     pub async fn find_many<V: Into<Value>>(&self, ids: impl IntoIterator<Item = V>) -> Result<Vec<M>> {
@@ -935,14 +1093,19 @@ impl<M: Model> ModelQuery<M> {
         // A title used this often gets a random ending instead of more queries.
         Ok(format!("{base}-{:08x}", rand::random::<u32>()))
     }
-    /// Paginate (relations from `with` are loaded for the page).
+    /// Paginate (relations from `with` are loaded for the page). Rows that are
+    /// equal by your order come in the order of their primary key, so every
+    /// row is on one page.
     pub async fn paginate(&self, page: u64, per_page: u64) -> Result<Page<M>> {
-        let per_page = per_page.clamp(1, 1000);
-        let page = page.max(1);
-        let total = self.builder().reorder().count().await?;
-        let data = self.load(self.builder().limit(per_page).offset(crate::query::page_offset(page, per_page))).await?;
-        let last_page = (total.max(0) as u64).div_ceil(per_page).max(1);
-        Ok(Page { data, total, per_page, current_page: page, last_page })
+        let mut q = self.builder();
+        if M::columns().contains(&M::PRIMARY_KEY) {
+            q = q.then_by_key(M::TABLE, M::PRIMARY_KEY);
+        }
+        let (rows, mut page) = q.page(page, per_page).await?;
+        if let Some(rows) = rows {
+            page.data = self.load(rows).await?;
+        }
+        Ok(page)
     }
     /// Process all matching models in chunks, paging by primary key (stable and
     /// fast on big tables). A `limit` and `offset` count rows in that order.
@@ -980,9 +1143,13 @@ impl<M: Model> ModelQuery<M> {
         }
         Ok(total)
     }
-    /// Update matching rows.
+    /// Update matching rows, and their `updated_at`. Hooks are not run for bulk updates.
     pub async fn update(&self, data: &impl Serialize) -> Result<u64> {
-        self.builder().update(data).await
+        let mut data = serde_json::to_value(data)?;
+        if let Some(obj) = data.as_object_mut().filter(|obj| M::TIMESTAMPS && !obj.is_empty()) {
+            obj.entry("updated_at").or_insert_with(|| now().into());
+        }
+        self.builder().update(&data).await
     }
     /// Delete matching rows (soft when enabled). Hooks are not run for bulk deletes.
     pub async fn delete(&self) -> Result<u64> {

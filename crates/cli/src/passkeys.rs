@@ -26,7 +26,7 @@ const API_ROUTES: &str = "    route.post(\"/passkey/options\", PasskeyController
 pub fn run() -> CliResult {
     let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy make:passkeys` inside a Chyabrung app")?;
     let on = features(&manifest);
-    if !on.iter().any(|f| f == "auth") {
+    if !crate::util::has_feature(&manifest, "auth") {
         return Err("passkeys need the auth feature: run `chy add auth postgres` first (or mysql / sqlite)".into());
     }
     let views = Path::new("views").is_dir() && !crate::auth::is_api();
@@ -45,12 +45,12 @@ pub fn run() -> CliResult {
         return Err(format!("{path} already exists; nothing was created"));
     }
     if !on.iter().any(|f| f == "passkeys" || f == "full") {
-        crate::add::run_add(&["passkeys".into()])?;
+        crate::add::run_add(&["passkeys".into()], None)?;
     }
     for (path, content) in files {
         write_new(Path::new(path), content)?;
     }
-    let ts = crate::util::timestamp();
+    let ts = crate::util::migration_timestamp();
     write_new(Path::new(&format!("migrations/{ts}_create_passkeys_table.rs")), &crate::make::migration_rs("create_passkeys_table"))?;
     rebuild_migrations();
 

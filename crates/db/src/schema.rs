@@ -88,7 +88,8 @@ impl ColumnDef {
         self
     }
     /// In [`Schema::alter`]: give a column the table already has this type,
-    /// `nullable()` and `default(..)`. Its rows and indexes stay.
+    /// `nullable()` and `default(..)`. Its rows and indexes stay, and its
+    /// foreign key too, unless you write another one.
     ///
     /// ```ignore
     /// schema.alter("posts", |table| {
@@ -190,7 +191,9 @@ impl ColumnDef {
             s.push_str(if self.nullable { " NULL" } else { " NOT NULL" });
         }
         if let Some(v) = &self.default {
-            s.push_str(&format!(" DEFAULT {}", d.literal(v)));
+            // MySQL takes a default for these only as an expression.
+            let long = matches!(self.ty, ColType::Text | ColType::Json | ColType::Binary);
+            s.push_str(&if d == Dialect::MySql && long { format!(" DEFAULT ({})", d.literal(v)) } else { format!(" DEFAULT {}", d.literal(v)) });
         }
         if self.primary && self.ty != ColType::Id {
             s.push_str(" PRIMARY KEY");
@@ -247,6 +250,8 @@ pub struct Blueprint {
     renames: Vec<(String, String)>,
     primary: Vec<String>,
     indexes: Vec<(Vec<String>, bool)>,
+    dropped_indexes: Vec<(Vec<String>, bool)>,
+    dropped_keys: Vec<String>,
 }
 
 macro_rules! col_fns {
@@ -345,11 +350,29 @@ impl Blueprint {
     pub fn drop_column(&mut self, name: &str) {
         self.drops.push(name.to_string());
     }
+
+    /// Drop the index over these columns (in `Schema::alter`), made with
+    /// `.index()` or `index_on`: `table.drop_index(&["title"])`.
+    pub fn drop_index(&mut self, columns: &[&str]) {
+        self.dropped_indexes.push((columns.iter().map(|c| c.to_string()).collect(), false));
+    }
+
+    /// Drop the unique rule over these columns (in `Schema::alter`), made with
+    /// `.unique()` or `unique_on`: `table.drop_unique(&["slug"])`.
+    pub fn drop_unique(&mut self, columns: &[&str]) {
+        self.dropped_indexes.push((columns.iter().map(|c| c.to_string()).collect(), true));
+    }
+
+    /// Drop the foreign key of a column (in `Schema::alter`). The column
+    /// stays: `table.drop_foreign("user_id")`.
+    pub fn drop_foreign(&mut self, column: &str) {
+        self.dropped_keys.push(column.to_string());
+    }
 }
 
 /// The name of an index. PostgreSQL allows 63 characters and MySQL 64, so the
 /// end of a longer one becomes a short hash.
-fn index_name(table: &str, columns: &[String], unique: bool) -> String {
+pub(crate) fn index_name(table: &str, columns: &[String], unique: bool) -> String {
     use sha2::{Digest, Sha256};
     let name = format!("{table}_{}_{}", columns.join("_"), if unique { "unique" } else { "index" });
     if name.len() <= 63 {
@@ -366,8 +389,18 @@ fn index_name(table: &str, columns: &[String], unique: bool) -> String {
 /// in the database.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Step {
-    /// Before: drop the foreign keys of the column (MySQL).
-    DropForeignKeys { table: String, column: String },
+    /// Before: drop the foreign keys of the column. With `alone`, only those
+    /// of this column by itself, not those over several columns.
+    DropForeignKeys { table: String, column: String, alone: bool },
+    /// Instead: drop the foreign key of the column, and keep the column.
+    DropForeign { table: String, column: String },
+    /// Instead: drop the index over these columns, whatever its name is.
+    DropIndex { table: String, columns: Vec<String>, unique: bool },
+    /// With: give the new column the foreign key of `column`, which it replaces (SQLite).
+    KeepForeignKey { table: String, column: String },
+    /// After: the table or one of its columns has another name, so its
+    /// indexes get the name that goes with it.
+    RenameIndexes { table: String, old_table: String, column: Option<(String, String)> },
     /// Before: drop the indexes of the column, which SQLite does not do itself.
     DropIndexes { table: String, column: String },
     /// After: make the dropped indexes again.
@@ -457,8 +490,22 @@ impl Schema {
         f(&mut bp);
         let on = d.quote_ident(table);
         for (from, to) in &bp.renames {
+            self.step_here(Step::RenameIndexes { table: table.to_string(), old_table: table.to_string(), column: Some((from.clone(), to.clone())) });
             self.statements.push(format!("ALTER TABLE {on} RENAME COLUMN {} TO {}", d.quote_ident(from), d.quote_ident(to)));
         }
+        for column in &bp.dropped_keys {
+            self.step_here(Step::DropForeign { table: table.to_string(), column: column.clone() });
+            let key = d.quote_ident(&format!("{table}_{column}_fkey"));
+            self.statements.push(format!("ALTER TABLE {on} DROP {} {key}", if d == Dialect::MySql { "FOREIGN KEY" } else { "CONSTRAINT" }));
+        }
+        for (columns, unique) in &bp.dropped_indexes {
+            self.step_here(Step::DropIndex { table: table.to_string(), columns: columns.clone(), unique: *unique });
+            let name = d.quote_ident(&index_name(table, columns, *unique));
+            self.statements.push(if d == Dialect::MySql { format!("DROP INDEX {name} ON {on}") } else { format!("DROP INDEX {name}") });
+        }
+        // A column that is dropped and added again is another column with the same name.
+        let (first, last): (Vec<_>, Vec<_>) = bp.drops.iter().cloned().partition(|name| bp.columns.iter().any(|c| !c.change && c.name == *name));
+        self.drop_columns(table, &first);
         for c in &mut bp.columns {
             if c.change && std::mem::take(&mut c.unique) {
                 bp.indexes.push((vec![c.name.clone()], true));
@@ -483,18 +530,23 @@ impl Schema {
             }
             self.statements.push(sql);
         }
-        for name in &bp.drops {
-            match d {
-                Dialect::Sqlite => self.step_here(Step::DropIndexes { table: table.to_string(), column: name.clone() }),
-                Dialect::MySql => self.step_here(Step::DropForeignKeys { table: table.to_string(), column: name.clone() }),
-                Dialect::Postgres => {}
-            }
-            self.statements.push(format!("ALTER TABLE {on} DROP COLUMN {}", d.quote_ident(name)));
-        }
+        self.drop_columns(table, &last);
         if !bp.primary.is_empty() {
             self.statements.push(format!("ALTER TABLE {on} ADD {}", primary_key(d, &bp.primary)));
         }
         self.index_statements(table, &bp);
+    }
+
+    fn drop_columns(&mut self, table: &str, names: &[String]) {
+        let d = self.dialect;
+        for name in names {
+            match d {
+                Dialect::Sqlite => self.step_here(Step::DropIndexes { table: table.to_string(), column: name.clone() }),
+                Dialect::MySql => self.step_here(Step::DropForeignKeys { table: table.to_string(), column: name.clone(), alone: false }),
+                Dialect::Postgres => {}
+            }
+            self.statements.push(format!("ALTER TABLE {} DROP COLUMN {}", d.quote_ident(table), d.quote_ident(name)));
+        }
     }
 
     /// The step belongs to the next statement.
@@ -506,6 +558,10 @@ impl Schema {
         let d = self.dialect;
         let (on, name) = (d.quote_ident(table), d.quote_ident(&c.name));
         let key = c.foreign_key(d).map(|key| format!(", ADD {key}")).unwrap_or_default();
+        if !key.is_empty() {
+            // The new key takes the place of the old one.
+            self.step_here(Step::DropForeignKeys { table: table.to_string(), column: c.name.clone(), alone: true });
+        }
         match d {
             Dialect::MySql => self.statements.push(format!("ALTER TABLE {on} MODIFY COLUMN {}{key}", c.sql(d))),
             Dialect::Postgres => {
@@ -521,6 +577,9 @@ impl Schema {
             Dialect::Sqlite => {
                 let new = ColumnDef { name: format!("chy_new_{}", c.name), ..c.clone() };
                 let temporary = d.quote_ident(&new.name);
+                if c.references.is_none() {
+                    self.step_here(Step::KeepForeignKey { table: table.to_string(), column: c.name.clone() });
+                }
                 self.statements.push(format!("ALTER TABLE {on} ADD COLUMN {}", new.sql(d)));
                 self.statements.push(format!("UPDATE {on} SET {temporary} = {name}"));
                 self.step_here(Step::DropIndexes { table: table.to_string(), column: c.name.clone() });
@@ -544,6 +603,7 @@ impl Schema {
     /// Rename a table.
     pub fn rename(&mut self, from: &str, to: &str) {
         let d = self.dialect;
+        self.step_here(Step::RenameIndexes { table: to.to_string(), old_table: from.to_string(), column: None });
         self.statements.push(match d {
             Dialect::MySql => format!("RENAME TABLE {} TO {}", d.quote_ident(from), d.quote_ident(to)),
             _ => format!("ALTER TABLE {} RENAME TO {}", d.quote_ident(from), d.quote_ident(to)),
@@ -602,6 +662,22 @@ mod tests {
             t.binary("data");
         });
         assert!(s.statements()[0].contains("LONGBLOB"));
+    }
+
+    #[test]
+    fn mysql_gets_defaults_of_long_columns_as_expressions() {
+        let made = |d| {
+            let mut s = Schema::new(d);
+            s.create("t", |t| {
+                t.text("body").default("it's");
+                t.json("meta").default("{}");
+                t.string("name").default("x");
+            });
+            s.into_statements().remove(0)
+        };
+        let sql = made(Dialect::MySql);
+        assert!(sql.contains("DEFAULT ('it''s')") && sql.contains("DEFAULT ('{}')") && sql.contains("DEFAULT 'x'"), "{sql}");
+        assert!(!made(Dialect::Postgres).contains("DEFAULT ("));
     }
 
     #[test]

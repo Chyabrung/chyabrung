@@ -123,6 +123,42 @@ async fn uploads_have_a_size_limit_and_downloads_have_parts() {
     assert_eq!(part.text(), "345");
 }
 
+#[chyabrung::test]
+async fn a_disk_and_static_files_cannot_share_an_address() {
+    let app = App::bare().storage(Filesystems::from_env()).static_files("/storage", "storage/app/public");
+    let error = app.into_service().err().unwrap();
+    assert!(error.message().contains("Remove the `.static_files` line"), "{}", error.message());
+}
+
+#[chyabrung::test]
+async fn files_from_handlers_have_parts_and_versions() {
+    let disk = storage::fake("local").unwrap();
+    disk.put("v.txt", "0123456789").await.unwrap();
+    let c = TestClient::new(App::bare().routes(|route| {
+        route.get("/watch", || async { storage::response("v.txt") });
+        route.get("/mine", |req: Request| async move { storage::response(&format!("{}.txt", req.header("x-user").unwrap_or_default())) });
+    }));
+    let all = c.get("/watch").send().await.assert_ok().assert_header("accept-ranges", "bytes").assert_see("0123456789");
+    let part = c.get("/watch").header("range", "bytes=3-5").send().await.assert_status(206).assert_header("content-range", "bytes 3-5/10");
+    assert_eq!((part.text().as_str(), part.header("content-length")), ("345", Some("3")));
+    c.get("/watch").header("range", "bytes=10-").send().await.assert_status(416).assert_header("content-range", "bytes */10");
+    let since = all.header("last-modified").unwrap();
+    c.get("/watch").header("range", "bytes=3-5").header("if-range", since).send().await.assert_status(206);
+    c.get("/watch").header("range", "bytes=3-5").header("if-range", "Thu, 01 Jan 1970 00:00:00 GMT").send().await.assert_ok();
+    c.get("/watch").header("if-none-match", all.header("etag").unwrap()).send().await.assert_status(304);
+    // One address can give each visitor another file: the version tells them apart.
+    for (name, text) in [("ann.txt", "for ann"), ("bob.txt", "for bob")] {
+        disk.put(name, text).await.unwrap();
+        let file = std::fs::File::options().write(true).open(disk.path(name).unwrap().unwrap()).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)).unwrap();
+    }
+    let ann = c.get("/mine").header("x-user", "ann").send().await.assert_see("for ann");
+    c.get("/mine").header("x-user", "ann").header("if-none-match", ann.header("etag").unwrap()).send().await.assert_status(304);
+    c.get("/mine").header("x-user", "bob").header("if-none-match", ann.header("etag").unwrap()).send().await.assert_ok().assert_see("for bob");
+    disk.put("v.txt", "changed").await.unwrap();
+    c.get("/watch").header("if-none-match", all.header("etag").unwrap()).send().await.assert_ok().assert_see("changed");
+}
+
 /// The example of `docs/images.md`.
 mod photos {
     use super::*;
@@ -235,7 +271,6 @@ mod photos {
         let app = App::bare()
             .state(db.clone())
             .storage(disks)
-            .static_files("/storage", &public)
             .views(Views::new(dir.path().join("views")))
             .body_limit(20 * 1024 * 1024)
             .routes(|route| {
@@ -257,10 +292,32 @@ mod photos {
         c.post("/photos").field("title", "Cat").attach("image", TestFile::new("cat.png", picture(1000, 500))).send().await.assert_redirect("/photos");
         let first = path(1).await;
         c.get("/photos").html().send().await.assert_ok()
-            .assert_see(&format!("/_chy/image/640/storage/{first} 640w")).assert_see("height=\"200\"").assert_see("alt=\"Cat\"");
+            .assert_see(&format!("/_chy/image/640/storage/{first}?v=")).assert_see("height=\"200\"").assert_see("alt=\"Cat\"");
         c.get(&format!("/storage/{first}")).send().await.assert_ok().assert_header("content-type", "image/png");
         let small = c.get(&format!("/_chy/image/320/storage/{first}")).send().await.assert_ok();
         assert_eq!(image::load_from_memory(&small.body).unwrap().height(), 160);
+
+        // An address with the version can be kept, one without is asked for again.
+        assert_eq!(small.header("cache-control"), Some("no-cache"));
+        let page = c.get("/photos").html().send().await.text();
+        let address = page.split("srcset=\"").nth(1).unwrap().split(' ').next().unwrap().to_string();
+        c.get(&address).send().await.assert_ok().assert_header("cache-control", "public, max-age=31536000, immutable");
+        c.get(&format!("{address}0")).send().await.assert_ok().assert_header("cache-control", "no-cache");
+
+        // A file that only starts like a picture must not take the page down.
+        c.post("/photos").field("title", "Bad").attach("image", TestFile::new("a.png", b"\x89PNG\r\n\x1a\n".to_vec())).send().await.assert_invalid("image");
+        let bad = public.join("photos/bad.png");
+        std::fs::write(&bad, b"\x89PNG\r\n\x1a\n and then something else").unwrap();
+        db.execute("INSERT INTO photos (id, title, path) VALUES (99, 'Bad', 'photos/bad.png')", Vec::<Value>::new()).await.unwrap();
+        c.get("/photos").html().send().await.assert_ok().assert_see("src=\"/storage/photos/bad.png").assert_see("alt=\"Cat\"");
+        db.execute("DELETE FROM photos WHERE id = 99", Vec::<Value>::new()).await.unwrap();
+        std::fs::remove_file(&bad).unwrap();
+
+        // A picture that is small already is sent as the file it is.
+        std::fs::write(public.join("tiny.png"), picture(20, 10)).unwrap();
+        let tiny = c.get("/_chy/image/320/storage/tiny.png").send().await.assert_ok().assert_header("content-type", "image/png").assert_header("cache-control", "no-cache");
+        assert_eq!(tiny.body[..], picture(20, 10)[..]);
+        assert!(tiny.header("accept-ranges").is_some(), "served like a file, in pieces");
 
         c.post("/photos/1").field("title", "Same cat").send().await.assert_redirect("/photos");
         assert_eq!(path(1).await, first);

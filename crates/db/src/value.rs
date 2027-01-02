@@ -19,6 +19,8 @@ pub enum Value {
     Text(String),
     /// Raw bytes.
     Bytes(Vec<u8>),
+    /// JSON: a list, an object, or whatever a JSON column holds.
+    Json(serde_json::Value),
 }
 
 impl Value {
@@ -27,7 +29,14 @@ impl Value {
         matches!(self, Value::Null)
     }
 
-    /// Convert a JSON value (objects and arrays become JSON text).
+    pub(crate) fn as_text(&self) -> Option<&str> {
+        match self {
+            Value::Text(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Convert a JSON value. Objects and arrays stay JSON.
     pub fn from_json(v: serde_json::Value) -> Value {
         match v {
             serde_json::Value::Null => Value::Null,
@@ -37,7 +46,7 @@ impl Value {
                 None => n.as_u64().map(Value::from).unwrap_or_else(|| Value::Float(n.as_f64().unwrap_or(0.0))),
             },
             serde_json::Value::String(s) => Value::Text(s),
-            other => Value::Text(other.to_string()),
+            other => Value::Json(other),
         }
     }
 
@@ -50,6 +59,7 @@ impl Value {
             Value::Float(f) => serde_json::Number::from_f64(*f).map(Into::into).unwrap_or(serde_json::Value::Null),
             Value::Text(s) => s.clone().into(),
             Value::Bytes(b) => b.iter().map(|x| serde_json::Value::from(*x)).collect(),
+            Value::Json(j) => j.clone(),
         }
     }
 
@@ -62,6 +72,7 @@ impl Value {
             Value::Float(f) => f.to_string(),
             Value::Text(s) => s.clone(),
             Value::Bytes(b) => format!("{b:?}"),
+            Value::Json(j) => j.to_string(),
         }
     }
 }

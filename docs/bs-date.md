@@ -36,7 +36,8 @@ let day: BsDate = "२०८३/६/१९".parse()?;
 let day = BsDate::strptime("%d/%m/%Y", "19/06/2083")?;
 ```
 
-A day that doesn't exist, like `2083-06-32`, is an error.
+A day that doesn't exist, like `2083-06-32`, is an error. So is a wrong weekday in a
+text read with `%A` or `%a`.
 
 ## Formatting
 
@@ -167,6 +168,9 @@ To store such a day as a normal `Date`, use `input.starts_on.to_ad()`.
 No formula gives the length of a BS month: Nepal publishes the calendar for each year.
 The years after 2083 are the expected calendar, and a day in them can turn out to be
 one off. Store dates that far ahead as a `Date`.
+
+Published calendars don't agree on Kartik and Mangsir 1989 and on Jestha and Ashadh
+1993 (AD 1932 and 1936), so a day there can be one off too.
 
 ## Testing
 

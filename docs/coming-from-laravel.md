@@ -115,7 +115,7 @@ pub struct PostRequest {
 | `Post::find(1)`, `findOrFail(1)` | `Post::find(1).await?`, a `404` when it is missing |
 | `Post::where('published', true)->latest()->get()` | `Post::query().where_("published", true).latest().get().await?` |
 | `Post::with('author')->paginate(20)` | `Post::with(&["author"]).paginate(page, 20).await?` |
-| `$post->update(['title' => $t])` | `post.title = t; post.save().await?` |
+| `$post->update(['title' => $t])` | `post.edit(\|p\| p.fill(&json!({ "title": t }))).await?` |
 | `$user->posts()->create([...])` | `user.posts().create(&json!({ ... })).await?` |
 | `$fillable`, `$guarded` | `#[model(guarded = ["role"])]` |
 | `$hidden` | `#[serde(skip_serializing, default)]` on the field |

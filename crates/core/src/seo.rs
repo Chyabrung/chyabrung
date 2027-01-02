@@ -37,6 +37,10 @@ const MOST_PAGES: usize = 50_000;
 #[doc(hidden)]
 pub fn site_url() -> Option<String> {
     let given = env_value("APP_URL").map(|url| url.trim().trim_end_matches('/').to_string()).filter(|url| !url.is_empty());
+    let given = given.map(|url| match crate::tenant::current() {
+        Some(tenant) => of_tenant(&url, &tenant),
+        None => url,
+    });
     // Anybody can send any host, so it is not used for a real site.
     let found = given.or_else(|| config::is_local().then(|| crate::view::request_origin().unwrap_or_else(|| "http://localhost".into())));
     if found.is_none() {
@@ -46,11 +50,21 @@ pub fn site_url() -> Option<String> {
     found
 }
 
+/// The site of a tenant: `https://example.com` becomes `https://acme.example.com`.
+fn of_tenant(url: &str, tenant: &crate::tenant::Current) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_string() };
+    let (address, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let (host, port) = address.split_at(address.rfind(':').unwrap_or(address.len()));
+    let host = tenant.host.clone().unwrap_or_else(|| format!("{}.{}", tenant.slug, host.trim_start_matches("www.")));
+    format!("{scheme}://{host}{port}{path}")
+}
+
 /// The full address of a page, for a link in an email:
 /// `absolute_url("/orders/7")?` is `https://example.com/orders/7`.
 ///
 /// It starts with `APP_URL`, never with the host a visitor sent: anybody can
-/// send any host. Without `APP_URL` it only works on your own computer.
+/// send any host. Without `APP_URL` it only works on your own computer. For a
+/// tenant it is the address of that tenant: `https://acme.example.com/orders/7`.
 pub fn absolute_url(path: &str) -> crate::Result<String> {
     let site = site_url().ok_or_else(|| {
         crate::Error::internal("Links in emails need the address of your site: set APP_URL in .env, e.g. APP_URL=https://example.com")
@@ -191,6 +205,14 @@ fn encode(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tenant_has_its_own_address() {
+        let tenant = |host: Option<&str>| crate::tenant::Current { id: "1".into(), slug: "acme".into(), host: host.map(str::to_owned), own_database: false };
+        assert_eq!(of_tenant("https://example.com", &tenant(Some("acme.example.com"))), "https://acme.example.com");
+        assert_eq!(of_tenant("http://localhost:2007", &tenant(Some("acme.localhost"))), "http://acme.localhost:2007");
+        assert_eq!(of_tenant("https://www.example.com/app", &tenant(None)), "https://acme.example.com/app");
+    }
 
     #[test]
     fn descriptions_are_short() {

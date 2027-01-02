@@ -213,8 +213,8 @@ async fn images_in_several_sizes() {
         .await
         .assert_ok()
         .assert_see("width=\"400\" height=\"200\"")
-        .assert_see("/_chy/image/640/assets/red%20cat.jpg 640w")
-        .assert_see("/assets/red%20cat.jpg 1000w")
+        .assert_see("/_chy/image/640/assets/red%20cat.jpg?v=")
+        .assert_see(" 640w, ").assert_see(" 1000w\"")
         .assert_see("alt=\"A &quot;cat&quot;\"")
         .assert_dont_see("1280w");
     c.get("/silent").send().await.assert_status(500);
@@ -228,10 +228,10 @@ async fn images_in_several_sizes() {
         "/_chy/image/320/assets/../cat.chy.rs",
         "/_chy/image/320/assets/%2e%2e/cat.chy.rs",
         "/_chy/image/320/other/red%20cat.jpg",
+        "/_chy/image/320/assets/broken.png",
     ] {
         c.get(path).send().await.assert_not_found();
     }
-    c.get("/_chy/image/320/assets/broken.png").send().await.assert_status(500);
 }
 
 #[chyabrung::test]

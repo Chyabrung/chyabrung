@@ -89,8 +89,9 @@ fn csrf_token() -> Option<String> {
 }
 
 /// Whether `url` belongs to this site, so the token never goes elsewhere.
+/// Browsers leave out tabs and line breaks: `/\t/evil.example` is `//evil.example`.
 fn is_ours(url: &str) -> bool {
-    url.starts_with('/') && !url.starts_with("//") && !url.starts_with("/\\")
+    url.starts_with('/') && !url.starts_with("//") && !url.starts_with("/\\") && !url.contains(|c: char| c.is_ascii_control())
 }
 
 fn no_answer(_: JsValue) -> Error {
@@ -143,5 +144,6 @@ mod tests {
         assert_eq!(cookie("not_chy_csrf=1", "chy_csrf"), None);
         assert!(is_ours("/api/x"));
         assert!(!is_ours("//evil.example/x") && !is_ours("https://evil.example"));
+        assert!(!is_ours("/\t/evil.example/x") && !is_ours("/\n\\evil.example") && !is_ours("/\r/evil.example"));
     }
 }

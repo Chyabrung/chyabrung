@@ -24,6 +24,8 @@ pub mod dialect;
 #[doc(hidden)]
 pub mod live;
 pub mod migrate;
+#[cfg(feature = "postgres")]
+mod pg_types;
 pub mod model;
 pub mod query;
 pub mod relation;
@@ -31,6 +33,7 @@ pub mod schema;
 pub mod search;
 pub mod task;
 pub mod seed;
+mod tenant;
 pub mod value;
 pub mod web;
 

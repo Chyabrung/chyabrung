@@ -19,6 +19,11 @@ use crate::time::{now, Span, Timestamp, ZonedDateTime};
 use std::time::Duration;
 
 /// Turn a whole number into a length of time.
+///
+/// # Panics
+///
+/// If the number is negative: for an earlier time write `now().minus(3.days())`.
+/// A number from outside needs a check first.
 pub trait DurationExt: Sized {
     /// This many milliseconds.
     fn milliseconds(self) -> Duration;
@@ -38,32 +43,47 @@ pub trait DurationExt: Sized {
     fn years(self) -> Span;
 
     /// `1.second()`.
+    #[track_caller]
     fn second(self) -> Duration {
         self.seconds()
     }
     /// `1.minute()`.
+    #[track_caller]
     fn minute(self) -> Duration {
         self.minutes()
     }
     /// `1.hour()`.
+    #[track_caller]
     fn hour(self) -> Duration {
         self.hours()
     }
     /// `1.day()`.
+    #[track_caller]
     fn day(self) -> Duration {
         self.days()
     }
     /// `1.week()`.
+    #[track_caller]
     fn week(self) -> Duration {
         self.weeks()
     }
     /// `1.month()`.
+    #[track_caller]
     fn month(self) -> Span {
         self.months()
     }
     /// `1.year()`.
+    #[track_caller]
     fn year(self) -> Span {
         self.years()
+    }
+}
+
+#[track_caller]
+fn positive(n: impl TryInto<u64>) -> u64 {
+    match n.try_into() {
+        Ok(n) => n,
+        Err(_) => panic!("a length of time cannot be negative; for an earlier time write `minus(3.days())`"),
     }
 }
 
@@ -74,29 +94,37 @@ fn seconds(n: u64, each: u64) -> Duration {
 macro_rules! duration_ext {
     ($($t:ty),*) => {$(
         impl DurationExt for $t {
+            #[track_caller]
             fn milliseconds(self) -> Duration {
-                Duration::from_millis(u64::try_from(self).unwrap_or(0))
+                Duration::from_millis(positive(self))
             }
+            #[track_caller]
             fn seconds(self) -> Duration {
-                seconds(u64::try_from(self).unwrap_or(0), 1)
+                seconds(positive(self), 1)
             }
+            #[track_caller]
             fn minutes(self) -> Duration {
-                seconds(u64::try_from(self).unwrap_or(0), 60)
+                seconds(positive(self), 60)
             }
+            #[track_caller]
             fn hours(self) -> Duration {
-                seconds(u64::try_from(self).unwrap_or(0), 3_600)
+                seconds(positive(self), 3_600)
             }
+            #[track_caller]
             fn days(self) -> Duration {
-                seconds(u64::try_from(self).unwrap_or(0), 86_400)
+                seconds(positive(self), 86_400)
             }
+            #[track_caller]
             fn weeks(self) -> Duration {
-                seconds(u64::try_from(self).unwrap_or(0), 604_800)
+                seconds(positive(self), 604_800)
             }
+            #[track_caller]
             fn months(self) -> Span {
-                Span::of_months(u64::try_from(self).unwrap_or(0))
+                Span::of_months(positive(self))
             }
+            #[track_caller]
             fn years(self) -> Span {
-                Span::of_months(u64::try_from(self).unwrap_or(0).saturating_mul(12))
+                Span::of_months(positive(self).saturating_mul(12))
             }
         }
     )*};
@@ -168,10 +196,18 @@ mod tests {
         assert_eq!(90.seconds(), Duration::from_secs(90));
         assert_eq!(2.hours(), Duration::from_secs(7200));
         assert_eq!(1.week(), 7.days());
-        assert_eq!((-5).seconds(), Duration::ZERO);
         assert_eq!(250.milliseconds(), Duration::from_millis(250));
         assert_eq!(2.hours().minutes(30).seconds(5), Duration::from_secs(9005));
         assert_eq!(u64::MAX.weeks(), Duration::from_secs(u64::MAX));
+    }
+
+    #[test]
+    fn negative_lengths_say_so() {
+        for make in [|| (-3).days(), || (-1i64).milliseconds(), || (-1).month().time_left(), || (-2i64).years().time_left()] {
+            let e = std::panic::catch_unwind(make).unwrap_err();
+            assert!(e.downcast_ref::<&str>().unwrap().contains("cannot be negative"));
+        }
+        assert_eq!(0.days(), Duration::ZERO);
     }
 
     #[tokio::test]

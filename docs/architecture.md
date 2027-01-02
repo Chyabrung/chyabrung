@@ -89,6 +89,7 @@ Your app uses one library, `chyabrung`. It is made of smaller ones, called crate
 | [`chyabrung-storage`](https://crates.io/crates/chyabrung-storage) | files on disk, S3 and R2 |
 | [`chyabrung-services`](https://crates.io/crates/chyabrung-services) | messages between apps |
 | [`chyabrung-grpc`](https://crates.io/crates/chyabrung-grpc) | those messages over gRPC |
+| [`chyabrung-mqtt`](https://crates.io/crates/chyabrung-mqtt) | [MQTT](mqtt.md): client, broker and handlers for topics |
 | [`chyabrung-ui`](https://crates.io/crates/chyabrung-ui) | what Rust scripts in views can use |
 | [`chyabrung-testing`](https://crates.io/crates/chyabrung-testing) | everything for tests |
 | [`chyabrung-cli`](https://crates.io/crates/chyabrung-cli) | the `chy` command |

@@ -1,6 +1,7 @@
 //! The authenticated identity, the `Auth` extractor, roles and permissions.
 
 use crate::policy::AuthUser;
+use chyabrung_core::tenant;
 use chyabrung_core::{Error, FromRequestParts, Result};
 use http::request::Parts;
 use serde::{Deserialize, Serialize};
@@ -19,7 +20,7 @@ pub struct Identity {
     /// Permission names, supporting wildcards like `posts.*` or `*`.
     #[serde(default)]
     pub permissions: Vec<String>,
-    /// Tenant id, for multi-tenant apps.
+    /// The slug of the tenant, for multi-tenant apps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tenant: Option<String>,
     /// Any extra data.
@@ -62,6 +63,32 @@ impl Identity {
     pub fn with_permission(mut self, p: impl Into<String>) -> Self {
         self.permissions.push(p.into());
         self
+    }
+    /// Say that this user belongs to the tenant of this request. Call it where
+    /// you make the identity of a user whose table has a `tenant_id`:
+    /// `Identity::new(self.id.to_string()).in_this_tenant()`. Outside a tenant
+    /// it changes nothing.
+    pub fn in_this_tenant(mut self) -> Self {
+        if let Some(tenant) = tenant::current() {
+            self.tenant = Some(tenant.slug);
+        }
+        self
+    }
+    /// The identity to log in with. A tenant with its own database has its own
+    /// users, so there the tenant is known.
+    pub(crate) fn placed(mut self) -> Result<Self> {
+        if self.tenant.is_none() {
+            match tenant::current() {
+                Some(tenant) if tenant.own_database => self.tenant = Some(tenant.slug),
+                Some(_) if tenant::is_protected() => {
+                    return Err(Error::internal(
+                        "This login has no tenant, so `tenant_guard()` would refuse it. Give the `users` table a `tenant_id`, and add `.in_this_tenant()` to the identity in src/models/user.rs",
+                    ))
+                }
+                _ => {}
+            }
+        }
+        Ok(self)
     }
     /// Set the tenant.
     pub fn with_tenant(mut self, t: impl Into<String>) -> Self {

@@ -17,7 +17,9 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 /// `chy routes`
 pub fn run(features: Option<&str>, json: bool) -> CliResult {
     crate::util::package_name()?;
-    step("building the app to read its routes");
+    if !json {
+        step("building the app to read its routes");
+    }
     let exe = crate::dev::cargo_build(crate::dev::Profile::Dev, features)?;
     let routes: Vec<RouteInfo> = ask(&exe, "routes", "CHY_ROUTES", ROUTES_MARKER)?;
     if json {

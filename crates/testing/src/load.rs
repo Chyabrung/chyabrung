@@ -65,6 +65,7 @@ impl LoadTest {
             let client = TestClient {
                 svc: self.request.client.svc.clone(),
                 jar: Arc::new(Mutex::new(cookies)),
+                host: self.request.client.host.clone(),
             };
             let request = TestRequest {
                 client,

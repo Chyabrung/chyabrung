@@ -57,6 +57,7 @@ let roles = user.roles().count().await?;
 
 let comment = post.comments().create(&json!({ "body": "Nice!" })).await?;   // fills commentable_type / _id
 let post = user.posts().create(&input).await?;          // fills user_id
+let role = user.roles().create(&input).await?;          // also links the new role to the user
 ```
 
 ## Loading relations

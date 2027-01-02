@@ -495,3 +495,12 @@ async fn redis_queue() {
     }
     one_good_job_after_two_bad(Queue::new(backend("bad").await)).await;
 }
+
+#[cfg(feature = "redis")]
+#[tokio::test]
+async fn redis_gives_up_soon_without_a_server() {
+    // A port nobody listens on.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let connected = tokio::time::timeout(Duration::from_secs(30), Queue::redis(&format!("redis://127.0.0.1:{port}"))).await;
+    assert!(connected.expect("an answer in time").is_err());
+}

@@ -36,6 +36,12 @@ fn reads_database_formats() {
         "`yesterday` is not a date and time (expected e.g. 2024-05-01T10:00:00Z)"
     );
     assert_eq!("2026-10-05 00:00:00".parse::<Date>().unwrap(), civil::date(2026, 10, 5));
+    for s in ["2026-10-05T00:00", "2026-10-05T00:00:00.000Z", "2026-10-05 00:00:00+00", "2026-10-05 00:00:00+00:00"] {
+        assert_eq!(s.parse::<Date>().unwrap(), civil::date(2026, 10, 5), "{s}");
+    }
+    for bad in ["2026-10-05T", "2026-10-05ZZZ", "2026-10-05TT00:00", "2026-10-05 00:00:00:::...", "2026-10-05x"] {
+        assert!(bad.parse::<Date>().is_err(), "{bad}");
+    }
     for bad in ["2026-10-05T10:00:00Z", "2026-02-30", "05/10/2026", "20261005", "", "नमस्ते दुनिया"] {
         assert!(bad.parse::<Date>().is_err(), "{bad}");
     }
@@ -50,6 +56,11 @@ fn json_round_trips() {
     assert_eq!(serde_json::to_value(&z).unwrap(), "2024-05-01T05:00:00-05:00[America/Chicago]");
     assert_eq!(serde_json::from_value::<ZonedDateTime>(serde_json::to_value(&z).unwrap()).unwrap(), z);
     assert_eq!(ZonedDateTime::from(t).to_string(), "2024-05-01T10:00:00Z");
+    for (text, zone) in [("2026-10-05T14:30:00+05:45[+05:45]", "+05:45"), ("2026-10-05T14:30:00-05:00[America/Chicago]", "America/Chicago")] {
+        let fixed: ZonedDateTime = text.parse().unwrap();
+        assert_eq!((fixed.to_string().as_str(), fixed.timezone().as_str()), (text, zone));
+    }
+    assert_eq!(now().timezone(), "UTC");
     let d = civil::date(2026, 10, 5);
     assert_eq!(serde_json::to_value(d).unwrap(), "2026-10-05");
     assert_eq!(serde_json::from_value::<Date>("2026-10-05".into()).unwrap(), d);
@@ -88,6 +99,34 @@ fn differences() {
     assert_eq!(b.minus(b.since(a)), a);
     assert_eq!(civil::date(2000, 6, 15).diff_in_years(civil::date(2026, 6, 14)), 25);
     assert_eq!(civil::date(2026, 1, 15).diff_in_months(civil::date(2026, 4, 14)), 2);
+}
+
+#[test]
+fn months_count_the_way_they_are_added() {
+    let jan31 = civil::date(2026, 1, 31);
+    assert_eq!(jan31.diff_in_months(civil::date(2026, 2, 27)), 0);
+    assert_eq!((jan31.diff_in_months(civil::date(2026, 2, 28)), jan31.diff_in_months(civil::date(2026, 3, 30))), (1, 1));
+    assert_eq!(civil::date(2000, 2, 29).diff_in_years(civil::date(2026, 2, 28)), 26);
+    assert_eq!(ts("2026-01-31T10:00:00Z").diff_in_months(ts("2026-02-28T09:59:59Z")), 0);
+    assert_eq!(ts("2026-01-31T10:00:00Z").diff_in_months(ts("2026-02-28T10:00:00Z")), 1);
+    let start = civil::date(2024, 1, 1);
+    for from in (0..800).map(|n: i32| start.plus(n.days())) {
+        for n in 1..=13 {
+            let (later, earlier) = (from.plus(n.months()), from.minus(n.months()));
+            let n = i64::from(n);
+            assert_eq!((from.diff_in_months(later), from.diff_in_months(earlier)), (n, -n), "{from}");
+            assert_eq!(from.diff_in_months(later.minus(1.day())), n - 1, "{from}");
+            assert_eq!(from.diff_in_months(earlier.plus(1.day())), 1 - n, "{from}");
+        }
+    }
+}
+
+#[test]
+fn the_last_day_of_the_calendar() {
+    let never = civil::date(9999, 12, 31);
+    assert_eq!((never.day(), never.weekday(), never.format("%d %B %Y, %A")), (31, Weekday::Friday, "31 December 9999, Friday".into()));
+    assert!(never.is_future() && never.for_humans().ends_with("years"));
+    assert_eq!(civil::date(-9999, 1, 1).day(), 1);
 }
 
 #[tokio::test]
@@ -162,6 +201,9 @@ fn in_nepali_and_in_full_words() {
     assert_eq!(day.format_nepali("%Y %B %-d, %A (%a) 1%%"), "२०२६ अक्टोबर ५, सोमबार (सोम) 1%");
     assert_eq!(ts("2026-10-05T14:05:00Z").format_nepali("%Y-%m-%d %H:%M, %-I:%M %p"), "२०२६-१०-०५ १४:०५, २:०५ अपराह्न");
     assert!(day.try_format_nepali("%").is_err());
+    let time = ts("2026-10-05T14:05:00Z");
+    assert_eq!(time.format("%c | %x | %r | %%c"), "Mon, 05 Oct 2026 14:05:00 | 05 Oct 2026 | 2:05:00 PM | %c");
+    assert_eq!(time.format_nepali("%c | %x | %r"), "सोम, ०५ अक्टोबर २०२६ १४:०५:०० | ०५ अक्टोबर २०२६ | २:०५:०० अपराह्न");
     assert_eq!(day.in_words(), "fifth October two thousand twenty-six");
     assert_eq!(day.in_nepali_words(), "सन् दुई हजार छब्बीस अक्टोबर पाँच");
 }

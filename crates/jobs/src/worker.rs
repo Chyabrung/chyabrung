@@ -3,6 +3,7 @@
 use crate::backend::{Envelope, QueueBackend};
 use crate::{ms_from_now, now_ms, Queue};
 use chyabrung_core::rate_limit::TooManyAttempts;
+use chyabrung_core::tenant::{self, Current, Enter};
 use chyabrung_core::{Error, Result, StateMap};
 use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
@@ -78,6 +79,7 @@ pub struct Worker {
     concurrency: usize,
     poll: Duration,
     recover_after: Duration,
+    tenants: Option<Arc<dyn Enter>>,
 }
 
 impl std::fmt::Debug for Worker {
@@ -98,6 +100,7 @@ impl Worker {
             concurrency: 4,
             poll: Duration::from_millis(500),
             recover_after: Duration::from_secs(120),
+            tenants: None,
         }
     }
 
@@ -118,6 +121,26 @@ impl Worker {
     pub fn state<T: Send + Sync + 'static>(mut self, value: T) -> Self {
         self.state.insert(value);
         self
+    }
+
+    /// Where the tenants of a multi-tenant app are. A job runs for the tenant
+    /// that sent it; when tenants have databases of their own, the worker needs
+    /// this to open them: `.tenants(Tenants::new(resolver).databases(dbs))`.
+    pub fn tenants(mut self, tenants: impl Enter + 'static) -> Self {
+        self.tenants = Some(Arc::new(tenants));
+        self
+    }
+
+    async fn run(&self, tenant: Option<&Current>, job: BoxFuture<'static, Result<()>>) -> Result<()> {
+        match (tenant, &self.tenants) {
+            (None, _) => job.await,
+            (Some(tenant), Some(tenants)) => tenants.enter(tenant, job).await,
+            (Some(tenant), None) if tenant.own_database => Err(Error::internal(format!(
+                "The tenant `{}` has its own database: add `.tenants(Tenants::new(resolver).databases(dbs))` to the worker",
+                tenant.slug
+            ))),
+            (Some(tenant), None) => tenant::scope(Some(tenant.clone()), job).await,
+        }
     }
 
     /// Also process these queues (in priority order).
@@ -183,7 +206,7 @@ impl Worker {
         let ctx = JobContext { state, attempt: job.attempts, job_id: job.id.clone() };
         let fut = (reg.handler)(job.payload.clone(), ctx);
         let reservation = Reservation::keep(backend.clone(), job.clone(), self.recover_after / 4);
-        let outcome = AssertUnwindSafe(fut).catch_unwind().await;
+        let outcome = AssertUnwindSafe(self.run(job.tenant.as_ref(), fut)).catch_unwind().await;
         job.reserved_at = reservation.stop().await.unwrap_or(job.reserved_at);
         let result = match outcome {
             Ok(r) => r,

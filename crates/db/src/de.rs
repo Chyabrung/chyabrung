@@ -149,6 +149,7 @@ impl ValueDe {
             Value::Bool(b) => Ok(*b as i64),
             Value::Float(f) if f.fract() == 0.0 => Ok(*f as i64),
             Value::Text(s) => s.trim().parse().map_err(|_| RowError(format!("cannot convert `{s}` to an integer"))),
+            Value::Json(j) if is_scalar(j) => ValueDe(Value::from_json(j.clone())).as_i64(),
             other => Err(RowError(format!("expected an integer, found {other}"))),
         }
     }
@@ -157,21 +158,22 @@ impl ValueDe {
             Value::Int(i) => Ok(*i as f64),
             Value::Float(f) => Ok(*f),
             Value::Text(s) => s.trim().parse().map_err(|_| RowError(format!("cannot convert `{s}` to a number"))),
+            Value::Json(j) if is_scalar(j) => ValueDe(Value::from_json(j.clone())).as_f64(),
             other => Err(RowError(format!("expected a number, found {other}"))),
         }
     }
-    fn text(&self) -> Option<&str> {
-        match &self.0 {
-            Value::Text(s) => Some(s),
-            _ => None,
+    fn json(self) -> Result<serde_json::Value, Value> {
+        match self.0 {
+            Value::Json(j) => Ok(j),
+            Value::Text(s) => serde_json::from_str(&s).map_err(|_| Value::Text(s)),
+            other => Err(other),
         }
     }
-    fn json(&self) -> Option<serde_json::Value> {
-        match &self.0 {
-            Value::Text(s) => serde_json::from_str(s).ok(),
-            _ => None,
-        }
-    }
+}
+
+/// A number, a text or a yes/no, and not `null`.
+fn is_scalar(j: &serde_json::Value) -> bool {
+    j.is_number() || j.is_string() || j.is_boolean()
 }
 
 macro_rules! int_method {
@@ -193,13 +195,9 @@ impl<'de> de::Deserializer<'de> for ValueDe {
             Value::Bool(b) => visitor.visit_bool(b),
             Value::Int(i) => visitor.visit_i64(i),
             Value::Float(f) => visitor.visit_f64(f),
-            // JSON/JSONB columns arrive as text: give `serde_json::Value` (and other
-            // self-describing targets) the parsed structure instead of a string.
-            Value::Text(s) if s.starts_with('{') || s.starts_with('[') => match serde_json::from_str::<serde_json::Value>(&s) {
-                Ok(j) => j.deserialize_any(visitor).map_err(|e| RowError(e.to_string())),
-                Err(_) => visitor.visit_string(s),
-            },
+            // Text stays text, also when a visitor typed `[]`.
             Value::Text(s) => visitor.visit_string(s),
+            Value::Json(j) => j.deserialize_any(visitor).map_err(|e| RowError(e.to_string())),
             Value::Bytes(b) => visitor.visit_byte_buf(b),
         }
     }
@@ -210,6 +208,7 @@ impl<'de> de::Deserializer<'de> for ValueDe {
             Value::Int(i) => *i != 0,
             Value::Float(f) => *f != 0.0,
             Value::Text(s) => matches!(s.to_ascii_lowercase().as_str(), "1" | "true" | "t" | "yes" | "y"),
+            Value::Json(j) if is_scalar(j) => return ValueDe(Value::from_json(j.clone())).deserialize_bool(visitor),
             other => return Err(RowError(format!("expected a boolean, found {other}"))),
         };
         visitor.visit_bool(b)
@@ -223,7 +222,7 @@ impl<'de> de::Deserializer<'de> for ValueDe {
 
     fn deserialize_u64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         // Numbers above `i64::MAX` come as text.
-        if let Some(n) = self.text().and_then(|s| s.trim().parse().ok()) {
+        if let Some(n) = self.0.as_text().and_then(|s| s.trim().parse().ok()) {
             return visitor.visit_u64(n);
         }
         let i = self.as_i64()?;
@@ -256,7 +255,7 @@ impl<'de> de::Deserializer<'de> for ValueDe {
     }
 
     fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
-        if self.0.is_null() {
+        if matches!(self.0, Value::Null | Value::Json(serde_json::Value::Null)) {
             visitor.visit_none()
         } else {
             visitor.visit_some(self)
@@ -268,14 +267,14 @@ impl<'de> de::Deserializer<'de> for ValueDe {
             return visitor.visit_seq(de::value::SeqDeserializer::new(b.into_iter()));
         }
         match self.json() {
-            Some(j) => j.deserialize_seq(visitor).map_err(|e| RowError(e.to_string())),
-            None => Err(RowError(format!("expected a JSON array, found {}", self.0))),
+            Ok(j) => j.deserialize_seq(visitor).map_err(|e| RowError(e.to_string())),
+            Err(other) => Err(RowError(format!("expected a JSON array, found {other}"))),
         }
     }
     fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         match self.json() {
-            Some(j) => j.deserialize_map(visitor).map_err(|e| RowError(e.to_string())),
-            None => Err(RowError(format!("expected a JSON object, found {}", self.0))),
+            Ok(j) => j.deserialize_map(visitor).map_err(|e| RowError(e.to_string())),
+            Err(other) => Err(RowError(format!("expected a JSON object, found {other}"))),
         }
     }
     fn deserialize_struct<V: Visitor<'de>>(
@@ -285,8 +284,8 @@ impl<'de> de::Deserializer<'de> for ValueDe {
         visitor: V,
     ) -> Result<V::Value, Self::Error> {
         match self.json() {
-            Some(j) => j.deserialize_struct(name, fields, visitor).map_err(|e| RowError(e.to_string())),
-            None => Err(RowError(format!("expected a JSON object for `{name}`, found {}", self.0))),
+            Ok(j) => j.deserialize_struct(name, fields, visitor).map_err(|e| RowError(e.to_string())),
+            Err(other) => Err(RowError(format!("expected a JSON object for `{name}`, found {other}"))),
         }
     }
     fn deserialize_tuple<V: Visitor<'de>>(self, _len: usize, visitor: V) -> Result<V::Value, Self::Error> {
@@ -301,12 +300,13 @@ impl<'de> de::Deserializer<'de> for ValueDe {
     }
     fn deserialize_enum<V: Visitor<'de>>(
         self,
-        _name: &'static str,
-        _variants: &'static [&'static str],
+        name: &'static str,
+        variants: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Self::Error> {
         match self.0 {
             Value::Text(s) => visitor.visit_enum(s.into_deserializer()),
+            Value::Json(j) => j.deserialize_enum(name, variants, visitor).map_err(|e| RowError(e.to_string())),
             other => Err(RowError(format!("expected an enum variant name, found {other}"))),
         }
     }

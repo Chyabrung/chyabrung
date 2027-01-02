@@ -164,18 +164,35 @@ impl Parts {
     }
 }
 
+/// The currencies that don't have two decimals (ISO 4217).
+const NO_DECIMALS: &[&str] =
+    &["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF"];
+const THREE_DECIMALS: &[&str] = &["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"];
+const FOUR_DECIMALS: &[&str] = &["CLF", "UYW"];
+
+fn decimals(code: &str) -> usize {
+    match code {
+        c if NO_DECIMALS.contains(&c) => 0,
+        c if THREE_DECIMALS.contains(&c) => 3,
+        c if FOUR_DECIMALS.contains(&c) => 4,
+        _ => 2,
+    }
+}
+
 /// How a currency is written: its sign, whether it counts in lakhs, and its decimals.
 fn currency(code: &str) -> (String, bool, usize) {
-    let (sign, lakhs, decimals) = match code.to_ascii_uppercase().as_str() {
-        "NPR" => ("Rs. ", true, 2),
-        "INR" => ("₹", true, 2),
-        "USD" => ("$", false, 2),
-        "EUR" => ("€", false, 2),
-        "GBP" => ("£", false, 2),
-        "JPY" => ("¥", false, 0),
-        other => return (format!("{other} "), false, 2),
+    let code = code.trim().to_ascii_uppercase();
+    let (sign, lakhs) = match code.as_str() {
+        "NPR" => ("Rs. ", true),
+        "INR" => ("₹", true),
+        "USD" => ("$", false),
+        "EUR" => ("€", false),
+        "GBP" => ("£", false),
+        "JPY" => ("¥", false),
+        "" => ("", false),
+        other => return (format!("{other} "), false, decimals(other)),
     };
-    (sign.into(), lakhs, decimals)
+    (sign.into(), lakhs, decimals(&code))
 }
 
 /// Methods for every number: `125000.money("NPR")`.
@@ -219,6 +236,7 @@ pub trait Num {
 
     /// An amount of money: `125000.money("NPR")` is `Rs. 1,25,000.00`. It takes
     /// any currency code; `NPR`, `INR`, `USD`, `EUR`, `GBP` and `JPY` have a sign.
+    /// Each has its own decimals: `KRW 5,000`, `KWD 1.250`.
     fn money(&self, code: &str) -> String {
         let (sign, lakhs, decimals) = currency(code);
         let text = self.text(Some(decimals));
@@ -236,6 +254,9 @@ pub trait Num {
         let Some((p, (rupees, paisa))) = Parts::read(&text).and_then(|p| p.rupees().map(|r| (p, r))) else { return text };
         let minus = if p.negative { "minus " } else { "" };
         let unit = if rupees == 1 { "rupee" } else { "rupees" };
+        if rupees == 0 && paisa > 0 {
+            return format!("{minus}{} paisa only", english(paisa));
+        }
         let paisa = if paisa > 0 { format!(" and {} paisa", english(paisa)) } else { String::new() };
         format!("{minus}{} {unit}{paisa} only", spell(rupees, LAKHS, small_english))
     }
@@ -245,6 +266,9 @@ pub trait Num {
         let text = self.text(Some(2));
         let Some((p, (rupees, paisa))) = Parts::read(&text).and_then(|p| p.rupees().map(|r| (p, r))) else { return text };
         let minus = if p.negative { "माइनस " } else { "" };
+        if rupees == 0 && paisa > 0 {
+            return format!("{minus}{} पैसा मात्र", nepali(paisa));
+        }
         let paisa = if paisa > 0 { format!(" {} पैसा", nepali(paisa)) } else { String::new() };
         format!("{minus}{} रुपैयाँ{paisa} मात्र", nepali(rupees))
     }
@@ -384,6 +408,11 @@ mod tests {
         assert_eq!(125000.75.rupees_in_words(), "one lakh twenty-five thousand rupees and seventy-five paisa only");
         assert_eq!(125000.75.rupees_in_nepali_words(), "एक लाख पच्चीस हजार रुपैयाँ पचहत्तर पैसा मात्र");
         assert_eq!(19.999.rupees_in_words(), "twenty rupees only");
+        assert_eq!((0.5.rupees_in_words(), 0.5.rupees_in_nepali_words()), ("fifty paisa only".into(), "पचास पैसा मात्र".into()));
+        assert_eq!((0.rupees_in_words(), (-0.01).rupees_in_words()), ("zero rupees only".into(), "minus one paisa only".into()));
+        for (code, want) in [("KRW", "KRW 1,235"), ("kwd", "KWD 1,234.568"), ("CLF", "CLF 1,234.5678"), ("AED", "AED 1,234.57"), ("", "1,234.57")] {
+            assert_eq!(1234.5678.money(code), want);
+        }
     }
 
     #[test]

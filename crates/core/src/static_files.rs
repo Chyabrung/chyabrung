@@ -219,6 +219,21 @@ async fn whole(path: &Path, meta: &std::fs::Metadata) -> std::io::Result<Body> {
     Ok(Body::from(bytes))
 }
 
+/// The `Range` and `If-Range` headers of the current `GET` request, for an
+/// answer that is made without the request.
+pub fn range_asked() -> http::HeaderMap {
+    crate::extract::request_local("chy.range", http::HeaderMap::new).unwrap_or_default()
+}
+
+pub(crate) fn remember_range(method: &Method, headers: &http::HeaderMap) {
+    if *method != Method::GET || !headers.contains_key(header::RANGE) {
+        return;
+    }
+    crate::extract::request_local("chy.range", || {
+        [header::RANGE, header::IF_RANGE].into_iter().filter_map(|name| Some((name.clone(), headers.get(name)?.clone()))).collect::<http::HeaderMap>()
+    });
+}
+
 /// Send only the part of the file the browser asks for (`Range: bytes=0-499`),
 /// which is how videos seek and downloads resume. `res` is the answer with the
 /// whole file at `path`; without a range, or with several, it stays that way.
@@ -263,7 +278,8 @@ pub async fn with_range(mut res: Response, path: &Path, headers: &http::HeaderMa
 
 /// The first and last byte asked for. `None`: not one plain range, so it is
 /// ignored. `Err`: nothing of it is in the file.
-fn parse_range(range: &str, size: u64) -> Option<Result<(u64, u64), ()>> {
+#[allow(clippy::result_unit_err)]
+pub fn parse_range(range: &str, size: u64) -> Option<Result<(u64, u64), ()>> {
     let (first, last) = range.trim().strip_prefix("bytes=")?.trim().split_once('-')?;
     let end = size.saturating_sub(1);
     if first.is_empty() {
@@ -367,7 +383,7 @@ impl Files {
 }
 
 /// The fingerprint of a file for a link, at most [`RECHECK`] old.
-fn version_of(path: &Path) -> Option<String> {
+pub(crate) fn version_of(path: &Path) -> Option<String> {
     if let Some(known) = files().known.get(path).filter(|k| k.checked.elapsed() < RECHECK) {
         return Some(known.version.clone());
     }
@@ -413,19 +429,43 @@ async fn compressed(path: &Path, meta: &std::fs::Metadata, encoding: Encoding) -
     small
 }
 
-/// The file that the app's `static_files` serve at `url`.
+/// Delete the smaller versions that `image()` made of a picture, because the
+/// picture at `path` was deleted or replaced.
+pub fn forget_resized(path: &Path) {
+    #[cfg(feature = "images")]
+    crate::images::forget(path);
+    #[cfg(not(feature = "images"))]
+    let _ = path;
+}
+
+/// Whether there can be anything for [`forget_resized`] to delete.
+pub fn has_resized() -> bool {
+    #[cfg(feature = "images")]
+    return crate::images::any_made();
+    #[cfg(not(feature = "images"))]
+    false
+}
+
+/// Finds a file of a mount on this machine, from the path after the prefix.
+pub(crate) type FileFinder = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
+
+/// The file that the app's `static_files`, or a mount with files anyone may
+/// see, serve at `url`.
 pub(crate) fn file_at(app: &AppContext, url: &str) -> Option<PathBuf> {
     if is_hidden(url) {
         return None;
     }
-    app.static_dirs
+    let inside = |prefix: &str| url.strip_prefix(prefix.trim_end_matches('/'))?.strip_prefix('/');
+    let file = app
+        .static_dirs
         .iter()
-        .filter_map(|(prefix, dir)| {
-            let rest = url.strip_prefix(prefix.trim_end_matches('/'))?;
-            rest.starts_with('/').then_some((prefix.len(), dir, rest))
-        })
+        .filter_map(|(prefix, dir)| Some((prefix.len(), dir, inside(prefix)?)))
         .max_by_key(|(length, ..)| *length)
-        .and_then(|(_, dir, rest)| safe_join(dir, rest))
+        .map(|(_, dir, rest)| safe_join(dir, rest));
+    match file {
+        Some(file) => file,
+        None => app.mounted_files.iter().find_map(|(prefix, find)| find(inside(prefix)?)),
+    }
 }
 
 /// Add `?v=<fingerprint>` to the links to stylesheets, scripts and images.
@@ -433,7 +473,7 @@ pub(crate) fn file_at(app: &AppContext, url: &str) -> Option<PathBuf> {
 /// browser would download them twice.
 pub(crate) fn version_links(html: String) -> String {
     static LINK: OnceLock<regex::Regex> = OnceLock::new();
-    let Some(app) = current_app().filter(|a| !a.static_dirs.is_empty()) else { return html };
+    let Some(app) = current_app().filter(|a| !a.static_dirs.is_empty() || !a.mounted_files.is_empty()) else { return html };
     let link = LINK.get_or_init(|| {
         regex::Regex::new(r#"(?i)<(?:link|script|img)\b[^<>]*?\s(?:href|src)=["'](/[^"'?#<>\s]+\.(?:css|js|png|jpe?g|webp|avif|gif|svg|ico))["']"#).expect("valid pattern")
     });

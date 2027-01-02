@@ -18,6 +18,8 @@ const MONTHS_EN: [&str; 12] =
 const MONTHS_NE: [&str; 12] = ["वैशाख", "जेठ", "असार", "साउन", "भदौ", "असोज", "कात्तिक", "मंसिर", "पुस", "माघ", "फागुन", "चैत"];
 const DAYS_EN: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 pub(super) const DAYS_NE: [&str; 7] = ["आइतबार", "सोमबार", "मंगलबार", "बुधबार", "बिहीबार", "शुक्रबार", "शनिबार"];
+const SHORT_DAYS_EN: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+pub(super) const SHORT_DAYS_NE: [&str; 7] = ["आइत", "सोम", "मंगल", "बुध", "बिही", "शुक्र", "शनि"];
 
 /// A day in Bikram Sambat (BS), the calendar of Nepal. Written `2083-06-19`.
 ///
@@ -169,8 +171,8 @@ impl BsDate {
     }
     fn write(&self, pattern: &str, nepali: bool) -> Result<String> {
         let number = |text: String| if nepali { nepali_digits(&text) } else { text };
-        let (months, days) = if nepali { (MONTHS_NE, DAYS_NE) } else { (MONTHS_EN, DAYS_EN) };
-        let weekday = days[self.weekday().to_sunday_zero_offset() as usize];
+        let (months, days, short_days) = if nepali { (MONTHS_NE, DAYS_NE, SHORT_DAYS_NE) } else { (MONTHS_EN, DAYS_EN, SHORT_DAYS_EN) };
+        let weekday = self.weekday().to_sunday_zero_offset() as usize;
         let mut out = String::new();
         read_pattern(pattern, |part| {
             match part {
@@ -181,9 +183,8 @@ impl BsDate {
                 Part::Day(true) => out.push_str(&number(format!("{:02}", self.day))),
                 Part::Day(false) => out.push_str(&number(self.day.to_string())),
                 Part::MonthName => out.push_str(months[self.month as usize - 1]),
-                Part::Weekday => out.push_str(weekday),
-                Part::ShortWeekday if nepali => out.push_str(weekday.trim_end_matches("बार")),
-                Part::ShortWeekday => out.push_str(&weekday[..3]),
+                Part::Weekday => out.push_str(days[weekday]),
+                Part::ShortWeekday => out.push_str(short_days[weekday]),
             }
             Some(())
         })?;
@@ -199,11 +200,13 @@ impl BsDate {
         format!("{} साल {} {} गते", words(self.year), MONTHS_NE[self.month as usize - 1], words(self.day))
     }
     /// Read a day written in your own format, in English or Nepali:
-    /// `BsDate::strptime("%d/%m/%Y", "19/06/2083")?`.
+    /// `BsDate::strptime("%d/%m/%Y", "19/06/2083")?`. A weekday in it must be
+    /// the right one.
     pub fn strptime(pattern: &str, text: &str) -> Result<Self> {
         let plain = plain_digits(text.trim());
         let mut rest = plain.as_str();
         let (mut year, mut month, mut day) = (None, None, None);
+        let mut weekdays = Vec::new();
         let mut wrong = false;
         read_pattern(pattern, |part| {
             let read = match part {
@@ -212,16 +215,21 @@ impl BsDate {
                 Part::Month(_) => take_number(&mut rest, 2).map(|n| month = Some(n)),
                 Part::Day(_) => take_number(&mut rest, 2).map(|n| day = Some(n)),
                 Part::MonthName => take_name(&mut rest, &[MONTHS_EN, MONTHS_NE]).map(|n| month = Some(n as i32 + 1)),
-                Part::Weekday => take_name(&mut rest, &[DAYS_EN, DAYS_NE]).map(|_| ()),
-                Part::ShortWeekday => None,
+                Part::Weekday => take_name(&mut rest, &[DAYS_EN, DAYS_NE]).map(|n| weekdays.push(n)),
+                Part::ShortWeekday => take_name(&mut rest, &[SHORT_DAYS_EN, SHORT_DAYS_NE]).map(|n| weekdays.push(n)),
             };
             wrong |= read.is_none();
             read
         })?;
-        match (year, month, day) {
-            (Some(y), Some(m), Some(d)) if !wrong && rest.is_empty() => Self::new(y, m, d),
-            _ => Err(TimeError(format!("`{text}` is not a BS date written like `{pattern}`"))),
+        let read = match (year, month, day) {
+            (Some(y), Some(m), Some(d)) if !wrong && rest.is_empty() => Self::new(y, m, d)?,
+            _ => return Err(TimeError(format!("`{text}` is not a BS date written like `{pattern}`"))),
+        };
+        let weekday = read.weekday().to_sunday_zero_offset() as usize;
+        if weekdays.iter().any(|w| *w != weekday) {
+            return Err(TimeError(format!("`{text}` has the wrong weekday: {read} is a {}", DAYS_EN[weekday])));
         }
+        Ok(read)
     }
 
     /// This much later: `plus(1.week())`, `plus(1.month())`. Months and years

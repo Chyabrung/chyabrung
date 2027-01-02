@@ -8,7 +8,7 @@ chy --help
 | command | description |
 |---------|-------------|
 | `chy new <app> [--chyabrung-path DIR]` | scaffold an app (with `.env`, a fresh `APP_KEY`, tests) |
-| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add auth postgres`), adding `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings, `storage` creates `src/config/filesystems.rs`, and `react` sets up [React components](react.md) |
+| `chy add <feature>... [--list]` | turn on framework features in `Cargo.toml` (e.g. `chy add auth postgres`), adding `chyabrung-testing` for `testing`; `mail` also creates `src/mail/`, `templates/mail/layout.html` and the `MAIL_*` settings, `storage` creates `src/config/filesystems.rs`, `react` sets up [React components](react.md), and `tenancy` asks how to keep your [tenants](tenancy.md) apart (`--by column` or `--by database` answers it) |
 | `chy dev [--turbo] [--features ..] [--reload-port 35729]` | build, run, watch `src/ views/ templates/ migrations/ public/`, rebuild, restart and [update the page in the browser](views.md#development-and-production) without losing its state (changes in `views/`, `templates/` and `public/` need no rebuild); runs Tailwind in watch mode and builds the Rust scripts and React components of views; `--turbo` rebuilds faster ([below](#faster-rebuilds)) |
 | `chy test [name] [--coverage] [--update-snapshots] [--release] [--features ..] [-- args]` | run the app's tests, or only those whose name contains `name`; `--coverage` shows how much of the code they cover, `--update-snapshots` saves [snapshots](testing-snapshots.md) again and `--release` is for [load tests](testing-load.md) ([Testing](testing.md#running-tests)) |
 | `chy build [--release] [--static] [--scripts]` | minified CSS, Rust scripts (`dist/rust`), React components (`dist/react`), compressed files (`dist/compressed`), release binary (always optimized, `--release` only spells it out); `--static` pre-renders to `dist/site`; `--scripts` leaves out the CSS and the binary |
@@ -16,14 +16,14 @@ chy --help
 | `chy make:resource Comment [--fields "body:text,post_id:int"]` | model, migration, request, `#[controller]`, route in `src/routes/api.rs` and a test |
 | `chy make:auth` | an API for register, login, password reset, email verification, devices and tokens for mobile apps, with a test ([Authentication](auth.md#a-login-api-in-one-command)) |
 | `chy make:controller PostController` | a `#[controller]` with `index`, `store`, `show`, `update` and `destroy`; with its address if the app uses [`controllers!()`](routing.md#add-controllers-automatically) |
-| `chy make:migration create_posts_table` | `migrations/<timestamp>_create_posts_table.rs` with `up` / `down` (pre-filled for `create_*_table` and `add_*_to_*_table`) |
+| `chy make:migration create_posts_table` | `migrations/<timestamp>_create_posts_table.rs` with `up` / `down` (pre-filled for `create_*_table` and `add_*_to_*_table`; `add_bio_and_city_to_users_table` adds two columns) |
 | `chy make:search posts -c title,body` | migration that adds the full-text search index for your database ([Database](database.md#full-text-search)) |
 | `chy make:middleware EnsureAdmin` | middleware skeleton |
 | `chy make:policy Post` | `src/policies/post.rs`: who may view, create, update and delete a post ([Authorization](authorization.md)) |
 | `chy make:service Payment` | `src/services/payment_service.rs`: business logic that several controllers share ([below](#services)) |
 | `chy make:repository Post` | `src/repositories/post_repository.rs`: the queries of a model in one place ([Patterns](architecture-patterns.md#repository)) |
 | `chy make:module Orders [--fields "title,total:int"] [--repository]` | everything about one subject in `src/modules/orders/`, with migration, routes and a test ([Modules](architecture-modules.md)) |
-| `chy make:job SendWelcomeEmail` | job skeleton |
+| `chy make:job SendWelcomeEmail` | `src/jobs/send_welcome_email.rs`, and the first time the `jobs` feature ([Jobs](jobs.md)) |
 | `chy make:notification OrderShipped` | `src/notifications/order_shipped.rs`, and the first time the table ([Notifications](notifications.md)) |
 | `chy make:plugin Reports` | the crate `plugins/reports/`, added to your app: a part that other apps can use too ([Plugins](plugins.md)) |
 | `chy make:mail OrderShipped` | `src/mail/order_shipped.rs` (the email) and `templates/mail/order_shipped.html` (its design) ([Mail](mail.md)) |
@@ -40,6 +40,8 @@ chy --help
 | `chy db:migrate` | run the pending migrations in `migrations/` ([Migrations](migrations.md)) |
 | `chy db:rollback [--step N]` | undo the last batch, or the last `N` |
 | `chy db:status` | list applied and pending migrations |
+| `chy db:migrate --tenants` | the same for the database of every [tenant](tenancy.md#a-database-for-each-tenant); `db:status` and `db:rollback` too |
+| `chy tenant:create acme [--name "Acme Inc."]` | add a [tenant](tenancy.md#set-it-up), and create its database if each tenant has one |
 | `chy db:fresh [--force]` | drop every table, then run all migrations |
 | `chy db:refresh [--force]` | undo every migration with its `down`, then run them all again |
 | `chy db:seed` | `database/seeds/*.sql`, then `src/bin/seed.rs` if present |
@@ -50,7 +52,7 @@ chy --help
 | `chy key:generate [--show]` | write a random `APP_KEY` to `.env` |
 | `chy down [-m "msg"] [--retry 60] [--secret s] [--allow IP]` | maintenance mode: a 503 "back soon" page ([below](#maintenance-mode)) |
 | `chy up` | end maintenance mode |
-| `chy upgrade [--major]` | move this app to the chyabrung version matching `chy` (edits `Cargo.toml`, updates `Cargo.lock`); a new major version only with `--major` |
+| `chy upgrade [--major]` | move this app to the chyabrung version matching `chy` (edits `Cargo.toml`, also of the plugins in `plugins/`, and updates `Cargo.lock`); a new major version only with `--major` |
 | `chy self-update` | install the latest `chy`, even while another `chy dev` is running |
 | `chy routes [--json] [--features ..]` | table of every route: method, path, handler, name and middleware |
 | `chy check [--json] [--features ..]` | find mistakes in the views without opening every page: syntax, missing views, unknown filters, functions and routes |
@@ -251,6 +253,7 @@ chy add ui              # components for views, and dark mode
 chy add pwa             # makes the app installable
 chy add seo             # tags for search engines, sitemap.xml and robots.txt
 chy add react           # React components in views
+chy add tenancy         # many customers in one app; asks how to keep them apart
 chy add diagram         # the tool behind `chy diagram`, for this computer
 chy add --list          # everything you can add
 ```

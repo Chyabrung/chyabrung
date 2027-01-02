@@ -2,7 +2,7 @@
 //! the version check `chy dev` runs, and "who holds this port?".
 
 use crate::util::{ok, run, step, CliResult};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// This CLI's version, e.g. `0.2.0`.
@@ -60,16 +60,34 @@ fn plan(app: (u64, u64), chy: (u64, u64), major: bool) -> Plan {
     }
 }
 
-/// The resolved `chyabrung` version in `Cargo.lock`, if any.
+/// Every version of the crate `name` in `Cargo.lock`.
+fn locked_versions(lock: &str, name: &str) -> Vec<String> {
+    let name = format!("name = \"{name}\"");
+    let after = |(at, _): (usize, &str)| lock.lines().nth(at + 1)?.trim().strip_prefix("version = \"")?.strip_suffix('"').map(str::to_owned);
+    lock.lines().enumerate().filter(|(_, l)| l.trim() == name).filter_map(after).collect()
+}
+
+/// The resolved `chyabrung` version in `Cargo.lock`, if any: the newest one
+/// when a plugin still asks for an older one.
 pub fn locked_version(lock: &str) -> Option<String> {
-    let mut lines = lock.lines();
-    while let Some(l) = lines.next() {
-        if l.trim() == "name = \"chyabrung\"" {
-            let v = lines.next()?.trim().strip_prefix("version = \"")?.strip_suffix('"')?;
-            return Some(v.to_string());
-        }
+    locked_versions(lock, "chyabrung").into_iter().max_by_key(|v| triple(v))
+}
+
+/// What `cargo update -p` takes for the crate `name`. With several versions
+/// in `Cargo.lock`, each has to be named.
+fn packages(lock: &str, name: &str) -> Vec<String> {
+    match locked_versions(lock, name) {
+        all if all.len() > 1 => all.iter().map(|v| format!("{name}@{v}")).collect(),
+        _ => vec![name.to_string()],
     }
-    None
+}
+
+/// The `Cargo.toml` of the app's plugins.
+fn plugin_manifests() -> Vec<PathBuf> {
+    let folders = std::fs::read_dir("plugins").into_iter().flatten().flatten();
+    let mut out: Vec<PathBuf> = folders.map(|f| f.path().join("Cargo.toml")).filter(|p| p.is_file()).collect();
+    out.sort();
+    out
 }
 
 /// Rewrite the `chyabrung` / `chyabrung-testing` requirements in a Cargo.toml.
@@ -120,7 +138,8 @@ fn replace_version(line: &str, req: &str) -> String {
 pub fn upgrade(major: bool) -> CliResult {
     let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy upgrade` in your app's folder".to_string())?;
     let req = requirement(CLI_VERSION);
-    let before = std::fs::read_to_string("Cargo.lock").ok().and_then(|l| locked_version(&l));
+    let lock = std::fs::read_to_string("Cargo.lock").unwrap_or_default();
+    let before = locked_version(&lock);
     let app = wanted_series(&manifest).or_else(|| before.as_deref().and_then(series));
     let plan = match (app, series(CLI_VERSION)) {
         (Some(app), Some(chy)) => plan(app, chy, major),
@@ -136,6 +155,15 @@ pub fn upgrade(major: bool) -> CliResult {
     } else if !manifest.contains("chyabrung") {
         return Err("this Cargo.toml does not depend on chyabrung".into());
     }
+    // The app and its plugins need the same one.
+    for path in plugin_manifests().iter().filter(|_| plan == Plan::Move) {
+        let shown = path.to_string_lossy().replace('\\', "/");
+        let old = std::fs::read_to_string(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
+        if let (new, true) = bump_manifest(&old, &req) {
+            std::fs::write(path, new).map_err(|e| format!("cannot write {shown}: {e}"))?;
+            ok(&format!("{shown} now asks for chyabrung \"{req}\""));
+        }
+    }
     if let Ok(main) = std::fs::read_to_string("src/main.rs") {
         if main.contains("chyabrung::ui::ssg::") {
             std::fs::write("src/main.rs", main.replace("chyabrung::ui::ssg::", "chyabrung::ssg::")).map_err(|e| format!("src/main.rs: {e}"))?;
@@ -144,9 +172,11 @@ pub fn upgrade(major: bool) -> CliResult {
     }
     step("updating Cargo.lock…");
     let mut cmd = Command::new("cargo");
-    cmd.args(["update", "-p", "chyabrung"]);
-    if manifest.contains("chyabrung-testing") {
-        cmd.args(["-p", "chyabrung-testing"]);
+    cmd.arg("update");
+    for name in ["chyabrung", "chyabrung-testing"].into_iter().filter(|n| manifest.contains(n)) {
+        for package in packages(&lock, name) {
+            cmd.args(["-p", &package]);
+        }
     }
     run(&mut cmd)?;
     let after = std::fs::read_to_string("Cargo.lock").ok().and_then(|l| locked_version(&l));
@@ -305,6 +335,11 @@ mod tests {
         assert_eq!(series("^0.1"), Some((0, 1)));
         let lock = "[[package]]\nname = \"chyabrung\"\nversion = \"0.1.0\"\nsource = \"x\"\n";
         assert_eq!(locked_version(lock).as_deref(), Some("0.1.0"));
+        assert_eq!(packages(lock, "chyabrung"), ["chyabrung"]);
+        let two = format!("{lock}\n[[package]]\nname = \"chyabrung\"\nversion = \"0.10.2\"\n\n[[package]]\nname = \"chyabrung-core\"\nversion = \"0.11.0\"\n");
+        assert_eq!(locked_version(&two).as_deref(), Some("0.10.2"));
+        assert_eq!(packages(&two, "chyabrung"), ["chyabrung@0.1.0", "chyabrung@0.10.2"]);
+        assert_eq!(locked_version(""), None);
     }
 
     #[test]

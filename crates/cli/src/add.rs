@@ -1,6 +1,7 @@
 //! `chy add`: turn on Chyabrung features in the current app's `Cargo.toml`.
 
-use crate::util::{ok, run, step, CliResult};
+use crate::tenancy::By;
+use crate::util::{cargo_add, ok, run, step, CliResult};
 use std::process::Command;
 
 /// A feature `chy add` understands.
@@ -35,10 +36,10 @@ const FEATURES: &[Feature] = &[
     Feature { name: "http-client", about: "requests to other services and APIs" },
     Feature { name: "images", about: "pictures in several sizes: {{ image(\"/assets/cat.jpg\", alt=\"A cat\") }} in views" },
     Feature { name: "graphql", about: "a GraphQL API: route.graphql(\"/graphql\", GraphQL::new(Query))" },
-    Feature { name: "tenancy", about: "subdomain multi-tenancy" },
+    Feature { name: "tenancy", about: "many customers in one app, each on its own subdomain; asks how to keep their data apart" },
     Feature { name: "services", about: "messages between services: src/messages.rs with `chy make:messages`" },
     Feature { name: "nats", about: "messages between services over NATS" },
-    Feature { name: "mqtt", about: "messages between services and devices over MQTT 5" },
+    Feature { name: "mqtt", about: "devices over MQTT: topics, live pages and a broker; also messages between services" },
     Feature { name: "rabbitmq", about: "messages between services over RabbitMQ" },
     Feature { name: "kafka", about: "messages between services over Kafka (needs Rust 1.95)" },
     Feature { name: "grpc", about: "questions between services over gRPC, from a .proto file" },
@@ -62,7 +63,7 @@ pub fn list() -> CliResult {
 }
 
 /// Enable `features` on the `chyabrung` dependency and add what they need.
-pub fn run_add(features: &[String]) -> CliResult {
+pub fn run_add(features: &[String], by: Option<By>) -> CliResult {
     if features.is_empty() {
         return list();
     }
@@ -100,6 +101,16 @@ pub fn run_add(features: &[String]) -> CliResult {
         return Err("no Cargo.toml here — run `chy add` inside a Chyabrung app".into());
     }
 
+    let tenants = match (chy_features.contains(&"tenancy"), by) {
+        (true, by) => crate::tenancy::ask(by, &chy_features)?,
+        (false, None) => None,
+        (false, Some(_)) => return Err("`--by` belongs to tenancy: `chy add tenancy --by database`".into()),
+    };
+    if tenants.is_some() && !chy_features.contains(&"auth") {
+        // Logins have to stay inside their tenant.
+        chy_features.push("auth");
+    }
+
     for tool in tools {
         step(&format!("installing {tool}"));
         run(Command::new("cargo").args(["install", tool, "--locked", "--version", crate::upgrade::CLI_VERSION]))?;
@@ -108,7 +119,7 @@ pub fn run_add(features: &[String]) -> CliResult {
     if !chy_features.is_empty() {
         let list = chy_features.join(",");
         step(&format!("enabling chyabrung features: {list}"));
-        run(Command::new("cargo").args(["add", "chyabrung", "--features", &list]))?;
+        cargo_add(&["chyabrung", "--features", &list])?;
     }
     if chy_features.iter().any(|f| *f == "mail" || *f == "full") {
         step("adding src/mail/, templates/mail/layout.html and the MAIL_* settings");
@@ -120,7 +131,7 @@ pub fn run_add(features: &[String]) -> CliResult {
     }
     if testing {
         step("adding chyabrung-testing as a dev-dependency");
-        run(Command::new("cargo").args(["add", "--dev", "chyabrung-testing", "--features", "db,auth"]))?;
+        cargo_add(&["--dev", "chyabrung-testing", "--features", "db,auth"])?;
     }
     let app = std::path::Path::new(".");
     for name in &files {
@@ -136,7 +147,7 @@ pub fn run_add(features: &[String]) -> CliResult {
         return Ok(());
     }
     ok("Cargo.toml updated — the new crates download on your next build");
-    Ok(())
+    tenants.map_or(Ok(()), crate::tenancy::set_up)
 }
 
 #[cfg(test)]
@@ -156,7 +167,7 @@ mod tests {
     #[test]
     fn rejects_unknown_features() {
         // Names are validated before anything touches Cargo.toml.
-        let err = run_add(&["nope".into()]).unwrap_err();
+        let err = run_add(&["nope".into()], None).unwrap_err();
         assert!(err.contains("unknown feature"));
     }
 }

@@ -48,10 +48,12 @@ fn channels() -> MutexGuard<'static, Channels> {
     CHANNELS.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Each tenant has channels of its own.
 fn subscribe(name: &str) -> broadcast::Receiver<Event> {
+    let name = crate::tenant::key(name);
     let mut channels = channels();
     channels.retain(|_, tx| tx.receiver_count() > 0);
-    channels.entry(name.to_string()).or_insert_with(|| broadcast::channel(64).0).subscribe()
+    channels.entry(name).or_insert_with(|| broadcast::channel(64).0).subscribe()
 }
 
 /// Gives `()` each time something is sent to `name`, from now on. For your
@@ -78,7 +80,7 @@ pub fn listen(name: &str) -> Sse {
     });
     // The first comment opens the connection at once.
     let hello = futures_util::stream::iter([Event::default().comment("connected")]);
-    Sse::new(futures_util::StreamExt::chain(hello, events)).keep_alive(Duration::from_secs(20))
+    Sse::plain(futures_util::StreamExt::chain(hello, events)).keep_alive(Duration::from_secs(20))
 }
 
 fn refresh_event() -> Event {
@@ -86,6 +88,7 @@ fn refresh_event() -> Event {
 }
 
 fn send(name: &str, event: Event) {
+    let name = &crate::tenant::key(name);
     let relay = relay().read().unwrap_or_else(|e| e.into_inner()).clone();
     if let Some(relay) = relay {
         relay(name, event.as_str());

@@ -80,6 +80,7 @@ impl Dialect {
                 Dialect::MySql => format!("'{}'", s.replace('\\', "\\\\").replace('\'', "''")),
                 _ => format!("'{}'", s.replace('\'', "''")),
             },
+            Value::Json(j) => self.literal(&Value::Text(j.to_string())),
             Value::Bytes(b) => {
                 let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
                 match self {

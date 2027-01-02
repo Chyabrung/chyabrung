@@ -42,6 +42,10 @@ title = "Digging Deeper"
 pages = ["rate-limiting", "idempotency", "scheduling", "jobs", "concurrency", "mail", "notifications", "http-client", "storage", "images", "time", "bs-date", "numbers", "strings", "tenancy"]
 
 [[section]]
+title = "MQTT"
+pages = ["mqtt", "mqtt-client", "mqtt-broker", "mqtt-cluster"]
+
+[[section]]
 title = "Microservices"
 pages = ["services", "services-redis", "services-mqtt", "services-nats", "services-rabbitmq", "services-kafka", "services-grpc", "services-transports", "services-errors", "services-validation", "services-middleware"]
 

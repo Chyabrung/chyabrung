@@ -42,7 +42,7 @@ fn default_store() -> Result<Arc<dyn RateLimitStore>> {
 }
 
 fn own_key(key: &str) -> String {
-    format!("chy:limit:{key}")
+    chyabrung_core::tenant::key(&format!("chy:limit:{key}"))
 }
 
 /// Count an attempt and say whether it is within the limit. The outer
@@ -190,10 +190,11 @@ impl Throttle {
 
     fn key(&self, limit: &Limit, client: &str) -> String {
         let span = limit.span().as_millis();
-        match &self.bucket {
+        // The visitors of one tenant do not use up the limit of another.
+        chyabrung_core::tenant::key(&match &self.bucket {
             Some(name) => format!("chy:throttle:{name}:{span}:{client}"),
             None => format!("chy:throttle:{}/{span}:{client}", limit.max()),
-        }
+        })
     }
 
     async fn count(&self, client: &str) -> Result<Result<Quota, TooManyAttempts>> {

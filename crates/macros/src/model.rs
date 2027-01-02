@@ -309,19 +309,35 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
 
     // Columns are the other fields. `posts_count` next to a `posts` relation is
     // filled by `with_count`, so it is not a column either.
+    //
+    // A column has the name that serde reads, which `rename` may change. JSON
+    // may write another one: `renamed` holds both.
+    let mut renamed: Vec<(String, String)> = Vec::new();
     let mut columns: Vec<String> = Vec::new();
     let mut column_fields: Vec<(String, Ident, Type)> = Vec::new();
     for f in fields.iter_mut() {
         let Some(ident) = f.ident.clone() else { continue };
         let col = ident.to_string().trim_start_matches("r#").to_string();
         let is_count = is_aggregate(&col, relations.iter().map(|r| &r.field));
+        let read = crate::openapi::json_name(&input.attrs, f, crate::openapi::Side::Input);
+        let written = crate::openapi::json_name(&input.attrs, f, crate::openapi::Side::Output);
         if relations.iter().any(|r| r.field == ident) || not_columns.contains(&ident) || is_count {
             if !has_serde_default(&f.attrs) {
                 f.attrs.push(parse_quote!(#[serde(default)]));
             }
+            // Loading fills it by the name of the field.
+            if read != col {
+                f.attrs.push(parse_quote!(#[serde(alias = #col)]));
+            }
+            if written != col {
+                renamed.push((written, col));
+            }
         } else {
-            columns.push(col.clone());
-            column_fields.push((col, ident, f.ty.clone()));
+            if written != read {
+                renamed.push((written, read.clone()));
+            }
+            columns.push(read.clone());
+            column_fields.push((read, ident, f.ty.clone()));
         }
     }
     // For GraphQL: the columns that JSON shows too, and the relations.
@@ -375,7 +391,18 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             }
         }
     });
-    let left_out: Vec<TokenStream> = left_out.into_iter().chain(held).collect();
+    let names = (!renamed.is_empty()).then(|| {
+        let (written, read): (Vec<&String>, Vec<&String>) = renamed.iter().map(|(w, r)| (w, r)).unzip();
+        quote! {
+            let moved = [#((#read, row.remove(#written))),*];
+            for (column, value) in moved {
+                if let ::core::option::Option::Some(value) = value {
+                    row.insert(column.into(), value);
+                }
+            }
+        }
+    });
+    let left_out: Vec<TokenStream> = names.into_iter().chain(left_out).chain(held).collect();
     let stored = if left_out.is_empty() {
         quote!()
     } else {
@@ -390,11 +417,19 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         }
     };
     let bytes: Vec<&String> = column_fields.iter().filter(|(_, _, ty)| is_bytes(ty)).map(|(col, _, _)| col).collect();
-    let field_of = |col: &str| column_fields.iter().find(|(c, _, _)| c == col).map(|(_, i, t)| (i.clone(), t.clone()));
+    let json: Vec<&String> = column_fields.iter().filter(|(_, _, ty)| is_json(ty)).map(|(col, _, _)| col).collect();
+    // By the name of the column, or else of the field.
+    let found = |name: &str| {
+        let by_field = || column_fields.iter().find(|(_, i, _)| i.to_string().trim_start_matches("r#") == name);
+        column_fields.iter().find(|(c, _, _)| c == name).or_else(by_field)
+    };
+    let field_of = |name: &str| found(name).map(|(_, i, t)| (i.clone(), t.clone()));
+    let column_of = |name: &str| found(name).map_or_else(|| name.to_string(), |(c, _, _)| c.clone());
 
-    let timestamps = field_of("created_at").is_some() && field_of("updated_at").is_some();
-    let soft_deletes = field_of("deleted_at").is_some();
-    let pk_name = pk.unwrap_or_else(|| "id".to_string());
+    let has = |col: &str| columns.iter().any(|c| c == col);
+    let timestamps = has("created_at") && has("updated_at");
+    let soft_deletes = has("deleted_at");
+    let pk_name = column_of(&pk.unwrap_or_else(|| "id".to_string()));
     let Some((pk_field, pk_ty)) = field_of(&pk_name) else {
         return Err(syn::Error::new_spanned(
             &name,
@@ -406,6 +441,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             return Err(syn::Error::new_spanned(&name, format!("`{col}` is not a column of {name}")));
         }
     }
+    let auto_key = is_integer(&pk_ty) && (pk_field == "id" || pk_field == format!("{self_snake}_id"));
     if !relations.is_empty() && !input.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(&input.generics, "relations are not supported on generic models"));
     }
@@ -436,7 +472,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             })
         };
         // This model's key for has-* / morph / many-to-many relations.
-        let local_key = r.opts.local_key.clone().unwrap_or_else(|| pk_name.clone());
+        let local_key = column_of(r.opts.local_key.as_ref().unwrap_or(&pk_name));
         let local_value = if local_key == pk_name {
             quote!(<Self as #db::Model>::primary_key_value(self))
         } else {
@@ -472,7 +508,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                     },
                 };
                 let fk_ident = column(&fk_name, "foreign_key")?;
-                let fk = lit(&fk_name);
+                let fk = lit(&column_of(&fk_name));
                 let owner = match &r.opts.owner_key {
                     Some(o) => {
                         let o = lit(o);
@@ -510,7 +546,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                 let (Some((type_field, _)), Some((id_field, _))) = (field_of(&type_col), field_of(&id_col)) else {
                     return Err(syn::Error::new(r.span, format!("the `{field}` relation needs the fields `{type_col}` and `{id_col}` in {name}")));
                 };
-                let (type_col, id_col, pk_lit) = (lit(&type_col), lit(&id_col), lit(&pk_name));
+                let (type_col, id_col, pk_lit) = (lit(&column_of(&type_col)), lit(&column_of(&id_col)), lit(&pk_name));
                 let value = |f: &Ident| quote!(#db::Value::from(::std::clone::Clone::clone(&self.#f)));
                 let (type_value, id_value) = (value(&type_field), value(&id_field));
                 let query = quote!(#db::relation::belongs_to_morph::<#rt>(#type_value, #id_value));
@@ -543,6 +579,8 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                 related_scope: <#rt as #db::ModelHooks>::global_scope,
                 related_morph: #model::MORPH_NAME,
                 related_relations: #model::relations,
+                related_columns: #model::columns,
+                related_json: #model::JSON,
                 normalize: #db::relation::normalize::<#rt>,
             }
         });
@@ -623,9 +661,8 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         input.attrs.push(parse_quote!(#[serde(crate = "::chyabrung::serde")]));
     }
 
-    let fillable = &opts.fillable;
-    let guarded = &opts.guarded;
-    let searchable = &opts.searchable;
+    let all = |names: &[String]| names.iter().map(|name| column_of(name)).collect::<Vec<_>>();
+    let (fillable, guarded, searchable) = (all(&opts.fillable), all(&opts.guarded), all(&opts.searchable));
     let morph = opts.morph_name.as_ref().map(|m| quote!(const MORPH_NAME: &'static str = #m;));
     let hooks_impl = if opts.hooks {
         quote!()
@@ -706,6 +743,8 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             const SEARCHABLE: &'static [&'static str] = &[#(#searchable),*];
             #morph
             const BYTES: &'static [&'static str] = &[#(#bytes),*];
+            const JSON: &'static [&'static str] = &[#(#json),*];
+            const AUTO_KEY: bool = #auto_key;
             #stored
             fn columns() -> &'static [&'static str] {
                 &[#(#columns),*]
@@ -723,9 +762,23 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     })
 }
 
+/// The type as text, and for an `Option` the type in it.
+fn inner_type(ty: &Type) -> String {
+    let ty = quote!(#ty).to_string().replace(' ', "");
+    ty.strip_prefix("Option<").and_then(|t| t.strip_suffix('>')).map(str::to_string).unwrap_or(ty)
+}
+
 /// `Vec<u8>` or `Option<Vec<u8>>`.
 fn is_bytes(ty: &Type) -> bool {
-    let ty = quote!(#ty).to_string().replace(' ', "");
-    let ty = ty.strip_prefix("Option<").and_then(|t| t.strip_suffix('>')).unwrap_or(&ty);
-    matches!(ty, "Vec<u8>" | "std::vec::Vec<u8>")
+    matches!(inner_type(ty).as_str(), "Vec<u8>" | "std::vec::Vec<u8>")
+}
+
+/// `serde_json::Value`, or an `Option` of it.
+fn is_json(ty: &Type) -> bool {
+    let ty = inner_type(ty);
+    matches!(ty.as_str(), "Value" | "JsonValue") || ty.ends_with("serde_json::Value") || ty.ends_with("json::Value")
+}
+
+fn is_integer(ty: &Type) -> bool {
+    matches!(inner_type(ty).as_str(), "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "isize" | "usize")
 }

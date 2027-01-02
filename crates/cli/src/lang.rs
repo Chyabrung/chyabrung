@@ -15,6 +15,7 @@ pub fn run(code: &str) -> CliResult {
     if !valid {
         return Err(format!("`{code}` is not a language code: use one like `ne`, `en` or `pt-BR`"));
     }
+    crate::util::in_app()?;
     let app = std::fs::read_to_string("lang/en.toml").unwrap_or_default().replace("\r\n", "\n");
     write_new(Path::new(&format!("lang/{code}.toml")), &content(&app))?;
     println!("\n  translate the texts in lang/{code}.toml, and show them with {{{{ t(\"welcome\") }}}} in a view or t!(\"welcome\") in Rust");

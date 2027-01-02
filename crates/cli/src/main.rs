@@ -31,6 +31,7 @@ mod upgrade;
 mod routes;
 mod schedule;
 mod schema_check;
+mod tenancy;
 mod scripts;
 mod test;
 mod api_tokens;
@@ -67,6 +68,9 @@ enum Cmd {
         /// List the available features
         #[arg(long)]
         list: bool,
+        /// For tenancy: where the data of the tenants lives (without it, you are asked)
+        #[arg(long)]
+        by: Option<tenancy::By>,
     },
     /// Run the dev server with hot reload
     Dev {
@@ -287,17 +291,28 @@ enum Cmd {
     SelfUpdate,
     /// Run pending migrations
     #[command(name = "db:migrate")]
-    DbMigrate,
+    DbMigrate {
+        /// The database of every tenant, not the one of the app
+        #[arg(long)]
+        tenants: bool,
+    },
     /// Roll back the last batch of migrations
     #[command(name = "db:rollback")]
     DbRollback {
         /// How many batches to undo
         #[arg(long, default_value_t = 1)]
         step: u32,
+        /// The database of every tenant, not the one of the app
+        #[arg(long)]
+        tenants: bool,
     },
     /// Show migration status
     #[command(name = "db:status")]
-    DbStatus,
+    DbStatus {
+        /// The database of every tenant, not the one of the app
+        #[arg(long)]
+        tenants: bool,
+    },
     /// Drop every table, then run all migrations
     #[command(name = "db:fresh")]
     DbFresh {
@@ -315,6 +330,15 @@ enum Cmd {
     /// Run seeders (database/seeds/*.sql, then src/bin/seed.rs if present)
     #[command(name = "db:seed")]
     DbSeed,
+    /// Add a tenant, and create its database if each tenant has one
+    #[command(name = "tenant:create")]
+    TenantCreate {
+        /// The start of its address: `acme` for acme.example.com
+        slug: String,
+        /// The name to show (default: the same)
+        #[arg(long)]
+        name: Option<String>,
+    },
     /// Remove every value from the cache (default: the CACHE_STORE store)
     #[command(name = "cache:clear")]
     CacheClear {
@@ -484,7 +508,7 @@ fn command() {
     let cli = Cli::parse();
     let result = match cli.cmd {
         Cmd::New { name, chyabrung_path } => new::run(&name, chyabrung_path.as_deref()),
-        Cmd::Add { features, list } => if list { add::list() } else { add::run_add(&features) },
+        Cmd::Add { features, list, by } => if list { add::list() } else { add::run_add(&features, by) },
         Cmd::Dev { features, turbo, reload_port } => dev::run(features.as_deref(), turbo, reload_port),
         Cmd::Test { filter, coverage, update_snapshots, release, features, args } => {
             test::run(test::TestOptions { filter, coverage, update_snapshots, release, features, args })
@@ -523,9 +547,10 @@ fn command() {
         Cmd::Up => maintenance::up(),
         Cmd::Upgrade { major } => upgrade::upgrade(major),
         Cmd::SelfUpdate => upgrade::self_update(),
-        Cmd::DbMigrate => db::migrate(),
-        Cmd::DbRollback { step } => db::rollback(step),
-        Cmd::DbStatus => db::status(),
+        Cmd::TenantCreate { slug, name } => tenancy::create(&slug, name.as_deref()),
+        Cmd::DbMigrate { tenants } => db::migrate(tenants),
+        Cmd::DbRollback { step, tenants } => db::rollback(step, tenants),
+        Cmd::DbStatus { tenants } => db::status(tenants),
         Cmd::DbFresh { force } => db::fresh(force),
         Cmd::DbRefresh { force } => db::refresh(force),
         Cmd::DbSeed => db::seed(),

@@ -84,8 +84,12 @@ async fn pack(Json(input): Json<OrderId>) -> Result<()> {
     if order.packed_at.is_some() {
         return Ok(());
     }
-    order.packed_at = Some(now().timestamp());
-    order.save().await
+    order
+        .edit(|order| {
+            order.packed_at = Some(now().timestamp());
+            Ok(())
+        })
+        .await
 }
 ```
 

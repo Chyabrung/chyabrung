@@ -121,6 +121,7 @@ impl Queue {
             last_error: None,
             failed_at: None,
             unknown_since: None,
+            tenant: chyabrung_core::tenant::current(),
             reserved_at: 0,
         };
         let id = env.id.clone();

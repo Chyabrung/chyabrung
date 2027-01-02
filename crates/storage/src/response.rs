@@ -2,15 +2,18 @@
 
 use crate::config::Filesystems;
 use crate::disk::Disk;
-use crate::driver::{file_path, ByteStream, FileOptions, NotFound};
+use crate::driver::{file_path, ByteStream, FileOptions, Metadata, NotFound};
 use crate::signing::Grant;
 use chyabrung_core::duration::Lifetime;
 use chyabrung_core::extract::unreadable_body;
-use chyabrung_core::reexports::http::{header, HeaderValue, Method, StatusCode};
+use chyabrung_core::reexports::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use chyabrung_core::static_files::{parse_range, range_asked};
 use chyabrung_core::{App, Body, Error, IntoResponse, Request, RequestExt, Response, Result};
+use bytes::Bytes;
 use futures_util::StreamExt;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// A file on its way to the browser, made by `storage::download` (saved) or
@@ -76,15 +79,69 @@ fn is_page(content_type: &str) -> bool {
     ["html", "svg", "xml", "javascript", "ecmascript"].iter().any(|t| mime.contains(t))
 }
 
+/// The bytes the browser asks for (`Range: bytes=0-499`), which is how videos
+/// seek. `Err`: nothing of it is in the file.
+fn part_asked(asked: &HeaderMap, file: &Metadata) -> Option<std::result::Result<(u64, u64), ()>> {
+    let range = asked.get(header::RANGE)?.to_str().ok()?;
+    // The file changed since the browser got its first part: send all of it.
+    if asked.get(header::IF_RANGE).is_some_and(|since| since.as_bytes() != http_date(file).as_bytes()) {
+        return None;
+    }
+    // Without a known size there are no parts.
+    if file.size == 0 {
+        return None;
+    }
+    parse_range(range, file.size)
+}
+
+/// Names one version of one file. The place is in it, because one address can
+/// give each visitor another file.
+fn version(disk: &Disk, path: &str, options: &FileOptions, file: &Metadata) -> String {
+    let changed = file.last_modified.as_millisecond();
+    let all = format!("{:?}", (disk.driver.places(path), path, options, file.size, changed));
+    format!("W/\"{}\"", &crate::sigv4::sha256_hex(all.as_bytes())[..32])
+}
+
+fn http_date(file: &Metadata) -> String {
+    file.last_modified.format("%a, %d %b %Y %H:%M:%S GMT")
+}
+
 async fn send(disk: &Disk, path: &str, options: FileOptions) -> Response {
-    let file = match disk.read_stream(path).await {
-        Ok(f) => f,
-        Err(e) if e.is::<NotFound>() => return Error::not_found("File not found").into_response(),
-        Err(e) => return e.into_response(),
+    match answer(disk, path, options).await {
+        Ok(res) => res,
+        Err(e) if e.is::<NotFound>() => Error::not_found("File not found").into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn answer(disk: &Disk, path: &str, options: FileOptions) -> Result<Response> {
+    let asked = range_asked();
+    let mut part = None;
+    if asked.contains_key(header::RANGE) {
+        let file = disk.metadata(path).await?;
+        part = part_asked(&asked, &file).map(|range| (range, file));
+    }
+    let (status, stream, metadata, length, range) = match part {
+        None => {
+            let file = disk.read_stream(path).await?;
+            let size = file.metadata.size;
+            (StatusCode::OK, file.stream, file.metadata, size, None)
+        }
+        Some((Ok((first, last)), file)) => {
+            let stream = disk.driver.read_range(path, first, last).await?;
+            let range = format!("bytes {first}-{last}/{}", file.size);
+            (StatusCode::PARTIAL_CONTENT, stream, file, last - first + 1, Some(range))
+        }
+        Some((Err(()), file)) => {
+            let range = format!("bytes */{}", file.size);
+            (StatusCode::RANGE_NOT_SATISFIABLE, ByteStream::new(futures_util::stream::empty::<Result<Bytes>>()), file, 0, Some(range))
+        }
     };
-    let content_type = options.content_type.unwrap_or(file.metadata.content_type);
-    let chunks = file.stream.map(|r| r.map_err(|e| std::io::Error::other(e.message().to_string())));
+    let etag = version(disk, path, &options, &metadata);
+    let content_type = options.content_type.unwrap_or_else(|| metadata.content_type.clone());
+    let chunks = stream.map(|r| r.map_err(|e| std::io::Error::other(e.message().to_string())));
     let mut res = Response::new(Body::from_stream(chunks));
+    *res.status_mut() = status;
     let h = res.headers_mut();
     let mut set = |name, value: &str| {
         if let Ok(v) = HeaderValue::from_str(value) {
@@ -92,8 +149,17 @@ async fn send(disk: &Disk, path: &str, options: FileOptions) -> Response {
         }
     };
     set(header::CONTENT_TYPE, &content_type);
-    set(header::CONTENT_LENGTH, &file.metadata.size.to_string());
-    set(header::LAST_MODIFIED, &file.metadata.last_modified.format("%a, %d %b %Y %H:%M:%S GMT"));
+    // Some services don't tell the size, which then looks like 0.
+    if length > 0 || status == StatusCode::RANGE_NOT_SATISFIABLE {
+        set(header::CONTENT_LENGTH, &length.to_string());
+    }
+    set(header::ACCEPT_RANGES, "bytes");
+    if let Some(range) = &range {
+        set(header::CONTENT_RANGE, range);
+    }
+    set(header::LAST_MODIFIED, &http_date(&metadata));
+    // A browser that has this version gets a short `304` answer.
+    set(header::ETAG, &etag);
     set(header::CACHE_CONTROL, "private, no-cache");
     set(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     if let Some(d) = &options.disposition {
@@ -102,7 +168,16 @@ async fn send(disk: &Disk, path: &str, options: FileOptions) -> Response {
     if is_page(&content_type) {
         set(header::CONTENT_SECURITY_POLICY, "sandbox");
     }
-    res
+    Ok(res)
+}
+
+/// Where a file of a public disk is, for `image()`. Links out of the disk
+/// are refused here too.
+fn public_file(disk: &str, path: &str) -> Option<PathBuf> {
+    let disk = Filesystems::current().disk(disk).ok()?;
+    let file = disk.path(file_path(path).ok()?).ok()??;
+    let root = std::fs::canonicalize(disk.path("").ok()??).ok()?;
+    std::fs::canonicalize(&file).ok()?.starts_with(root).then_some(file)
 }
 
 /// Adds `.storage(...)` to [`App`].
@@ -125,6 +200,7 @@ impl StorageApp for App {
         let mut app = self;
         for (name, mount) in disks.mounts() {
             let name: Arc<str> = name.into();
+            let shared = name.clone();
             let endpoint = Arc::new(move |req: Request| {
                 let name = name.clone();
                 let (public, max_upload) = (mount.public, mount.max_upload);
@@ -133,6 +209,9 @@ impl StorageApp for App {
                 fut
             });
             app = app.mount(&mount.prefix, endpoint);
+            if mount.public {
+                app = app.mounted_files(&mount.prefix, move |path| public_file(&shared, path));
+            }
         }
         app.state(disks)
     }
@@ -202,11 +281,7 @@ async fn serve(name: &str, public: bool, max_upload: u64, req: Request) -> Resul
         return Err(Error::forbidden("This file needs a temporary link"));
     }
     let mut res = if granted {
-        let res = send(&disk, &path, options).await;
-        match disk.path(&path)? {
-            Some(file) => chyabrung_core::static_files::with_range(res, &file, req.headers()).await,
-            None => res,
-        }
+        send(&disk, &path, options).await
     } else {
         // The check for links out of the disk happens here.
         let file = disk.metadata(&path).await.map_err(|e| if e.is::<NotFound>() { missing() } else { e })?;

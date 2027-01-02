@@ -253,6 +253,9 @@ fn models(r: &mut Report) {
         return;
     }
     let mut found: Vec<_> = sources.iter().flat_map(|src| unguarded_columns(src)).collect();
+    if crate::tenancy::sets_the_column() {
+        found.retain(|(_, column)| column != "tenant_id");
+    }
     found.sort();
     if found.is_empty() {
         r.line(Level::Ok, "models", "no sensitive column is open to request data");
@@ -327,6 +330,11 @@ fn tools(r: &mut Report) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_app_has_no_open_columns() {
+        assert_eq!(unguarded_columns(include_str!("../starter/src/models/user.rs")), []);
+    }
 
     #[test]
     fn app_key_rules() {

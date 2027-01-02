@@ -212,20 +212,24 @@ impl Field {
         self.inner.chunk().await.map_err(map_err)
     }
 
-    /// Stream the field to a file at `path`, returning the number of bytes written.
+    /// Stream the field to a file at `path`, returning the number of bytes
+    /// written. An old file there is replaced once all of the new one arrived.
     pub async fn save(mut self, path: impl AsRef<FsPath>) -> Result<u64> {
         let path = path.as_ref();
         if let Some(parent) = path.parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
-        let mut file = tokio::fs::File::create(path).await?;
-        let mut unfinished = Unfinished(Some(path));
+        let partial = path.with_file_name(format!(".chy-partial-{}", uuid::Uuid::new_v4().simple()));
+        let mut unfinished = Unfinished(Some(&partial));
+        let mut file = tokio::fs::File::create(&partial).await?;
         let mut written = 0u64;
         while let Some(chunk) = self.chunk().await? {
             file.write_all(&chunk).await?;
             written += chunk.len() as u64;
         }
         file.flush().await?;
+        drop(file.into_std().await);
+        tokio::fs::rename(&partial, path).await?;
         unfinished.0 = None;
         Ok(written)
     }
@@ -321,6 +325,19 @@ mod tests {
         let error = field.save_to_dir(dir.path()).await.unwrap_err();
         assert_eq!(error.status(), http::StatusCode::REQUEST_TIMEOUT);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+
+        // An old file stays until the new one is complete.
+        let old = dir.path().join("a.bin");
+        std::fs::write(&old, "old").unwrap();
+        let field = Multipart::from_request(stalled(start)).await.unwrap().next_field().await.unwrap().unwrap();
+        field.save(&old).await.unwrap_err();
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
+        let body = Body::from(format!("{start}\r\n--XX--\r\n"));
+        let req = http::Request::post("/").header("content-type", "multipart/form-data; boundary=XX").body(body).unwrap();
+        let field = Multipart::from_request(req).await.unwrap().next_field().await.unwrap().unwrap();
+        assert_eq!(field.save(&old).await.unwrap(), 10);
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "half of it");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[tokio::test]

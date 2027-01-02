@@ -1,7 +1,7 @@
 # Messages over MQTT
 
-The language of devices: sensors, lamps, meters. Your app can listen to them, and
-services can use it to talk to each other.
+Services can talk to each other through an MQTT broker. To work with devices, such as
+sensors and lamps, [MQTT handlers](mqtt.md) fit better: they know topics, QoS and live pages.
 
 ```sh
 chy add mqtt
@@ -14,7 +14,7 @@ MESSAGES_URL=mqtt://127.0.0.1:1883
 With a login: `mqtt://ann:secret@127.0.0.1:1883`. Encrypted: `mqtts://...`.
 
 The server must know **MQTT 5** with shared subscriptions, as Mosquitto, EMQX and
-HiveMQ do.
+HiveMQ do. [Your own broker](mqtt-broker.md) does too.
 
 ## Listen to devices
 
@@ -48,6 +48,10 @@ service::emit("home/kitchen/lamp", data! { on: true }).await?;
 
 - **Events are not kept.** A service that is down misses them.
 - `emit` waits until the server has the message.
+- A message is confirmed when its handler is done, and no more arrive than your service can
+  handle at once.
+- An answer is never sent to a topic that the service listens to itself, or to one that begins
+  with `$`.
 - Devices may use MQTT 3.1.1. Only the server needs version 5.
 
 ## Other languages

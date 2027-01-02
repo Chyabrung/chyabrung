@@ -37,7 +37,7 @@ pub fn make() -> CliResult {
     crate::make::declare_mod("messages")?;
     if !has_feature()? {
         step("enabling the chyabrung feature: services");
-        crate::util::run(std::process::Command::new("cargo").args(["add", "chyabrung", "--features", "services"]))?;
+        crate::util::cargo_add(&["chyabrung", "--features", "services"])?;
     }
     if !edit("src/lib.rs", |src| connect(src, &name))? {
         println!("  add it to your App in src/lib.rs: `.service(Service::new(\"{name}\", messages::messages))`");

@@ -22,7 +22,7 @@ const API_CHECK: &str = "TwoFactor::check(user.id, input.code.as_deref()).await?
 /// Create the files and connect them.
 pub fn run() -> CliResult {
     let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy make:two-factor` inside a Chyabrung app")?;
-    if !manifest.contains("\"auth\"") && !manifest.contains("\"full\"") {
+    if !crate::util::has_feature(&manifest, "auth") {
         return Err("two-factor needs the auth feature: run `chy add auth postgres` first (or mysql / sqlite)".into());
     }
     let views = Path::new("views").is_dir() && !crate::auth::is_api();
@@ -45,7 +45,7 @@ pub fn run() -> CliResult {
     for (path, content) in files {
         write_new(Path::new(path), content)?;
     }
-    let ts = crate::util::timestamp();
+    let ts = crate::util::migration_timestamp();
     write_new(Path::new(&format!("migrations/{ts}_create_two_factor_table.rs")), &crate::make::migration_rs("create_two_factor_table"))?;
     rebuild_migrations();
 

@@ -41,6 +41,7 @@
 //! | `graphql`  | [`graphql`]: a GraphQL API                               |
 //! | `tenancy`  | [`tenancy`]: subdomain multi-tenancy                     |
 //! | `services` | [`service`]: messages between services                   |
+//! | `mqtt`     | [`mqtt`]: devices over MQTT, with a client and a broker     |
 //! | `nats` / `mqtt` / `rabbitmq` / `kafka` / `grpc` | those messages over NATS, MQTT, RabbitMQ, Kafka or gRPC |
 //! | `full`     | everything but the row above                             |
 
@@ -158,6 +159,10 @@ pub mod notification {
     pub use chyabrung_notifications::*;
 }
 
+/// Devices over MQTT: a client, a broker and handlers for topics. See [`mqtt::Mqtt`].
+#[cfg(feature = "mqtt")]
+pub use chyabrung_mqtt as mqtt;
+
 /// Messages between services: `service::ask(...)` and `service::emit(...)`.
 #[cfg(feature = "services")]
 pub mod service {
@@ -228,6 +233,8 @@ pub mod prelude {
     #[cfg(feature = "storage")]
     pub use crate::storage::{self, StorageApp, StoreUpload};
 
+    #[cfg(feature = "mqtt")]
+    pub use crate::mqtt::{self, Mqtt, MqttApp, Topics};
     #[cfg(feature = "services")]
     pub use crate::service::{self, Messages, Service, ServiceApp};
 

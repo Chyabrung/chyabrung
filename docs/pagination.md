@@ -34,6 +34,8 @@ In Rust, `page.has_more()` tells whether there is a next page, and
 - A page after the last one is empty. It is not an error.
 - Page 0 counts as page 1.
 - A page has 1000 rows at most, whatever number you ask for.
+- `paginate` chooses the limit and offset itself. A `.limit(..)` or `.offset(..)` on the same query is
+  an error.
 
 It works on every query, with conditions and [relations](relationships.md):
 
@@ -58,15 +60,18 @@ async fn names(db: Db) -> Result<Json<Page<serde_json::Value>>> {
 }
 ```
 
-## Always set an order
+## The order of the rows
 
-Without an order, the database may give the rows in any order, and a row can show up on two
-pages or on none. The same can happen when many rows have the same value, such as posts
-made in the same second. Add the `id` as a second order to be sure:
+On a model, `paginate` puts the `id` at the end of your order. So posts made in the same second
+stay in one place, and every row is on one page.
+
+Without a model, Chyabrung does not know the key of the table. Always add it yourself. Otherwise the
+database may give equal rows in another order each time, and a row can show up on two pages or on
+none:
 
 ```rust
-async fn index() -> Result<Json<Page<Post>>> {
-    Ok(Json(Post::query().latest().order_by_desc("id").paginate(1, 20).await?))
+async fn names(db: Db) -> Result<Json<Page<serde_json::Value>>> {
+    Ok(Json(db.table("posts").order_by_desc("created_at").order_by_desc("id").paginate(1, 20).await?))
 }
 ```
 
@@ -82,7 +87,7 @@ async fn index() -> Result<Json<Page<Post>>> {
 {% if posts.last_page > 1 %}
     <nav aria-label="Pages">
         {% if posts.current_page > 1 %}
-            <a href="{{ page_url(posts.current_page - 1) }}">Previous</a>
+            <a href="{{ page_url([posts.current_page - 1, posts.last_page]|min) }}">Previous</a>
         {% endif %}
         Page {{ posts.current_page }} of {{ posts.last_page }}
         {% if posts.current_page < posts.last_page %}
@@ -93,12 +98,14 @@ async fn index() -> Result<Json<Page<Post>>> {
 ```
 
 `page_url(2)` is the address of this page with another page number. It keeps the rest of the
-address, so a search such as `?q=drum` stays when the visitor goes to the next page.
+address, so a search such as `?q=drum` stays when the visitor goes to the next page. The `min` is for
+visitors who open a page after the last one: "Previous" then goes to the last page.
 
-A link for every page number:
+Links to the pages around this one:
 
 ```html
-{% for number in range(1, posts.last_page + 1) %}
+{% set here = [posts.current_page, posts.last_page]|min %}
+{% for number in range([here - 2, 1]|max, [here + 2, posts.last_page]|min + 1) %}
     <a href="{{ page_url(number) }}" {% if number == posts.current_page %}aria-current="page"{% endif %}>{{ number }}</a>
 {% endfor %}
 ```

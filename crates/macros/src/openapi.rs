@@ -242,10 +242,33 @@ pub enum Side {
     Output,
 }
 
+/// `rename = ".."`, or `rename(serialize = "..", deserialize = "..")`.
+#[derive(Default)]
+struct Names {
+    ser: Option<String>,
+    de: Option<String>,
+}
+
+impl Names {
+    fn on(&self, side: Side) -> Option<&str> {
+        if side == Side::Output { self.ser.as_deref() } else { self.de.as_deref() }
+    }
+}
+
+/// What JSON calls a field: written (`Output`) or read (`Input`).
+pub fn json_name(container: &[Attribute], field: &syn::Field, side: Side) -> String {
+    let raw = field.ident.as_ref().map(ToString::to_string).unwrap_or_default();
+    name_on(&serde_attrs(container), &serde_attrs(&field.attrs), raw.trim_start_matches("r#"), side)
+}
+
+fn name_on(container: &SerdeAttrs, own: &SerdeAttrs, raw: &str, side: Side) -> String {
+    own.rename.on(side).map_or_else(|| apply_rename_all(raw, container.rename_all.on(side)), str::to_string)
+}
+
 #[derive(Default)]
 struct SerdeAttrs {
-    rename: Option<String>,
-    rename_all: Option<String>,
+    rename: Names,
+    rename_all: Names,
     skip_ser: bool,
     skip_ser_if: bool,
     skip_de: bool,
@@ -272,22 +295,20 @@ fn serde_attrs(attrs: &[Attribute]) -> SerdeAttrs {
             let key = m.path.get_ident().map(|i| i.to_string()).unwrap_or_default();
             match key.as_str() {
                 "rename" | "rename_all" => {
+                    let names = if key == "rename" { &mut s.rename } else { &mut s.rename_all };
                     if let Ok(v) = m.value() {
-                        if let Ok(l) = v.parse::<syn::LitStr>() {
-                            if key == "rename" {
-                                s.rename = Some(l.value());
-                            } else {
-                                s.rename_all = Some(l.value());
-                            }
-                        } else {
-                            // `rename(serialize = "..", deserialize = "..")`: not supported, ignore.
-                            let _ = v.parse::<TokenStream>();
-                        }
+                        let name = v.parse::<syn::LitStr>()?.value();
+                        *names = Names { ser: Some(name.clone()), de: Some(name) };
                     } else {
-                        let _ = m.parse_nested_meta(|i| {
-                            let _ = i.value().and_then(|v| v.parse::<syn::LitStr>());
+                        m.parse_nested_meta(|i| {
+                            let name = i.value()?.parse::<syn::LitStr>()?.value();
+                            if i.path.is_ident("serialize") {
+                                names.ser = Some(name);
+                            } else {
+                                names.de = Some(name);
+                            }
                             Ok(())
-                        });
+                        })?;
                     }
                 }
                 "skip" => {
@@ -402,7 +423,7 @@ pub fn derive_schema(input: &DeriveInput, side: Side, extra: impl Fn(&syn::Field
                 }
                 let Some(fi) = &f.ident else { continue };
                 let raw = fi.to_string().trim_start_matches("r#").to_string();
-                let key = a.rename.clone().unwrap_or_else(|| apply_rename_all(&raw, container.rename_all.as_deref()));
+                let key = name_on(&container, &a, &raw, side);
                 let optional = is(&f.ty, "Option") || (side == Side::Input && (a.default || container.default));
                 let fty = &f.ty;
                 let value = probe_value(fty);
@@ -448,7 +469,7 @@ pub fn derive_schema(input: &DeriveInput, side: Side, extra: impl Fn(&syn::Field
                 if a.skip_ser && a.skip_de {
                     continue;
                 }
-                names.push(a.rename.unwrap_or_else(|| apply_rename_all(&v.ident.to_string(), container.rename_all.as_deref())));
+                names.push(name_on(&container, &a, &v.ident.to_string(), side));
             }
             quote! {
                 let mut schema = ::chyabrung::serde_json::json!({ "type": "string", "enum": [#(#names),*] });

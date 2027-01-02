@@ -80,7 +80,8 @@ Filesystems::from_env()
 ```
 
 `banners/hero.png` on the `images` disk is now at `/images/banners/hero.png`.
-A route of your own at the same path goes first.
+A route of your own at the same path goes first. Don't serve the same path with
+`.static_files(..)` too: the app then refuses to start.
 
 Set `APP_URL=https://example.com` in `.env` to get full URLs from
 `storage::url`; without it they start with `/`.
@@ -178,6 +179,10 @@ read still works and a warning is logged; `.throw_on_promotion_failure()`
 makes it an error, and `.without_promotion()` turns copying off. Deleting a
 file removes it from both disks.
 
+When a file is saved while an old copy of it is on its way, the new one stays.
+This works within one running app. If several servers share the disks and change
+the same files, use `.without_promotion()`.
+
 ### A disk made on the spot
 
 ```rust
@@ -243,6 +248,8 @@ async fn invoice(user: Auth<User>, invoice: Invoice) -> Result<FileResponse> {
 ```
 
 Every download goes through your handler, so you decide who gets the file.
+Videos can seek and downloads can resume, on S3 too. A browser that already has
+the file only asks if it changed.
 
 ### Public URLs
 
@@ -290,7 +297,9 @@ await fetch(upload.url, { method: upload.method, headers: upload.headers, body: 
 uploads that say they are `video/mp4`. They may still hold something else, so
 check the file before you use it. The URL works until it expires, also more than
 once. `App::body_limit` does not apply to these uploads: a local disk takes
-files up to 100 MiB, or what you set with `.max_upload(bytes)`.
+files up to 100 MiB, or what you set with `.max_upload(bytes)`. S3 has no such
+limit for these URLs: it takes up to 5 GB. Only give them to people you trust,
+and look at the `storage::size` of the file before you use it.
 
 ### Paths on your machine
 
@@ -466,6 +475,10 @@ the fake has all methods of a disk.
 
 Implement `storage::Driver` and add it with
 `.add_disk("ftp", Disk::custom(FtpDriver::new()))`.
+
+Two methods are worth adding, though they are optional. `read_range` reads a part
+of a file without the rest. `places` names where a file really is, so that moving
+it between two disks that lead to the same place doesn't delete it.
 
 ## Safety
 

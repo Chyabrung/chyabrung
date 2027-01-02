@@ -3,14 +3,14 @@
 
 use crate::make::declare_mod;
 use crate::resource::{self, register_module, FieldSpec, Names};
-use crate::util::{check_name, ok, package_name, plural, rust_name, snake, write_new, CliResult};
+use crate::util::{check_name, in_app, ok, package_name, rust_name, snake, write_new, CliResult};
 use chyabrung_core::str::Str;
 use std::path::{Path, PathBuf};
 
 /// The file of a model and the path of its Rust module, in `src/models/` or
 /// in a folder of `src/modules/`.
 pub fn find_model(file: &str) -> Option<(PathBuf, String)> {
-    let table = plural(file);
+    let table = Names::new(file).table;
     let places = [
         (format!("src/models/{file}.rs"), "crate::models".to_string()),
         (format!("src/modules/{table}/model.rs"), format!("crate::modules::{}", rust_name(&table))),
@@ -76,8 +76,8 @@ impl {ty}Repository {{
         {ty}::create(data).await
     }}
 
-    pub async fn save(&self, {var}: &mut {ty}) -> Result<()> {{
-        {var}.save().await
+    pub async fn update(&self, {var}: &mut {ty}, data: &impl Serialize) -> Result<()> {{
+        {var}.edit(|{var}| {var}.fill(data)).await
     }}
 
     pub async fn delete(&self, {var}: {ty}) -> Result<()> {{
@@ -87,7 +87,7 @@ impl {ty}Repository {{
 }}
 "#,
         ty = n.ty,
-        var = n.file,
+        var = n.var(),
     )
 }
 
@@ -99,6 +99,7 @@ pub fn repository(name: &str) -> CliResult {
         return Err("give the model a name, e.g. `chy make:repository Post`".into());
     }
     check_name(name, &n.file)?;
+    in_app()?;
     let Some((_, module)) = find_model(&n.file) else {
         return Err(format!("there is no model `{0}`; create it with `chy make:model {0} -m`", n.ty));
     };
@@ -113,9 +114,8 @@ pub fn repository(name: &str) -> CliResult {
 }
 
 /// The service of a module. With a repository, it is the only one that uses it.
-fn service_source(n: &Names, fields: &[FieldSpec], repository: bool) -> String {
-    let (ty, var, many) = (&n.ty, &n.file, rust_name(&n.table));
-    let assign: String = fields.iter().map(|f| format!("        {var}.{0} = input.{0};\n", rust_name(&f.name))).collect();
+fn service_source(n: &Names, repository: bool) -> String {
+    let (ty, var, many) = (&n.ty, n.var(), rust_name(&n.table));
     let (import, body, new) = if repository {
         (format!("{{{ty}, {ty}Repository, {ty}Request}}"), format!(" {{\n    {many}: {ty}Repository,\n}}"), format!("Self {{ {many}: {ty}Repository::new() }}"))
     } else {
@@ -125,14 +125,14 @@ fn service_source(n: &Names, fields: &[FieldSpec], repository: bool) -> String {
         (
             format!("self.{many}.page(page).await"),
             format!("self.{many}.create(input).await"),
-            format!("self.{many}.save(&mut {var}).await?;\n        self.{many}.find({var}.id).await"),
+            format!("self.{many}.update(&mut {var}, &input).await?;\n        self.{many}.find({var}.id).await"),
             format!("self.{many}.delete({var}).await"),
         )
     } else {
         (
             format!("{ty}::query().latest().paginate(page, 20).await"),
             format!("{ty}::create(input).await"),
-            format!("{var}.save().await?;\n        {var}.refresh().await"),
+            format!("{var}.edit(|{var}| {var}.fill(&input)).await?;\n        {var}.refresh().await"),
             format!("{var}.delete().await?;\n        Ok(())"),
         )
     };
@@ -162,7 +162,7 @@ impl {ty}Service {{
     }}
 
     pub async fn update(&self, mut {var}: {ty}, input: {ty}Request) -> Result<{ty}> {{
-{assign}        {save}
+        {save}
     }}
 
     pub async fn delete(&self, {var}: {ty}) -> Result<()> {{
@@ -174,10 +174,10 @@ impl {ty}Service {{
 }
 
 fn controller_source(n: &Names, repository: bool) -> String {
-    let (ty, var) = (&n.ty, &n.file);
+    let (ty, var) = (&n.ty, n.var());
     let service = format!("State(service): State<{ty}Service>");
     // With a repository, records only come from there.
-    let (record, find) = if repository { ("Path(id): Path<i64>".to_string(), "service.find(id).await?".to_string()) } else { (format!("{var}: {ty}"), var.clone()) };
+    let (record, find) = if repository { ("Path(id): Path<i64>".to_string(), "service.find(id).await?".to_string()) } else { (format!("{var}: {ty}"), var.to_string()) };
     let show = if repository { format!("{service}, {record}") } else { record.clone() };
     let import = if repository { format!("{{{ty}Request, {ty}Resource, {ty}Service}}") } else { format!("{{{ty}, {ty}Request, {ty}Resource, {ty}Service}}") };
     let update = if repository {
@@ -248,10 +248,10 @@ fn sources(n: &Names, fields: &[FieldSpec], repository: bool) -> Vec<(&'static s
     let columns: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
     let mut files = vec![
         ("mod.rs", mod_source(n, repository)),
-        ("model.rs", resource::model_source(n, fields)),
+        ("model.rs", crate::tenancy::model(resource::model_source(n, fields))),
         ("request.rs", resource::request_source(n, fields)),
-        ("response.rs", resource::response_source(n, &columns).replace("use crate::models::", "use super::")),
-        ("service.rs", service_source(n, fields, repository)),
+        ("response.rs", resource::response_source(n, "super", &columns)),
+        ("service.rs", service_source(n, repository)),
         ("controller.rs", controller_source(n, repository)),
     ];
     if repository {
@@ -287,8 +287,8 @@ pub fn run(name: &str, fields: Option<&str>, repository: bool) -> CliResult {
     declare_mod("modules")?;
     register_state(&format!("modules::{module}::{}Service::new()", n.ty))?;
 
-    let migration = format!("migrations/{}_create_{}_table.rs", crate::util::timestamp(), n.table);
-    write_new(Path::new(&migration), &resource::migration_rs(&n, &fields))?;
+    let migration = format!("migrations/{}_create_{}_table.rs", crate::util::migration_timestamp(), n.table);
+    write_new(Path::new(&migration), &crate::tenancy::migration(resource::migration_rs(&n, &fields)))?;
     resource::rebuild_migrations();
 
     let line = format!("crate::modules::{module}::routes(route);");
@@ -299,7 +299,7 @@ pub fn run(name: &str, fields: Option<&str>, repository: bool) -> CliResult {
         std::fs::write(routes_file, new).map_err(|e| format!("src/routes/api.rs: {e}"))?;
         ok(&format!("added {line} to src/routes/api.rs"));
     }
-    write_new(&test, &resource::test_source(&n, &fields, &krate))?;
+    write_new(&test, &crate::tenancy::test(resource::test_source(&n, &fields, &krate)))?;
 
     println!();
     if added.is_none() {
@@ -322,7 +322,9 @@ mod tests {
                 assert!(!source.contains("//") && !source.contains("crate::"), "{file}:\n{source}");
             }
         }
-        let service = service_source(&Names::new("Order"), &fields, true);
+        let named = controller_source(&Names::new("Service"), false);
+        assert!(named.contains("State(service): State<ServiceService>, record: Service, input: ServiceRequest"), "{named}");
+        let service = service_source(&Names::new("Order"), true);
         assert!(service.contains("orders: OrderRepository,") && !service.contains("Order::"), "{service}");
         assert!(!controller_source(&Names::new("Order"), true).contains("order: Order"));
     }

@@ -11,7 +11,10 @@ post.body.limit(120);                   // the first 120 characters, then "..."
 ```
 
 Without the prelude: `use chyabrung::str::Str;`. Lengths and positions count
-characters, not bytes, so they work in every language.
+characters as people see them, not bytes: `"किताब".take(1)` is `कि`.
+
+A database counts smaller parts, and `कि` has two of them. To fit a column, cut with
+`text.chars().take(255).collect::<String>()`.
 
 ## Case
 
@@ -61,7 +64,9 @@ rules (`Person` → `persons`); set it with `#[model(table = "people")]`.
 | `"photo.png".chop_end(".png")` | `photo` |
 | `"Build something".take(5)` | `Build` |
 
-If the text to look for isn't there, you get the whole string.
+If the text to look for isn't there, you get the whole string. `between` and
+`between_first` cut only at the sides they find: `"[a and b".between("[", "]")` is
+`a and b`.
 
 ## Replacing
 

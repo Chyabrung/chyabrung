@@ -116,7 +116,7 @@
 {% macro pagination(page, update="") %}
     {% if page.last_page > 1 %}
         <nav aria-label="Pages" {% if update %}data-update="{{ update }}"{% endif %} class="flex items-center justify-between gap-4 text-sm">
-            {% if page.current_page > 1 %}{{ link_button("← Previous", page_url(page.current_page - 1), look="secondary") }}{% else %}<span></span>{% endif %}
+            {% if page.current_page > 1 %}{{ link_button("← Previous", page_url([page.current_page - 1, page.last_page]|min), look="secondary") }}{% else %}<span></span>{% endif %}
             <span class="text-stone-500">Page {{ page.current_page }} of {{ page.last_page }}</span>
             {% if page.current_page < page.last_page %}{{ link_button("Next →", page_url(page.current_page + 1), look="secondary") }}{% else %}<span></span>{% endif %}
         </nav>

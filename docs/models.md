@@ -24,7 +24,7 @@ That is all a model needs. `#[model]` works the rest out from the struct:
 
 - the table is the plural of the struct name: `User` → `users`, `Category` → `categories`;
 - the primary key is `id`;
-- `created_at` and `updated_at` fields are filled in on create and save;
+- `created_at` and `updated_at` fields are filled in when a row is created or changed;
 - a `deleted_at` field turns on soft deletes;
 - `Debug`, `Clone`, `Serialize` and `Deserialize` are derived for you.
 
@@ -51,15 +51,36 @@ let many = User::query().find_many([1, 2, 3]).await?;
 let admins = User::query().where_("role", "admin").latest().paginate(1, 20).await?;
 
 let mut u = u;
-u.name = "Ann B.".into();
-u.save().await?;                                     // saves every column
-u.fill(&input)?;                                     // several fields at once, then save
+u.edit(|u| u.fill(&input)).await?;                   // changes and saves the fields of `input`
+u.edit(|u| {                                         // or one by one
+    u.name = "Ann B.".into();
+    Ok(())
+})
+.await?;
 let u = u.refresh().await?;                          // read it again
 
 u.delete().await?;                                   // soft delete, with a `deleted_at` field
 u.restore().await?;
 u.force_delete().await?;                             // gone for good
 ```
+
+### `edit` or `save`
+
+`edit` writes only the columns you changed. `save` writes every column, with the values this
+model has now:
+
+```rust
+u.name = "Ann B.".into();
+u.save().await?;
+```
+
+If another request changed the email of this user after you loaded `u`, `save` puts the old email
+back and `edit` leaves the new one. So use `edit` for a row that others can change too.
+`edit` sends nothing when nothing changed, or when the function returns an error.
+Neither one is right for counting: when two requests add 1 at the same moment, both may write the
+same number. Use [`increment`](query-builder.md#changing-rows), which lets the database count.
+
+`save` never changes `deleted_at`. That is what `delete` and `restore` are for.
 
 A query on a model has the methods of the [query builder](query-builder.md#queries-on-models). To load
 posts together with their author, see [Relationships](relationships.md).
@@ -86,8 +107,8 @@ A field that is not a column of the table gets `#[not_column]`.
 
 `create` and `fill` keep only `fillable` columns
 (when set) and always drop `guarded` ones. They never take `created_at`,
-`updated_at` or `deleted_at` from the data. `force_create` bypasses all of
-this, for trusted data. Guard columns a visitor must not choose:
+`updated_at` or `deleted_at` from the data, and no `id` when the database counts it up.
+`force_create` bypasses all of this, for trusted data. Guard columns a visitor must not choose:
 `#[model(guarded = ["role"])]`. `chy doctor` warns about models where a
 column like `role` or `is_admin` is open.
 
@@ -154,8 +175,9 @@ impl ModelHooks for Post {
 
 Available hooks: `creating(&mut data)`, `created`, `updating(&mut data)`,
 `updated`, `deleting` and `deleted`. Returning `Err` from a `*ing` hook
-cancels the operation. Hooks run for `create`, `save` and `delete` on a
-model, not for bulk `query().update()` / `query().delete()`.
+cancels the operation. When `created` returns `Err`, the new row is removed again.
+Hooks run for `create`, `edit`, `save` and `delete` on a model, not for bulk
+`query().update()` / `query().delete()`. A bulk update does set `updated_at`.
 
 ## Chunking
 
@@ -179,7 +201,8 @@ this order:
 1. inside `db.scope(async { ... })`, or a `db.transaction(...)` closure: that database (or transaction);
 2. in a request: the `Db` registered with `App::new().state(db)`. Each app uses its own,
    so tests with separate databases stay isolated. With database-per-tenant
-   (`TenantDatabases`), it is the tenant's database;
+   (`TenantDatabases`), it is the tenant's database. With one database for all
+   [tenants](tenancy.md), a model with a `tenant_id` only sees the rows of the current one;
 3. otherwise, the global default: the first `Db::connect_env()` connection, or
    one set with `Db::set_global(db)`. This covers `tokio::spawn`ed tasks and jobs.
 
@@ -191,7 +214,7 @@ instance methods:
 ```rust
 let u = User::on(&db).find(1).await?;                // also on(&tx) in a transaction
 let u = User::on(&db).create(&input).await?;
-u.save_on(&db).await?;                               // delete_on, force_delete_on, restore_on, refresh_on, load_on
+u.save_on(&db).await?;                               // edit_on, delete_on, force_delete_on, restore_on, refresh_on, load_on
 ```
 
 In tests, either call `on(&db)` or run the code in `db.scope(...)`:

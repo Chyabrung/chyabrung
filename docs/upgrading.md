@@ -80,6 +80,7 @@ cargo install chyabrung-cli --locked --version "^1"
 
 | From | To | What to expect |
 |---|---|---|
+| 0.4.2 | 0.4.3 | New features, and many fixes. Some code may need changes. They are listed on this page. |
 | 0.4.1 | 0.4.2 | One crate has a new name. Apps need no changes. |
 | 0.4.0 | 0.4.1 | Many new features, and fixes. Some code may need changes. They are listed on this page. |
 | 0.3.1 | 0.4.0 | New features and fixes. Some code may need changes. They are listed on this page. |
@@ -100,6 +101,58 @@ From 1.0 on, the numbers are a promise:
 
 A security problem is the one exception: if closing it needs a change in how something
 works, that can come in a small release. The release notes then say so.
+
+## From 0.4.2 to 0.4.3
+
+```sh
+chy self-update
+chy upgrade       # in each app
+```
+
+`cargo update` brings 0.4.3 into an app too.
+
+New: [`chy add tenancy`](tenancy.md#set-it-up) asks whether your tenants share one database or have one
+each, and sets the app up. `chy tenant:create acme` adds a tenant, with its database.
+
+New: [MQTT](mqtt.md) has a crate of its own, `chyabrung-mqtt`, with a client and a [broker](mqtt-broker.md) for
+MQTT 3.1.1 and 5. `chy add mqtt` adds it. Services with `MESSAGES_URL=mqtt://..` use it without a change
+in your code. A message is now confirmed when its handler is done, so a crash does not lose it. A
+service no longer sends an answer to a topic it listens to itself, or one that begins with `$`.
+
+New: [`edit`](models.md#edit-or-save) saves only the columns you change. `save()` still writes every
+column, except `deleted_at`: use `delete()` and `restore()` for that.
+
+`create` no longer takes an `id` from the data when the database counts it up. For trusted data, use
+`force_create`, or put `id` in `fillable`.
+
+A text that looks like a list, such as `[]`, now stays a text when you read a row without a type. On
+SQLite and MariaDB, JSON columns are then texts too. Fields of models and structs still get the
+parsed value.
+
+A transaction on PostgreSQL returns an error when a statement in it failed and you went on. Before, it
+said that all was well, but nothing was saved. Put a statement that may fail in
+[a transaction of its own](database.md#a-transaction-inside-a-transaction).
+
+`insert_many` gives a left out column its default, where it was `NULL` before. A bulk `update` of a
+model sets `updated_at`. When the `created` hook returns an error, the new row is removed.
+`user.roles().create(..)` links the new role to the user. `where_not_in` with a `NULL` in the list now
+finds rows.
+
+`#[serde(rename)]` on a field of a model names its column too. `RelationDef` has the new fields
+`related_columns` and `related_json`, `Value` the new kind `Json`, and `Envelope` of jobs the field `tenant`. This only matters if your code builds or matches them.
+
+`image()` finds the files of a public disk itself. Remove
+`.static_files("/storage", "storage/app/public")` if you added it for that: an app with both now
+refuses to start, because the disk's protection against HTML files was off. Empty
+`storage/cache/images` once; the smaller pictures are made again.
+
+[Tenants](tenancy.md) are kept apart in more places. In a request of a tenant, models with a
+`tenant_id` field only see the rows of that tenant; use `without_tenant` for all rows. The cache, rate
+limits and live updates are separate for each tenant, and `absolute_url` gives the address of the
+tenant. Logging in behind `tenant_guard()` needs `.in_this_tenant()` in `User::identity`, and a worker for
+tenants with their own databases needs `.tenants(..)`. `x.acme.example.com` no longer opens `acme`.
+
+The `image` rule now refuses files without a readable size. In tests, use `TestFile::image`.
 
 ## From 0.4.1 to 0.4.2
 

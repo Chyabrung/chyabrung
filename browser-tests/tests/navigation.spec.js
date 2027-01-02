@@ -145,6 +145,15 @@ test("without a connection the offline page shows", async ({ page, room, baseURL
   expect(await style("old"), "a page from before gets the copy there is").toBe(true);
 });
 
+test("a redirect to a script does not run it", async ({ page, room }) => {
+  await page.goto(`${room}/page/one`);
+  const answer = page.waitForResponse((r) => r.url().endsWith("/script"));
+  await page.evaluate((url) => void chy.go(url), `${room}/script`);
+  await answer;
+  await new Promise((done) => setTimeout(done, 500));
+  expect(await page.evaluate(() => window.ran).catch(() => undefined)).toBe(undefined);
+});
+
 test("a redirect without end stops", async ({ page, room }) => {
   await page.goto(`${room}/page/one`);
   let asked = 0;
@@ -167,4 +176,74 @@ test("an address with a % that means nothing", async ({ page, room }) => {
   await page.evaluate((url) => chy.go(url), `${room}/page/two#100%`);
   await expect(page.locator("h1")).toHaveText("Two");
   expect(await stayed(page)).toBe(true);
+});
+
+// The messages for the page after a form are sent once: that page must not be fetched twice.
+for (const [what, from, to, stays] of [
+  ["a new stylesheet", /site\.css\?v=\w+/, "site.css?v=next", true],
+  ["a new script", "</head>", '<script src="/assets/new.js"></script></head>', false],
+]) {
+  test(`a message after a form shows after a deploy with ${what}`, async ({ page, room }) => {
+    await page.route("**/assets/new.js", (route) => route.fulfill({ contentType: "text/javascript", body: "window.newScript = true" }));
+    await page.goto(`${room}/todos`);
+    await mark(page);
+    await page.route("**/todos", async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace(from, to) });
+    });
+    await page.evaluate(() => document.querySelector("#new").removeAttribute("data-update"));
+    await page.fill("#new [name=title]", "Eggs");
+    await page.click("text=Add");
+    await expect(page.locator("#chy-toasts")).toContainText("Todo added");
+    await expect(page.locator("#rows li")).toHaveText(["Milk", "Bread", "Eggs"]);
+    await expect(page).toHaveURL(/\/todos$/);
+    if (stays) {
+      expect(await stayed(page)).toBe(true);
+      expect(await page.evaluate(() => [...document.querySelectorAll("link[rel=stylesheet]")].map((l) => new URL(l.href).search))).toEqual(["?v=next"]);
+    } else {
+      expect(await page.evaluate(() => window.newScript)).toBe(true);
+      await page.click("text=Two >> nth=0");
+      await expect(page.locator("h1")).toHaveText("Two");
+      await page.goBack();
+      await expect(page.locator("h1")).toHaveText("Todos");
+    }
+  });
+}
+
+test("parts and components of another site are not started", async ({ page, room }) => {
+  const other = "http://other.test";
+  const asked = [];
+  await page.route(`${other}/**`, (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, contentType: "text/html", body: "<script>window.ran = true</script>" });
+  });
+  await page.route("**/page/two", async (route) => {
+    const response = await route.fetch();
+    const parts = `<p id="other" data-load="${other}/part"></p><p data-live="${other}/live"></p><p data-react="A" data-props="{}" data-src="${other}/a.js"></p><p data-react="B" data-props="{}" data-src="/assets/b.js"></p>`;
+    await route.fulfill({ response, body: (await response.text()).replace("</h1>", `</h1>${parts}`) });
+  });
+  page.on("request", (r) => r.url().endsWith("/assets/b.js") && asked.push(r.url()));
+  await page.goto(`${room}/page/two`);
+  await expect(page.locator("#other")).toHaveAttribute("data-failed-load", "");
+  await page.waitForTimeout(300);
+  expect(asked).toEqual([]);
+});
+
+test("a file keeps its name, in any letters", async ({ page, room }) => {
+  for (const [header, name] of [
+    ["attachment; filename=\"_.txt\"; filename*=UTF-8''%E0%A4%A8.txt", "न.txt"],
+    ['attachment; filename="my file.txt"', "my file.txt"],
+    ["attachment; filename=plain.txt", "plain.txt"],
+  ]) {
+    await page.goto(`${room}/todos`);
+    await page.evaluate(() => document.querySelector("#new").removeAttribute("data-update"));
+    await page.route("**/todos", (route) =>
+      route.request().method() === "POST" ? route.fulfill({ contentType: "text/plain", headers: { "content-disposition": header }, body: "x" }) : route.continue(),
+    );
+    const download = page.waitForEvent("download");
+    await page.click("text=Add");
+    expect((await download).suggestedFilename()).toBe(name);
+    await page.unroute("**/todos");
+  }
 });

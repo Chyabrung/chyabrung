@@ -93,7 +93,7 @@ impl OrderController {
 | `.reply_to(e)` | where replies go |
 | `.from(f)` | another sender than `MAIL_FROM_ADDRESS` |
 
-Addresses can include a name: `"Ann <ann@example.com>"`.
+Addresses can include a name with any characters: `"Acme, Inc. <hello@acme.test>"`.
 
 `send_later` keeps the visitor from waiting for the mail server. Mail
 waiting there is lost if the app stops; for mail that must survive a
@@ -141,7 +141,7 @@ Mail::to("ops@shop.test").send(MailMessage::new("Disk almost full").text("Only 5
 
 ```dotenv
 MAIL_MAILER=smtp            # smtp | log | memory
-MAIL_SCHEME=null            # null: STARTTLS (587) | smtps: TLS (465)
+MAIL_SCHEME=null            # null: STARTTLS (587) | smtps: TLS (465) | plain: no encryption
 MAIL_HOST=smtp.postmarkapp.com
 MAIL_PORT=587
 MAIL_USERNAME=...
@@ -153,7 +153,12 @@ MAIL_FROM_NAME="${APP_NAME}"
 New projects start with `MAIL_MAILER=log`: each email, with its text, is
 written to the log instead of sent. For a local mail catcher such as
 Mailpit, use `MAIL_MAILER=smtp`, `MAIL_HOST=127.0.0.1` and its SMTP port
-(`1025`); plain SMTP is used for `127.0.0.1` and `localhost`. Empty values
+(`1025`); plain SMTP is used for `127.0.0.1` and `localhost`. When it has
+another name, such as `mailpit` in Docker, add `MAIL_SCHEME=plain`. Never use
+`plain` over the internet: everybody on the way can read the mail and the
+password.
+
+Set both `MAIL_USERNAME` and `MAIL_PASSWORD`, or none. Empty values
 and `null` count as unset. Without `MAIL_HOST`, mail is logged. A setting
 with a typo, like `MAIL_MAILER=smpt`, stops the app with a message saying
 what the choices are.
@@ -171,11 +176,11 @@ Register a memory mailer and read what was sent:
 let mailer = Mailer::memory("App <app@test>");
 let c = TestClient::new(my_app::app(db).state(mailer.clone()));
 
-c.post("/api/auth/register").json(&json!({ "name": "Ann", ... })).send().await.assert_status(201);
+c.post("/api/auth/register").json(&json!({ "name": "Ann", ... })).send().await.assert_ok();
 
 let sent = mailer.sent();
 assert_eq!(sent[0].to, ["ann@example.com"]);
-assert_eq!(sent[0].subject, "Welcome, Ann!");
+assert_eq!(sent[0].subject, "Confirm your email");
 assert!(sent[0].html.as_deref().unwrap().contains("Ann"));
 ```
 

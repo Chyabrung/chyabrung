@@ -215,18 +215,23 @@ impl Client {
         format!("{}{path}", self.prefix)
     }
 
-    fn location(&self, key: &str) -> Location {
-        let key = sigv4::encode_path(key);
-        let bucket = &self.cfg.bucket;
+    /// Scheme and host of the service.
+    fn endpoint(&self) -> (String, String) {
         let endpoint = match &self.cfg.endpoint {
             Some(e) => e.trim_end_matches('/').to_string(),
             None => format!("https://s3.{}.amazonaws.com", self.cfg.region),
         };
         let (scheme, host) = endpoint.split_once("://").unwrap_or(("https", &endpoint));
         let default_port = if scheme == "http" { ":80" } else { ":443" };
-        let host = host.strip_suffix(default_port).unwrap_or(host);
+        (scheme.to_string(), host.strip_suffix(default_port).unwrap_or(host).to_string())
+    }
+
+    fn location(&self, key: &str) -> Location {
+        let key = sigv4::encode_path(key);
+        let bucket = &self.cfg.bucket;
+        let (scheme, host) = self.endpoint();
         let (host, path) = if self.cfg.path_style {
-            (host.to_string(), format!("/{bucket}/{key}"))
+            (host, format!("/{bucket}/{key}"))
         } else {
             (format!("{bucket}.{host}"), format!("/{key}"))
         };
@@ -515,7 +520,15 @@ impl S3Driver {
                 text(check(res, "").await?).await
             };
             match answer.await {
-                Ok(xml) => failures.extend(elements(&xml, "Error").into_iter().filter_map(|e| Some((self.0.strip(&tag(e, "Key")?), failure(200, e))))),
+                Ok(xml) => {
+                    for e in elements(&xml, "Error") {
+                        match tag(e, "Key") {
+                            Some(key) => failures.push((self.0.strip(&key), failure(200, e))),
+                            // It is about the whole request.
+                            None => failures.extend(batch.iter().map(|k| (self.0.strip(k), failure(200, e)))),
+                        }
+                    }
+                }
                 Err(e) => failures.extend(batch.iter().map(|k| (self.0.strip(k), Error::new(e.status(), e.message())))),
             }
         }
@@ -529,6 +542,15 @@ impl Driver for S3Driver {
         let res = self.0.ok(Method::GET, path, Vec::new(), Vec::new(), Bytes::new()).await?;
         let metadata = metadata(&res, path);
         Ok(FileStream { stream: ByteStream::new(res.bytes_stream().map(|r| r.map_err(broken))), metadata })
+    }
+
+    async fn read_range(&self, path: &str, first: u64, last: u64) -> Result<ByteStream> {
+        let range = vec![pair("range", format!("bytes={first}-{last}"))];
+        let res = self.0.ok(Method::GET, path, Vec::new(), range, Bytes::new()).await?;
+        let partial = res.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+        let data = ByteStream::new(res.bytes_stream().map(|r| r.map_err(broken)));
+        // Some services send the whole file anyway.
+        Ok(if partial { data } else { data.part(first, last) })
     }
 
     async fn write(&self, path: &str, data: Bytes, content_type: &str) -> Result<()> {
@@ -655,6 +677,14 @@ impl Driver for S3Driver {
         }
         let url = self.0.expiring("PUT", path, expires, Vec::new(), &headers).await?;
         Ok(TemporaryUpload { url, method: "PUT".into(), headers: headers.into_iter().collect() })
+    }
+
+    fn places(&self, path: &str) -> Vec<String> {
+        // The bucket is in the host name or in the path; both are one place.
+        let host = self.0.endpoint().1.to_ascii_lowercase();
+        // Amazon has many addresses, and a bucket name exists only once there.
+        let amazon = ["amazonaws.com", "amazonaws.com.cn"].into_iter().find(|name| host.ends_with(&format!(".{name}")));
+        vec![format!("s3:{}/{}/{}", amazon.unwrap_or(&host), self.0.cfg.bucket, self.0.key(path))]
     }
 
     fn s3_bucket(&self) -> Option<S3Bucket> {
@@ -836,6 +866,16 @@ mod tests {
         assert_eq!(up.headers["content-type"], "video/mp4");
         assert_eq!(up.headers.len(), 5);
         assert!(up.url.contains("X-Amz-SignedHeaders=content-type%3Bhost%3Bx-amz-server-side-encryption%3B"), "{}", up.url);
+    }
+
+    #[test]
+    fn one_bucket_is_one_place() {
+        let place = |disk: S3Disk| driver(disk).places("a.txt");
+        let ours = place(S3Disk::new("b", "eu-west-1"));
+        assert_eq!(ours, place(S3Disk::new("b", "eu-west-1").endpoint("https://s3.amazonaws.com").path_style()));
+        assert_ne!(ours, place(S3Disk::new("c", "eu-west-1")));
+        assert_ne!(ours, place(S3Disk::new("b", "eu-west-1").endpoint("https://objects.example.com")));
+        assert_ne!(ours, place(S3Disk::new("b", "eu-west-1").endpoint("https://s3.evilamazonaws.com")));
     }
 
     #[test]

@@ -75,7 +75,7 @@ pub fn add(app: &Path) -> CliResult {
     }
     npm(&["install", "react", "react-dom"])?;
     npm(&["install", "--save-dev", "esbuild"])?;
-    let ignored = std::fs::read_to_string(app.join(".gitignore")).unwrap_or_default();
+    let ignored = crate::util::read_or_empty(&app.join(".gitignore"))?;
     if let Some(ignored) = with_node_modules(&ignored) {
         std::fs::write(app.join(".gitignore"), ignored).map_err(|e| format!("cannot write .gitignore: {e}"))?;
     }
@@ -152,9 +152,14 @@ fn component(name: &str) -> String {
     format!("export default function {name}() {{\n  return <div>{name}</div>;\n}}\n")
 }
 
+/// `Chart` for `Chart.jsx`.
+fn without_ending(name: &str) -> &str {
+    ENDINGS.iter().find_map(|end| name.strip_suffix(end)?.strip_suffix('.')).unwrap_or(name)
+}
+
 /// `chy make:react Chart`, or `charts/Sales` in a folder.
 pub fn make(name: &str) -> CliResult {
-    let name = name.replace(['\\', '.'], "/");
+    let name = without_ending(name).replace(['\\', '.'], "/");
     let mut parts: Vec<String> = name.split('/').map(str::to_owned).collect();
     let last = crate::util::pascal(&parts.pop().unwrap_or_default());
     let valid = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
@@ -199,6 +204,7 @@ mod tests {
 
     #[test]
     fn makes_a_component() {
+        assert_eq!(["Chart.jsx", "charts/Sales.tsx", "charts.Sales", "jsx"].map(without_ending), ["Chart", "charts/Sales", "charts.Sales", "jsx"]);
         assert_eq!(component("Chart"), "export default function Chart() {\n  return <div>Chart</div>;\n}\n");
     }
 }

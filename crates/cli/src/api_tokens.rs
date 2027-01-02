@@ -21,7 +21,7 @@ const API_ROUTES: &str = "    route.prefix(\"/api-tokens\").middleware(require_l
 /// Create the files and connect them.
 pub fn run() -> CliResult {
     let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy make:api-tokens` inside a Chyabrung app")?;
-    if !manifest.contains("\"auth\"") && !manifest.contains("\"full\"") {
+    if !crate::util::has_feature(&manifest, "auth") {
         return Err("API tokens need the auth feature: run `chy add auth postgres` first (or mysql / sqlite)".into());
     }
     let views = Path::new("views").is_dir() && !crate::auth::is_api();
@@ -39,7 +39,7 @@ pub fn run() -> CliResult {
     for (path, content) in files {
         write_new(Path::new(path), content)?;
     }
-    let ts = crate::util::timestamp();
+    let ts = crate::util::migration_timestamp();
     write_new(Path::new(&format!("migrations/{ts}_create_api_tokens_table.rs")), &crate::make::migration_rs("create_api_tokens_table"))?;
     rebuild_migrations();
 
@@ -69,7 +69,7 @@ pub fn run() -> CliResult {
     if views {
         println!("  page: /settings/api-tokens");
     } else {
-        println!("  API: GET and POST /api-tokens, DELETE /api-tokens/{{id}}");
+        println!("  API: GET and POST /api/api-tokens, DELETE /api/api-tokens/{{id}}");
     }
     println!("  use a token: curl -H \"Authorization: Bearer chy_...\"");
     Ok(())

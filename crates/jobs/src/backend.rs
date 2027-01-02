@@ -1,6 +1,7 @@
 //! Queue storage backends.
 
 use crate::now_ms;
+use chyabrung_core::tenant::Current;
 use chyabrung_core::Result;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -30,6 +31,9 @@ pub struct Envelope {
     /// Unix ms when a worker first took the job without knowing its type.
     #[serde(default)]
     pub unknown_since: Option<u64>,
+    /// The tenant it was sent for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenant: Option<Current>,
     /// Unix ms when a worker last reserved the job. It proves that the worker
     /// still owns the job: another worker taking over changes it.
     #[serde(skip)]
@@ -53,6 +57,7 @@ impl Envelope {
             last_error: Some(format!("The stored job can't be read: {error}")),
             failed_at: Some(now_ms()),
             unknown_since: None,
+            tenant: None,
             reserved_at: 0,
         }
     }
@@ -262,7 +267,12 @@ return n
         /// Connect.
         pub async fn connect(url: &str, prefix: &str) -> Result<Self> {
             let client = redis::Client::open(url).map_err(err)?;
-            let conn = redis::aio::ConnectionManager::new(client).await.map_err(err)?;
+            // Give up after some seconds: by default, the client waits minutes between its tries.
+            let quick = redis::aio::ConnectionManagerConfig::new()
+                .set_number_of_retries(2)
+                .set_max_delay(500)
+                .set_connection_timeout(Duration::from_secs(5));
+            let conn = redis::aio::ConnectionManager::new_with_config(client, quick).await.map_err(err)?;
             Ok(Self { conn, prefix: prefix.into() })
         }
         fn key(&self, kind: &str, q: &str) -> String {

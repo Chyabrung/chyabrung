@@ -187,3 +187,20 @@ async fn the_same_form_with_another_boundary_is_the_same_request() {
     send("third", "Bye").await.assert_status(422);
     assert_eq!(orders.count(), 1);
 }
+
+/// The boundary is compared with the body at every byte, and clients choose it.
+#[chyabrung::test]
+async fn a_huge_boundary_does_not_keep_the_server_busy() {
+    let (c, orders) = app();
+    let boundary = format!("{}b", "a".repeat(300 * 1024));
+    let started = std::time::Instant::now();
+    c.post("/orders")
+        .header("Idempotency-Key", "a")
+        .header("content-type", &format!("multipart/form-data; boundary={boundary}"))
+        .body("a".repeat(1024 * 1024))
+        .send()
+        .await
+        .assert_status(201);
+    assert!(started.elapsed() < Duration::from_secs(3), "took {:?}", started.elapsed());
+    assert_eq!(orders.count(), 1);
+}

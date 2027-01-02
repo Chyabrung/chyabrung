@@ -1,6 +1,6 @@
 use super::{env, lock_key, not_a_number, prefix, CacheDriver, CacheStore};
 use chyabrung_core::{Error, Result};
-use redis::aio::ConnectionManager;
+use redis::aio::{ConnectionManager, ConnectionManagerConfig};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::OnceCell;
@@ -114,13 +114,19 @@ impl Connection {
             .get_or_try_init(|| async {
                 let client = redis::Client::open(self.url.as_str())
                     .map_err(|e| Error::internal(format!("The Redis address `{}` is not valid: {e}", without_password(&self.url))).with_source(e))?;
-                ConnectionManager::new(client).await.map_err(|e| {
+                ConnectionManager::new_with_config(client, quick()).await.map_err(|e| {
                     Error::unavailable(format!("Couldn't connect to Redis at `{}`: {e}. Is it running?", without_password(&self.url))).with_source(e)
                 })
             })
             .await?;
         Ok(conn.clone())
     }
+}
+
+/// Give up after some seconds when Redis does not answer. By default, the
+/// client waits minutes between its tries.
+fn quick() -> ConnectionManagerConfig {
+    ConnectionManagerConfig::new().set_number_of_retries(2).set_max_delay(500).set_connection_timeout(Duration::from_secs(5))
 }
 
 struct RedisDriver {
@@ -308,7 +314,17 @@ mod glob_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::without_password;
+    use super::{without_password, CacheStore, RedisStore};
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn gives_up_soon_without_a_server() {
+        // A port nobody listens on.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let store: CacheStore = RedisStore::new().connection(&format!("redis://127.0.0.1:{port}")).into();
+        let asked = tokio::time::timeout(Duration::from_secs(30), store.flush()).await.expect("an answer in time");
+        assert!(asked.unwrap_err().message().contains("Is it running?"));
+    }
 
     #[test]
     fn messages_have_no_password() {

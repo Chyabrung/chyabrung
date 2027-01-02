@@ -10,6 +10,7 @@ use crate::request::{ConnectInfo, Request, DEFAULT_BODY_LIMIT};
 use crate::response::{Html, IntoResponse, Response};
 use crate::route::Route;
 use crate::router::{CompiledRouter, Router};
+use crate::write_timeout::WriteTimeout;
 use futures_util::future::BoxFuture;
 use http::Method;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
@@ -46,6 +47,7 @@ use tokio::net::TcpListener;
 pub struct App {
     router: Router,
     static_dirs: Vec<(String, PathBuf)>,
+    mounted_files: Vec<(String, crate::static_files::FileFinder)>,
     settings: crate::optimize::Settings,
     global: Vec<BoxMiddleware>,
     state: StateMap,
@@ -53,6 +55,7 @@ pub struct App {
     shutdown_timeout: Duration,
     header_read_timeout: Duration,
     body_read_timeout: Duration,
+    write_timeout: Duration,
     max_connections: usize,
     openapi: Option<crate::openapi::OpenApi>,
     maintenance: Option<crate::maintenance::Maintenance>,
@@ -96,6 +99,7 @@ impl App {
         Self {
             router: Router::new(),
             static_dirs: Vec::new(),
+            mounted_files: Vec::new(),
             settings: crate::optimize::Settings::default(),
             global: Vec::new(),
             state: StateMap::new(),
@@ -103,6 +107,7 @@ impl App {
             shutdown_timeout: Duration::from_secs(30),
             header_read_timeout: Duration::from_secs(30),
             body_read_timeout: Duration::from_secs(30),
+            write_timeout: Duration::from_secs(30),
             max_connections: DEFAULT_MAX_CONNECTIONS,
             openapi: None,
             maintenance: None,
@@ -279,6 +284,14 @@ impl App {
         self
     }
 
+    /// Say where the files of a [`mount`](Self::mount) are on this machine, so
+    /// `image()` can show them in several sizes. `find` gets the path after
+    /// `prefix`. Only for files that anyone may see (advanced).
+    pub fn mounted_files(mut self, prefix: &str, find: impl Fn(&str) -> Option<PathBuf> + Send + Sync + 'static) -> Self {
+        self.mounted_files.push((crate::router::join_path(prefix, ""), Arc::new(find)));
+        self
+    }
+
     /// Set up the views folder: shared values, filters, functions. Not needed
     /// for plain views in `views/`. See [`Views`](crate::Views).
     pub fn views(mut self, views: crate::view::Views) -> Self {
@@ -331,6 +344,14 @@ impl App {
         self
     }
 
+    /// How long a client may take nothing of an answer that waits for it
+    /// before the connection is closed (default 30 seconds). Slow downloads
+    /// are fine as long as something gets through.
+    pub fn write_timeout(mut self, d: Duration) -> Self {
+        self.write_timeout = d;
+        self
+    }
+
     /// The most connections served at once (default 10 000). Further
     /// connections wait in the operating system's queue until one closes,
     /// so a flood of connections cannot use up the server's file handles.
@@ -367,6 +388,12 @@ impl App {
     /// Compile the app into a cloneable service that handles requests in-process.
     pub fn into_service(mut self) -> Result<AppService> {
         let plugin_views = std::mem::take(&mut self.plugins).finish()?;
+        // The static files would win, without the checks of the disk.
+        if let Some((prefix, _)) = self.static_dirs.iter().find(|(prefix, _)| self.router.has_mount(prefix)) {
+            return Err(Error::internal(format!(
+                "`{prefix}` is served twice: by a disk of `.storage(..)` and by `.static_files(\"{prefix}\", ..)`. Remove the `.static_files` line"
+            )));
+        }
         if let Some(cfg) = self.openapi.take().filter(|c| c.is_served()) {
             let spec = Arc::new(cfg.build(self.router.documented_routes()));
             let page = Arc::new(cfg.docs_html());
@@ -432,10 +459,11 @@ impl App {
                 has_views,
                 health: crate::health::Health::new(self.health),
                 endpoint: wrap(chain, dispatch),
-                ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names, views, lang, router: compiled, static_dirs: self.static_dirs, settings: self.settings }),
+                ctx: Arc::new(AppContext { state: self.state, body_limit: self.body_limit, names, views, lang, router: compiled, static_dirs: self.static_dirs, mounted_files: self.mounted_files, settings: self.settings }),
                 shutdown_timeout: self.shutdown_timeout,
                 header_read_timeout: self.header_read_timeout,
                 body_read_timeout: self.body_read_timeout,
+                write_timeout: self.write_timeout,
                 max_connections: self.max_connections,
             }),
         })
@@ -467,9 +495,11 @@ impl App {
         if std::env::var_os("CHY_MIGRATE").is_some() {
             // `chy db:migrate` starts the app so `migrator().run(&db)` can run Rust
             // migrations; reaching the server means main never called it.
-            eprintln!(
-                "chyabrung: `chy db:migrate` needs src/main.rs to call `migrator().run(&db).await` before starting the server"
-            );
+            let call = match std::env::var_os("CHY_TENANTS") {
+                Some(_) => "`chy db:migrate --tenants` needs src/main.rs to call `tenants.migrate(&migrator).await`",
+                None => "`chy db:migrate` needs src/main.rs to call `migrator().run(&db).await`",
+            };
+            eprintln!("chyabrung: {call} before starting the server");
             std::process::exit(1);
         }
         let on_serve = std::mem::take(&mut self.on_serve);
@@ -576,6 +606,7 @@ struct Inner {
     shutdown_timeout: Duration,
     header_read_timeout: Duration,
     body_read_timeout: Duration,
+    write_timeout: Duration,
     max_connections: usize,
 }
 
@@ -623,6 +654,7 @@ impl AppService {
                 crate::lang::start_request(lang, req.headers());
             }
             crate::extract::state::share_query(req.uri());
+            crate::static_files::remember_range(req.method(), req.headers());
             // Without APP_URL, development uses the address of the request.
             if self.inner.has_views || config::is_local() {
                 crate::view::share_request(req.uri(), req.headers());
@@ -811,6 +843,7 @@ pub async fn serve(
                     }
                 };
                 let _ = stream.set_nodelay(true);
+                let stream = WriteTimeout::new(stream, service.inner.write_timeout);
                 let svc = service.clone();
                 let hyper_svc = hyper::service::service_fn(move |req: http::Request<hyper::body::Incoming>| {
                     let svc = svc.clone();

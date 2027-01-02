@@ -36,6 +36,9 @@ ON CONFLICT (id) DO NOTHING;
 `ON CONFLICT ... DO NOTHING` skips rows that exist. On MySQL, write `INSERT IGNORE INTO`
 instead.
 
+You can choose the `id` of a row, as above. After seeding, the next row of your app gets the
+next free one.
+
 When a table needs rows of another table, let the names decide the order:
 `01_users.sql`, `02_posts.sql`.
 

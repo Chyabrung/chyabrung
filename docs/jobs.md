@@ -9,6 +9,8 @@ the Redis queue.
 chy make:job SendInvoice
 ```
 
+The first time, this turns on `jobs` in `Cargo.toml` when neither feature is on.
+
 ```rust
 #[derive(Serialize, Deserialize)]
 pub struct SendInvoice { pub order_id: i64 }
@@ -70,6 +72,8 @@ A job can therefore run more than once: make it safe to repeat.
 | memory | in-process | lost on restart; great for tests |
 | database | at-least-once | `chy_jobs` / `chy_failed_jobs` tables, created automatically |
 | Redis | at-least-once | keys starting with `chy:`; turn on persistence in Redis to keep jobs when Redis itself restarts |
+
+In an app with [tenants](tenancy.md#jobs), a job runs for the tenant that sent it.
 
 ## Failed jobs
 

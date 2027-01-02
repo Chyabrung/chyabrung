@@ -134,6 +134,11 @@ async fn csrf_protection() {
     let res = svc.call(get("/form", None)).await;
     let cookie = cookie_of(&res, "chy_csrf").unwrap();
     let token = res.into_body().to_text().await.unwrap();
+    let plain = cookie.trim_start_matches("chy_csrf=");
+    assert!(!token.contains(plain), "compressed pages must not have the token itself");
+    let again = |path: &'static str| svc.call(get(path, Some(&cookie)));
+    assert_eq!(again("/form").await.into_body().to_text().await.unwrap(), token, "the page stays the same");
+    assert_ne!(again("/form?q=guess").await.into_body().to_text().await.unwrap(), token);
 
     let post = |body: String, cookie: Option<&str>| {
         let mut b = http::Request::builder()
@@ -152,6 +157,7 @@ async fn csrf_protection() {
     let res = svc.call(post(format!("title=hello&_token={token}"), Some(&cookie))).await;
     assert_eq!(res.status(), StatusCode::OK);
     assert_eq!(res.into_body().to_text().await.unwrap(), "hello");
+    assert_eq!(svc.call(post(format!("title=x&_token={plain}"), Some(&cookie))).await.status(), StatusCode::OK);
 
     let r = http::Request::builder().method("POST").uri("/webhooks/x").body(Body::empty()).unwrap();
     assert_eq!(svc.call(r).await.status(), StatusCode::OK);

@@ -95,17 +95,18 @@ async fn examples(db: &Db) -> Result<()> {
 | `fake.` | for example |
 |---------|-------------|
 | `name()`, `first_name()`, `last_name()` | `Maya Gurung` |
-| `email()` | `maya.gurung4821@example.com` |
+| `email()` | `maya.gurung48213077@example.com` |
 | `word()` | `river` |
 | `sentence(5)` | `Quiet drum river spark canvas.` |
 | `paragraph(3)` | three sentences |
 | `number(1, 100)` | a number from 1 to 100 |
 | `boolean()` | `true` or `false` |
-| `slug()` | `quiet-river-7` |
+| `slug()` | `quiet-river-48213078` |
 
-Emails and slugs made by one factory call are all different.
+Emails and slugs are always different, also when you seed again later.
 
-The data is different every time. For the same data on every run, choose a number with `seed`:
+The data is different every time. For the same data on every run, choose a number with `seed`.
+Two factory calls with the same number make the same emails and slugs, so give each its own:
 
 ```rust
 fn examples() {

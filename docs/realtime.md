@@ -81,6 +81,8 @@ the visitor leaves. `send` takes text or an `Event`.
 To keep open pages up to date, you rarely need to write a stream yourself: see
 [Live updates](interactive.md#live-updates).
 
+Messages of devices reach a page with [`mqtt::sse` and `mqtt::socket`](mqtt.md#show-it-on-a-page).
+
 ## Static files
 
 ```rust

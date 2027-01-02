@@ -9,14 +9,14 @@ chy make:auth
 chy db:migrate
 ```
 
-This adds the routes below, the two emails, and a test for all of it. It uses the `User` model
+This adds the routes below, the three emails, and a test for all of it. It uses the `User` model
 and the table `users` of a new app, and makes them in an app that has none. The code is in your app, so change what you like. There are no pages: how your login
 looks is up to you, in [views](views.md), [React](react.md) or an app of its own.
 
 | Route | Send | Does |
 |---|---|---|
-| `POST /api/auth/register` | `name`, `email`, `password`, `password_confirmation` | makes the account, logs in, and sends the email to confirm the address |
-| `POST /api/auth/login` | `email`, `password`, `remember` | logs in |
+| `POST /api/auth/register` | `name`, `email`, `password`, `password_confirmation` | makes the account, and sends the email to confirm the address |
+| `POST /api/auth/login` | `email`, `password`, `remember` | logs in, once the address is confirmed |
 | `GET /api/auth/me` | | the logged-in user |
 | `POST /api/auth/logout` | | logs out |
 | `GET /api/auth/devices` | | [where the user is logged in](#a-list-of-devices) |
@@ -29,7 +29,7 @@ looks is up to you, in [views](views.md), [React](react.md) or an app of its own
 | `POST /api/auth/forgot-password` | `email` | sends a link to choose a new password |
 | `POST /api/auth/reset-password` | `id`, `token`, `password`, `password_confirmation` | saves the new password, and logs out every device |
 | `GET /api/auth/verify-email/{id}/{token}` | | the link in the email: confirms the address |
-| `POST /api/auth/resend-verification` | | sends that email again |
+| `POST /api/auth/resend-verification` | `email` | sends that email again |
 
 A `POST` from a browser also needs the [CSRF token](#in-javascript). The three `token` routes do not:
 they use no cookies.
@@ -41,10 +41,26 @@ form for the new password, and send it with the `id` and `token` from the addres
 `POST /api/auth/reset-password`. To use another address, change `forgot_password` in
 `src/controllers/auth_controller.rs`.
 
-A link works once, for one hour. The answer to `forgot-password` is the same whether the
-email has an account or not, so nobody can find out who has one.
+A link works once, for one hour.
 
-### Only for confirmed emails
+### Who has an account stays private
+
+`register`, `forgot-password` and `resend-verification` answer the same whether the email has
+an account or not. Somebody who registers twice gets an email that says so. That is why
+`register` does not log in, and why `login` gives the same answer for a wrong password and for
+an email that is not confirmed yet. Show that message as it is, with a button for
+`resend-verification`.
+
+### Guessing passwords
+
+One address may try 10 times a minute, and one email 30 times an hour, from wherever the tries
+come. The right password or a new one starts the count again. While the [cache](cache.md),
+which has the counts, cannot be reached, nobody can log in.
+
+### When a user changes their email
+
+Empty `email_verified_at` when your app saves a new address, and send the email again. The user
+stays logged in. Routes that need a confirmed address can ask for it:
 
 ```rust
 use crate::middleware::verified;
@@ -398,7 +414,9 @@ await fetch("/posts", {
 });
 ```
 
-The token is also in the `chy_csrf` cookie, which JavaScript can read.
+The token is also in the `chy_csrf` cookie, which JavaScript can read. It looks different there,
+and on every page, so that nobody can guess it from the size of compressed pages. All forms of it
+work.
 
 ### In a handler
 
