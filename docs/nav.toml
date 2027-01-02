@@ -7,7 +7,7 @@ pages = ["overview", "features", "roadmap", "contributing"]
 
 [[section]]
 title = "Getting Started"
-pages = ["getting-started", "upgrading", "support", "configuration", "cli", "deployment", "performance"]
+pages = ["getting-started", "upgrading", "support", "configuration", "cli", "diagrams", "deployment", "performance"]
 
 [[section]]
 title = "Coming From"
@@ -15,7 +15,7 @@ pages = ["coming-from-laravel", "coming-from-nestjs", "coming-from-spring-boot",
 
 [[section]]
 title = "Chyabrung Architecture"
-pages = ["architecture", "architecture-choosing", "architecture-folders", "architecture-modules", "architecture-patterns", "architecture-lifecycle", "architecture-state", "architecture-frontend", "architecture-extending"]
+pages = ["architecture", "architecture-choosing", "architecture-folders", "architecture-modules", "architecture-patterns", "architecture-lifecycle", "architecture-state", "architecture-frontend", "architecture-extending", "plugins"]
 
 [[section]]
 title = "The Basics"
@@ -39,7 +39,7 @@ pages = ["models", "relationships", "collections", "casts", "resources", "serial
 
 [[section]]
 title = "Digging Deeper"
-pages = ["rate-limiting", "idempotency", "scheduling", "jobs", "concurrency", "mail", "http-client", "storage", "images", "time", "bs-date", "numbers", "strings", "tenancy"]
+pages = ["rate-limiting", "idempotency", "scheduling", "jobs", "concurrency", "mail", "notifications", "http-client", "storage", "images", "time", "bs-date", "numbers", "strings", "tenancy"]
 
 [[section]]
 title = "Microservices"

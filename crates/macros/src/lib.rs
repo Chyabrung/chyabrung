@@ -17,6 +17,7 @@ mod live;
 mod migrations;
 mod model;
 mod openapi;
+mod plugin_views;
 mod policy;
 mod resource;
 mod validate;
@@ -267,11 +268,14 @@ pub fn policy(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// - Relations: `#[has_many]`, `#[has_one]`, `#[belongs_to]`,
 ///   `#[belongs_to_many]`, `#[morph_many(name = "..")]`, `#[morph_one(name = "..")]`.
 ///   Each becomes a method returning a query. `#[morph_to]` on a
-///   `commentable_type` field adds `comment.commentable::<Post>()`. Keys follow the names
+///   `commentable_type` field adds `comment.commentable::<Post>()`, and
+///   `#[morph_to(name = "commentable")]` on a `post: Option<Post>` field loads the
+///   post a comment belongs to. Keys follow the names
 ///   (`posts.user_id`, pivot `role_user`); set them with `foreign_key`,
 ///   `local_key`, `owner_key`, `pivot`, `foreign_pivot_key` or `related_pivot_key`.
 /// - `#[primary_key]` marks another key field; `#[not_column]` a field that is
-///   not in the table. A `posts_count` field next to `posts` is filled by `with_count`.
+///   not in the table. A `posts_count` field next to `posts` is filled by `with_count`,
+///   `posts_exists` by `with_exists` and `posts_sum_price` by `with_sum`.
 /// - Options: `#[model(table = "..", primary_key = "..", fillable = [..], guarded = [..],
 ///   searchable = [..], morph_name = "..", hooks, no_schema)]`.
 ///
@@ -386,4 +390,17 @@ pub fn graphql_subscription(attr: TokenStream, item: TokenStream) -> TokenStream
 #[proc_macro_attribute]
 pub fn graphql_fields(attr: TokenStream, item: TokenStream) -> TokenStream {
     graphql::fields(attr.into(), item.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+/// The views of a plugin: every `views/**/*.chy.rs` of its crate, in the
+/// program itself. `views!("pages")` is another folder.
+///
+/// ```ignore
+/// fn views(&self) -> PluginViews {
+///     chyabrung::plugin::views!()
+/// }
+/// ```
+#[proc_macro]
+pub fn plugin_views(input: TokenStream) -> TokenStream {
+    plugin_views::expand(input.into()).unwrap_or_else(syn::Error::into_compile_error).into()
 }

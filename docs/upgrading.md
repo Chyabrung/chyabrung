@@ -39,7 +39,7 @@ cargo tree -i chyabrung # the app, in its folder
    ```
 
    This changes the version in `Cargo.toml` and `Cargo.lock`. Your own code stays as it is.
-4. **Change what the new version asks for.** Look at [the changes below](#from-03-to-04)
+4. **Change what the new version asks for.** Look at [the changes below](#from-040-to-041)
    between your old version and the new one. The compiler names what is left.
 5. **Check that it works:**
 
@@ -80,11 +80,14 @@ cargo install chyabrung-cli --locked --version "^1"
 
 | From | To | What to expect |
 |---|---|---|
+| 0.4.0 | 0.4.1 | Many new features, and fixes. Some code may need changes. They are listed on this page. |
 | 0.3.1 | 0.4.0 | New features and fixes. Some code may need changes. They are listed on this page. |
 | 0.3.0 | 0.3.1 | Fixes and additions. |
 | 0.2.9 | 0.3.0 | Some code may need changes. They are listed on this page. |
 
 `chyabrung = { version = "0.4" }` in `Cargo.toml` accepts every 0.4 version and never 0.5.
+Before 1.0, a small step like 0.4.0 to 0.4.1 can need changes too, so read this page also before you
+run `cargo update`.
 
 From 1.0 on, the numbers are a promise:
 
@@ -97,7 +100,16 @@ From 1.0 on, the numbers are a promise:
 A security problem is the one exception: if closing it needs a change in how something
 works, that can come in a small release. The release notes then say so.
 
-## From 0.4 to the next version
+## From 0.4.0 to 0.4.1
+
+```sh
+chy self-update
+chy upgrade       # in each app
+```
+
+`cargo update` brings 0.4.1 into an app too. Most apps need no changes. Look at yours if it has one
+of these: a migration with `tables!()`, several `.middleware(...)` on one route, a field named like
+`orders_sum_total`, a `Vec<u8>` in a model, or your own `SessionStore`.
 
 The migrations of the framework show their columns now, and the `tables!()` macro is gone. If a
 file in your `migrations/` holds such a line, put the columns there instead. See
@@ -131,7 +143,26 @@ Several `.middleware(...)` on one route now run in the order you wrote them, as 
 `chy routes` shows them. Before, the last one ran first. Look at routes with more than one:
 `.middleware(require_auth()).middleware(require_role("admin"))` is the right order.
 
-`RouteInfo` has a new field, `version_header`. This only matters if your code builds one.
+The [global scope](models.md#scopes) of a model now also holds when another model loads it with
+`with` or `load`, or uses `with_count`, `has` or `where_has`. Before, those saw the hidden rows
+too. To see them, ask the relation: `user.posts().without_global_scope().get().await?`.
+
+A field like `orders_sum_total` next to a relation `orders` is now filled by
+[`with_sum`](relationships.md#counting-and-filtering) and is not a column. The same goes for
+`orders_avg_...`, `orders_min_...`, `orders_max_...` and `orders_exists`. If your table has such a
+column, rename the relation field: `#[has_many] pub all_orders: Vec<Order>`.
+
+`has`, `where_has` and `with_count` now work on a model that relates to itself, like a comment with
+replies. Before, they gave wrong rows. Inside `where_has` on such a relation, write column names
+without the table.
+
+New in relations: [choose, sort and limit](relationships.md#only-some-rows) the rows you load,
+[load on a whole list](relationships.md#on-models-you-already-have),
+[sums and other totals](relationships.md#counting-and-filtering), and
+[load what a polymorphic row belongs to](relationships.md#polymorphic-relations).
+
+`RouteInfo` has two new fields, `version_header` and `handler`. This only matters if your code builds one.
+The same goes for `RelationDef` with `related_scope`, and with `Envelope` of a job, which has `unknown_since`. `RelationKind` has the new kind `MorphTo`.
 
 New in routes: [rules for parameters](routing.md#rules-for-parameters),
 [optional parameters](routing.md#optional-parameters), [API versions](routing.md#api-versions)
@@ -143,6 +174,22 @@ New in migrations: [rename or change a column](migrations.md#rename-or-change-a-
 
 New apps start with a `User` model, the tables `users` and `sessions`, and sessions in the
 database. Your existing app stays as it is.
+
+WebSockets, GraphQL and gRPC have their own crates: `chyabrung-ws`, `chyabrung-graphql` and
+`chyabrung-grpc`. Apps use them as before, through `chyabrung`. Only code that uses the
+smaller crates directly changes: `chyabrung_core::ws` is now `chyabrung_ws`,
+`chyabrung_core::graphql` is `chyabrung_graphql` and `chyabrung_services::Grpc` is
+`chyabrung_grpc::Grpc`. `route.graphql(...)` now needs
+`use chyabrung::prelude::*` or `use chyabrung::graphql::GraphQLRoute`.
+
+`chy routes` now shows the handler of each route, and says what a route asks for: `require_auth` or `require_role(admin)`, instead of `guard`.
+
+New: [plugins](plugins.md), parts of an app in a crate of their own.
+
+New: [diagrams](diagrams.md). `chy diagram er` shows your tables and how they belong together, and
+`chy diagram routes` your routes and what answers them.
+
+New: [notifications](notifications.md), by email, in a list on your site or through your own channel.
 
 New: a login API with [`chy make:auth`](auth.md#a-login-api-in-one-command),
 [sessions in the database](auth.md#sessions-in-the-database),
@@ -372,6 +419,9 @@ To keep an app on exactly one version, write `=` before it, for `chyabrung` and
 ```toml
 chyabrung = { version = "=0.2.9", features = ["postgres", "auth"] }
 ```
+
+Commit `Cargo.lock` too, and do not run `cargo update`. Chyabrung has several crates, and that file
+keeps all of them on the same version.
 
 To undo an upgrade you have not committed:
 

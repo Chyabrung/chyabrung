@@ -17,6 +17,9 @@ const FILES: &[(&str, &str)] = &[
     ("seo", "tags for search engines and link previews, sitemap.xml and robots.txt"),
 ];
 
+/// Programs of their own, for the computer and not for one app: `(name, about, crate)`.
+const TOOLS: &[(&str, &str, &str)] = &[("diagram", "your app as a picture: `chy diagram er` shows its tables", "chyabrung-diagram")];
+
 const FEATURES: &[Feature] = &[
     Feature { name: "postgres", about: "database layer with the PostgreSQL driver" },
     Feature { name: "mysql", about: "database layer with the MySQL driver" },
@@ -27,6 +30,7 @@ const FEATURES: &[Feature] = &[
     Feature { name: "jobs", about: "in-memory background queues" },
     Feature { name: "jobs-db", about: "background queues stored in the database" },
     Feature { name: "mail", about: "email: src/mail/, templates/mail/ and the MAIL_* settings" },
+    Feature { name: "notifications", about: "tell users something, by email and on your site; `chy make:notification` makes one" },
     Feature { name: "storage", about: "file storage on disk, S3 and Cloudflare R2: src/config/filesystems.rs" },
     Feature { name: "http-client", about: "requests to other services and APIs" },
     Feature { name: "images", about: "pictures in several sizes: {{ image(\"/assets/cat.jpg\", alt=\"A cat\") }} in views" },
@@ -45,12 +49,15 @@ const FEATURES: &[Feature] = &[
 pub fn list() -> CliResult {
     println!("Features you can add with `chy add <feature>...`:\n");
     for f in FEATURES {
-        println!("  {:<11} {}", f.name, f.about);
+        println!("  {:<13} {}", f.name, f.about);
     }
     for (name, about) in FILES {
-        println!("  {name:<11} {about}");
+        println!("  {name:<13} {about}");
     }
-    println!("  {:<11} test helpers (added as a dev-dependency)", "testing");
+    for (name, about, _) in TOOLS {
+        println!("  {name:<13} {about} (installed once, for all your apps)");
+    }
+    println!("  {:<13} test helpers (added as a dev-dependency)", "testing");
     Ok(())
 }
 
@@ -62,6 +69,7 @@ pub fn run_add(features: &[String]) -> CliResult {
     let mut chy_features = Vec::new();
     let mut testing = false;
     let mut files = Vec::new();
+    let mut tools = Vec::new();
     for name in features {
         let name = name.trim().to_lowercase();
         if name == "testing" {
@@ -70,6 +78,12 @@ pub fn run_add(features: &[String]) -> CliResult {
         }
         if FILES.iter().any(|(f, _)| *f == name) {
             files.push(name);
+            continue;
+        }
+        if let Some(tool) = TOOLS.iter().find(|(t, ..)| *t == name) {
+            if !tools.contains(&tool.2) {
+                tools.push(tool.2);
+            }
             continue;
         }
         let f = FEATURES
@@ -81,10 +95,16 @@ pub fn run_add(features: &[String]) -> CliResult {
         }
     }
 
-    if !std::path::Path::new("Cargo.toml").is_file() {
+    let for_app = testing || !chy_features.is_empty() || !files.is_empty();
+    if for_app && !std::path::Path::new("Cargo.toml").is_file() {
         return Err("no Cargo.toml here — run `chy add` inside a Chyabrung app".into());
     }
 
+    for tool in tools {
+        step(&format!("installing {tool}"));
+        run(Command::new("cargo").args(["install", tool, "--locked", "--version", crate::upgrade::CLI_VERSION]))?;
+        ok(&format!("{tool} is installed"));
+    }
     if !chy_features.is_empty() {
         let list = chy_features.join(",");
         step(&format!("enabling chyabrung features: {list}"));

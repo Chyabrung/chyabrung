@@ -86,6 +86,22 @@ async fn eager_loading_does_not_repeat_queries() {
 }
 
 #[chyabrung::test]
+async fn a_list_is_loaded_with_one_query_per_relation() {
+    let db = db().await;
+    let mut posts = Post::on(&db).get().await.unwrap();
+    let log = QueryLog::default();
+    collect_queries(log.clone(), async {
+        posts.load_on(&db, &["author", "comments"]).await.unwrap();
+        posts.load_query_on(&db, "comments", |q| q.order_by_desc("id").limit(1)).await.unwrap();
+        posts.load_missing_on(&db, &["author"]).await.unwrap();
+    })
+    .await;
+    let queries = log.queries();
+    assert_eq!(queries.all.len(), 3, "{queries:?}");
+    assert!(check(&queries).is_empty());
+}
+
+#[chyabrung::test]
 async fn every_kind_of_relation_is_named() {
     let db = db().await;
     let posts = Post::on(&db).get().await.unwrap();

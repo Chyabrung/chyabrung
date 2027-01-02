@@ -1137,7 +1137,7 @@ impl Drop for Tx {
 
 impl Executor {
     fn savepoints<T>(&self, f: impl FnOnce(&mut Savepoints) -> T) -> Option<T> {
-        let inner = match self {
+        let inner: &std::sync::Mutex<Savepoints> = match self {
             #[cfg(feature = "sqlite")]
             Executor::SqliteTx(slot) => &slot.inner,
             #[cfg(feature = "postgres")]

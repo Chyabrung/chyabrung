@@ -1,0 +1,23 @@
+[package]
+name = "chyabrung-ws"
+description = "WebSockets for the Chyabrung web framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+chyabrung-core.workspace = true
+futures-util.workspace = true
+http.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio-tungstenite.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

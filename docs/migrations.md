@@ -185,6 +185,8 @@ a failed migration can stay half done.
 Several servers can migrate at the same time, for example when they start
 together: one runs each migration while the others wait.
 
+To run the tables of a [plugin](plugins.md) too, add `.with(reports::migrator())`.
+
 ## Filling the tables
 
 See [Seeding](seeding.md) for rows to start with, and [Factories](factories.md) for fake data.

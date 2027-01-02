@@ -26,7 +26,7 @@
 use crate::db::Db;
 use crate::de::from_row;
 use crate::query::{Page, QueryBuilder};
-use crate::relation::{self, RelationDef};
+use crate::relation::{self, Load, LoadRelations, RelationDef};
 use crate::value::Value;
 use chyabrung_core::str::Str;
 use chyabrung_core::{Error, Result};
@@ -377,8 +377,31 @@ pub trait Model: ModelHooks + Serialize + DeserializeOwned + Send + Sync + Sized
     /// [`load`](Model::load) on a specific database (or transaction).
     fn load_on(&mut self, db: &Db, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
         let db = db.clone();
-        let paths: Vec<String> = relations.iter().map(|r| r.to_string()).collect();
-        async move { relation::load_all(&db, std::slice::from_mut(self), &paths).await }
+        let loads: Vec<Load> = relations.iter().map(|r| Load::all(r)).collect();
+        async move { relation::load_all(&db, std::slice::from_mut(self), &loads, false).await }
+    }
+
+    /// Load only the relations that are still empty:
+    /// `post.load_missing(&["author", "comments.author"]).await?`.
+    fn load_missing(&mut self, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        async move { self.load_missing_on(&db, relations).await }
+    }
+
+    /// [`load_missing`](Model::load_missing) on a specific database (or transaction).
+    fn load_missing_on(&mut self, db: &Db, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
+        LoadRelations::load_missing_on(std::slice::from_mut(self), db, relations)
+    }
+
+    /// Load the rows of a relation that `f` chooses:
+    /// `post.load_query("comments", |q| q.latest().limit(3)).await?`.
+    fn load_query(&mut self, relation: &str, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> impl Future<Output = Result<()>> + Send {
+        LoadRelations::load_query(std::slice::from_mut(self), relation, f)
+    }
+
+    /// [`load_query`](Model::load_query) on a specific database (or transaction).
+    fn load_query_on(&mut self, db: &Db, relation: &str, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> impl Future<Output = Result<()>> + Send {
+        LoadRelations::load_query_on(std::slice::from_mut(self), db, relation, f)
     }
 
     /// Re-fetch this model from the database.
@@ -406,7 +429,7 @@ struct Pivot {
 
 /// The [current database](Db::current), or a handle whose queries explain
 /// why there is none.
-fn current_db() -> Db {
+pub(crate) fn current_db() -> Db {
     Db::current().unwrap_or_else(|e| Db::disconnected(e.message()))
 }
 
@@ -416,7 +439,7 @@ pub struct ModelQuery<M> {
     db: Db,
     with_trashed: bool,
     no_global_scope: bool,
-    withs: Vec<String>,
+    withs: Vec<Load>,
     /// Columns a relation query sets on `create` (`post.comments().create(..)`
     /// fills `post_id`).
     relation_keys: Vec<(String, serde_json::Value)>,
@@ -595,7 +618,17 @@ impl<M: Model> ModelQuery<M> {
 
     /// Eager-load relations, including nested ones: `.with(&["posts", "posts.comments", "roles"])`.
     pub fn with(mut self, relations: &[&str]) -> Self {
-        self.withs.extend(relations.iter().map(|r| r.to_string()));
+        self.withs.extend(relations.iter().map(|r| Load::all(r)));
+        self
+    }
+
+    /// Eager-load the rows of a relation that `f` chooses. A limit counts for
+    /// each parent: `User::query().with_query("posts", |q| q.where_("published", true).latest().limit(3))`.
+    pub fn with_query(mut self, relation: &str, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
+        match Load::query::<M>(&self.db, relation, f) {
+            Ok(load) => self.withs.push(load),
+            Err(e) => self.qb = self.qb.with_error(e),
+        }
         self
     }
 
@@ -619,6 +652,53 @@ impl<M: Model> ModelQuery<M> {
             }
         }
         self
+    }
+
+    /// Add `{relation}_exists` columns (declare a `posts_exists: Option<bool>` field next to the `posts` relation).
+    pub fn with_exists(mut self, relations: &[&str]) -> Self {
+        for name in relations {
+            match self.relation(name) {
+                Some(def) => {
+                    let sub = relation::related_subquery(&self.qb, M::TABLE, M::MORPH_NAME, def).select_raw("1", []);
+                    self.qb = self.qb.select_exists(sub, &format!("{name}_exists"));
+                }
+                None => self.unknown_relation(name),
+            }
+        }
+        self
+    }
+
+    fn push_aggregate(mut self, name: &str, function: &str, column: &str) -> Self {
+        match self.relation(name) {
+            Some(def) => {
+                let sub = relation::related_subquery(&self.qb, M::TABLE, M::MORPH_NAME, def);
+                let sub = sub.select_aggregate(function, column);
+                self.qb = self.qb.select_sub(sub, &format!("{name}_{}_{column}", function.to_lowercase()));
+            }
+            None => self.unknown_relation(name),
+        }
+        self
+    }
+
+    /// Add the sum of a column of the related rows, 0 without rows:
+    /// `.with_sum("orders", "total")` fills `orders_sum_total`.
+    pub fn with_sum(self, relation: &str, column: &str) -> Self {
+        self.push_aggregate(relation, "SUM", column)
+    }
+
+    /// Add the average of a column of the related rows: `.with_avg("reviews", "stars")` fills `reviews_avg_stars`.
+    pub fn with_avg(self, relation: &str, column: &str) -> Self {
+        self.push_aggregate(relation, "AVG", column)
+    }
+
+    /// Add the smallest value of a column of the related rows: `.with_min("orders", "total")` fills `orders_min_total`.
+    pub fn with_min(self, relation: &str, column: &str) -> Self {
+        self.push_aggregate(relation, "MIN", column)
+    }
+
+    /// Add the largest value of a column of the related rows: `.with_max("orders", "total")` fills `orders_max_total`.
+    pub fn with_max(self, relation: &str, column: &str) -> Self {
+        self.push_aggregate(relation, "MAX", column)
     }
 
     fn push_has(mut self, name: &str, not: bool, or: bool, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> Self {
@@ -684,7 +764,7 @@ impl<M: Model> ModelQuery<M> {
         if rows.len() > 1 {
             chyabrung_core::debug::record_model(|| relation::describe::<M>());
         }
-        relation::load(&self.db, M::TABLE, M::MORPH_NAME, M::relations(), &mut rows, &self.withs).await?;
+        relation::load(&self.db, M::TABLE, M::MORPH_NAME, M::relations(), &mut rows, &self.withs, false).await?;
         rows.into_iter().map(|r| from_row(r).map_err(crate::db::row_err::<M>)).collect()
     }
 

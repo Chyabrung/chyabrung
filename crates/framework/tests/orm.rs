@@ -73,14 +73,47 @@ impl ModelHooks for Post {
 #[model(table = "posts", hooks)]
 struct PublishedPost {
     id: i64,
+    user_id: i64,
     title: String,
     published: bool,
 }
 
 impl ModelHooks for PublishedPost {
     fn global_scope(q: QueryBuilder) -> QueryBuilder {
-        q.where_("published", true)
+        q.where_("published", true).order_by_desc("id")
     }
+}
+
+/// Every kind of relation to a model with a global scope.
+#[model(table = "users")]
+struct Reader {
+    id: i64,
+    #[has_many(foreign_key = "user_id")]
+    posts: Vec<PublishedPost>,
+    #[belongs_to_many(pivot = "role_user", foreign_pivot_key = "user_id", related_pivot_key = "role_id")]
+    roles: Vec<EditorRole>,
+    posts_count: Option<i64>,
+    roles_count: Option<i64>,
+}
+
+#[model(table = "roles", hooks)]
+struct EditorRole {
+    id: i64,
+    name: String,
+}
+
+impl ModelHooks for EditorRole {
+    fn global_scope(q: QueryBuilder) -> QueryBuilder {
+        q.where_("name", "editor").or_where("name", "chief")
+    }
+}
+
+#[model(table = "comments")]
+struct PostComment {
+    id: i64,
+    commentable_id: i64,
+    #[belongs_to(foreign_key = "commentable_id")]
+    post: Option<PublishedPost>,
 }
 
 #[model]
@@ -90,6 +123,57 @@ struct Comment {
     commentable_type: String,
     commentable_id: i64,
     body: String,
+    #[morph_to(name = "commentable")]
+    post: Option<Post>,
+    #[morph_to(name = "commentable")]
+    video: Option<Video>,
+}
+
+/// A table that points at itself.
+#[model]
+struct Node {
+    id: i64,
+    node_id: Option<i64>,
+    name: String,
+    #[belongs_to(foreign_key = "node_id")]
+    parent: Option<Box<Node>>,
+    #[has_many]
+    children: Vec<Node>,
+    children_count: Option<i64>,
+    children_exists: Option<bool>,
+}
+
+/// Users with every kind of chosen relation rows and totals.
+#[model(table = "users")]
+struct Writer {
+    id: i64,
+    #[serde(skip_serializing)]
+    email: String,
+    #[has_many(foreign_key = "user_id")]
+    entries: Vec<Entry>,
+    #[has_one(foreign_key = "user_id")]
+    newest: Option<Box<Entry>>,
+    #[belongs_to_many(pivot = "role_user", foreign_pivot_key = "user_id", related_pivot_key = "role_id")]
+    roles: Vec<Role>,
+    entries_exists: Option<bool>,
+    entries_sum_price: Option<f64>,
+    entries_sum_id: Option<i64>,
+    entries_avg_price: Option<f64>,
+    entries_min_title: Option<String>,
+    entries_max_price: Option<f64>,
+}
+
+#[model(table = "posts")]
+struct Entry {
+    id: i64,
+    user_id: i64,
+    title: String,
+    slug: Option<String>,
+    price: Option<String>,
+    #[belongs_to(foreign_key = "user_id")]
+    writer: Option<Writer>,
+    #[morph_many(name = "commentable")]
+    comments: Vec<Comment>,
 }
 
 #[model]
@@ -121,7 +205,7 @@ fn published(q: chyabrung::db::ModelQuery<Post>) -> chyabrung::db::ModelQuery<Po
 
 async fn reset(db: &Db) {
     let mut s = Schema::new(db.dialect());
-    for t in ["role_user", "comments", "posts", "profiles", "roles", "videos", "tags", "tokens", "users"] {
+    for t in ["nodes", "role_user", "comments", "posts", "profiles", "roles", "videos", "tags", "tokens", "users"] {
         s.drop_if_exists(t);
     }
     s.create("users", |t| {
@@ -164,7 +248,13 @@ async fn reset(db: &Db) {
         t.id();
         t.string("name");
     });
+    s.create("nodes", |t| {
+        t.id();
+        t.big_integer("node_id").nullable();
+        t.string("name");
+    });
     s.create("role_user", |t| {
+        t.id();
         t.foreign_id("user_id");
         t.foreign_id("role_id");
     });
@@ -184,12 +274,154 @@ async fn reset(db: &Db) {
     db.clear_schema_cache();
 }
 
+/// Choosing, limiting and totalling relation rows.
+async fn relations(db: Db) {
+    reset(&db).await;
+    let d = db.dialect();
+    let mut users = Vec::new();
+    for name in ["ann", "bob", "cleo"] {
+        users.push(User::on(&db).create(&json!({"name": name, "email": format!("{name}@x.io")})).await.unwrap().id);
+    }
+    let (ann, bob, cleo) = (users[0], users[1], users[2]);
+    let mut posts = Vec::new();
+    for (user, title, price, published) in
+        [(ann, "A1", 1.5, true), (bob, "B1", 10.0, true), (ann, "A2", 2.0, false), (ann, "A3", 3.0, true), (bob, "B2", 20.0, false), (ann, "A4", 4.0, true)]
+    {
+        posts.push(Post::on(&db).create(&json!({"user_id": user, "title": title, "price": price, "published": published})).await.unwrap().id);
+    }
+    let roles = [Role::on(&db).create(&json!({"name": "a"})).await.unwrap().id, Role::on(&db).create(&json!({"name": "b"})).await.unwrap().id];
+    for (user, role) in [(ann, roles[0]), (ann, roles[1]), (bob, roles[1]), (bob, roles[0])] {
+        db.table("role_user").insert(&json!({"user_id": user, "role_id": role})).await.unwrap();
+    }
+    let video = Video::on(&db).create(&json!({"title": "Solo"})).await.unwrap().id;
+    for (ty, id, body) in [("posts", posts[0], "1"), ("posts", posts[0], "2"), ("posts", posts[1], "3"), ("videos", video, "4"), ("posts", 999, "5"), ("posts", posts[0], "6")] {
+        Comment::on(&db).create(&json!({"commentable_type": ty, "commentable_id": id, "body": body})).await.unwrap();
+    }
+    let titles = |w: &Writer| w.entries.iter().map(|e| e.title.clone()).collect::<Vec<_>>().join(",");
+    let writers = || Writer::on(&db).order_by("id");
+
+    // Filter and sort; an `or_where` stays inside the relation.
+    let w = writers().with_query("entries", |q| q.where_("published", true).order_by_desc("title")).get().await.unwrap();
+    assert_eq!(w.iter().map(titles).collect::<Vec<_>>(), ["A4,A3,A1", "B1", ""], "{d:?}");
+    let w = writers().with_query("entries", |q| q.where_("title", "A1").or_where("title", "B2")).get().await.unwrap();
+    assert_eq!(w.iter().map(titles).collect::<Vec<_>>(), ["A1", "B2", ""], "{d:?}");
+
+    // A limit and offset for each parent.
+    let w = writers().with_query("entries", |q| q.order_by_desc("id").limit(2)).get().await.unwrap();
+    assert_eq!(w.iter().map(titles).collect::<Vec<_>>(), ["A4,A3", "B2,B1", ""], "{d:?}");
+    let w = writers().with_query("entries", |q| q.where_("published", true).order_by("id").offset(1).limit(1)).get().await.unwrap();
+    assert_eq!(w.iter().map(titles).collect::<Vec<_>>(), ["A3", "", ""], "{d:?}");
+    let w = writers().with_query("entries", |q| q.order_by("id").offset(1)).get().await.unwrap();
+    assert_eq!(w.iter().map(titles).collect::<Vec<_>>(), ["A2,A3,A4", "B2", ""], "{d:?}");
+    let one = Writer::on(&db).with_query("entries", |q| q.order_by("id").limit(2)).find(ann).await.unwrap();
+    assert_eq!(titles(&one), "A1,A2");
+    let w = writers().with_query("newest", |q| q.order_by_desc("id")).get().await.unwrap();
+    assert_eq!(w.iter().map(|w| w.newest.as_ref().map(|e| e.title.as_str())).collect::<Vec<_>>(), [Some("A4"), Some("B2"), None], "{d:?}");
+    // The pivot table has an `id` too.
+    let w = writers().with_query("roles", |q| q.where_op("id", ">", 0).order_by_desc("id").limit(1)).get().await.unwrap();
+    assert_eq!(w.iter().map(|w| w.roles.iter().map(|r| r.name.as_str()).collect::<String>()).collect::<Vec<_>>(), ["b", "b", ""], "{d:?}");
+    let w = writers().with_query("roles", |q| q.select(&["id", "name"]).order_by("name")).get().await.unwrap();
+    assert_eq!(w[1].roles.iter().map(|r| r.name.as_str()).collect::<String>(), "ab");
+
+    // Only some columns; the keys come along.
+    let w = writers().with_query("entries", |q| q.select(&["title"]).order_by("id")).with(&["entries.comments", "entries.writer"]).get().await.unwrap();
+    let first = &w[0].entries[0];
+    assert_eq!((first.id, first.user_id, first.title.as_str(), first.slug.as_deref()), (posts[0], ann, "A1", None), "{d:?}");
+    assert_eq!(first.comments.len(), 3);
+    assert_eq!(first.writer.as_ref().unwrap().email, "ann@x.io", "a field that JSON hides is loaded");
+    let lost = writers().with_query("entries", |q| q.select(&["slug"])).get().await.unwrap_err();
+    assert!(lost.message().contains("title") && lost.message().contains("Select that column too"), "{}", lost.message());
+
+    // Nested: three levels, with a limit at the last.
+    let w = writers().with_query("entries.comments", |q| q.order_by_desc("id").limit(1)).get().await.unwrap();
+    let bodies = |w: &Writer| w.entries.iter().flat_map(|e| &e.comments).map(|c| c.body.clone()).collect::<String>();
+    assert_eq!(w.iter().map(bodies).collect::<Vec<_>>(), ["6", "3", ""], "{d:?}");
+    let typo = writers().with_query("entries.coments", |q| q).get().await.unwrap_err();
+    assert!(typo.message().contains("did you mean `comments`?"), "{}", typo.message());
+    assert!(writers().with_query("entries", |q| q.distinct().limit(1)).get().await.unwrap_err().message().contains("distinct"));
+
+    // Totals.
+    let totals = writers()
+        .with_exists(&["entries"])
+        .with_sum("entries", "price")
+        .with_sum("entries", "id")
+        .with_avg("entries", "price")
+        .with_min("entries", "title")
+        .with_max("entries", "price")
+        .get()
+        .await
+        .unwrap();
+    let (a, c) = (&totals[0], &totals[2]);
+    assert_eq!((a.entries_exists, a.entries_sum_price, a.entries_avg_price), (Some(true), Some(10.5), Some(2.625)), "{d:?}");
+    assert_eq!((a.entries_sum_id, a.entries_min_title.as_deref(), a.entries_max_price), (Some(posts[0] + posts[2] + posts[3] + posts[5]), Some("A1"), Some(4.0)));
+    assert_eq!((c.id, c.entries_exists, c.entries_sum_price, c.entries_avg_price), (cleo, Some(false), Some(0.0), None), "{d:?}");
+    assert!(c.entries_min_title.is_none() && c.entries_max_price.is_none());
+    assert!(writers().with_sum("entry", "price").get().await.unwrap_err().message().contains("no relation `entry`"));
+
+    // The parent of a polymorphic row.
+    let comments = Comment::on(&db).with(&["post.author", "video"]).order_by("id").get().await.unwrap();
+    let parent = |c: &Comment| match (&c.post, &c.video) {
+        (Some(p), None) => format!("{} by {}", p.title, p.author.as_ref().unwrap().name),
+        (None, Some(v)) => v.title.clone(),
+        _ => "-".into(),
+    };
+    assert_eq!(comments.iter().map(parent).collect::<Vec<_>>(), ["A1 by ann", "A1 by ann", "B1 by bob", "Solo", "-", "A1 by ann"], "{d:?}");
+    assert_eq!(Comment::on(&db).where_has("post", |q| q.where_("title", "A1")).count().await.unwrap(), 3);
+    assert_eq!(Comment::on(&db).has("video").count().await.unwrap(), 1);
+    db.scope(async {
+        assert_eq!(comments[0].post().first().await.unwrap().map(|p| p.title), Some("A1".into()));
+        assert!(comments[3].post().first().await.unwrap().is_none());
+        assert_eq!(comments[3].video().first().await.unwrap().map(|v| v.title), Some("Solo".into()));
+    })
+    .await;
+
+    // A list you already have.
+    let mut list = writers().get().await.unwrap();
+    db.scope(async {
+        list.load(&["entries.comments"]).await.unwrap();
+        assert_eq!(list.iter().map(bodies).collect::<Vec<_>>(), ["126", "3", ""]);
+        list.load_query("entries", |q| q.where_("published", false)).await.unwrap();
+        assert_eq!(list.iter().map(titles).collect::<Vec<_>>(), ["A2", "B2", ""]);
+        // What is there stays, also in nested relations.
+        list.load_missing(&["entries.writer", "roles"]).await.unwrap();
+        assert_eq!(list.iter().map(titles).collect::<Vec<_>>(), ["A2", "B2", ""]);
+        assert_eq!(list[1].entries[0].writer.as_ref().unwrap().email, "bob@x.io");
+        assert_eq!((list[0].roles.len(), list[2].roles.len()), (2, 0));
+        assert_eq!(list[0].email, "ann@x.io");
+        list[2].entries = vec![list[0].entries[0].clone()];
+        list[0].entries.clear();
+        list.load_missing(&["entries"]).await.unwrap();
+        assert_eq!(list.iter().map(titles).collect::<Vec<_>>(), ["A1,A2,A3,A4", "B2", "A2"], "{d:?} only the empty one is loaded");
+        assert!(list.load(&["entris"]).await.unwrap_err().message().contains("did you mean `entries`?"));
+        assert!(list.load_query("entris", |q| q).await.is_err());
+        assert_eq!(list.len(), 3, "an error keeps the list");
+        Vec::<Writer>::new().load(&["entries"]).await.unwrap();
+
+        let mut one = Writer::find(bob).await.unwrap();
+        one.load_query("entries", |q| q.order_by_desc("id").limit(1)).await.unwrap();
+        one.load_missing(&["entries", "roles"]).await.unwrap();
+        assert_eq!((titles(&one).as_str(), one.roles.len()), ("B2", 2));
+    })
+    .await;
+
+    // A table that points at itself.
+    let root = Node::on(&db).create(&json!({"name": "root"})).await.unwrap();
+    let leaf = Node::on(&db).create(&json!({"name": "leaf", "node_id": root.id})).await.unwrap();
+    Node::on(&db).create(&json!({"name": "twig", "node_id": leaf.id})).await.unwrap();
+    let nodes = Node::on(&db).with(&["parent", "children"]).with_count(&["children"]).with_exists(&["children"]).order_by("id").get().await.unwrap();
+    let seen = nodes.iter().map(|n| (n.parent.as_ref().map(|p| p.name.as_str()), n.children.len(), n.children_count, n.children_exists)).collect::<Vec<_>>();
+    assert_eq!(seen, [(None, 1, Some(1), Some(true)), (Some("root"), 1, Some(1), Some(true)), (Some("leaf"), 0, Some(0), Some(false))], "{d:?}");
+    assert_eq!(Node::on(&db).where_has("children", |q| q.where_("name", "twig")).get().await.unwrap()[0].name, "leaf");
+    assert_eq!(Node::on(&db).doesnt_have("parent").count().await.unwrap(), 1);
+}
+
 // ---- the scenario ------------------------------------------------------------------
 
 async fn scenario(db: Db) {
     // The hooks count for all databases together, so one at a time.
     static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _turn = TURN.lock().await;
+    relations(db.clone()).await;
     reset(&db).await;
     let d = db.dialect();
 
@@ -339,6 +571,22 @@ async fn scenario(db: Db) {
     assert_eq!(Post::on(&db).scope(published).count().await.unwrap(), 2);
     assert_eq!(PublishedPost::on(&db).count().await.unwrap(), 2);
     assert_eq!(PublishedPost::on(&db).without_global_scope().count().await.unwrap(), 3);
+
+    // Relations keep to the global scope of the related model.
+    let readers = Reader::on(&db).with(&["posts", "roles"]).with_count(&["posts", "roles"]).order_by("id").get().await.unwrap();
+    let reader = readers.iter().find(|r| r.id == ann.id).unwrap();
+    assert_eq!(reader.posts.iter().map(|p| p.id).collect::<Vec<_>>(), [p1.id], "{d:?} the draft is hidden");
+    assert_eq!(reader.roles.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["editor"]);
+    assert_eq!((reader.posts_count, reader.roles_count), (Some(1), Some(1)));
+    assert!(readers.iter().find(|r| r.id == bob.id).unwrap().roles.is_empty());
+    let mut reader = Reader::on(&db).find(ann.id).await.unwrap();
+    reader.load_on(&db, &["posts"]).await.unwrap();
+    assert_eq!(reader.posts.len(), 1);
+    assert_eq!(Reader::on(&db).where_has("posts", |q| q.where_("title", "Draft")).count().await.unwrap(), 0);
+    assert_eq!(Reader::on(&db).has("roles").count().await.unwrap(), 1);
+    let on_draft = Comment::on(&db).create(&json!({"commentable_type": "drafts", "commentable_id": p2.id, "body": "Hidden"})).await.unwrap();
+    assert!(PostComment::on(&db).with(&["post"]).find(on_draft.id).await.unwrap().post.is_none());
+    on_draft.force_delete_on(&db).await.unwrap();
 
     // Query builder: groups, columns, between, subqueries, having, unions.
     let q = db.table("users").where_("active", true).where_group(|q| q.where_("name", "Ann").or_where("name", "Bobby"));

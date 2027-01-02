@@ -21,6 +21,8 @@ pub(crate) struct RouteEntry {
     pub(crate) doc: Option<RouteDoc>,
     /// Route name set with `.name(...)`.
     pub(crate) name: Option<String>,
+    /// What answers it, as in [`RouteInfo::handler`].
+    pub(crate) handler: Option<String>,
     /// Names of the middleware of this route, outermost first (for `chy routes`).
     pub(crate) middleware: Vec<String>,
     /// The route's own middleware, outermost first, not yet wrapped around `endpoint`.
@@ -83,6 +85,9 @@ pub struct RouteInfo {
     /// The header that selects this route, when its version is not in the
     /// path: `x-api-version: 1`.
     pub version_header: Option<String>,
+    /// What answers the route: `PostController::index`, `web::home`,
+    /// `view:about` or `live:TodoList`. Closures and files have no name.
+    pub handler: Option<String>,
 }
 
 /// The route table behind [`App`](crate::App) and [`Route`](crate::Route).
@@ -164,9 +169,11 @@ impl Router {
     /// handler's own API docs (from `#[controller]`) are kept.
     pub fn route<H: Handler<T>, T: 'static>(self, method: Option<Method>, path: &str, handler: H) -> Self {
         let doc = handler.doc(method.as_ref().map(Method::as_str).unwrap_or("GET")).unwrap_or_default();
+        let name = handler.name();
         let mut router = self.endpoint(method, path, into_endpoint(handler));
         if let Some(r) = router.routes.last_mut() {
             r.doc = Some(doc);
+            r.handler = name;
         }
         router
     }
@@ -174,6 +181,13 @@ impl Router {
     /// How many routes there are (positions for the `*_at` helpers).
     pub(crate) fn len(&self) -> usize {
         self.routes.len()
+    }
+
+    /// Say what answers the route at `idx`.
+    pub(crate) fn handler_at(&mut self, idx: usize, handler: String) {
+        if let Some(r) = self.routes.get_mut(idx) {
+            r.handler = Some(handler);
+        }
     }
 
     /// Name the route at `idx`.
@@ -295,7 +309,7 @@ impl Router {
         if let Err(e) = check_path(&path) {
             self.errors.push(e);
         }
-        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, middleware: Vec::new(), own: Vec::new(), without: Vec::new(), cors: None, rules: Vec::new(), version: None });
+        self.routes.push(RouteEntry { method, path, endpoint, doc: None, name: None, handler: None, middleware: Vec::new(), own: Vec::new(), without: Vec::new(), cors: None, rules: Vec::new(), version: None });
         self
     }
 
@@ -355,6 +369,7 @@ impl Router {
                 name: r.name.clone(),
                 middleware: outer.iter().chain(&own).chain(&r.middleware).cloned().collect(),
                 version_header: r.version.as_ref().and_then(|v| Some(format!("{}: {}", v.header.as_ref()?, v.id))),
+                handler: r.handler.clone(),
             })
             .collect()
     }

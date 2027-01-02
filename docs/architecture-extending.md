@@ -16,6 +16,7 @@ your app, without changing the framework.
 | another place for the cache | `CacheDriver` | [Your own kind of store](cache.md#your-own-kind-of-store) |
 | another place for files | `storage::Driver` | [Your own kind of disk](storage.md#your-own-kind-of-disk) |
 | another message server | `Transport` | [Your own transport](services-transports.md) |
+| several of these together, for more than one app | `Plugin` | [Plugins](plugins.md) |
 | another check for `/_chy/health` | `App::health_check` | [Health check](deployment.md#health-check) |
 
 Before you write a store or a disk, look at what is there: the cache, files, jobs and messages
@@ -42,25 +43,14 @@ async fn export() -> Csv {
 
 ## A part you can share
 
-Does an extension need several of these, such as a service, a middleware and routes? Put them
-in one function that takes the app and gives it back:
+Does an extension need several of these, such as a service, a middleware, pages and tables? Make
+it a [plugin](plugins.md): a crate that an app adds with one line.
 
 ```rust
-pub fn with_reports(app: App, reports: Reports) -> App {
-    app.state(reports)
-        .middleware(count_visits)
-        .routes(|route| {
-            route.prefix("/reports").group(routes);
-        })
-}
+App::new().plugin(Reports::new())
 ```
 
-```rust
-let app = with_reports(app(db, key), Reports::new());
-```
-
-To use it in several apps, or to publish it, move the function to a crate of its own that
-depends on `chyabrung`.
+`chy make:plugin Reports` starts one.
 
 ## Under the hood
 

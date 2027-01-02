@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::oneshot;
 
-/// A way for messages to travel. Redis, NATS, MQTT, RabbitMQ, Kafka and gRPC
-/// are built in; write your own for anything else, and use it with
+/// A way for messages to travel. Redis, NATS, MQTT, RabbitMQ and Kafka
+/// are built in, and gRPC is in `chyabrung-grpc`; write your own for anything else, and use it with
 /// [`Service::transport`](crate::Service::transport).
 ///
 /// ```

@@ -1,6 +1,7 @@
 //! Shared CLI helpers.
 
 use base64::Engine;
+pub use chyabrung_source::plural;
 use rand::RngCore;
 use std::path::Path;
 use std::process::Command;
@@ -57,7 +58,7 @@ pub fn features(cargo_toml: &str) -> Vec<String> {
     let list = table.get("dependencies").and_then(|d| d.get("chyabrung")).and_then(|c| c.get("features")).and_then(|f| f.as_array());
     let mut out: Vec<String> = list.into_iter().flatten().filter_map(|f| f.as_str().map(str::to_owned)).collect();
     if out.iter().any(|f| f == "full") {
-        out.extend(["sqlite", "postgres", "mysql", "redis", "auth", "jobs", "mail", "storage"].map(String::from));
+        out.extend(["sqlite", "postgres", "mysql", "redis", "auth", "jobs", "mail", "notifications", "storage"].map(String::from));
     }
     out
 }
@@ -129,17 +130,6 @@ pub fn pascal(s: &str) -> String {
             c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
         })
         .collect()
-}
-
-/// Naive English plural for table names.
-pub fn plural(s: &str) -> String {
-    if s.ends_with('y') && !s.ends_with("ay") && !s.ends_with("ey") && !s.ends_with("oy") && !s.ends_with("uy") {
-        format!("{}ies", &s[..s.len() - 1])
-    } else if s.ends_with('s') || s.ends_with('x') || s.ends_with("ch") || s.ends_with("sh") {
-        format!("{s}es")
-    } else {
-        format!("{s}s")
-    }
 }
 
 /// Now, in UTC, as the names of migrations and releases have it: `20261230164500`.

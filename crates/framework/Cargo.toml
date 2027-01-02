@@ -16,20 +16,21 @@ readme = "../../README.md"
 default = ["macros"]
 macros = ["dep:chyabrung-macros"]
 # Database: pick one or more drivers.
-db = ["dep:chyabrung-db", "dep:sha2", "dep:hex", "dep:base64", "chyabrung-auth?/db"]
+db = ["dep:chyabrung-db", "dep:sha2", "dep:hex", "dep:base64", "chyabrung-auth?/db", "chyabrung-graphql?/db"]
 sqlite = ["db", "chyabrung-db/sqlite"]
 postgres = ["db", "chyabrung-db/postgres"]
 mysql = ["db", "chyabrung-db/mysql"]
 redis = ["db", "chyabrung-db/redis", "chyabrung-jobs?/redis", "chyabrung-services?/redis"]
 auth = ["dep:chyabrung-auth"]
 passkeys = ["auth", "db", "chyabrung-auth/passkeys"]
-jobs = ["dep:chyabrung-jobs"]
+jobs = ["dep:chyabrung-jobs", "chyabrung-notifications?/jobs"]
 jobs-db = ["jobs", "db", "chyabrung-jobs/database"]
-mail = ["dep:chyabrung-mail"]
+mail = ["dep:chyabrung-mail", "chyabrung-notifications?/mail"]
+notifications = ["db", "dep:chyabrung-notifications"]
 storage = ["dep:chyabrung-storage"]
 http-client = ["chyabrung-core/http-client"]
 images = ["chyabrung-core/images"]
-graphql = ["chyabrung-core/graphql"]
+graphql = ["dep:chyabrung-graphql"]
 tenancy = []
 # Messages between services; the others are the servers they travel through.
 services = ["dep:chyabrung-services"]
@@ -37,24 +38,28 @@ nats = ["services", "chyabrung-services/nats"]
 mqtt = ["services", "chyabrung-services/mqtt"]
 rabbitmq = ["services", "chyabrung-services/rabbitmq"]
 kafka = ["services", "chyabrung-services/kafka"]
-grpc = ["services", "chyabrung-services/grpc"]
+grpc = ["services", "dep:chyabrung-grpc"]
 # Everything but `nats`, `mqtt`, `rabbitmq`, `kafka` and `grpc`: an app needs one of them.
-full = ["macros", "sqlite", "postgres", "mysql", "redis", "auth", "passkeys", "jobs-db", "mail", "storage", "http-client", "images", "graphql", "tenancy", "services"]
+full = ["macros", "sqlite", "postgres", "mysql", "redis", "auth", "passkeys", "jobs-db", "mail", "notifications", "storage", "http-client", "images", "graphql", "tenancy", "services"]
 
 [dependencies]
 chyabrung-macros = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 chyabrung-core.workspace = true
+chyabrung-ws.workspace = true
 chyabrung-db = { workspace = true, optional = true }
 chyabrung-auth = { workspace = true, optional = true }
 chyabrung-jobs = { workspace = true, optional = true }
 chyabrung-mail = { workspace = true, optional = true }
+chyabrung-notifications = { workspace = true, optional = true }
 chyabrung-storage = { workspace = true, optional = true }
 chyabrung-services = { workspace = true, optional = true }
+chyabrung-grpc = { workspace = true, optional = true }
 tokio.workspace = true
 tracing.workspace = true
 async-trait.workspace = true
+chyabrung-graphql = { workspace = true, optional = true }
 http.workspace = true
 percent-encoding.workspace = true
 sha2 = { workspace = true, optional = true }
@@ -157,6 +162,10 @@ name = "live_pages"
 required-features = ["full"]
 
 [[test]]
+name = "notifications"
+required-features = ["full"]
+
+[[test]]
 name = "graphql"
 required-features = ["full"]
 
@@ -182,4 +191,8 @@ required-features = ["full"]
 
 [[test]]
 name = "testing"
+required-features = ["full"]
+
+[[test]]
+name = "plugins"
 required-features = ["full"]

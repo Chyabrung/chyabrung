@@ -430,7 +430,10 @@ impl Check<'_> {
                 let start = text[..all.start()].rfind('\n').map_or(0, |i| i + 1);
                 let commented = text[start..all.start()].trim_start().starts_with("//") || text[start..all.start()].contains(" //");
                 if !commented && !self.sources.contains_key(name.as_str()) {
-                    let message = format!("{} (`chy make:view {}` creates it)", self.no_view(name.as_str()), name.as_str());
+                    let mut message = self.no_view(name.as_str());
+                    if !name.as_str().contains("::") {
+                        message.push_str(&format!(" (`chy make:view {}` creates it)", name.as_str()));
+                    }
                     self.problem(&slashes(&path), line_at(&text, name.start()), message);
                 }
             }
@@ -460,10 +463,12 @@ fn collect(root: &Path, dir: &Path, out: &mut BTreeMap<String, Source>) {
 pub(crate) fn check(views: &Views, urls: &UrlFor, src: &Path) -> Report {
     let mut sources = BTreeMap::new();
     collect(views.dir(), views.dir(), &mut sources);
+    let names: Vec<String> = sources.keys().cloned().collect();
+    // Views of plugins can be used, but are not for the app to correct.
+    sources.extend(views.plugins().iter().map(|(name, text)| (name.clone(), read(name.clone(), text))));
     let env = views.env();
     let helpers = env.globals().map(|(name, _)| name.to_string()).collect();
     let mut check = Check { env, views, urls, sources, helpers, problems: Vec::new() };
-    let names: Vec<String> = check.sources.keys().cloned().collect();
     for name in &names {
         let can_use = check.names_for(name);
         let Some(source) = check.sources.remove(name) else { continue };
@@ -530,6 +535,31 @@ mod tests {
             ],
         );
         assert_eq!(found, Vec::<String>::new());
+    }
+
+    #[test]
+    fn views_of_plugins_are_known() {
+        struct Reports;
+        impl crate::Plugin for Reports {
+            fn name(&self) -> &'static str {
+                "reports"
+            }
+            fn views(&self) -> crate::plugin::PluginViews {
+                &[("index", "{{ x|not_ours }}")]
+            }
+            fn setup(self, app: crate::App) -> crate::App {
+                app
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("chy-check-plugin-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("views")).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("views/home.chy.rs"), "{% include \"reports::index\" %}").unwrap();
+        std::fs::write(dir.join("src/a.rs"), "fn a() { view(\"reports::index\", ()); view(\"reports::indx\", ()) }").unwrap();
+        let report = crate::App::bare().views(Views::new(dir.join("views"))).plugin(Reports).check(&dir.join("src")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let found: Vec<_> = report.problems.iter().map(|p| p.message.as_str()).collect();
+        assert_eq!(found, ["there is no view `reports::indx`. Did you mean `reports::index`?"]);
     }
 
     #[test]

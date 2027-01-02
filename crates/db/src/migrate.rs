@@ -75,9 +75,35 @@ impl Migrator {
         self
     }
 
+    /// Make these the migrations of the plugin `name`, so that they can't be
+    /// taken for those of the app:
+    ///
+    /// ```ignore
+    /// pub fn migrator() -> Migrator {
+    ///     chyabrung::db::migrations!().for_plugin("reports")
+    /// }
+    /// ```
+    pub fn for_plugin(mut self, name: &str) -> Self {
+        for entry in &mut self.entries {
+            entry.name = format!("{name}::{}", entry.name);
+        }
+        self
+    }
+
+    /// Run the migrations of a plugin too:
+    /// `chyabrung::db::migrations!().with(reports::migrator())`. All of them
+    /// run in the order of their timestamps.
+    pub fn with(mut self, plugin: Migrator) -> Self {
+        self.entries.extend(plugin.entries);
+        self
+    }
+
     fn sorted(&self) -> Vec<&Entry> {
         let mut v: Vec<&Entry> = self.entries.iter().collect();
-        v.sort_by(|a, b| a.name.cmp(&b.name));
+        fn file(e: &Entry) -> &str {
+            e.name.split_once("::").map_or(&e.name, |(_, file)| file)
+        }
+        v.sort_by(|a, b| (file(a), &a.name).cmp(&(file(b), &b.name)));
         v
     }
 
@@ -394,7 +420,10 @@ impl Migrator {
         let mut done = Vec::new();
         for (name, batch) in names {
             let entry = self.entries.iter().find(|e| e.name == name).ok_or_else(|| {
-                Error::internal(format!("Cannot roll back `{name}`: there is no migrations/{name}.rs any more"))
+                Error::internal(match name.split_once("::") {
+                    Some((plugin, _)) => format!("Cannot roll back `{name}`: the migrations of the plugin `{plugin}` are not in `migrator()` any more"),
+                    None => format!("Cannot roll back `{name}`: there is no migrations/{name}.rs any more"),
+                })
             })?;
             if !Self::apply(db, entry, false, batch).await? {
                 continue;

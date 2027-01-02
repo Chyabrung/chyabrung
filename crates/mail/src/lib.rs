@@ -46,7 +46,7 @@ use chyabrung_core::{Error, Result};
 use lettre::message::{header::ContentType, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -128,12 +128,12 @@ fn view_name(type_name: &str) -> String {
 /// ```ignore
 /// Mail::to("ops@example.com").send(MailMessage::new("Disk almost full").text("Only 5% left on /data.")).await?;
 /// ```
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MailMessage {
     subject: String,
     html: Option<String>,
     text: Option<String>,
-    #[serde(skip)]
+    #[serde(default)]
     attachments: Vec<Attachment>,
 }
 
@@ -141,6 +141,12 @@ impl MailMessage {
     /// A message with this subject.
     pub fn new(subject: impl Into<String>) -> Self {
         Self { subject: subject.into(), ..Self::default() }
+    }
+    /// An email with a design as a message, for `Notification::mail`:
+    /// `MailMessage::of(OrderShippedMail { .. })`.
+    pub fn of(mail: impl Mailable) -> Result<Self> {
+        let (html, text) = mail.bodies(&Mailer::current()?.templates()?)?;
+        Ok(Self { subject: mail.subject(), html, text, attachments: mail.attachments() })
     }
     /// The HTML body.
     pub fn html(mut self, body: impl Into<String>) -> Self {
@@ -172,7 +178,7 @@ impl Mailable for MailMessage {
 }
 
 /// A file attached to an email.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Attachment {
     /// The file name the recipient sees.
     pub filename: String,
@@ -181,10 +187,26 @@ pub struct Attachment {
     source: Source,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 enum Source {
+    #[serde(with = "as_base64")]
     Bytes(Vec<u8>),
     Path(PathBuf),
+}
+
+/// Bytes as text, so that a message can wait in a queue.
+mod as_base64 {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+    use serde::{de::Error, Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&STANDARD.encode(bytes))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        STANDARD.decode(String::deserialize(d)?).map_err(D::Error::custom)
+    }
 }
 
 impl Attachment {

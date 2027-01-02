@@ -2,7 +2,6 @@
 
 use chyabrung_core::prelude::*;
 use chyabrung_core::{Body, AppService};
-use futures_util::{SinkExt, StreamExt};
 use http::header;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -424,26 +423,12 @@ async fn route_middleware_and_named_groups() {
 }
 
 #[tokio::test]
-async fn real_server_http1_websocket_and_graceful_shutdown() {
+async fn real_server_http1_and_graceful_shutdown() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let svc = App::bare()
-        .state(Counter(Arc::new(Mutex::new(7))))
         .routes(|route| {
             route.get("/", || async { "hi" });
-            route.get("/ws", |ws: WebSocketUpgrade| async move {
-                ws.on_upgrade(|mut socket| async move {
-                    while let Some(Ok(msg)) = socket.recv().await {
-                        if let chyabrung_core::ws::Message::Text(t) = msg {
-                            // The app's state is there, as in a request.
-                            let n = *chyabrung_core::extract::current_state::<Counter>().unwrap().0.lock().unwrap();
-                            if socket.send_text(format!("echo:{t}{n}")).await.is_err() {
-                                break;
-                            }
-                        }
-                    }
-                })
-            });
         })
         .into_service()
         .unwrap();
@@ -460,28 +445,6 @@ async fn real_server_http1_websocket_and_graceful_shutdown() {
     s.read_to_string(&mut buf).await.unwrap();
     assert!(buf.starts_with("HTTP/1.1 200 OK"));
     assert!(buf.ends_with("hi"));
-
-    // WebSocket echo
-    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws")).await.unwrap();
-    ws.send(tokio_tungstenite::tungstenite::Message::Text("ping".into())).await.unwrap();
-    let reply = ws.next().await.unwrap().unwrap();
-    assert_eq!(reply.into_text().unwrap(), "echo:ping7");
-    drop(ws);
-
-    // A page on another site may not open the socket (cookies would be sent).
-    let upgrade = |origin: &str| {
-        format!(
-            "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: {origin}\r\n\r\n",
-            addr.port()
-        )
-    };
-    for (origin, status) in [("https://evil.example", "403"), ("http://127.0.0.1:5173", "101")] {
-        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
-        s.write_all(upgrade(origin).as_bytes()).await.unwrap();
-        let mut head = [0u8; 12];
-        s.read_exact(&mut head).await.unwrap();
-        assert_eq!(&head[9..12], status.as_bytes(), "Origin {origin}");
-    }
 
     tx.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(10), server).await.unwrap().unwrap().unwrap();
@@ -570,6 +533,23 @@ fn route_table_lists_names_and_middleware() {
     assert_eq!(rows[1].path, "/admin/stats");
     assert_eq!(rows[1].name.as_deref(), Some("admin.stats"));
     assert_eq!(rows[1].middleware, vec!["cors".to_string(), "audit".to_string()]);
+}
+
+async fn about() -> &'static str {
+    "about"
+}
+
+#[test]
+fn route_table_names_the_handlers() {
+    let rows = App::bare()
+        .routes(|route| {
+            route.get("/about", about);
+            route.view("/terms", "pages.terms");
+            route.get("/closure", || async { "x" });
+        })
+        .route_table();
+    let names: Vec<_> = rows.iter().map(|r| r.handler.as_deref()).collect();
+    assert_eq!(names, [Some("app::about"), Some("view:pages.terms"), None]);
 }
 
 #[tokio::test]

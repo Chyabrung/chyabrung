@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
-const WATCH: &[&str] = &["src", "views", "lang", "templates", "migrations", "public", "chyabrung.toml", "Cargo.toml", ".env"];
+const WATCH: &[&str] = &["src", "views", "lang", "templates", "migrations", "plugins", "public", "chyabrung.toml", "Cargo.toml", ".env"];
 
 /// How to compile the app.
 #[derive(Clone, Copy, PartialEq, Eq)]

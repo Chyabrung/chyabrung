@@ -61,6 +61,9 @@ WARN GET /posts: the same query on `users` ran 50 times, once per row
   fix: load `author` together with the list: Post::with(&["author"]), then read `.author`
 ```
 
+[Loading relations](relationships.md#loading-relations) shows what else you can load with a list:
+only some rows, the newest few of each, and totals.
+
 It also reports the same query with the same values, rows inserted one by
 one, queries slower than 200 ms and lists of 1000 rows or more. Each query is
 reported once. Nothing is recorded in production.

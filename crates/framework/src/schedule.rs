@@ -168,8 +168,8 @@ impl Schedule {
         &mut self.tasks[i]
     }
 
-    /// The tasks, or what is wrong with them.
-    fn finish(mut self) -> Result<Vec<Task>> {
+    /// The tasks, each with its timezone.
+    fn finish(mut self) -> Vec<Task> {
         for task in &mut self.tasks {
             let zone = task.timezone.get_or_insert_with(|| self.timezone.clone().unwrap_or_else(|| "UTC".into()));
             if !chyabrung_core::time::is_timezone(zone) {
@@ -177,22 +177,31 @@ impl Schedule {
                 task.problems.push(problem);
             }
         }
-        for (i, task) in self.tasks.iter().enumerate() {
-            if let Some(problem) = task.problems.first() {
-                return Err(Error::internal(format!("The schedule in {}:{}: {problem}", task.at.file(), task.at.line())));
-            }
-            let locks = task.alone || task.one_runner;
-            if locks && self.tasks.iter().enumerate().any(|(j, t)| i != j && t.name == task.name) {
-                return Err(Error::internal(format!(
-                    "The schedule in {}:{}: two tasks are called `{}`; give each its own with `.name(\"...\")`",
-                    task.at.file(),
-                    task.at.line(),
-                    task.name
-                )));
-            }
-        }
-        Ok(self.tasks)
+        self.tasks
     }
+}
+
+/// The tasks of an app and its plugins together.
+#[derive(Clone, Default)]
+struct Planned(Arc<std::sync::Mutex<Vec<Task>>>);
+
+/// The tasks, or what is wrong with them.
+fn checked(tasks: Vec<Task>) -> Result<Vec<Task>> {
+    for (i, task) in tasks.iter().enumerate() {
+        if let Some(problem) = task.problems.first() {
+            return Err(Error::internal(format!("The schedule in {}:{}: {problem}", task.at.file(), task.at.line())));
+        }
+        let locks = task.alone || task.one_runner;
+        if locks && tasks.iter().enumerate().any(|(j, t)| i != j && t.name == task.name) {
+            return Err(Error::internal(format!(
+                "The schedule in {}:{}: two tasks are called `{}`; give each its own with `.name(\"...\")`",
+                task.at.file(),
+                task.at.line(),
+                task.name
+            )));
+        }
+    }
+    Ok(tasks)
 }
 
 /// `08:30` as minutes since midnight.
@@ -801,7 +810,7 @@ async fn answer(tasks: Vec<Task>, service: AppService, asked: String) {
 /// Adds `.schedule(...)` to [`App`].
 pub trait ScheduleApp {
     /// Run tasks at certain times, inside the app. Pass a function or a
-    /// closure. See [`crate::schedule`].
+    /// closure. Called more than once, such as by a plugin, all tasks run. See [`crate::schedule`].
     ///
     /// ```
     /// # use chyabrung::prelude::*;
@@ -816,9 +825,16 @@ impl ScheduleApp for App {
     fn schedule(self, tasks: impl FnOnce(&mut Schedule)) -> Self {
         let mut schedule = Schedule::default();
         tasks(&mut schedule);
-        let tasks = schedule.finish();
-        self.on_serve(move |service, stop| {
-            let mut tasks = tasks?;
+        let add = |planned: &Planned| planned.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend(schedule.finish());
+        // A plugin has added tasks already: they run as one schedule.
+        if let Some(planned) = self.state_map().get::<Planned>() {
+            add(planned);
+            return self;
+        }
+        let planned = Planned::default();
+        add(&planned);
+        self.state(planned.clone()).on_serve(move |service, stop| {
+            let mut tasks = checked(std::mem::take(&mut *planned.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)))?;
             if let Some(asked) = chyabrung_core::config::env_value("CHY_SCHEDULE") {
                 return Ok(Box::pin(answer(tasks, service, asked)));
             }

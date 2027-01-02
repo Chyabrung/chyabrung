@@ -74,13 +74,86 @@ let users = User::with(&["posts.comments", "roles"]).get().await?;    // nested:
 let user = User::with(&["profile"]).find(1).await?;
 ```
 
-Fields that were not loaded stay empty (`Vec::new()` or `None`). To load
-them on a model you already have, use `load`:
+Fields that were not loaded stay empty (`Vec::new()` or `None`).
+
+### On models you already have
+
+`load` fills relations later, on one model or on a whole list. A list also takes one query for
+each relation:
 
 ```rust
 let mut post = Post::find(1).await?;
 post.load(&["author", "comments.author"]).await?;
+
+let mut posts = Post::query().latest().get().await?;
+posts.load(&["author", "comments"]).await?;
 ```
+
+`load_missing` leaves relations alone that are already filled, and asks only for the empty ones:
+
+```rust
+posts.load_missing(&["author", "comments.author"]).await?;
+```
+
+An empty relation looks the same as one that was never loaded, so it is asked for again.
+
+### Only some rows
+
+`with_query` loads the rows you choose. Inside it, write a query on the relation:
+
+```rust
+let users = User::query()
+    .with_query("posts", |q| q.where_("published", true).latest())
+    .get()
+    .await?;
+```
+
+A `limit` counts for each parent. This loads the three newest comments of every post, still
+with one query:
+
+```rust
+let posts = Post::query()
+    .with_query("comments", |q| q.latest().limit(3))
+    .get()
+    .await?;
+```
+
+On a `#[has_one]` field, the sort order picks the row:
+
+```rust
+#[has_one]
+pub newest_post: Option<Box<Post>>,
+
+let users = User::query().with_query("newest_post", |q| q.latest()).get().await?;
+```
+
+(`Box` is needed when two models hold each other as a single value, like `User` and `Post`
+with its `author`. The compiler tells you.)
+
+It works for nested relations too, and next to `with`. On models you already have, use `load_query`:
+
+```rust
+User::with(&["posts", "roles"]).with_query("posts.comments", |q| q.latest().limit(3)).get().await?;
+
+posts.load_query("comments", |q| q.where_("approved", true)).await?;
+```
+
+In a many-to-many relation, plain names are columns of the related table. Write the pivot table
+in front of its own columns: `q.where_("role_user.active", true)`.
+
+### Only some columns
+
+`select` leaves out columns you do not need, like a long text. The keys that link the rows are
+added for you:
+
+```rust
+Post::query().with_query("comments", |q| q.select(&["id", "body"])).get().await?;
+```
+
+The fields you leave out must be an `Option` or have `#[serde(default)]`; otherwise you get an
+error that names the field. Do not `save()` such a model: it would store the empty fields.
+
+### Mistakes
 
 A relation name with a typo fails with a hint: ``"`posts` has no relation
 `auther`; did you mean `author`?"``.
@@ -142,6 +215,38 @@ let lurkers = User::query().doesnt_have("posts").get().await?;
 let with_roles = User::query().has("roles").count().await?;
 ```
 
+The same works for totals, without loading the rows. Add a field named after the relation, the
+total and the column:
+
+```rust
+pub struct Customer {
+    // ...
+    #[has_many]
+    pub orders: Vec<Order>,
+    pub orders_sum_total: Option<f64>,
+    pub orders_max_total: Option<f64>,
+    pub orders_exists: Option<bool>,
+}
+
+let customers = Customer::query()
+    .with_sum("orders", "total")
+    .with_max("orders", "total")
+    .with_exists(&["orders"])
+    .get()
+    .await?;
+```
+
+| method | fills | without rows |
+|--------|-------|--------------|
+| `with_count(&["orders"])` | `orders_count` | `0` |
+| `with_exists(&["orders"])` | `orders_exists` | `false` |
+| `with_sum("orders", "total")` | `orders_sum_total` | `0` |
+| `with_avg("orders", "total")` | `orders_avg_total` | `None` |
+| `with_min("orders", "total")` | `orders_min_total` | `None` |
+| `with_max("orders", "total")` | `orders_max_total` | `None` |
+
+For money in a `decimal` column, use `Option<String>` for the sum: an `f64` rounds large totals.
+
 | method | which rows |
 |--------|------------|
 | `has("posts")` | with at least one post |
@@ -155,7 +260,36 @@ let with_roles = User::query().has("roles").count().await?;
 A comment can belong to a post or to a video. `#[morph_many]` on both, as in the first example,
 gives them comments from one table.
 
-From a polymorphic child back to its parent, put `#[morph_to]` on the
+From a comment back to what it belongs to, add a field for each model it can be:
+
+```rust
+#[model]
+pub struct Comment {
+    pub id: i64,
+    pub commentable_type: String,
+    pub commentable_id: i64,
+    pub body: String,
+
+    #[morph_to(name = "commentable")]
+    pub post: Option<Post>,
+    #[morph_to(name = "commentable")]
+    pub video: Option<Video>,
+}
+
+let comments = Comment::with(&["post.author", "video"]).get().await?;    // one query per relation
+for comment in &comments {
+    match (&comment.post, &comment.video) {
+        (Some(post), _) => println!("on the post {}", post.title),
+        (_, Some(video)) => println!("on the video {}", video.title),
+        _ => println!("on something that is gone"),
+    }
+}
+```
+
+These are normal relations: `comment.post()` is a query, and
+`Comment::query().where_has("post", |q| ...)` filters by it.
+
+For one comment, you can also ask without such fields. Put `#[morph_to]` on the
 `<name>_type` field:
 
 ```rust

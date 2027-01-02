@@ -61,6 +61,7 @@ pub struct App {
     health: Vec<crate::health::Check>,
     on_serve: Vec<OnServe>,
     on_listen: Vec<OnServe>,
+    plugins: crate::plugin::Plugins,
 }
 
 /// Starts something that runs next to the server until the signal is `true`.
@@ -110,6 +111,7 @@ impl App {
             health: Vec::new(),
             on_serve: Vec::new(),
             on_listen: Vec::new(),
+            plugins: crate::plugin::Plugins::default(),
         }
     }
 
@@ -145,6 +147,26 @@ impl App {
         f(&mut route);
         self.router = route.router;
         self
+    }
+
+    /// Add a plugin: a part of an app in a crate of its own. See
+    /// [`crate::plugin`]. The same plugin twice stops the app from starting.
+    ///
+    /// ```
+    /// # use chyabrung_core::prelude::*;
+    /// # struct Reports;
+    /// # impl Plugin for Reports {
+    /// #     fn name(&self) -> &'static str { "reports" }
+    /// #     fn setup(self, app: App) -> App { app }
+    /// # }
+    /// App::new().plugin(Reports);
+    /// ```
+    pub fn plugin(mut self, plugin: impl crate::plugin::Plugin) -> Self {
+        if self.plugins.add(&plugin) {
+            plugin.setup(self)
+        } else {
+            self
+        }
     }
 
     /// Configure maintenance mode (on by default with [`App::new`]): who gets
@@ -330,6 +352,7 @@ impl App {
                     name: Some(name.into()),
                     middleware: global.clone(),
                     version_header: None,
+                    handler: None,
                 });
             }
         }
@@ -343,6 +366,7 @@ impl App {
 
     /// Compile the app into a cloneable service that handles requests in-process.
     pub fn into_service(mut self) -> Result<AppService> {
+        let plugin_views = std::mem::take(&mut self.plugins).finish()?;
         if let Some(cfg) = self.openapi.take().filter(|c| c.is_served()) {
             let spec = Arc::new(cfg.build(self.router.documented_routes()));
             let page = Arc::new(cfg.docs_html());
@@ -366,8 +390,8 @@ impl App {
             None => crate::lang::Lang::default(),
         };
         lang.load()?;
-        let has_views = self.views.is_some();
-        let views = self.views.take().unwrap_or_default();
+        let has_views = self.views.is_some() || !plugin_views.is_empty();
+        let views = self.views.take().unwrap_or_default().with_plugins(plugin_views);
         let has_views = has_views || views.dir().is_dir();
         if has_views {
             let script: Endpoint = Arc::new(|_| Box::pin(async { crate::navigation::browser_js() }));

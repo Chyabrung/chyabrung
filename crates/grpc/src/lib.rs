@@ -1,11 +1,14 @@
-//! Questions over gRPC, described by a `.proto` file.
+//! # chyabrung-grpc
+//!
+//! Questions between services over gRPC, described by a `.proto` file. See
+//! [`Grpc`]. Apps use it as `chyabrung::service::Grpc`.
 
-use crate::inbox::Inbox;
-use crate::message::{Message, Reply};
-use crate::transport::Transport;
-use crate::url::failed;
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
 use bytes::Bytes;
 use chyabrung_core::{Error, Result};
+use chyabrung_services::{Inbox, Message, Reply, Transport};
 use futures_util::future::BoxFuture;
 use http::uri::PathAndQuery;
 use prost_reflect::prost::Message as _;
@@ -26,7 +29,8 @@ const ERROR: &str = "chy-error-bin";
 ///
 /// ```no_run
 /// # use chyabrung_core::prelude::*;
-/// # use chyabrung_services::{Grpc, Messages, Service, ServiceApp};
+/// # use chyabrung_grpc::Grpc;
+/// # use chyabrung_services::{Service, ServiceApp};
 /// # async fn find() -> &'static str { "" }
 /// App::new().service(
 ///     Service::new("orders", |messages| {
@@ -68,7 +72,8 @@ impl Grpc {
     pub fn connect(proto: impl AsRef<Path>, url: impl Into<String>) -> Self {
         let url = url.into();
         let connect = || {
-            crate::url::tls();
+            #[allow(deprecated)]
+            let _ = rustls::crypto::ring::default_provider().install_default();
             let mut endpoint = Endpoint::from_shared(url.clone())?
                 .connect_timeout(Duration::from_secs(5))
                 .http2_keep_alive_interval(Duration::from_secs(30));
@@ -106,6 +111,10 @@ impl Grpc {
         }
         Ok(method)
     }
+}
+
+fn failed(what: &str, error: impl std::fmt::Display) -> Error {
+    Error::unavailable(format!("{what}: {error}"))
 }
 
 fn path(method: &MethodDescriptor) -> String {

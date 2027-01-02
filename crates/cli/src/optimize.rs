@@ -116,6 +116,7 @@ const FEATURES: &[(&str, &[&str])] = &[
     ("jobs", &["jobs", "Job", "JobContext", "Queue", "Worker"]),
     ("jobs-db", &["jobs", "Job", "JobContext", "Queue", "Worker"]),
     ("mail", &["mail", "Mail", "Mailable", "Mailer", "MailMessage", "Attachment"]),
+    ("notifications", &["notification", "Notification", "Notifiable"]),
     ("storage", &["storage", "Storage", "StorageApp", "StoreUpload"]),
     ("http-client", &["client"]),
     ("tenancy", &["tenancy", "Tenant", "tenant_guard"]),

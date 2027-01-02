@@ -121,7 +121,9 @@ impl Route {
 
     /// Add a page that only shows a view: `route.view("/about", "about")`.
     pub fn view(&mut self, path: &str, name: &'static str) -> RouteOptions<'_> {
-        self.get(path, move || async move { crate::view::view(name, ()) })
+        let options = self.get(path, move || async move { crate::view::view(name, ()) });
+        options.route.router.handler_at(options.idx, format!("view:{name}"));
+        options
     }
 
     /// Add a live page made with `#[live]`: `route.live("/todos", TodoList)`.
@@ -132,26 +134,21 @@ impl Route {
         self.post(path, live::page::update::<T>).doc(|d| d.hidden());
         let actions = Some(self.router.len() - 1);
         let mut options = self.get(path, live::page::open::<T>).doc(|d| d.hidden());
+        let name = std::any::type_name::<T>().rsplit("::").next().unwrap_or_default();
+        for idx in [options.idx - 1, options.idx] {
+            options.route.router.handler_at(idx, format!("live:{name}"));
+        }
         options.actions = actions;
         options
     }
 
-    /// Add a [`GraphQL`](crate::graphql::GraphQL) API:
-    /// `route.graphql("/graphql", GraphQL::new(Query))`. Queries are sent with
-    /// `POST`; `GET` opens subscriptions and, in development, a page to try
-    /// queries on. `.middleware(...)` protects all of them.
-    #[cfg(feature = "graphql")]
-    pub fn graphql<Q, M, S>(&mut self, path: &str, api: crate::graphql::GraphQL<Q, M, S>) -> RouteOptions<'_>
-    where
-        Q: async_graphql::ObjectType + 'static,
-        M: async_graphql::ObjectType + 'static,
-        S: async_graphql::SubscriptionType + 'static,
-    {
-        let api = api.build();
-        let page = api.clone();
-        self.get(path, move |req: crate::Request| page.clone().get(req)).doc(|d| d.hidden());
+    /// A `GET` and a `POST` on one address that share their options, hidden
+    /// from the API docs.
+    #[doc(hidden)]
+    pub fn get_and_post<G: Handler<T>, P: Handler<U>, T: 'static, U: 'static>(&mut self, path: &str, get: G, post: P) -> RouteOptions<'_> {
+        self.get(path, get).doc(|d| d.hidden());
         let actions = Some(self.router.len() - 1);
-        let mut options = self.post(path, move |req: crate::Request| api.clone().post(req)).doc(|d| d.hidden());
+        let mut options = self.post(path, post).doc(|d| d.hidden());
         options.actions = actions;
         options
     }

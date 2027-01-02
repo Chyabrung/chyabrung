@@ -26,7 +26,7 @@ pub mod error;
 pub mod extract;
 pub mod form;
 #[cfg(feature = "graphql")]
-pub mod graphql;
+mod graphql;
 pub mod handler;
 pub mod health;
 pub mod logging;
@@ -39,6 +39,7 @@ pub mod openapi;
 pub mod optimize;
 #[doc(hidden)]
 pub mod performance;
+pub mod plugin;
 mod proxy;
 pub mod rate_limit;
 pub mod request;
@@ -65,7 +66,6 @@ pub mod time;
 pub mod validation;
 pub mod view;
 pub mod welcome;
-pub mod ws;
 
 pub use app::{serve, shutdown_signal, App, AppService};
 pub use body::{Body, BoxError};
@@ -81,6 +81,7 @@ pub use middleware::{Middleware, Next};
 #[doc(hidden)]
 pub use proxy::visitor_ip;
 pub use openapi::{OpenApi, RouteDoc, ToSchema};
+pub use plugin::Plugin;
 pub use request::{ConnectInfo, MatchedPath, PathParams, Request, RequestExt};
 pub use response::{Created, Html, IntoResponse, IntoResponseParts, Json, JsonResponse, NoContent, Redirect, Response, ResponseExt};
 pub use route::{Group, ResourceOptions, ResourceRoutes, Route, RouteOptions};
@@ -124,6 +125,7 @@ pub mod prelude {
         cors, logger, request_id, secure_headers, timeout, Middleware, Next,
     };
     pub use crate::number::Num;
+    pub use crate::plugin::Plugin;
     pub use crate::openapi::OpenApi;
     pub use crate::request::{Request, RequestExt};
     pub use crate::response::{Created, Html, IntoResponse, Json, NoContent, Redirect, Response, ResponseExt};
@@ -138,7 +140,6 @@ pub mod prelude {
     pub use crate::data;
     pub use crate::t;
     pub use crate::welcome::welcome;
-    pub use crate::ws::{WebSocket, WebSocketUpgrade};
     pub use http::{Method, StatusCode};
     pub use serde::{Deserialize, Serialize};
 }

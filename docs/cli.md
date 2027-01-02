@@ -24,6 +24,8 @@ chy --help
 | `chy make:repository Post` | `src/repositories/post_repository.rs`: the queries of a model in one place ([Patterns](architecture-patterns.md#repository)) |
 | `chy make:module Orders [--fields "title,total:int"] [--repository]` | everything about one subject in `src/modules/orders/`, with migration, routes and a test ([Modules](architecture-modules.md)) |
 | `chy make:job SendWelcomeEmail` | job skeleton |
+| `chy make:notification OrderShipped` | `src/notifications/order_shipped.rs`, and the first time the table ([Notifications](notifications.md)) |
+| `chy make:plugin Reports` | the crate `plugins/reports/`, added to your app: a part that other apps can use too ([Plugins](plugins.md)) |
 | `chy make:mail OrderShipped` | `src/mail/order_shipped.rs` (the email) and `templates/mail/order_shipped.html` (its design) ([Mail](mail.md)) |
 | `chy make:api-tokens` | API tokens that users make and revoke: migration, routes, and a page or a controller (see [API tokens](api-tokens.md)) |
 | `chy make:lang ne` | a language file with the texts to translate (see [Localization](localization.md)) |
@@ -50,9 +52,11 @@ chy --help
 | `chy up` | end maintenance mode |
 | `chy upgrade [--major]` | move this app to the chyabrung version matching `chy` (edits `Cargo.toml`, updates `Cargo.lock`); a new major version only with `--major` |
 | `chy self-update` | install the latest `chy`, even while another `chy dev` is running |
-| `chy routes [--json] [--features ..]` | table of every route: method, path, name and middleware |
+| `chy routes [--json] [--features ..]` | table of every route: method, path, handler, name and middleware |
 | `chy check [--json] [--features ..]` | find mistakes in the views without opening every page: syntax, missing views, unknown filters, functions and routes |
 | `chy inspect [--json]` | what the app is made of: settings, models, controllers, views, migrations... (reads the files, builds nothing) |
+| `chy diagram er [--out FILE\|DIR] [--no-open]` | your tables and how they belong together, as a picture; install it once with `chy add diagram` ([Diagrams](diagrams.md)) |
+| `chy diagram routes [--out FILE\|DIR] [--no-open] [--features ..]` | your routes, their middleware and their handlers, as a list and a picture ([Diagrams](diagrams.md#the-routes-of-your-app)) |
 | `chy optimize` | find queries in loops, missing indexes, unused handlers and dependencies ([Performance](performance.md)) |
 | `chy doctor` | check the setup: `APP_KEY`, database reachable, port free, tools installed |
 | `chy mcp` | tools for AI agents: an MCP server that reads the documentation and your app ([AI agents](ai-agents.md)) |
@@ -183,16 +187,16 @@ without opening a port. Migrations do not run:
 ```text
 global middleware (every route): request_id, logger, cors
 
-METHOD  PATH                NAME        MIDDLEWARE
-GET     /                   home        -
-POST    /api/auth/login     -           Throttle
-GET     /api/posts/{id}     posts.show  authenticate
+METHOD  PATH             HANDLER                NAME        MIDDLEWARE
+GET     /                web::home              home        -
+POST    /api/auth/login  AuthController::login  -           throttle
+GET     /api/posts/{id}  PostController::show   posts.show  require_auth
 ```
 
 Middleware that every route shares is listed once at the top. Middleware names
 come from `Middleware::name()`, which defaults to the type or function name
 (`Cors` → `cors`, `async fn audit` → `audit`). Override it to show something
-more specific. `--json` prints the same data for scripts. Code in `main()` that
+more specific. `--json` prints the same data for scripts, with the handler of each route. Code in `main()` that
 runs before `listen` still runs, so the app must be able to start (for
 example, connect to its database).
 
@@ -247,6 +251,7 @@ chy add ui              # components for views, and dark mode
 chy add pwa             # makes the app installable
 chy add seo             # tags for search engines, sitemap.xml and robots.txt
 chy add react           # React components in views
+chy add diagram         # the tool behind `chy diagram`, for this computer
 chy add --list          # everything you can add
 ```
 

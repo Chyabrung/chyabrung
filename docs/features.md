@@ -39,6 +39,7 @@ What Chyabrung gives you, and where to read more about each part.
 | [Query builder](query-builder.md) | Queries in Rust instead of SQL, the same on every database. |
 | [Pagination](pagination.md) | `.paginate(page, 20)`, with links in views and JSON. |
 | [Migrations](migrations.md) | Tables, written in Rust. |
+| [Diagrams](diagrams.md) | `chy diagram` shows your tables and your routes as pictures. |
 | [Seeding](seeding.md) and [factories](factories.md) | Rows to start with, and fake data. |
 | [Cache](cache.md) | Memory, files, database, [Redis](redis.md) or Memcached, with locks and counters. |
 | [File storage](storage.md) | The same code for local disk, Amazon S3 and Cloudflare R2. |
@@ -63,6 +64,7 @@ What Chyabrung gives you, and where to read more about each part.
 | [Concurrency](concurrency.md) | Several queries at once, work after the answer, and locks. |
 | [Scheduling](scheduling.md) | `schedule.call(clean_up).daily()`, inside your app. |
 | [Mail](mail.md) | Emails from templates, with attachments. |
+| [Notifications](notifications.md) | Tell users something by email, on your site or through your own channel. |
 | [HTTP client](http-client.md) | Calls to other services, with timeouts and retries. |
 | [Nepali dates](bs-date.md) | Bikram Sambat built in: `BsDate::today()`, `{{ post.created_at\|bs_date }}`. |
 | [Numbers and money](numbers.md) | `125000.money("NPR")`, and numbers in words, in English and Nepali. |
@@ -100,6 +102,7 @@ Turn on only what your app uses, or everything with `full`.
 | `passkeys` | Login with a fingerprint or face |
 | `jobs`, `jobs-db` | Background jobs |
 | `mail` | Emails |
+| `notifications` | Notifications by email, on your site and through your own channels |
 | `storage` | Files on disk, S3 and R2 |
 | `http-client` | Requests to other services |
 | `tenancy` | Multi-tenancy by subdomain |

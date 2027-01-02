@@ -9,9 +9,15 @@ members = [
     "crates/browser",
     "crates/jobs",
     "crates/services",
+    "crates/grpc",
     "crates/mail",
+    "crates/ws",
+    "crates/graphql",
+    "crates/notifications",
     "crates/storage",
     "crates/testing",
+    "crates/source",
+    "crates/diagram",
     "crates/cli",
     "benches",
     "website",
@@ -19,7 +25,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Chyabrung/chyabrung"
@@ -30,17 +36,22 @@ keywords = ["web", "framework", "http", "fullstack", "async"]
 categories = ["web-programming::http-server", "asynchronous"]
 
 [workspace.dependencies]
-chyabrung = { path = "crates/framework", version = "0.4.0" }
-chyabrung-core = { path = "crates/core", version = "0.4.0" }
-chyabrung-macros = { path = "crates/macros", version = "0.4.0" }
-chyabrung-db = { path = "crates/db", version = "0.4.0", default-features = false }
-chyabrung-auth = { path = "crates/auth", version = "0.4.0" }
-chyabrung-browser = { path = "crates/browser", version = "0.4.0" }
-chyabrung-jobs = { path = "crates/jobs", version = "0.4.0" }
-chyabrung-services = { path = "crates/services", version = "0.4.0" }
-chyabrung-mail = { path = "crates/mail", version = "0.4.0" }
-chyabrung-storage = { path = "crates/storage", version = "0.4.0" }
-chyabrung-testing = { path = "crates/testing", version = "0.4.0" }
+chyabrung = { path = "crates/framework", version = "0.4.1" }
+chyabrung-core = { path = "crates/core", version = "0.4.1" }
+chyabrung-macros = { path = "crates/macros", version = "0.4.1" }
+chyabrung-db = { path = "crates/db", version = "0.4.1", default-features = false }
+chyabrung-auth = { path = "crates/auth", version = "0.4.1" }
+chyabrung-browser = { path = "crates/browser", version = "0.4.1" }
+chyabrung-jobs = { path = "crates/jobs", version = "0.4.1" }
+chyabrung-services = { path = "crates/services", version = "0.4.1" }
+chyabrung-mail = { path = "crates/mail", version = "0.4.1" }
+chyabrung-storage = { path = "crates/storage", version = "0.4.1" }
+chyabrung-ws = { path = "crates/ws", version = "0.4.1" }
+chyabrung-notifications = { path = "crates/notifications", version = "0.4.1" }
+chyabrung-graphql = { path = "crates/graphql", version = "0.4.1" }
+chyabrung-grpc = { path = "crates/grpc", version = "0.4.1" }
+chyabrung-testing = { path = "crates/testing", version = "0.4.1" }
+chyabrung-source = { path = "crates/source", version = "0.4.1" }
 
 tokio = { version = "1", features = ["full"] }
 hyper = { version = "1", features = ["server", "http1", "http2"] }

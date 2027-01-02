@@ -15,7 +15,7 @@ http-client = ["dep:reqwest", "dep:base64"]
 # Images in several sizes: `{{ image("/assets/cat.jpg", alt="A cat") }}`.
 images = ["dep:image"]
 
-# A GraphQL API: `route.graphql("/graphql", GraphQL::new(Query))`.
+# `Date`, `Timestamp` and `BsDate` in the APIs of `chyabrung-graphql`.
 graphql = ["dep:async-graphql"]
 
 [dependencies]
@@ -42,7 +42,6 @@ brotli.workspace = true
 mime_guess.workspace = true
 infer.workspace = true
 multer.workspace = true
-tokio-tungstenite.workspace = true
 regex.workspace = true
 imagesize.workspace = true
 uuid.workspace = true

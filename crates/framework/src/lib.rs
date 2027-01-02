@@ -34,6 +34,7 @@
 //! | `auth`     | [`auth`]: sessions, JWT, Argon2, guards, policies, CSRF, OAuth     |
 //! | `jobs` / `jobs-db` | [`jobs`]: background queues                      |
 //! | `mail`     | [`mail`]: SMTP with templates                            |
+//! | `notifications` | [`notification`]: telling users something, by email, on the site and more |
 //! | `storage`  | [`storage`]: local, S3 and R2 file storage               |
 //! | `http-client` | [`http::client`]: requests to other services and APIs    |
 //! | `images`   | `{{ image("/assets/cat.jpg", alt="A cat") }}` in views: pictures in several sizes |
@@ -111,6 +112,13 @@ pub mod openapi {
     pub use chyabrung_macros::ToSchema;
 }
 
+/// Plugins: `App::new().plugin(Reports::new())`.
+pub mod plugin {
+    pub use chyabrung_core::plugin::*;
+    #[cfg(feature = "macros")]
+    pub use chyabrung_macros::plugin_views as views;
+}
+
 /// Database: query builder, models, migrations, seeders and cache.
 #[cfg(feature = "db")]
 pub mod db {
@@ -127,6 +135,11 @@ pub mod auth {
     pub use chyabrung_macros::policy;
 }
 
+/// WebSockets: `async fn chat(ws: WebSocketUpgrade) -> Response`.
+pub mod ws {
+    pub use chyabrung_ws::*;
+}
+
 /// Background jobs.
 #[cfg(feature = "jobs")]
 pub mod jobs {
@@ -139,9 +152,17 @@ pub mod mail {
     pub use chyabrung_mail::*;
 }
 
+/// Notifications: `user.notify(OrderShipped { .. }).await?`.
+#[cfg(feature = "notifications")]
+pub mod notification {
+    pub use chyabrung_notifications::*;
+}
+
 /// Messages between services: `service::ask(...)` and `service::emit(...)`.
 #[cfg(feature = "services")]
 pub mod service {
+    #[cfg(feature = "grpc")]
+    pub use chyabrung_grpc::Grpc;
     pub use chyabrung_services::*;
 }
 
@@ -166,13 +187,14 @@ pub mod two_factor;
 pub mod prelude {
     pub use chyabrung_core::prelude::*;
     pub use chyabrung_core::{Error, Result};
+    pub use chyabrung_ws::{WebSocket, WebSocketUpgrade};
 
     #[cfg(feature = "macros")]
     pub use chyabrung_macros::{controller, controllers, resource, ToSchema, Validate};
 
     #[cfg(feature = "db")]
     pub use chyabrung_db::{
-        Cache, CacheStore, Db, Factory, Faker, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
+        Cache, CacheStore, Db, Factory, Faker, LoadRelations, Migrator, Model, ModelHooks, ModelQuery, Page, QueryBuilder, Schema, Seeder,
         Value,
     };
     #[cfg(all(feature = "db", feature = "macros"))]
@@ -200,6 +222,9 @@ pub mod prelude {
     #[cfg(feature = "mail")]
     pub use chyabrung_mail::{Attachment, Mail, Mailable, Mailer, MailMessage};
 
+    #[cfg(feature = "notifications")]
+    pub use crate::notification::{self, Channel, Notifiable, Notification};
+
     #[cfg(feature = "storage")]
     pub use crate::storage::{self, StorageApp, StoreUpload};
 
@@ -212,7 +237,7 @@ pub mod prelude {
     pub use crate::tenancy::tenant_guard;
 
     #[cfg(feature = "graphql")]
-    pub use crate::graphql::{self, GraphQL};
+    pub use crate::graphql::{self, GraphQL, GraphQLRoute};
     #[cfg(feature = "db")]
     pub use crate::idempotency::idempotency;
     pub use crate::live;

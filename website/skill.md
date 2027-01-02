@@ -57,12 +57,16 @@ chy make:service Payment                            # rules that several handler
 chy make:repository Post                            # the queries of a model in one place
 chy make:module Orders --fields "title,total:int"   # a whole subject in src/modules/orders/
 chy make:job SendInvoice
+chy make:notification OrderShipped                  # tell a user: email, list on the site, own channels
+chy make:plugin Reports                             # a crate in plugins/ that other apps can use too
 chy make:schedule
 chy make:messages                                   # questions and events between services
 chy add mail storage graphql redis                  # turn on more features
+chy diagram er --out docs                           # the tables as docs/er.svg and docs/er.mmd, after `chy add diagram`
+chy diagram routes --out docs                       # routes, middleware and handlers as docs/routes.svg and .mmd
 ```
 
-`chy --help` lists the rest.
+`chy --help` lists the rest. `chy routes` shows every route with its handler and middleware.
 
 ## How code looks
 
@@ -102,13 +106,30 @@ A model as an argument is loaded from the URL, or the visitor gets a 404. A type
 with `#[derive(Deserialize, Validate)]` as an argument is validated first. Return
 `Result` and use `?`; errors become the right page or JSON.
 
+Never query a relation in a loop; load it with the list:
+
+```rust
+let posts = Post::with(&["author", "comments.author"]).get().await?;       // fills post.author, post.comments
+let posts = Post::query().with_query("comments", |q| q.latest().limit(3)).get().await?;   // 3 for each post
+posts.load(&["author"]).await?;                                            // a list you have (`let mut posts`)
+let users = User::query().with_count(&["posts"]).with_sum("posts", "views").get().await?; // posts_count, posts_sum_views
+```
+
+Fields for totals are `Option`s next to the relation: `posts_count: Option<i64>`, `posts_sum_views: Option<i64>`.
+There are also `with_avg`, `with_min`, `with_max` and `with_exists`. `load_missing` loads only what is still empty.
+A row that can belong to several models gets one field for each: `#[morph_to(name = "commentable")] pub post: Option<Post>`.
+
 Totals need a type: `let cents: i64 = Order::query().sum("cents").await?;`. Use `String`
 for a `DECIMAL` column, which keeps it exact (on SQLite, store cents in an `i64`). Field types
 for the generators: string, text, int, float, decimal, bool, date, bs_date, timestamp, uuid, json.
+In a model, a `uuid` column is a `Uuid` (`use chyabrung::str::Uuid;`) and a `binary` column a `Vec<u8>`.
 
 A column that must never reach JSON or GraphQL, such as a password, gets
 `#[serde(skip_serializing, default)]` on its field. Write both words: without
-`default`, loading the model fails.
+`default`, loading the model fails. `save()` still stores the field.
+
+Writes that belong together go in `db.transaction(|tx| async move { ... }).await?`. A transaction inside
+another one undoes only its own changes when it fails; return the error with `?` to undo everything.
 
 ```html
 {% extends "layouts.app" %}
@@ -150,7 +171,7 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 | Charts, editors, npm packages in React | https://chyabrung.com/docs/react.md |
 | Vue, a mobile app or a separate frontend | https://chyabrung.com/docs/frontend.md |
 | Models, saving | https://chyabrung.com/docs/models.md |
-| Relationships | https://chyabrung.com/docs/relationships.md |
+| Relationships, loading without a query per row | https://chyabrung.com/docs/relationships.md |
 | Enums and JSON columns, changing values before saving | https://chyabrung.com/docs/casts.md |
 | Connections, transactions, raw SQL, search | https://chyabrung.com/docs/database.md |
 | Every query method | https://chyabrung.com/docs/query-builder.md |
@@ -165,7 +186,7 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 | JSON answers, OpenAPI | https://chyabrung.com/docs/resources.md, https://chyabrung.com/docs/openapi.md |
 | Which fields JSON shows | https://chyabrung.com/docs/serialization.md |
 | Calling other APIs | https://chyabrung.com/docs/http-client.md |
-| Mail, uploads and files, images | https://chyabrung.com/docs/mail.md, https://chyabrung.com/docs/storage.md, https://chyabrung.com/docs/images.md |
+| Mail, notifications, uploads and files, images | https://chyabrung.com/docs/mail.md, https://chyabrung.com/docs/notifications.md, https://chyabrung.com/docs/storage.md, https://chyabrung.com/docs/images.md |
 | Cache, Redis | https://chyabrung.com/docs/cache.md, https://chyabrung.com/docs/redis.md |
 | WebSockets, server-sent events | https://chyabrung.com/docs/realtime.md |
 | Money and numbers, dates, text | https://chyabrung.com/docs/numbers.md, https://chyabrung.com/docs/time.md, https://chyabrung.com/docs/strings.md |
@@ -184,11 +205,13 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 | Tests on PostgreSQL, in a browser, snapshots, load | https://chyabrung.com/docs/testing-database.md, https://chyabrung.com/docs/testing-browser.md, https://chyabrung.com/docs/testing-snapshots.md, https://chyabrung.com/docs/testing-load.md |
 | How an app is built up, and what happens in a request | https://chyabrung.com/docs/architecture.md, https://chyabrung.com/docs/architecture-lifecycle.md |
 | Modules, services, repositories and other patterns | https://chyabrung.com/docs/architecture-choosing.md, https://chyabrung.com/docs/architecture-modules.md, https://chyabrung.com/docs/architecture-patterns.md |
+| A picture of the tables or the routes | https://chyabrung.com/docs/diagrams.md |
+| Plugins: using, changing and making them | https://chyabrung.com/docs/plugins.md |
 | Upload size, proxies, `.env` | https://chyabrung.com/docs/configuration.md |
 | Coming from another framework | https://chyabrung.com/docs/coming-from-laravel.md, https://chyabrung.com/docs/coming-from-nestjs.md, https://chyabrung.com/docs/coming-from-spring-boot.md, https://chyabrung.com/docs/coming-from-aspnet.md, https://chyabrung.com/docs/coming-from-django.md, https://chyabrung.com/docs/coming-from-fastapi.md |
 | Going live | https://chyabrung.com/docs/deployment.md |
 | Moving an app to a newer version | https://chyabrung.com/docs/upgrading.md |
-| Which versions get fixes, reporting a security problem | https://chyabrung.com/docs/support.md |
+| Which versions get fixes, reporting a security problem, what comes next | https://chyabrung.com/docs/support.md, https://chyabrung.com/docs/roadmap.md |
 
 ## Rules
 
@@ -202,7 +225,10 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 - For a login, run `chy make:auth` first. It has no pages; build those if the user wants them.
 - Keep logins in the database with `database_sessions(key)`; `sessions(key)` cannot end a stolen one.
 - Mobile apps log in with `tokens: Tokens` (`tokens.login`, `tokens.refresh`), not with a long-lived `jwt.issue`.
-  `session.devices()` and `session.logout_device(&id)` list and end logins.
+  `session.devices()` and `session.logout_device(&id)` list and end logins. `session.logout_others()` ends
+  all others, `session.logout_user(id)` all of a user, and `session.remember(true)` before `login` keeps one for 30 days.
+- Links in emails: `key.token(...)` makes a token that expires, and `absolute_url("/path")?` the full address. Set `APP_URL`.
+- A request may be 2 MB. Raise it with `App::new().body_limit(...)` for uploads. Behind a proxy, set `TRUST_PROXY`.
 - Keep passwords and keys in `.env`. Never print them or commit them.
 - Change tables with a new migration, never by editing one that has run. In `schema.alter`,
   `table.rename_column("old", "new")` renames and `.change()` at the end of a column changes it.
@@ -215,5 +241,7 @@ inside the app. An event can arrive twice, so its handler must be able to run tw
 chy check    # mistakes in views, with file and line
 chy test
 ```
+
+In tests, `notification::fake()` and the other fakes catch what would be sent.
 
 Fix what they report, then open the page in `chy dev` and look at it.

@@ -232,6 +232,8 @@ mod tests {
             pub created_at: Option<Timestamp>,
             #[has_many] pub comments: Vec<Comment>,
             pub comments_count: Option<i64>,
+            pub comments_max_id: Option<i64>,
+            #[morph_to(name = "about")] pub topic: Option<Topic>,
             #[not_column] pub extra: String,
         }
         #[model(table = "people")]

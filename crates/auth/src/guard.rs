@@ -147,6 +147,8 @@ type Check = Arc<dyn Fn(&Identity) -> Result<(), Error> + Send + Sync>;
 /// A guard rejecting requests that fail a check (401 when unauthenticated).
 #[derive(Clone)]
 pub struct Guard {
+    /// For `chy routes`: `require_role(admin)`.
+    name: String,
     check: Check,
     login_redirect: Option<String>,
 }
@@ -160,6 +162,10 @@ impl Guard {
 }
 
 impl Middleware for Guard {
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+
     fn handle(&self, req: Request, next: Next) -> BoxFuture<'static, Response> {
         let outcome = match req.extensions().get::<Identity>() {
             None => Err(Error::unauthorized("Authentication required")),
@@ -180,13 +186,14 @@ impl Middleware for Guard {
 
 /// Require an authenticated identity.
 pub fn require_auth() -> Guard {
-    Guard { check: Arc::new(|_| Ok(())), login_redirect: None }
+    Guard { name: "require_auth".into(), check: Arc::new(|_| Ok(())), login_redirect: None }
 }
 
 /// Require a user who logged in themselves, not with an API token. For pages
 /// and routes that change the account, like the ones that make API tokens.
 pub fn require_login() -> Guard {
     Guard {
+        name: "require_login".into(),
         check: Arc::new(|id| if id.token.is_none() { Ok(()) } else { Err(Error::forbidden("Log in to do this; an API token is not enough")) }),
         login_redirect: None,
     }
@@ -196,6 +203,7 @@ pub fn require_login() -> Guard {
 pub fn require_role(role: &str) -> Guard {
     let role = role.to_string();
     Guard {
+        name: format!("require_role({role})"),
         check: Arc::new(move |id| {
             if id.has_role(&role) {
                 Ok(())
@@ -211,6 +219,7 @@ pub fn require_role(role: &str) -> Guard {
 pub fn require_any_role(roles: &[&str]) -> Guard {
     let roles: Vec<String> = roles.iter().map(|r| r.to_string()).collect();
     Guard {
+        name: format!("require_any_role({})", roles.join(" or ")),
         check: Arc::new(move |id| {
             if roles.iter().any(|r| id.has_role(r)) {
                 Ok(())
@@ -225,12 +234,12 @@ pub fn require_any_role(roles: &[&str]) -> Guard {
 /// Require a permission.
 pub fn require_permission(permission: &str) -> Guard {
     let p = permission.to_string();
-    Guard { check: Arc::new(move |id| id.require_permission(&p)), login_redirect: None }
+    Guard { name: format!("require_permission({p})"), check: Arc::new(move |id| id.require_permission(&p)), login_redirect: None }
 }
 
 /// Custom guard.
 pub fn guard(f: impl Fn(&Identity) -> Result<(), Error> + Send + Sync + 'static) -> Guard {
-    Guard { check: Arc::new(f), login_redirect: None }
+    Guard { name: "guard".into(), check: Arc::new(f), login_redirect: None }
 }
 
 /// Only allow unauthenticated visitors (e.g. the login page); others are redirected.
@@ -245,5 +254,16 @@ pub fn guest_only(redirect: &str) -> impl Middleware {
                 next(req).await
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guards_say_what_they_ask() {
+        let names = [require_auth(), require_login(), require_role("admin"), require_any_role(&["a", "b"]), require_permission("edit")].map(|g| g.name());
+        assert_eq!(names, ["require_auth", "require_login", "require_role(admin)", "require_any_role(a or b)", "require_permission(edit)"]);
     }
 }

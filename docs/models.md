@@ -114,8 +114,9 @@ let posts = mine.where_("pinned", true).or_where("title", "News").get().await?;
 // WHERE (user_id = ?) AND (pinned = ? OR title = ?)
 ```
 
-A **global scope** applies to every query of a model. Skip it with
-`without_global_scope()`.
+A **global scope** applies to every query of a model, and to the rows other models load,
+count or look for through a [relation](relationships.md). Skip it with
+`without_global_scope()`, on a relation too: `user.posts().without_global_scope()`.
 
 ## Unique slugs
 

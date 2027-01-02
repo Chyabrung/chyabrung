@@ -96,10 +96,10 @@ fn common_prefix(routes: &[RouteInfo]) -> &[String] {
 }
 
 fn table(routes: &[RouteInfo]) -> String {
-    let headers = ["METHOD", "PATH", "NAME", "MIDDLEWARE"];
+    let headers = ["METHOD", "PATH", "HANDLER", "NAME", "MIDDLEWARE"];
     // Only factor out shared middleware when there is more than one route.
     let global = if routes.len() > 1 { common_prefix(routes) } else { &[] };
-    let rows: Vec<[String; 4]> = routes
+    let rows: Vec<[String; 5]> = routes
         .iter()
         .map(|r| {
             let own = &r.middleware[global.len()..];
@@ -109,6 +109,7 @@ fn table(routes: &[RouteInfo]) -> String {
                     Some(header) => format!("{} ({header})", r.path),
                     None => r.path.clone(),
                 },
+                r.handler.clone().unwrap_or_else(|| "-".into()),
                 r.name.clone().unwrap_or_else(|| "-".into()),
                 if own.is_empty() { "-".into() } else { own.join(", ") },
             ]
@@ -125,26 +126,30 @@ fn table(routes: &[RouteInfo]) -> String {
         out.push_str(&format!("\x1b[2mglobal middleware (every route):\x1b[0m {}\n\n", global.join(", ")));
     }
     out.push_str(&format!(
-        "\x1b[1m{:<w0$}  {:<w1$}  {:<w2$}  {}\x1b[0m\n",
+        "\x1b[1m{:<w0$}  {:<w1$}  {:<w2$}  {:<w3$}  {}\x1b[0m\n",
         headers[0],
         headers[1],
         headers[2],
         headers[3],
+        headers[4],
         w0 = w[0],
         w1 = w[1],
-        w2 = w[2]
+        w2 = w[2],
+        w3 = w[3]
     ));
     for r in &rows {
         out.push_str(&format!(
-            "{}{:<w0$}\x1b[0m  {:<w1$}  \x1b[2m{:<w2$}\x1b[0m  {}\n",
+            "{}{:<w0$}\x1b[0m  {:<w1$}  {:<w2$}  \x1b[2m{:<w3$}\x1b[0m  {}\n",
             method_color(&r[0]),
             r[0],
             r[1],
             r[2],
             r[3],
+            r[4],
             w0 = w[0],
             w1 = w[1],
-            w2 = w[2]
+            w2 = w[2],
+            w3 = w[3]
         ));
     }
     out.push_str(&format!("\n{} route{}\n", rows.len(), if rows.len() == 1 { "" } else { "s" }));
@@ -166,7 +171,7 @@ mod tests {
 
     #[test]
     fn renders_table() {
-        let t = table(&[RouteInfo { method: "POST".into(), path: "/posts".into(), name: None, middleware: vec![], version_header: None }]);
+        let t = table(&[RouteInfo { method: "POST".into(), path: "/posts".into(), name: None, middleware: vec![], version_header: None, handler: None }]);
         assert!(t.contains("/posts"));
         assert!(t.contains("1 route\n"));
     }
@@ -175,8 +180,8 @@ mod tests {
     fn factors_out_global_middleware() {
         let mw = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let rows = [
-            RouteInfo { method: "GET".into(), path: "/".into(), name: None, middleware: mw(&["logger", "cors"]), version_header: None },
-            RouteInfo { method: "POST".into(), path: "/login".into(), name: None, middleware: mw(&["logger", "cors", "rate_limit"]), version_header: None },
+            RouteInfo { method: "GET".into(), path: "/".into(), name: None, middleware: mw(&["logger", "cors"]), version_header: None, handler: None },
+            RouteInfo { method: "POST".into(), path: "/login".into(), name: None, middleware: mw(&["logger", "cors", "rate_limit"]), version_header: None, handler: None },
         ];
         assert_eq!(common_prefix(&rows), mw(&["logger", "cors"]).as_slice());
         let t = table(&rows);

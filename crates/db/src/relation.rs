@@ -30,11 +30,14 @@
 //! ```
 
 use crate::db::Db;
-use crate::de::{from_row, Row, RowError};
+use crate::de::{from_row, Row};
+use crate::model::{current_db, Model, ModelQuery};
 use crate::query::QueryBuilder;
 use crate::value::Value;
+use chyabrung_core::debug::{LoadedModel, LoadedRelation};
 use chyabrung_core::{Error, Result};
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 
 type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 
@@ -66,6 +69,11 @@ pub enum RelationKind {
         /// Morph name.
         name: &'static str,
     },
+    /// Parent references a related row when its type column names that model.
+    MorphTo {
+        /// Column on the parent with the morph name of the related model.
+        type_column: &'static str,
+    },
 }
 
 impl RelationKind {
@@ -85,25 +93,27 @@ pub struct RelationDef {
     pub related_table: &'static str,
     /// The related model's primary key.
     pub related_key: &'static str,
-    /// Has*: column on the related table; BelongsTo: column on the parent.
+    /// Has* and Morph*: column on the related table; BelongsTo and MorphTo: column on the parent.
     pub foreign_key: &'static str,
     /// The parent's key column (usually its primary key).
     pub local_key: &'static str,
     /// Whether the related model uses soft deletes.
     pub related_soft_deletes: bool,
+    /// The related model's global scope.
+    pub related_scope: fn(QueryBuilder) -> QueryBuilder,
     /// The related model's morph name.
     pub related_morph: &'static str,
     /// The related model's own relations (for nested loading).
     pub related_relations: fn() -> &'static [RelationDef],
     /// Map a related row to normalized JSON (through the related model type).
-    pub normalize: fn(Row) -> std::result::Result<serde_json::Value, RowError>,
+    pub normalize: fn(Row) -> Result<serde_json::Value>,
 }
 
-/// Deserialize a row as `T` and re-serialize it, normalizing database quirks
-/// (integers as booleans, JSON text...) before nesting it in a parent.
-pub fn normalize<T: serde::de::DeserializeOwned + serde::Serialize>(row: Row) -> std::result::Result<serde_json::Value, RowError> {
-    let v: T = from_row(row)?;
-    serde_json::to_value(v).map_err(|e| RowError(e.to_string()))
+/// Map a row to `T` and back, normalizing database quirks (integers as
+/// booleans, JSON text...) before nesting it in a parent. Keeps fields that
+/// JSON hides.
+pub fn normalize<T: Model>(row: Row) -> Result<serde_json::Value> {
+    from_row::<T>(row).map_err(crate::db::row_err::<T>)?.stored()
 }
 
 fn q(table: &str, col: &str) -> String {
@@ -112,13 +122,20 @@ fn q(table: &str, col: &str) -> String {
 
 /// A correlated subquery on the related table, joined to `parent_table`.
 pub(crate) fn related_subquery(base: &QueryBuilder, parent_table: &str, parent_morph: &str, def: &RelationDef) -> QueryBuilder {
-    let rt = def.related_table;
-    let mut sub = base.sub(rt);
+    // A model that relates to itself needs two names for one table.
+    let own = format!("chy_{}", def.related_table);
+    let (rt, mut sub) = match def.related_table == parent_table {
+        true => (own.as_str(), base.sub(&format!("{parent_table} as {own}"))),
+        false => (def.related_table, base.sub(def.related_table)),
+    };
     sub = match def.kind {
         RelationKind::HasMany | RelationKind::HasOne => {
             sub.where_always(|s| s.where_column(&q(rt, def.foreign_key), "=", &q(parent_table, def.local_key)))
         }
         RelationKind::BelongsTo => sub.where_always(|s| s.where_column(&q(rt, def.related_key), "=", &q(parent_table, def.foreign_key))),
+        RelationKind::MorphTo { type_column } => sub
+            .where_always(|s| s.where_column(&q(rt, def.related_key), "=", &q(parent_table, def.foreign_key)))
+            .where_always(|s| s.where_(&q(parent_table, type_column), def.related_morph)),
         RelationKind::BelongsToMany { pivot, foreign_pivot_key, related_pivot_key } => sub
             .join(pivot, &q(pivot, related_pivot_key), "=", &q(rt, def.related_key))
             .where_always(|s| s.where_column(&q(pivot, foreign_pivot_key), "=", &q(parent_table, def.local_key))),
@@ -129,7 +146,8 @@ pub(crate) fn related_subquery(base: &QueryBuilder, parent_table: &str, parent_m
     if def.related_soft_deletes {
         sub = sub.where_always(|s| s.where_null(&q(rt, "deleted_at")));
     }
-    sub
+    // A scope may also sort, which a count refuses.
+    sub.apply_scope(def.related_scope).reorder()
 }
 
 fn find_def<'a>(rels: &'a [RelationDef], table: &str, name: &str) -> Result<&'a RelationDef> {
@@ -185,110 +203,268 @@ fn set_column(row: &mut Row, name: &str, v: Value) {
     }
 }
 
-/// Load `paths` (e.g. `["posts", "posts.comments"]`) for `rows` of `table`,
-/// attaching each relation as a JSON column the parent type deserializes.
+/// One relation to load: its path (`posts.comments`), and which rows of it.
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct Load {
+    path: String,
+    query: Option<QueryBuilder>,
+}
+
+impl Load {
+    /// Every row of the relation.
+    pub fn all(path: &str) -> Self {
+        Self { path: path.to_string(), query: None }
+    }
+
+    /// The rows `f` chooses.
+    pub(crate) fn query<M: Model>(db: &Db, path: &str, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> std::result::Result<Self, String> {
+        let (mut table, mut rels) = (M::TABLE, M::relations());
+        for name in path.split('.') {
+            let def = rels.iter().find(|r| r.name == name).ok_or_else(|| unknown(table, rels, name))?;
+            (table, rels) = (def.related_table, (def.related_relations)());
+        }
+        Ok(Self { path: path.to_string(), query: Some(f(db.table(table))) })
+    }
+}
+
+/// The value that links `row` to its rows of the relation.
+fn parent_key<'a>(def: &RelationDef, row: &'a Row) -> Option<&'a Value> {
+    let name = match def.kind {
+        RelationKind::BelongsTo => def.foreign_key,
+        RelationKind::MorphTo { type_column } => {
+            column(row, type_column).filter(|v| v.key() == def.related_morph)?;
+            def.foreign_key
+        }
+        _ => def.local_key,
+    };
+    column(row, name).filter(|v| !v.is_null())
+}
+
+/// Whether a relation field holds something.
+fn is_filled(row: &Row, name: &str) -> bool {
+    column(row, name).is_some_and(|v| !v.is_null() && !matches!(v, Value::Text(t) if t == "[]"))
+}
+
+/// Load relations for `rows` of a table, attaching each as a JSON column the
+/// parent type deserializes. With `missing`, filled relations stay as they are.
 pub(crate) fn load<'a>(
     db: &'a Db,
     table: &'static str,
     morph: &'static str,
     rels: &'static [RelationDef],
     rows: &'a mut [Row],
-    paths: &'a [String],
+    loads: &'a [Load],
+    missing: bool,
 ) -> BoxFuture<'a, Result<()>> {
     Box::pin(async move {
-        if rows.is_empty() || paths.is_empty() {
+        if rows.is_empty() || loads.is_empty() {
             return Ok(());
         }
-        let mut heads: Vec<(String, Vec<String>)> = Vec::new();
-        for p in paths {
-            let (head, tail) = match p.split_once('.') {
-                Some((h, t)) => (h.to_string(), Some(t.to_string())),
-                None => (p.clone(), None),
+        let mut heads: Vec<(&str, Option<&QueryBuilder>, Vec<Load>)> = Vec::new();
+        for l in loads {
+            let (head, tail) = match l.path.split_once('.') {
+                Some((h, t)) => (h, Some(t)),
+                None => (l.path.as_str(), None),
             };
-            match heads.iter_mut().find(|(h, _)| *h == head) {
-                Some((_, tails)) => tails.extend(tail),
-                None => heads.push((head, tail.into_iter().collect())),
+            let at = heads.iter().position(|(h, ..)| *h == head).unwrap_or_else(|| {
+                heads.push((head, None, Vec::new()));
+                heads.len() - 1
+            });
+            match tail {
+                Some(tail) => heads[at].2.push(Load { path: tail.to_string(), query: l.query.clone() }),
+                None => heads[at].1 = l.query.as_ref().or(heads[at].1),
             }
         }
-        for (name, nested) in heads {
-            let def = *find_def(rels, table, &name)?;
-            let parent_key = match def.kind {
-                RelationKind::BelongsTo => def.foreign_key,
-                _ => def.local_key,
-            };
-            let mut keys: Vec<Value> = Vec::new();
-            let mut seen = HashSet::new();
-            for r in rows.iter() {
-                if let Some(v) = column(r, parent_key).filter(|v| !v.is_null()) {
-                    if seen.insert(v.key()) {
-                        keys.push(v.clone());
-                    }
-                }
+        for (name, query, nested) in heads {
+            let def = *find_def(rels, table, name)?;
+            let (filled, empty): (Vec<usize>, Vec<usize>) = (0..rows.len()).partition(|i| missing && is_filled(&rows[*i], name));
+            if !filled.is_empty() && !nested.is_empty() {
+                load_inside(db, &def, rows, &filled, &nested).await?;
             }
-            let rt = def.related_table;
-            let (query, group_col) = match def.kind {
-                RelationKind::HasMany | RelationKind::HasOne => (db.table(rt).where_in(&q(rt, def.foreign_key), keys), def.foreign_key.to_string()),
-                RelationKind::BelongsTo => (db.table(rt).where_in(&q(rt, def.related_key), keys), def.related_key.to_string()),
-                RelationKind::BelongsToMany { pivot, foreign_pivot_key, related_pivot_key } => (
-                    db.table(rt)
-                        .select(&[&format!("{rt}.*"), &format!("{pivot}.{foreign_pivot_key} as chy_pivot_key")])
-                        .join(pivot, &q(pivot, related_pivot_key), "=", &q(rt, def.related_key))
-                        .where_in(&q(pivot, foreign_pivot_key), keys),
-                    "chy_pivot_key".to_string(),
-                ),
-                RelationKind::MorphMany { name } | RelationKind::MorphOne { name } => (
-                    db.table(rt).where_in(&q(rt, &format!("{name}_id")), keys).where_(&q(rt, &format!("{name}_type")), morph.to_string()),
-                    format!("{name}_id"),
-                ),
-            };
-            let query = if def.related_soft_deletes { query.where_null(&q(rt, "deleted_at")) } else { query };
-            let mut children = if rows.iter().any(|r| column(r, parent_key).is_some_and(|v| !v.is_null())) {
-                query.order_by(&q(rt, def.related_key)).get_rows().await?
-            } else {
-                Vec::new()
-            };
-            load(db, rt, def.related_morph, (def.related_relations)(), &mut children, &nested).await?;
-
-            let mut grouped: HashMap<String, Vec<serde_json::Value>> = HashMap::new();
-            for child in children {
-                let key = column(&child, &group_col).map(Value::key).unwrap_or_default();
-                let json = (def.normalize)(child)
-                    .map_err(|e| Error::internal(format!("Failed to map `{rt}` row for relation `{name}`: {e}")))?;
-                grouped.entry(key).or_default().push(json);
-            }
-            for r in rows.iter_mut() {
-                let key = column(r, parent_key).map(Value::key).unwrap_or_default();
-                let items = grouped.get(&key);
-                let value = if def.kind.is_many() {
-                    Value::Text(serde_json::Value::Array(items.cloned().unwrap_or_default()).to_string())
-                } else {
-                    match items.and_then(|v| v.first()) {
-                        Some(obj) => Value::Text(obj.to_string()),
-                        None => Value::Null,
-                    }
-                };
-                set_column(r, &name, value);
+            if !empty.is_empty() {
+                load_relation(db, morph, &def, rows, &empty, query, &nested, missing).await?;
             }
         }
         Ok(())
     })
 }
 
-/// Load `paths` for several models at once, with one query per relation.
-#[doc(hidden)]
-pub async fn load_all<M: Model>(db: &Db, models: &mut [M], paths: &[String]) -> Result<()> {
-    let mut rows = Vec::with_capacity(models.len());
-    for model in models.iter() {
-        rows.push(match model.stored()? {
-            serde_json::Value::Object(o) => crate::query::values_of(o, M::BYTES).into_iter().map(|(column, v)| (column.into(), v)).collect(),
-            _ => Vec::new(),
-        });
+/// Load one relation for the rows at `picked`.
+#[allow(clippy::too_many_arguments)]
+async fn load_relation(
+    db: &Db,
+    morph: &'static str,
+    def: &RelationDef,
+    rows: &mut [Row],
+    picked: &[usize],
+    chosen: Option<&QueryBuilder>,
+    nested: &[Load],
+    missing: bool,
+) -> Result<()> {
+    let (rt, related) = (def.related_table, (def.related_relations)());
+    let mut keys: Vec<Value> = Vec::new();
+    let mut seen = HashSet::new();
+    for i in picked {
+        if let Some(v) = parent_key(def, &rows[*i]) {
+            if seen.insert(v.key()) {
+                keys.push(v.clone());
+            }
+        }
     }
-    load(db, M::TABLE, M::MORPH_NAME, M::relations(), &mut rows, paths).await?;
-    for (model, row) in models.iter_mut().zip(rows) {
-        *model = crate::de::from_row(row).map_err(crate::db::row_err::<M>)?;
+    let mut query = chosen.cloned().unwrap_or_else(|| db.table(rt)).apply_scope(def.related_scope);
+    if def.related_soft_deletes {
+        query = query.where_always(|s| s.where_null(&q(rt, "deleted_at")));
+    }
+    // What links a row to its parent, and what its own relations need.
+    let mut needed = vec![q(rt, def.related_key)];
+    for load in nested {
+        let name = load.path.split('.').next().unwrap_or_default();
+        if let Some(inner) = related.iter().find(|r| r.name == name) {
+            match inner.kind {
+                RelationKind::BelongsTo => needed.push(q(rt, inner.foreign_key)),
+                RelationKind::MorphTo { type_column } => needed.extend([q(rt, inner.foreign_key), q(rt, type_column)]),
+                _ => needed.push(q(rt, inner.local_key)),
+            }
+        }
+    }
+    let (link, group) = match def.kind {
+        RelationKind::HasMany | RelationKind::HasOne | RelationKind::MorphMany { .. } | RelationKind::MorphOne { .. } => {
+            needed.push(q(rt, def.foreign_key));
+            (q(rt, def.foreign_key), def.foreign_key)
+        }
+        RelationKind::BelongsTo | RelationKind::MorphTo { .. } => (q(rt, def.related_key), def.related_key),
+        RelationKind::BelongsToMany { pivot, foreign_pivot_key, .. } => (q(pivot, foreign_pivot_key), "chy_pivot_key"),
+    };
+    query = query.also_select(needed.iter().map(String::as_str)).order_by(&q(rt, def.related_key));
+    if let RelationKind::BelongsToMany { pivot, related_pivot_key, .. } = def.kind {
+        query = query.qualified().or_select_all().join(pivot, &q(pivot, related_pivot_key), "=", &q(rt, def.related_key));
+        query = query.add_select(&[&format!("{link} as chy_pivot_key")]);
+    }
+    if let RelationKind::MorphMany { name } | RelationKind::MorphOne { name } = def.kind {
+        query = query.where_always(|s| s.where_(&q(rt, &format!("{name}_type")), morph.to_string()));
+    }
+    let parents = keys.len();
+    query = query.where_always(|s| s.where_in(&link, keys));
+    if chosen.is_some() && matches!(def.kind, RelationKind::HasOne | RelationKind::MorphOne { .. }) && query.window().0.is_none() {
+        query = query.limit(1);
+    }
+    let mut children = match (parents, query.window()) {
+        (0, _) => Vec::new(),
+        (1, _) | (_, (None, 0)) => query.get_rows().await?,
+        _ => query.get_rows_per(&link).await?,
+    };
+    load(db, rt, def.related_morph, related, &mut children, nested, missing).await?;
+
+    let mut grouped: HashMap<String, Vec<serde_json::Value>> = HashMap::new();
+    for child in children {
+        let key = column(&child, group).map(Value::key).unwrap_or_default();
+        grouped.entry(key).or_default().push((def.normalize)(child)?);
+    }
+    for i in picked {
+        let items = parent_key(def, &rows[*i]).and_then(|key| grouped.get(&key.key()));
+        let value = if def.kind.is_many() {
+            Value::Text(serde_json::Value::Array(items.cloned().unwrap_or_default()).to_string())
+        } else {
+            items.and_then(|v| v.first()).map_or(Value::Null, |one| Value::Text(one.to_string()))
+        };
+        set_column(&mut rows[*i], def.name, value);
     }
     Ok(())
+}
+
+/// Load what is missing in the relation rows that the rows at `picked` hold.
+async fn load_inside(db: &Db, def: &RelationDef, rows: &mut [Row], picked: &[usize], nested: &[Load]) -> Result<()> {
+    let mut children: Vec<Row> = Vec::new();
+    let mut counts = Vec::with_capacity(picked.len());
+    for i in picked {
+        let held = match column(&rows[*i], def.name) {
+            Some(Value::Text(text)) => serde_json::from_str(text)?,
+            _ => serde_json::Value::Null,
+        };
+        let held = match held {
+            serde_json::Value::Array(list) => list,
+            one => vec![one],
+        };
+        counts.push(held.len());
+        children.extend(held.into_iter().map(|child| row_of(child, &[])));
+    }
+    load(db, def.related_table, def.related_morph, (def.related_relations)(), &mut children, nested, true).await?;
+    let mut children = children.into_iter();
+    for (i, count) in picked.iter().zip(counts) {
+        let held = children.by_ref().take(count).map(def.normalize).collect::<Result<Vec<_>>>()?;
+        let value = if def.kind.is_many() { Some(serde_json::Value::Array(held)) } else { held.into_iter().next() };
+        set_column(&mut rows[*i], def.name, value.map_or(Value::Null, |v| Value::Text(v.to_string())));
+    }
+    Ok(())
+}
+
+fn row_of(value: serde_json::Value, bytes: &[&str]) -> Row {
+    match value {
+        serde_json::Value::Object(o) => crate::query::values_of(o, bytes).into_iter().map(|(column, v)| (column.into(), v)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Load relations for several models at once, with one query per relation.
+#[doc(hidden)]
+pub async fn load_all<M: Model>(db: &Db, models: &mut [M], loads: &[Load], missing: bool) -> Result<()> {
+    let mut rows = Vec::with_capacity(models.len());
+    for model in models.iter() {
+        rows.push(row_of(model.stored()?, M::BYTES));
+    }
+    load(db, M::TABLE, M::MORPH_NAME, M::relations(), &mut rows, loads, missing).await?;
+    let loaded: Vec<M> = rows.into_iter().map(|row| from_row(row).map_err(crate::db::row_err::<M>)).collect::<Result<_>>()?;
+    for (model, loaded) in models.iter_mut().zip(loaded) {
+        *model = loaded;
+    }
+    Ok(())
+}
+
+/// Loads relations on a list of models you already have, with one query per
+/// relation: `posts.load(&["author"]).await?`.
+pub trait LoadRelations<M: Model> {
+    /// Load relations, also nested ones: `posts.load(&["author", "comments.author"]).await?`.
+    fn load(&mut self, relations: &[&str]) -> impl Future<Output = Result<()>> + Send;
+    /// [`load`](Self::load) on a specific database (or transaction).
+    fn load_on(&mut self, db: &Db, relations: &[&str]) -> impl Future<Output = Result<()>> + Send;
+    /// Load only the relations that are still empty.
+    fn load_missing(&mut self, relations: &[&str]) -> impl Future<Output = Result<()>> + Send;
+    /// [`load_missing`](Self::load_missing) on a specific database (or transaction).
+    fn load_missing_on(&mut self, db: &Db, relations: &[&str]) -> impl Future<Output = Result<()>> + Send;
+    /// Load the rows of a relation that `f` chooses:
+    /// `posts.load_query("comments", |q| q.latest().limit(3)).await?`.
+    fn load_query(&mut self, relation: &str, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> impl Future<Output = Result<()>> + Send;
+    /// [`load_query`](Self::load_query) on a specific database (or transaction).
+    fn load_query_on(&mut self, db: &Db, relation: &str, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> impl Future<Output = Result<()>> + Send;
+}
+
+impl<M: Model> LoadRelations<M> for [M] {
+    fn load(&mut self, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        async move { self.load_on(&db, relations).await }
+    }
+    fn load_on(&mut self, db: &Db, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
+        let (db, loads) = (db.clone(), relations.iter().map(|r| Load::all(r)).collect::<Vec<_>>());
+        async move { load_all(&db, self, &loads, false).await }
+    }
+    fn load_missing(&mut self, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        async move { self.load_missing_on(&db, relations).await }
+    }
+    fn load_missing_on(&mut self, db: &Db, relations: &[&str]) -> impl Future<Output = Result<()>> + Send {
+        let (db, loads) = (db.clone(), relations.iter().map(|r| Load::all(r)).collect::<Vec<_>>());
+        async move { load_all(&db, self, &loads, true).await }
+    }
+    fn load_query(&mut self, relation: &str, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> impl Future<Output = Result<()>> + Send {
+        let db = current_db();
+        let load = Load::query::<M>(&db, relation, f);
+        async move { load_all(&db, self, &[load.map_err(Error::internal)?], false).await }
+    }
+    fn load_query_on(&mut self, db: &Db, relation: &str, f: impl FnOnce(QueryBuilder) -> QueryBuilder) -> impl Future<Output = Result<()>> + Send {
+        let (db, load) = (db.clone(), Load::query::<M>(db, relation, f));
+        async move { load_all(&db, self, &[load.map_err(Error::internal)?], false).await }
+    }
 }
 
 // ---- relation queries -----------------------------------------------------------
@@ -298,15 +474,12 @@ pub async fn load_all<M: Model>(db: &Db, models: &mut [M], paths: &[String]) -> 
 // any query (`post.comments().latest().get().await?`), and `create` on a
 // has-many / has-one / morph query fills the relation's keys.
 
-use crate::model::{Model, ModelQuery};
-use chyabrung_core::debug::{LoadedModel, LoadedRelation};
-
 /// How a query for each relation of `M` looks, to recognize one per row.
 pub(crate) fn describe<M: Model>() -> LoadedModel {
     let relations = M::relations().iter().map(|r| {
         let (table, column) = match r.kind {
             RelationKind::HasMany | RelationKind::HasOne => (r.related_table, r.foreign_key.to_string()),
-            RelationKind::BelongsTo => (r.related_table, r.related_key.to_string()),
+            RelationKind::BelongsTo | RelationKind::MorphTo { .. } => (r.related_table, r.related_key.to_string()),
             RelationKind::BelongsToMany { pivot, foreign_pivot_key, .. } => (pivot, foreign_pivot_key.to_string()),
             RelationKind::MorphMany { name } | RelationKind::MorphOne { name } => (r.related_table, format!("{name}_id")),
         };
@@ -335,6 +508,12 @@ pub fn has<R: Model>(foreign_key: &str, key: Value) -> ModelQuery<R> {
 #[doc(hidden)]
 pub fn belongs_to<R: Model>(owner_key: &str, foreign_key_value: Value) -> ModelQuery<R> {
     R::query().where_always(|s| linked(s, &q(R::TABLE, owner_key), foreign_key_value))
+}
+
+/// The `R` this model points to, when `morph_type` is `R`'s morph name (morph-to).
+#[doc(hidden)]
+pub fn belongs_to_morph<R: Model>(morph_type: Value, id: Value) -> ModelQuery<R> {
+    belongs_to(R::PRIMARY_KEY, if morph_type.key() == R::MORPH_NAME { id } else { Value::Null })
 }
 
 /// Rows of `R` linked to `key` through the `pivot` table (belongs-to-many).

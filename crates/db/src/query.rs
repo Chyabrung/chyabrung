@@ -298,7 +298,8 @@ pub struct QueryBuilder {
     table: String,
     columns: Vec<String>,
     raw_selects: Vec<(String, Vec<Value>)>,
-    sub_selects: Vec<(Box<QueryBuilder>, String)>,
+    /// Subqueries as columns, and whether only their existence is asked.
+    sub_selects: Vec<(Box<QueryBuilder>, String, bool)>,
     distinct: bool,
     joins: Vec<(String, String, String, &'static str, String)>,
     wheres: Vec<Clause>,
@@ -427,7 +428,21 @@ impl QueryBuilder {
     /// Select a subquery as a column: `.select_sub(db.table("posts").select_raw("COUNT(*)", []).where_column("posts.user_id", "=", "users.id"), "posts_count")`.
     pub fn select_sub(mut self, sub: QueryBuilder, alias: &str) -> Self {
         self.absorb_error(&sub);
-        self.sub_selects.push((Box::new(sub), alias.to_string()));
+        self.sub_selects.push((Box::new(sub), alias.to_string(), false));
+        self
+    }
+
+    /// `SUM(column)` and such of this table, as the only column.
+    pub(crate) fn select_aggregate(self, function: &str, column: &str) -> Self {
+        let column = self.d().quote_ident(&format!("{}.{column}", self.reference()));
+        let expr = if function == "SUM" { format!("COALESCE(SUM({column}), 0)") } else { format!("{function}({column})") };
+        self.select_raw(&expr, [])
+    }
+
+    /// Whether `sub` finds a row, as the column `alias`.
+    pub(crate) fn select_exists(mut self, sub: QueryBuilder, alias: &str) -> Self {
+        self.absorb_error(&sub);
+        self.sub_selects.push((Box::new(sub), alias.to_string(), true));
         self
     }
 
@@ -905,7 +920,7 @@ impl QueryBuilder {
         }
         walk(&self.wheres, out);
         walk(&self.always, out);
-        for (s, _) in &self.sub_selects {
+        for (s, ..) in &self.sub_selects {
             s.collect_tables(out);
         }
         for (u, _) in &self.unions {
@@ -1067,8 +1082,9 @@ impl QueryBuilder {
             first = false;
             sql.push_raw_with_binds(expr, binds);
         }
-        for (sub, alias) in &self.sub_selects {
-            sql.push(if first { "(" } else { ", (" });
+        for (sub, alias, exists) in &self.sub_selects {
+            sql.push(if first { "" } else { ", " });
+            sql.push(if *exists { "EXISTS (" } else { "(" });
             first = false;
             sub.render_select(sql, true);
             sql.push(&format!(") AS {}", d.quote_ident(alias)));
@@ -1100,7 +1116,7 @@ impl QueryBuilder {
         self.render_tail(sql);
     }
 
-    fn render_tail(&self, sql: &mut Sql) {
+    fn render_orders(&self, sql: &mut Sql) {
         let d = self.d();
         for (i, o) in self.orders.iter().enumerate() {
             sql.push(if i == 0 { " ORDER BY " } else { ", " });
@@ -1112,6 +1128,11 @@ impl QueryBuilder {
                 Order::RawBind(r, binds) => sql.push_raw_with_binds(r, binds),
             }
         }
+    }
+
+    fn render_tail(&self, sql: &mut Sql) {
+        let d = self.d();
+        self.render_orders(sql);
         match (self.limit, self.offset) {
             (Some(l), Some(o)) => sql.push(&format!(" LIMIT {l} OFFSET {o}")),
             (Some(l), None) => sql.push(&format!(" LIMIT {l}")),
@@ -1146,6 +1167,93 @@ impl QueryBuilder {
         let mut sql = self.new_sql().await?;
         self.render_select(&mut sql, true);
         self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await
+    }
+
+    /// The rows, with the limit and offset counted for each value of `column`.
+    pub(crate) async fn get_rows_per(&self, column: &str) -> Result<Vec<crate::de::Row>> {
+        self.check()?;
+        if self.distinct || !self.unions.is_empty() || !self.groups.is_empty() {
+            return Err(Error::internal(format!("A limit for each parent can't be used with distinct, union or group_by on `{}`", self.table)));
+        }
+        let mut sql = self.new_sql().await?;
+        self.render_rows_per(&mut sql, column);
+        self.db.exec.fetch(&sql.text, &sql.binds, self.db.log).await
+    }
+
+    fn render_rows_per(&self, sql: &mut Sql, column: &str) {
+        sql.push("SELECT * FROM (SELECT ");
+        self.render_columns(sql);
+        sql.push(&format!(", ROW_NUMBER() OVER (PARTITION BY {}", self.d().quote_ident(column)));
+        self.render_orders(sql);
+        sql.push(") AS chy_row");
+        self.render_from(sql);
+        let (limit, offset) = self.window();
+        sql.push(&format!(") AS chy_rows WHERE chy_row > {offset}"));
+        if let Some(limit) = limit {
+            sql.push(&format!(" AND chy_row <= {}", offset.saturating_add(limit)));
+        }
+        sql.push(" ORDER BY chy_row");
+    }
+
+    /// Write this query's table in front of its plain column names, so they
+    /// stay clear next to a joined table.
+    pub(crate) fn qualified(mut self) -> Self {
+        let table = self.reference().to_string();
+        let aliases: Vec<String> = self.sub_selects.iter().map(|(_, alias, _)| alias.clone()).collect();
+        let full = |c: &mut String| {
+            if !c.contains(['.', '(']) && !aliases.contains(c) {
+                *c = format!("{table}.{c}");
+            }
+        };
+        fn walk(clauses: &mut [Clause], full: &impl Fn(&mut String)) {
+            for clause in clauses {
+                match clause {
+                    Clause::Basic { column, .. }
+                    | Clause::In { column, .. }
+                    | Clause::Null { column, .. }
+                    | Clause::Between { column, .. }
+                    | Clause::InSub { column, .. } => full(column),
+                    Clause::Column { a, b, .. } => {
+                        full(a);
+                        full(b);
+                    }
+                    Clause::Group { clauses, .. } => walk(clauses, full),
+                    Clause::Raw { .. } | Clause::Exists { .. } => {}
+                }
+            }
+        }
+        self.columns.iter_mut().for_each(full);
+        walk(&mut self.wheres, &full);
+        walk(&mut self.always, &full);
+        for order in &mut self.orders {
+            if let Order::Column(c, _) = order {
+                full(c);
+            }
+        }
+        self
+    }
+
+    /// `table.*`, when the query names no columns itself.
+    pub(crate) fn or_select_all(self) -> Self {
+        if self.columns.is_empty() && self.raw_selects.is_empty() {
+            let all = format!("{}.*", self.reference());
+            return self.select(&[&all]);
+        }
+        self
+    }
+
+    /// Also select these columns, when the query names its columns itself.
+    pub(crate) fn also_select<'a>(mut self, columns: impl IntoIterator<Item = &'a str>) -> Self {
+        if self.columns.is_empty() && self.raw_selects.is_empty() {
+            return self;
+        }
+        let bare = |c: &str| c.rsplit(['.', ' ']).next().unwrap_or(c).to_string();
+        for column in columns {
+            if !self.columns.iter().any(|c| bare(c) == "*" || bare(c) == bare(column)) {
+                self.columns.push(column.to_string());
+            }
+        }
+        self
     }
 
     /// Fetch all matching rows as `T`.
@@ -1679,6 +1787,26 @@ mod tests {
             r#"SELECT * FROM "users" WHERE "active" = $1 AND ("role" = $2 OR "role" = $3) AND EXISTS (SELECT 1 FROM "posts" WHERE "posts"."user_id" = "users"."id" AND "published" = $4) AND "age" BETWEEN $5 AND $6 AND "team_id" IN (SELECT "id" FROM "teams" WHERE "paid" = $7) GROUP BY "role" HAVING (COUNT(*) > $8) UNION SELECT * FROM "users" WHERE "id" = $9 FOR UPDATE"#
         );
         assert_eq!(s.binds.len(), 9);
+    }
+
+    #[test]
+    fn a_limit_for_each_parent() {
+        let q = qb(Dialect::Postgres).where_("active", true).order_by_desc("age").limit(3).offset(1);
+        let mut sql = Sql::new(Dialect::Postgres, None);
+        q.render_rows_per(&mut sql, "users.team_id");
+        assert_eq!(
+            sql.text,
+            r#"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY "users"."team_id" ORDER BY "age" DESC) AS chy_row FROM "users" WHERE "active" = $1) AS chy_rows WHERE chy_row > 1 AND chy_row <= 4 ORDER BY chy_row"#
+        );
+    }
+
+    #[test]
+    fn qualified_columns() {
+        let q = qb(Dialect::Sqlite).select(&["id", "name as label"]).where_group(|q| q.where_("a", 1).or_where("x.b", 2)).latest().qualified();
+        assert_eq!(
+            q.also_select(["users.id", "users.team_id"]).to_select_sql().text,
+            r#"SELECT "users"."id", "users"."name" AS "label", "users"."team_id" FROM "users" WHERE ("users"."a" = ? OR "x"."b" = ?) ORDER BY "users"."created_at" DESC"#
+        );
     }
 
     #[test]

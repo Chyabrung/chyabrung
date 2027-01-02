@@ -55,9 +55,11 @@ So a [test](testing.md) can make the same app with a test database.
 | `src/modules/` | everything about one subject, in a folder | `chy make:module` |
 | `src/jobs/` | work in the background | `chy make:job` |
 | `src/mail/` | emails | `chy make:mail` |
+| `src/notifications/` | what users are told | `chy make:notification` |
 | `src/live/` | live pages | `chy make:live` |
 | `src/schedule.rs` | what runs at fixed times | `chy make:schedule` |
 | `src/messages.rs` | messages between services | `chy make:messages` |
+| `plugins/` | [parts that other apps can use too](plugins.md) | `chy make:plugin` |
 | `lang/` | texts in several languages | you |
 
 `chy make:resource Post` makes the model, migration, request, controller, route and test at once.

@@ -56,7 +56,7 @@ use minijinja::functions::Function;
 use minijinja::value::{merge_maps, FunctionArgs, FunctionResult, Kwargs};
 use minijinja::{AutoEscape, Environment, ErrorKind, UndefinedBehavior};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -337,6 +337,8 @@ pub struct Views {
     dir: PathBuf,
     env: Environment<'static>,
     shared: Data,
+    /// The views that plugins bring, such as `reports::index`.
+    plugins: Arc<HashMap<String, &'static str>>,
 }
 
 impl std::fmt::Debug for Views {
@@ -351,10 +353,16 @@ impl Default for Views {
     }
 }
 
-/// `posts.index` → `posts/index.chy.rs`; `None` for names that are not views.
+/// `posts.index` → `posts/index.chy.rs`, and `reports::index`, a view of a
+/// plugin, → `plugins/reports/index.chy.rs`; `None` for names that are not views.
 fn file_of(name: &str) -> Option<String> {
     let valid = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-');
-    name.split('.').all(valid).then(|| format!("{}.chy.rs", name.replace('.', "/")))
+    let (folder, view) = match name.split_once("::") {
+        Some((plugin, view)) if valid(plugin) => (format!("plugins/{plugin}/"), view),
+        Some(_) => return None,
+        None => (String::new(), name),
+    };
+    view.split('.').all(valid).then(|| format!("{folder}{}.chy.rs", view.replace('.', "/")))
 }
 
 impl Views {
@@ -374,15 +382,7 @@ impl Views {
             }
             out.write_str(&crate::dev_page::escape(&value.to_string())).map_err(minijinja::Error::from)
         });
-        let root = dir.clone();
-        env.set_loader(move |name| {
-            let Some(file) = file_of(name) else { return Ok(None) };
-            match std::fs::read_to_string(root.join(file)) {
-                Ok(source) => Ok(Some(crate::rust_script::replace(crate::navigation::mark_content(source, name)))),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                Err(e) => Err(minijinja::Error::new(ErrorKind::InvalidOperation, format!("cannot read view `{name}`")).with_source(e)),
-            }
-        });
+        set_loader(&mut env, dir.clone(), Arc::default());
         add_helpers(&mut env);
         let folder = dir.clone();
         env.add_function("react", move |state: &minijinja::State, name: &str, given: Kwargs| {
@@ -402,7 +402,14 @@ impl Views {
             }
             crate::react::tag(&folder, name, &props.into(), &inside).map(Value::from_safe_string).map_err(|e| failed(e.message()))
         });
-        Self { dir, env, shared: Data::default() }
+        Self { dir, env, shared: Data::default(), plugins: Arc::default() }
+    }
+
+    /// Add the views of plugins. A file in `plugins/` of the folder goes first.
+    pub(crate) fn with_plugins(mut self, views: HashMap<String, &'static str>) -> Self {
+        self.plugins = Arc::new(views);
+        set_loader(&mut self.env, self.dir.clone(), self.plugins.clone());
+        self
     }
 
     /// Give every view a value.
@@ -435,7 +442,12 @@ impl Views {
 
     /// Whether the view `name` exists.
     pub fn exists(&self, name: &str) -> bool {
-        file_of(name).is_some_and(|f| self.dir.join(f).is_file())
+        self.plugins.contains_key(name) || file_of(name).is_some_and(|f| self.dir.join(f).is_file())
+    }
+
+    /// The views of the plugins: their names and sources.
+    pub(crate) fn plugins(&self) -> &HashMap<String, &'static str> {
+        &self.plugins
     }
 
     pub(crate) fn dir(&self) -> &Path {
@@ -471,6 +483,16 @@ impl Views {
     }
 
     fn missing(&self, name: &str) -> Error {
+        if let (Some((plugin, _)), Some(_)) = (name.split_once("::"), file_of(name)) {
+            let start = format!("{plugin}::");
+            let mut has: Vec<&str> = self.plugins.keys().filter(|v| v.starts_with(&start)).map(String::as_str).collect();
+            has.sort_unstable();
+            return Error::internal(if has.is_empty() {
+                format!("There is no view `{name}`: no plugin `{plugin}` with views is added to the app with `.plugin(...)`")
+            } else {
+                format!("There is no view `{name}`: the plugin has {}", has.join(", "))
+            });
+        }
         Error::internal(match file_of(name) {
             Some(file) => format!("There is no view `{name}`: create {}/{file} (`chy make:view {name}` does it for you)", self.dir.display()),
             None => format!("`{name}` is not a view name: use letters, numbers, - and _, with dots for folders, e.g. `posts.index`"),
@@ -502,10 +524,7 @@ impl Views {
 
     /// The file and line where a view failed, and what is wrong there.
     pub(crate) fn locate(&self, error: &minijinja::Error) -> (Option<String>, Option<usize>, String) {
-        let mut e = error;
-        while let Some(inner) = std::error::Error::source(e).and_then(|s| s.downcast_ref::<minijinja::Error>()) {
-            e = inner;
-        }
+        let e = failing(error);
         let what = match e.kind() {
             ErrorKind::UndefinedError => {
                 "a value used here was not given to the view: add it to `data! { ... }`, or write `{{ name|default(\"\") }}` if it can be missing".to_string()
@@ -518,6 +537,15 @@ impl Views {
     /// Say where a view failed, with the line itself.
     fn explain(&self, error: &minijinja::Error) -> Error {
         let (file, line, what) = self.locate(error);
+        // A view that only the plugin has is not a file of the app.
+        let inner = failing(error).name().and_then(|name| Some((name, *self.plugins.get(name)?)));
+        if let (Some((name, source)), Some(file)) = (inner, &file) {
+            if !self.dir.join(file).is_file() {
+                let code = line.and_then(|n| source.lines().nth(n - 1)).map(|l| format!("\n\n    {}", l.trim())).unwrap_or_default();
+                let line = line.map(|n| format!(", line {n}")).unwrap_or_default();
+                return Error::internal(format!("The view `{name}` of a plugin{line}: {what}{code}"));
+            }
+        }
         let place = match (&file, line) {
             (Some(file), Some(line)) => format!("{}/{file}:{line}", self.dir.display()),
             (Some(file), None) => format!("{}/{file}", self.dir.display()),
@@ -528,6 +556,31 @@ impl Views {
         let code = if line.is_empty() { String::new() } else { format!("\n\n    {line}") };
         Error::internal(format!("{place}: {what}{code}"))
     }
+}
+
+/// The error of the view where it went wrong, not of the views that show it.
+fn failing(error: &minijinja::Error) -> &minijinja::Error {
+    let mut e = error;
+    while let Some(inner) = std::error::Error::source(e).and_then(|s| s.downcast_ref::<minijinja::Error>()) {
+        e = inner;
+    }
+    e
+}
+
+/// Find views in the folder `dir`, and then those of the plugins.
+fn set_loader(env: &mut Environment<'static>, dir: PathBuf, plugins: Arc<HashMap<String, &'static str>>) {
+    env.set_loader(move |name| {
+        let Some(file) = file_of(name) else { return Ok(None) };
+        let source = match std::fs::read_to_string(dir.join(file)) {
+            Ok(source) => source,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => match plugins.get(name) {
+                Some(source) => source.to_string(),
+                None => return Ok(None),
+            },
+            Err(e) => return Err(minijinja::Error::new(ErrorKind::InvalidOperation, format!("cannot read view `{name}`")).with_source(e)),
+        };
+        Ok(Some(crate::rust_script::replace(crate::navigation::mark_content(source, name))))
+    });
 }
 
 // ---- helpers ------------------------------------------------------------------------

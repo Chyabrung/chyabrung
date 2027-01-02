@@ -8,7 +8,7 @@ async fn nothing() {}
 fn plan(set: impl FnOnce(&mut Task) -> &mut Task) -> (String, Vec<String>) {
     let mut schedule = Schedule::default();
     set(schedule.call(nothing));
-    let task = schedule.finish().unwrap().remove(0);
+    let task = checked(schedule.finish()).unwrap().remove(0);
     let mut at = "2026-12-30T10:07:00Z".parse::<Timestamp>().unwrap().as_second();
     let mut runs = Vec::new();
     for _ in 0..3 {
@@ -61,7 +61,7 @@ fn mistakes_say_where_they_are() {
     let problem = |set: fn(&mut Schedule) -> &mut Task| {
         let mut schedule = Schedule::default();
         set(&mut schedule);
-        schedule.finish().unwrap_err().message().to_string()
+        checked(schedule.finish()).unwrap_err().message().to_string()
     };
     let message = problem(|s| s.call(nothing).daily_at("25:00"));
     assert!(message.contains("tests.rs:") && message.contains("`25:00` is not a time"), "{message}");
@@ -74,6 +74,20 @@ fn mistakes_say_where_they_are() {
         s.call(nothing).hourly()
     });
     assert!(twice.contains("two tasks are called `nothing`"), "{twice}");
+}
+
+#[test]
+fn an_app_and_its_plugins_share_one_schedule() {
+    let app = App::bare()
+        .schedule(|s| {
+            s.timezone("Asia/Kathmandu").call(nothing).name("plugin").daily();
+        })
+        .schedule(|s| {
+            s.call(nothing).name("app").daily();
+        });
+    let planned = app.state_map().get::<Planned>().unwrap().0.lock().unwrap().clone();
+    let tasks: Vec<_> = planned.iter().map(|t| (t.name.as_str(), t.timezone.as_deref().unwrap())).collect();
+    assert_eq!(tasks, [("plugin", "Asia/Kathmandu"), ("app", "UTC")]);
 }
 
 fn count(n: &Arc<AtomicUsize>) -> impl Fn() -> std::future::Ready<()> + Send + Sync + Clone + 'static {
@@ -108,7 +122,7 @@ async fn runs_until_stopped_and_waits_for_the_last_run() {
     schedule.call(state).every_second().without_overlapping();
     let service = App::bare().state(1500u64).into_service().unwrap();
     let (stop, stopped) = watch::channel(false);
-    let runner = tokio::spawn(run(schedule.finish().unwrap(), service, stopped));
+    let runner = tokio::spawn(run(checked(schedule.finish()).unwrap(), service, stopped));
     tokio::time::sleep(Duration::from_millis(2300)).await;
     stop.send(true).unwrap();
     runner.await.unwrap();
@@ -125,7 +139,7 @@ async fn one_of_several_servers_runs_it() {
     let cache = chyabrung_db::CacheStore::memory();
     let mut schedule = Schedule::default();
     schedule.call(count(&runs)).name("report").hourly().on_one_runner();
-    let task = schedule.finish().unwrap().remove(0);
+    let task = checked(schedule.finish()).unwrap().remove(0);
     for at in [3600, 3600, 3600, 7200] {
         let service = App::bare().state(cache.clone()).into_service().unwrap();
         let own = Task { running: Arc::default(), ..task.clone() };
@@ -152,7 +166,7 @@ async fn jobs_go_on_the_queue() {
     let mut schedule = Schedule::default();
     schedule.job(Digest).daily();
     schedule.job_on("emails", Digest).daily().name("mail");
-    for task in schedule.finish().unwrap() {
+    for task in checked(schedule.finish()).unwrap() {
         task.start(service.clone(), 0).await;
     }
     assert_eq!((queue.size().await.unwrap(), queue.on("emails").size().await.unwrap()), (1, 1));

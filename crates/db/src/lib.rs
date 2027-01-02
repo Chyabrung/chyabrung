@@ -39,7 +39,7 @@ pub use db::{db_err, Db, DbOptions, Tx};
 pub use dialect::Dialect;
 pub use migrate::{MigrationStatus, Migrator};
 pub use model::{Model, ModelHooks, ModelQuery};
-pub use relation::{RelationDef, RelationKind};
+pub use relation::{LoadRelations, RelationDef, RelationKind};
 pub use query::{Page, QueryBuilder, Sql};
 pub use schema::{Blueprint, ColumnDef, Schema};
 pub use seed::{run_seeders, Factory, FactoryBuilder, Faker, Seeder};

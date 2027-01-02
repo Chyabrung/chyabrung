@@ -206,6 +206,9 @@ pub fn self_update() -> CliResult {
         let _ = std::fs::rename(&old, &exe); // put the working one back
     }
     result?;
+    if crate::diagram::program().is_some() {
+        run(Command::new("cargo").args(["install", "chyabrung-diagram", "--locked"]))?;
+    }
     ok("chy is up to date; in each app run `chy upgrade` to use the new version");
     Ok(())
 }

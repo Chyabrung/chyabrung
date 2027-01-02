@@ -1,0 +1,15 @@
+[package]
+name = "chyabrung-source"
+description = "Reads the models, migrations and handlers of an app made with the Chyabrung web framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+proc-macro2 = { workspace = true, features = ["span-locations"] }
+quote.workspace = true
+regex.workspace = true
+syn.workspace = true

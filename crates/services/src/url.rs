@@ -92,7 +92,7 @@ pub(crate) fn connect(url: &str) -> Result<Arc<dyn Transport>> {
 }
 
 /// Encrypted connections all use the same library.
-#[cfg(any(feature = "nats", feature = "mqtt", feature = "rabbitmq", feature = "kafka", feature = "grpc"))]
+#[cfg(any(feature = "nats", feature = "mqtt", feature = "rabbitmq", feature = "kafka"))]
 #[allow(deprecated)]
 pub(crate) fn tls() {
     let _ = rustls::crypto::ring::default_provider().install_default();

@@ -167,3 +167,9 @@ async fn mistakes_in_views_are_explained() {
     write(dir.path(), "plain", "<body><a chy:confirm=\"Sure?\"> chy:click=&quot;x&quot;</a></body>");
     c.get("/plain").send().await.assert_ok();
 }
+
+#[test]
+fn routes_name_their_live_page() {
+    let rows = App::bare().routes(|route| { route.live("/shop", Shop); }).route_table();
+    assert!(rows.len() == 2 && rows.iter().all(|r| r.handler.as_deref() == Some("live:Shop")), "{rows:?}");
+}

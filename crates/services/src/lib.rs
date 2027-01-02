@@ -35,7 +35,7 @@
 //! | `amqp://guest:guest@127.0.0.1:5672` | `rabbitmq` |
 //! | `kafka://127.0.0.1:9092` | `kafka` |
 //!
-//! gRPC connects two services directly, see `Grpc` (feature `grpc`). For
+//! gRPC connects two services directly, with the crate `chyabrung-grpc`. For
 //! anything else, write a [`Transport`].
 
 #![warn(missing_docs)]
@@ -43,8 +43,6 @@
 
 mod client;
 mod fake;
-#[cfg(feature = "grpc")]
-mod grpc;
 mod inbox;
 #[cfg(feature = "kafka")]
 mod kafka;
@@ -64,8 +62,6 @@ mod url;
 
 pub use client::{ask, emit, Ask, Emit};
 pub use fake::{fake, Fake};
-#[cfg(feature = "grpc")]
-pub use grpc::Grpc;
 pub use inbox::Inbox;
 pub use message::{Message, Reply};
 pub use service::{Failed, MessageGroup, MessageOptions, Messages, Service, ServiceApp};

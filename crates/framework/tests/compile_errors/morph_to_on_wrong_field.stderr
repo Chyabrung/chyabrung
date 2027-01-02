@@ -1,4 +1,4 @@
-error: #[morph_to] goes on the `<name>_type` field, e.g. `commentable_type`
+error: #[morph_to] goes on the `<name>_type` field, e.g. `commentable_type`; on a field like `post: Option<Post>`, write #[morph_to(name = "commentable")]
  --> tests/compile_errors/morph_to_on_wrong_field.rs:6:5
   |
 6 |     #[morph_to]

@@ -71,6 +71,15 @@ fn routes(route: &mut Route) {
     });
 }
 
+#[test]
+fn routes_name_their_handlers() {
+    let rows = App::bare().routes(routes).route_table();
+    let of = |method: &str, path: &str| rows.iter().find(|r| r.method == method && r.path == path).and_then(|r| r.handler.clone());
+    assert_eq!(of("GET", "/hello/{name}").as_deref(), Some("macros::hello"));
+    assert_eq!(of("GET", "/posts").as_deref(), Some("PostController::index"));
+    assert_eq!(of("GET", "/api/admin/stats").as_deref(), Some("AdminController::stats"));
+}
+
 #[tokio::test]
 async fn controllers_and_resources() {
     let c = TestClient::new(App::bare().routes(routes));

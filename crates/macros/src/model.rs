@@ -76,7 +76,17 @@ fn related_type(ty: &Type) -> Option<(Type, String)> {
     None
 }
 
-const RELATION_KINDS: &[&str] = &["has_many", "has_one", "belongs_to", "belongs_to_many", "morph_many", "morph_one"];
+const RELATION_KINDS: &[&str] = &["has_many", "has_one", "belongs_to", "belongs_to_many", "morph_many", "morph_one", "morph_to"];
+
+/// Whether `field` is filled by a query for one of these relations, like
+/// `posts_count` by `with_count` and `posts_sum_price` by `with_sum`.
+fn is_aggregate<'a>(field: &str, mut relations: impl Iterator<Item = &'a Ident>) -> bool {
+    relations.any(|relation| {
+        let relation = relation.to_string();
+        let Some(rest) = field.strip_prefix(relation.trim_start_matches("r#")).and_then(|r| r.strip_prefix('_')) else { return false };
+        matches!(rest, "count" | "exists") || ["sum_", "avg_", "min_", "max_"].iter().any(|f| rest.starts_with(f))
+    })
+}
 
 #[derive(Default)]
 struct RelOpts {
@@ -265,7 +275,14 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         let mut keep = Vec::new();
         for attr in std::mem::take(&mut f.attrs) {
             let key = attr.path().get_ident().map(|i| i.to_string()).unwrap_or_default();
-            if RELATION_KINDS.contains(&key.as_str()) {
+            let on_type_column = key == "morph_to" && ident.to_string().ends_with("_type");
+            if key == "morph_to" && !on_type_column && matches!(attr.meta, Meta::Path(_)) {
+                return Err(syn::Error::new_spanned(
+                    &attr,
+                    "#[morph_to] goes on the `<name>_type` field, e.g. `commentable_type`; on a field like `post: Option<Post>`, write #[morph_to(name = \"commentable\")]",
+                ));
+            }
+            if RELATION_KINDS.contains(&key.as_str()) && !on_type_column {
                 if relations.iter().any(|r| r.field == ident) {
                     return Err(syn::Error::new_spanned(&attr, "a field can be only one relation"));
                 }
@@ -281,14 +298,8 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                 not_columns.push(ident.clone());
             } else if key == "morph_to" {
                 let col = ident.to_string();
-                let Some(morph) = col.strip_suffix("_type") else {
-                    return Err(syn::Error::new_spanned(
-                        &attr,
-                        "#[morph_to] goes on the `<name>_type` field, e.g. `commentable_type`",
-                    ));
-                };
                 let span = attr.path().get_ident().map(Ident::span).unwrap_or_else(Span::call_site);
-                morph_tos.push((morph.to_string(), ident.clone(), f.vis.clone(), span));
+                morph_tos.push((col.trim_end_matches("_type").to_string(), ident.clone(), f.vis.clone(), span));
             } else {
                 keep.push(attr);
             }
@@ -303,7 +314,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     for f in fields.iter_mut() {
         let Some(ident) = f.ident.clone() else { continue };
         let col = ident.to_string().trim_start_matches("r#").to_string();
-        let is_count = col.strip_suffix("_count").is_some_and(|rel| relations.iter().any(|r| r.field == rel));
+        let is_count = is_aggregate(&col, relations.iter().map(|r| &r.field));
         if relations.iter().any(|r| r.field == ident) || not_columns.contains(&ident) || is_count {
             if !has_serde_default(&f.attrs) {
                 f.attrs.push(parse_quote!(#[serde(default)]));
@@ -343,6 +354,28 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
             })
         })
         .collect();
+    // A loaded relation keeps the fields that JSON hides.
+    let held = relations.iter().map(|r| {
+        let (ident, rt) = (&r.field, &r.related);
+        let field = ident.to_string().trim_start_matches("r#").to_string();
+        let value = if matches!(r.kind.as_str(), "has_many" | "belongs_to_many" | "morph_many") {
+            quote!(::chyabrung::serde_json::Value::Array(held))
+        } else {
+            quote!(held.remove(0))
+        };
+        quote! {
+            #[allow(unused_mut)]
+            let mut held = ::std::vec::Vec::new();
+            for one in self.#ident.iter() {
+                let one: &#rt = one;
+                held.push(::chyabrung::db::Model::stored(one)?);
+            }
+            if !held.is_empty() {
+                row.insert(#field.into(), #value);
+            }
+        }
+    });
+    let left_out: Vec<TokenStream> = left_out.into_iter().chain(held).collect();
     let stored = if left_out.is_empty() {
         quote!()
     } else {
@@ -466,6 +499,23 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                     query,
                 )
             }
+            "morph_to" => {
+                let Some(n) = &r.opts.name else {
+                    return Err(syn::Error::new(
+                        r.span,
+                        "name the columns this model is found by: #[morph_to(name = \"commentable\")] uses `commentable_type` and `commentable_id`",
+                    ));
+                };
+                let (type_col, id_col) = (format!("{n}_type"), format!("{n}_id"));
+                let (Some((type_field, _)), Some((id_field, _))) = (field_of(&type_col), field_of(&id_col)) else {
+                    return Err(syn::Error::new(r.span, format!("the `{field}` relation needs the fields `{type_col}` and `{id_col}` in {name}")));
+                };
+                let (type_col, id_col, pk_lit) = (lit(&type_col), lit(&id_col), lit(&pk_name));
+                let value = |f: &Ident| quote!(#db::Value::from(::std::clone::Clone::clone(&self.#f)));
+                let (type_value, id_value) = (value(&type_field), value(&id_field));
+                let query = quote!(#db::relation::belongs_to_morph::<#rt>(#type_value, #id_value));
+                (quote!(#db::RelationKind::MorphTo { type_column: #type_col }), quote!(#id_col), quote!(#pk_lit), quote!(#model::PRIMARY_KEY), query)
+            }
             _ => {
                 let Some(n) = &r.opts.name else {
                     return Err(syn::Error::new(r.span, format!("name the morph columns: #[{}(name = \"commentable\")]", r.kind)));
@@ -490,6 +540,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                 foreign_key: #foreign_key,
                 local_key: #local_key,
                 related_soft_deletes: #model::SOFT_DELETES,
+                related_scope: <#rt as #db::ModelHooks>::global_scope,
                 related_morph: #model::MORPH_NAME,
                 related_relations: #model::relations,
                 normalize: #db::relation::normalize::<#rt>,

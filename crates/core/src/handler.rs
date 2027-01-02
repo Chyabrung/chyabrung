@@ -40,6 +40,22 @@ pub trait Handler<T>: Clone + Send + Sync + 'static {
         let _ = method;
         None
     }
+
+    /// The name that `chy diagram routes` shows: `PostController::index`, or
+    /// `web::home` for a function in the module `web`. Closures have none.
+    fn name(&self) -> Option<String> {
+        handler_name(std::any::type_name::<Self>())
+    }
+}
+
+/// `shop::routes::web::home` → `web::home`.
+fn handler_name(full: &str) -> Option<String> {
+    let path = full.split('<').next().unwrap_or(full);
+    if path.contains('{') || path.contains('(') {
+        return None;
+    }
+    let parts: Vec<&str> = path.split("::").collect();
+    Some(parts[parts.len().saturating_sub(2)..].join("::"))
 }
 
 /// The `T` of [`Handler`] for `#[controller]` methods (generated code only).

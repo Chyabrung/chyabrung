@@ -7,6 +7,7 @@ other tests don't see it.
 | Instead of | Use |
 |---|---|
 | sending mail | [`Mailer::memory(..)`](#mail) |
+| notifying users | [`notification::fake()`](#notifications) |
 | a job server | [`Queue::memory()`](#jobs) |
 | requests to other websites | [`client::fake()`](#requests-to-other-websites) |
 | files on disk or S3 | [`storage::fake("public")`](#files) |
@@ -30,6 +31,18 @@ assert_eq!(sent[0].subject, "Welcome!");
 ```
 
 See [Mail](mail.md#testing).
+
+## Notifications
+
+```rust
+let sent = notification::fake();
+
+c.post("/orders/7/ship").send().await.assert_ok();
+
+sent.assert_sent_to(&ann, "order_shipped");
+```
+
+See [Notifications](notifications.md#testing).
 
 ## Jobs
 

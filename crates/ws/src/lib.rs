@@ -1,8 +1,8 @@
-//! WebSocket support.
+//! WebSockets for Chyabrung apps.
 //!
 //! ```no_run
 //! # use chyabrung_core::prelude::*;
-//! # use chyabrung_core::ws::{WebSocketUpgrade, Message};
+//! # use chyabrung_ws::{WebSocketUpgrade, Message};
 //! async fn echo(ws: WebSocketUpgrade) -> Response {
 //!     ws.on_upgrade(|mut socket| async move {
 //!         while let Some(Ok(msg)) = socket.recv().await {
@@ -20,9 +20,10 @@
 //!
 //! Messages are limited to 2 MiB by default ([`WebSocketUpgrade::max_message_size`]).
 
-use crate::error::{Error, Result};
-use crate::extract::FromRequestParts;
-use crate::response::{IntoResponse, Response};
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
+use chyabrung_core::{Error, FromRequestParts, IntoResponse, Response, Result};
 use futures_util::{SinkExt, StreamExt};
 use http::request::Parts;
 use http::{header, HeaderValue, StatusCode};
@@ -37,7 +38,7 @@ pub use tokio_tungstenite::tungstenite::protocol::frame::CloseFrame;
 pub use tokio_tungstenite::tungstenite::Message;
 
 /// Default largest message (and frame) a client may send: 2 MiB, like request bodies.
-pub const DEFAULT_MAX_MESSAGE_SIZE: usize = crate::request::DEFAULT_BODY_LIMIT;
+pub const DEFAULT_MAX_MESSAGE_SIZE: usize = chyabrung_core::request::DEFAULT_BODY_LIMIT;
 
 /// Extractor for a WebSocket upgrade request.
 pub struct WebSocketUpgrade {
@@ -182,7 +183,7 @@ impl WebSocketUpgrade {
             max_frame_size: Some(self.max_message_size),
             ..Default::default()
         };
-        crate::task::spawn_carried(async move {
+        chyabrung_core::task::spawn_carried(async move {
             match on_upgrade.await {
                 Ok(upgraded) => {
                     let stream = WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, Some(config)).await;

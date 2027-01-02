@@ -1,4 +1,7 @@
-//! Reading an app's Rust files for `chy optimize`.
+//! Reading an app's Rust files: its models, migrations and handlers, without
+//! building it. `chy` and `chy-diagram` share this; apps do not need it.
+
+#![forbid(unsafe_code)]
 
 use proc_macro2::{TokenStream, TokenTree};
 use std::path::{Path, PathBuf};
@@ -76,7 +79,8 @@ pub fn read(dir: &str) -> Vec<Source> {
         .collect()
 }
 
-fn literal(expr: &syn::Expr) -> Option<String> {
+/// The text of `"text"`.
+pub fn literal(expr: &syn::Expr) -> Option<String> {
     match expr {
         syn::Expr::Lit(l) => match &l.lit {
             syn::Lit::Str(s) => Some(s.value()),
@@ -86,7 +90,8 @@ fn literal(expr: &syn::Expr) -> Option<String> {
     }
 }
 
-fn literals(expr: &syn::Expr) -> Vec<String> {
+/// The texts of `&["a", "b"]`.
+pub fn literals(expr: &syn::Expr) -> Vec<String> {
     match expr {
         syn::Expr::Reference(r) => literals(&r.expr),
         syn::Expr::Array(a) => a.elems.iter().filter_map(literal).collect(),
@@ -100,14 +105,35 @@ fn literals(expr: &syn::Expr) -> Vec<String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Relation {
     pub name: String,
+    /// `has_many`, `belongs_to` and so on.
+    pub kind: &'static str,
+    /// The other model.
+    pub related: String,
     /// The table and column that hold the other row's id.
     pub key: Option<(String, String)>,
+    /// The column that id comes from, when it is not the primary key.
+    pub key_of: Option<String>,
+    /// For `belongs_to_many`.
+    pub pivot: Option<Pivot>,
+    /// `commentable` of `#[morph_many(name = "commentable")]`.
+    pub morph: Option<String>,
+}
+
+/// The table between two models.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pivot {
+    pub table: String,
+    /// The column with the id of this model.
+    pub own: String,
+    /// The column with the id of the other one.
+    pub other: String,
 }
 
 /// A `#[model]` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Model {
     pub name: String,
+    pub table: String,
     pub relations: Vec<Relation>,
 }
 
@@ -141,8 +167,27 @@ fn inner_type(ty: &syn::Type) -> Option<String> {
     Some(last.ident.to_string())
 }
 
-fn snake(name: &str) -> String {
-    crate::util::snake(name)
+/// The name of a model in its columns, like `#[model]` makes it: `BlogPost` → `blog_post`.
+fn snake(model: &str) -> String {
+    let mut snake = String::new();
+    for (i, c) in model.chars().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            snake.push('_');
+        }
+        snake.extend(c.to_lowercase());
+    }
+    snake
+}
+
+/// English plural for table names (`category` → `categories`).
+pub fn plural(s: &str) -> String {
+    if s.ends_with('y') && !s.ends_with("ay") && !s.ends_with("ey") && !s.ends_with("oy") && !s.ends_with("uy") {
+        format!("{}ies", &s[..s.len() - 1])
+    } else if s.ends_with('s') || s.ends_with('x') || s.ends_with("ch") || s.ends_with("sh") {
+        format!("{s}es")
+    } else {
+        format!("{s}s")
+    }
 }
 
 struct Structs<'a>(Vec<&'a syn::ItemStruct>);
@@ -165,7 +210,22 @@ fn is_test(attrs: &[syn::Attribute]) -> bool {
     has_attr(attrs, "cfg").is_some_and(|a| a.parse_args::<syn::Path>().is_ok_and(|p| p.is_ident("test")))
 }
 
-const RELATIONS: [&str; 6] = ["has_many", "has_one", "belongs_to", "belongs_to_many", "morph_many", "morph_one"];
+const RELATIONS: [&str; 7] = ["has_many", "has_one", "belongs_to", "belongs_to_many", "morph_many", "morph_one", "morph_to"];
+
+/// The relation a field is, with its attribute. `#[morph_to]` on a `_type` field marks a column.
+fn relation_of(f: &syn::Field) -> Option<(&'static str, &syn::Attribute)> {
+    let (kind, attr) = RELATIONS.iter().find_map(|k| Some((*k, has_attr(&f.attrs, k)?)))?;
+    let column = kind == "morph_to" && f.ident.as_ref().is_some_and(|i| i.to_string().ends_with("_type"));
+    (!column).then_some((kind, attr))
+}
+
+/// Whether `field` is filled by `with_count`, `with_exists`, `with_sum` and such, not a column.
+fn is_aggregate(field: &str, relations: &[String]) -> bool {
+    relations.iter().any(|r| {
+        let Some(rest) = field.strip_prefix(r.as_str()).and_then(|rest| rest.strip_prefix('_')) else { return false };
+        matches!(rest, "count" | "exists") || ["sum_", "avg_", "min_", "max_"].iter().any(|f| rest.starts_with(f))
+    })
+}
 
 /// A column of a model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,14 +257,7 @@ fn in_option(ty: &syn::Type) -> Option<&syn::Type> {
 
 /// The table of a model without `table = "..."`, named like `#[model]` does.
 fn table_of(model: &str) -> String {
-    let mut snake = String::new();
-    for (i, c) in model.chars().enumerate() {
-        if c.is_uppercase() && i > 0 {
-            snake.push('_');
-        }
-        snake.extend(c.to_lowercase());
-    }
-    crate::util::plural(&snake)
+    plural(&snake(model))
 }
 
 /// The models of these files with their columns.
@@ -218,13 +271,12 @@ pub fn table_models(sources: &[Source]) -> Vec<TableModel> {
             let model = has_attr(&s.attrs, "model");
             let of = |key: &str| model.and_then(|a| option(a, key));
             let named = |f: &syn::Field| f.ident.as_ref().map(|i| i.to_string().trim_start_matches("r#").to_string());
-            let is_relation = |f: &syn::Field| RELATIONS.iter().any(|k| has_attr(&f.attrs, k).is_some());
+            let is_relation = |f: &syn::Field| relation_of(f).is_some();
             let relations: Vec<String> = s.fields.iter().filter(|f| is_relation(f)).filter_map(named).collect();
             let key = s.fields.iter().find(|f| has_attr(&f.attrs, "primary_key").is_some()).and_then(named);
             let fields = s.fields.iter().filter_map(|f| {
                 let name = named(f)?;
-                let is_count = name.strip_suffix("_count").is_some_and(|r| relations.iter().any(|x| x == r));
-                if is_relation(f) || is_count || has_attr(&f.attrs, "not_column").is_some() {
+                if is_relation(f) || is_aggregate(&name, &relations) || has_attr(&f.attrs, "not_column").is_some() {
                     return None;
                 }
                 let inner = in_option(&f.ty);
@@ -273,7 +325,7 @@ pub fn models(sources: &[Source]) -> Vec<Model> {
             let columns: Vec<String> = s.fields.iter().filter_map(|f| f.ident.as_ref()).map(ToString::to_string).collect();
             let relations = s.fields.iter().filter_map(|f| {
                 let field = f.ident.as_ref()?.to_string();
-                let (kind, attr) = RELATIONS.iter().find_map(|k| Some((*k, has_attr(&f.attrs, k)?)))?;
+                let (kind, attr) = relation_of(f)?;
                 let related = inner_type(&f.ty)?;
                 let key = option(attr, "foreign_key");
                 let key = match kind {
@@ -283,9 +335,19 @@ pub fn models(sources: &[Source]) -> Vec<Model> {
                         .map(|k| (table(&name), k)),
                     _ => None,
                 };
-                Some(Relation { name: field, key })
+                let key_of = option(attr, if kind == "belongs_to" { "owner_key" } else { "local_key" });
+                let pivot = (kind == "belongs_to_many").then(|| {
+                    let mut pair = [snake(&name), snake(&related)];
+                    pair.sort();
+                    Pivot {
+                        table: option(attr, "pivot").unwrap_or_else(|| pair.join("_")),
+                        own: option(attr, "foreign_pivot_key").unwrap_or_else(|| format!("{}_id", snake(&name))),
+                        other: option(attr, "related_pivot_key").unwrap_or_else(|| format!("{}_id", snake(&related))),
+                    }
+                });
+                Some(Relation { name: field, kind, related, key, key_of, pivot, morph: option(attr, "name") })
             });
-            Model { relations: relations.collect(), name: name.clone() }
+            Model { relations: relations.collect(), table: table(&name), name: name.clone() }
         })
         .collect()
 }
@@ -343,6 +405,8 @@ impl Loops<'_> {
         if let Some(name) = through.filter(|_| methods.len() > 1 && READS.contains(&last.as_str())) {
             return Some(match last.as_str() {
                 "count" => format!("count them with the list: .with_count(&[\"{name}\"])"),
+                "exists" => format!("ask it with the list: .with_exists(&[\"{name}\"])"),
+                "sum" | "avg" | "min" | "max" => format!("get it with the list: .with_{last}(\"{name}\", \"..\")"),
                 _ => with(&name),
             });
         }
@@ -584,7 +648,8 @@ mod tests {
 
     const MODELS: &str = r#"
         #[model]
-        pub struct Post { pub id: i64, pub user_id: i64, #[belongs_to] pub author: Option<User>, #[has_many] pub comments: Vec<Comment> }
+        pub struct Post { pub id: i64, pub user_id: i64, #[belongs_to] pub author: Option<User>, #[has_many] pub comments: Vec<Comment>,
+            #[morph_to] pub about_type: String, #[morph_to(name = "about")] pub page: Option<Page> }
         #[model(table = "people")]
         pub struct User { pub id: i64, #[has_many(foreign_key = "writer_id")] pub notes: Vec<Note> }
         pub struct Plain { pub id: i64 }
@@ -597,7 +662,12 @@ mod tests {
         let key = |t: &str, c: &str| Some((t.to_string(), c.to_string()));
         assert_eq!(m[0].relations[0].key, key("posts", "user_id"));
         assert_eq!(m[0].relations[1].key, key("comments", "post_id"));
+        assert_eq!((m[0].relations.len(), m[0].relations[2].name.as_str()), (3, "page"), "a `_type` field is a column");
         assert_eq!(m[1].relations[0].key, key("notes", "writer_id"));
+        assert_eq!((m[1].table.as_str(), m[0].relations[2].morph.as_deref()), ("people", Some("about")));
+        let many = models(&[src("src/a.rs", "#[model] struct User { id: i64, #[belongs_to_many] roles: Vec<AdminRole> }")]);
+        let pivot = many[0].relations[0].pivot.as_ref().unwrap();
+        assert_eq!([&pivot.table, &pivot.own, &pivot.other], ["admin_role_user", "user_id", "admin_role_id"]);
     }
 
     #[test]

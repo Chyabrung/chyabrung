@@ -10,6 +10,7 @@ mod check;
 mod cache;
 mod db;
 mod deploy;
+mod diagram;
 mod dev;
 mod docker;
 mod doctor;
@@ -21,6 +22,7 @@ mod mcp;
 mod module;
 mod new;
 mod optimize;
+mod plugin;
 mod policy;
 mod queue;
 mod react;
@@ -30,7 +32,6 @@ mod routes;
 mod schedule;
 mod schema_check;
 mod scripts;
-mod source;
 mod test;
 mod api_tokens;
 mod lang;
@@ -39,6 +40,7 @@ mod two_factor;
 mod ui;
 mod util;
 
+use chyabrung_source as source;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
@@ -204,6 +206,18 @@ enum Cmd {
     #[command(name = "make:mail")]
     MakeMail {
         /// e.g. `OrderShipped`
+        name: String,
+    },
+    /// Generate a notification in src/notifications/: by email, on your site, or your own channel
+    #[command(name = "make:notification")]
+    MakeNotification {
+        /// e.g. `OrderShipped`
+        name: String,
+    },
+    /// Generate a plugin in plugins/: a part of the app that others can use too
+    #[command(name = "make:plugin")]
+    MakePlugin {
+        /// e.g. `Reports`
         name: String,
     },
     /// Generate a view: `posts.index` creates views/posts/index.chy.rs
@@ -400,6 +414,13 @@ enum Cmd {
     Mcp,
     /// Check the setup: APP_KEY, database, migrations, port and tools
     Doctor,
+    /// Show the app as a diagram: `chy diagram er` for its tables (first run `chy add diagram`)
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Diagram {
+        /// Which diagram, and its options
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Find what could be faster: queries in loops, missing indexes, unused handlers and dependencies
     Optimize,
     /// Generate a Dockerfile, .dockerignore and docker-compose.yml (the app and the services it uses)
@@ -442,7 +463,23 @@ enum Cmd {
     },
 }
 
+/// Windows gives the first thread 1 MB, too little for this many commands.
+const STACK: usize = 16 * 1024 * 1024;
+
 fn main() {
+    let started = std::thread::Builder::new().name("chy".into()).stack_size(STACK).spawn(command);
+    match started.map(|thread| thread.join()) {
+        Ok(Ok(())) => {}
+        // The panic is printed already.
+        Ok(Err(_)) => std::process::exit(101),
+        Err(e) => {
+            eprintln!("\x1b[31merror:\x1b[0m chy can't start: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn command() {
     upgrade::cleanup_old_exe();
     let cli = Cli::parse();
     let result = match cli.cmd {
@@ -467,6 +504,8 @@ fn main() {
         Cmd::MakeModule { name, fields, repository } => module::run(&name, fields.as_deref(), repository),
         Cmd::MakeJob { name } => make::job(&name),
         Cmd::MakeMail { name } => make::mail(&name),
+        Cmd::MakeNotification { name } => make::notification(&name),
+        Cmd::MakePlugin { name } => plugin::make(&name),
         Cmd::MakeView { name } => make::view(&name),
         Cmd::MakeLive { name } => make::live(&name),
         Cmd::MakeReact { name } => react::make(&name),
@@ -504,6 +543,7 @@ fn main() {
         Cmd::Inspect { json } => inspect::run(json),
         Cmd::Mcp => mcp::run(),
         Cmd::Doctor => doctor::run(),
+        Cmd::Diagram { args } => diagram::run(&args),
         Cmd::Optimize => optimize::run(),
         Cmd::Docker { force } => docker::run(force),
         Cmd::Deploy { target, dry_run } => deploy::run(target, dry_run),

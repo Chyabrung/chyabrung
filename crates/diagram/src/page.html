@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{app}: {kind}</title>
+<style>
+:root{color-scheme:light dark;--paper:#faf9f7;--bar:#fff;--ink:#1c1917;--soft:#78716c;--edge:#d6d3d1;--mark:#c2150c;--get:#15803d;--post:#a16207;--put:#1d4ed8}
+@media (prefers-color-scheme:dark){:root{--paper:#171412;--bar:#211d1b;--ink:#f5f5f4;--soft:#a8a29e;--edge:#44403c;--mark:#ff7a6b;--get:#4ade80;--post:#facc15;--put:#93b4ff}}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:14px system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:var(--bar);border-bottom:1px solid var(--edge)}
+h1{font-size:15px;margin:0}
+.soft{color:var(--soft)}
+.tools{display:flex;gap:6px;margin-left:auto}
+input,button,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--edge);border-radius:6px;padding:5px 10px}
+input{width:200px}
+button,summary{cursor:pointer}
+.save{position:relative}
+.save summary{list-style:none;padding:5px 10px;border:1px solid var(--mark);border-radius:6px;color:var(--mark);font-weight:600}
+.save summary::-webkit-details-marker{display:none}
+.save summary::after{content:" ▾"}
+.save div{position:absolute;right:0;top:calc(100% + 6px);z-index:1;display:grid;min-width:130px;padding:4px;background:var(--bar);border:1px solid var(--edge);border-radius:8px;box-shadow:0 6px 20px #0003}
+.save button{border:0;background:none;text-align:left}
+.save button:hover{background:var(--paper)}
+:focus-visible{outline:2px solid var(--mark);outline-offset:1px}
+.stage{flex:1;position:relative;overflow:hidden}
+#list{position:absolute;inset:0;z-index:1;overflow:auto;padding:16px;background:var(--paper)}
+#list[hidden],.listing .picture,body:not(.both) .views{display:none}
+.views,.filters,.filters div{display:flex;flex-wrap:wrap;gap:6px}
+[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#list p{margin:12px 0}
+#list button{font-weight:600}
+#list .get:not([aria-pressed=true]){color:var(--get)}
+#list .post:not([aria-pressed=true]){color:var(--post)}
+#list .put:not([aria-pressed=true]){color:var(--put)}
+#list .delete:not([aria-pressed=true]){color:var(--mark)}
+#list table{width:100%;margin-top:12px;border-collapse:collapse;background:var(--bar);font-size:13px}
+#list th,#list td{padding:7px 12px;text-align:left;border-bottom:1px solid var(--edge)}
+#list thead th{position:sticky;top:-16px;background:var(--bar);color:var(--soft);font-weight:500}
+#list td{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+#list td:first-child{font-weight:700;white-space:nowrap}
+#list .group th{padding-top:18px;font-size:14px}
+#list .route:hover{background:var(--paper)}
+main{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+main.drag,main.drag .table{cursor:grabbing}
+main svg{display:block;transform-origin:0 0;overflow:visible}
+main .paper{display:none}
+.table{cursor:move}
+.chosen .table:not(.on),.chosen .link:not(.on){opacity:.15}
+.chy-diagram .link.on path:not(.hit),.chy-diagram .link.on circle,.chy-diagram .link:hover path:not(.hit),.chy-diagram .link:hover circle{stroke:var(--mark)}
+.chy-diagram .link.on .ratio text,.chy-diagram .link:hover .ratio text{fill:var(--mark)}
+.chy-diagram .table.picked .box{stroke:var(--mark);stroke-width:2}
+</style>
+</head>
+<body>
+<header>
+<h1>{app}</h1>
+<span class="soft" id="about" role="status">{about}<span class="picture">. Drag a card to move it, click it to see what belongs to it.</span></span>
+<div class="tools">
+<div class="views" role="group" aria-label="View">
+<button data-view="list" aria-pressed="true">List</button>
+<button data-view="picture" aria-pressed="false">Diagram</button>
+</div>
+<input id="search" type="search" placeholder="Find a {thing}" aria-label="Find a {thing}">
+<button class="picture" id="less" aria-label="Zoom out">−</button>
+<button class="picture" id="more" aria-label="Zoom in">+</button>
+<button class="picture" id="fit">Fit</button>
+<button class="picture" id="reset" hidden>Reset layout</button>
+<details class="save picture">
+<summary>Save</summary>
+<div>
+<button data-as="jpeg">JPEG</button>
+<button data-as="png">PNG</button>
+<button data-as="svg">SVG</button>
+<button data-as="pdf">PDF</button>
+</div>
+</details>
+</div>
+</header>
+<div class="stage">
+<section id="list" aria-label="List" hidden>{list}</section>
+<main>
+{svg}
+</main>
+</div>
+<script>
+const main = document.querySelector("main"), svg = main.querySelector("svg"), search = document.getElementById("search");
+const tables = [...svg.querySelectorAll(".table")], links = [...svg.querySelectorAll(".link")];
+const corner = svg.viewBox.baseVal, margin = 32, reset = document.getElementById("reset");
+let scale = 1, x = 0, y = 0, drag = null;
+
+// Where each table is, and where it was drawn.
+const boxes = tables.map(t => {
+  const at = t.transform.baseVal.getItem(0).matrix, box = t.querySelector(".box");
+  return { x: at.e, y: at.f, firstX: at.e, firstY: at.f, width: box.width.baseVal.value, height: box.height.baseVal.value, name: t.querySelector(".name").textContent };
+});
+const first = links.map(l => l.innerHTML);
+// Tables are found by their name and model, routes also by what is in the card.
+const words = tables.map(t => [...t.querySelectorAll("{kind}" === "er" ? ".name,.name + .soft" : "text")].map(e => e.textContent).join(" ").toLowerCase());
+const key = "chy-diagram:{kind}:" + document.querySelector("h1").textContent;
+
+const connect = link => {
+  const a = boxes[link.dataset.from], b = boxes[link.dataset.to], [rowA, rowB] = link.dataset.rows.split(" ").map(Number);
+  const wayA = a.x > b.x + b.width ? -1 : 1, wayB = b.x > a.x + a.width ? -1 : 1;
+  const x1 = a.x + (wayA > 0 ? a.width : 0), x2 = b.x + (wayB > 0 ? b.width : 0), y1 = a.y + rowA, y2 = b.y + rowB;
+  const bend = Math.max(50, Math.abs(x1 - x2) / 2);
+  const d = `M${x1} ${y1}C${x1 + wayA * bend} ${y1} ${x2 + wayB * bend} ${y2} ${x2} ${y2}`;
+  link.querySelectorAll(".hit,.line").forEach(p => p.setAttribute("d", d));
+  const ends = link.querySelectorAll(".end-sign");
+  ends[0].setAttribute("transform", `translate(${x1} ${y1}) scale(${wayA} 1)`);
+  ends[1].setAttribute("transform", `translate(${x2} ${y2}) scale(${wayB} 1)`);
+  // A quarter of the way along the curve.
+  const at = (p, q, r, s) => p * 27 / 64 + q * 27 / 64 + r * 9 / 64 + s / 64;
+  const ratio = link.querySelector(".ratio");
+  if (!ratio) return;
+  ratio.setAttribute("transform", `translate(${at(x1, x1 + wayA * bend, x2 + wayB * bend, x2)} ${at(y1, y1, y2, y2)})`);
+  if (link.dataset.many === "true") ratio.querySelector("text").textContent = x1 < x2 ? "N:1" : "1:N";
+};
+const move = (n, toX, toY) => {
+  const box = boxes[n], byX = toX - box.x, byY = toY - box.y;
+  box.x = toX;
+  box.y = toY;
+  tables[n].setAttribute("transform", `translate(${toX} ${toY})`);
+  // On top of the others.
+  if (svg.lastElementChild !== tables[n]) svg.append(tables[n]);
+  links.forEach(l => {
+    const { from, to } = l.dataset;
+    if (from === to && from === String(n)) {
+      // The loop of a table that points to itself moves along.
+      const [, oldX, oldY] = /translate\((\S+) (\S+)\)/.exec(l.getAttribute("transform")) || [0, 0, 0];
+      l.setAttribute("transform", `translate(${+oldX + byX} ${+oldY + byY})`);
+    } else if ([from, to].includes(String(n))) connect(l);
+  });
+  reset.hidden = false;
+};
+const remember = () => {
+  const moved = boxes.filter(b => b.x !== b.firstX || b.y !== b.firstY).map(b => [b.name, [b.x, b.y]]);
+  try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(moved))); } catch {}
+};
+const recall = () => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+  boxes.forEach((b, n) => { if (Object.hasOwn(saved, b.name)) move(n, ...saved[b.name]); });
+};
+
+const show = () => { svg.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+const zoom = (by, cx = main.clientWidth / 2, cy = main.clientHeight / 2) => {
+  const next = Math.min(4, Math.max(0.05, scale * by));
+  x = cx - (cx - x) * next / scale;
+  y = cy - (cy - y) * next / scale;
+  scale = next;
+  show();
+};
+const fit = () => {
+  const left = Math.min(...boxes.map(b => b.x)) - margin, top = Math.min(...boxes.map(b => b.y)) - margin;
+  const width = Math.max(...boxes.map(b => b.x + b.width)) + margin - left, height = Math.max(...boxes.map(b => b.y + b.height)) + margin - top;
+  scale = Math.min(1, main.clientWidth / width, main.clientHeight / height);
+  x = (main.clientWidth - width * scale) / 2 - (left - corner.x) * scale;
+  y = (main.clientHeight - height * scale) / 2 - (top - corner.y) * scale;
+  show();
+};
+// ---- the list ----
+
+const list = document.getElementById("list"), rows = [...list.querySelectorAll(".route")], about = document.getElementById("about");
+const methods = [...list.querySelectorAll("[data-method][aria-pressed]")], middleware = document.getElementById("middleware");
+const filter = () => {
+  const word = search.value.trim().toLowerCase(), wanted = methods.filter(b => b.ariaPressed === "true").map(b => b.dataset.method);
+  const rule = middleware ? middleware.value : "";
+  rows.forEach(row => {
+    const has = row.dataset.middleware.split("\n").includes(rule.slice(1));
+    row.hidden = !(row.textContent.toLowerCase().includes(word) && (!wanted.length || wanted.includes(row.dataset.method)) && (!rule || has === (rule[0] === "+")));
+  });
+  list.querySelectorAll("tbody").forEach(group => { group.hidden = !group.querySelector(".route:not([hidden])"); });
+  const shown = rows.filter(row => !row.hidden).length;
+  document.getElementById("none").hidden = shown > 0;
+  about.firstChild.textContent = shown < rows.length ? `${shown} of ${rows.length} routes` : "{about}";
+};
+const view = name => {
+  list.hidden = name !== "list";
+  document.body.classList.toggle("listing", name === "list");
+  document.querySelectorAll("[data-view]").forEach(b => { b.ariaPressed = String(b.dataset.view === name); });
+};
+if (rows.length) {
+  document.body.classList.add("both");
+  view("list");
+  document.querySelectorAll("[data-view]").forEach(b => { b.onclick = () => view(b.dataset.view); });
+  methods.forEach(b => { b.onclick = () => { b.ariaPressed = String(b.ariaPressed !== "true"); filter(); }; });
+  if (middleware) middleware.onchange = filter;
+  search.addEventListener("input", filter);
+}
+
+const mark = (on, picked) => {
+  svg.classList.toggle("chosen", on !== null);
+  tables.forEach(t => {
+    t.classList.toggle("on", on !== null && on.has(t.dataset.table));
+    t.classList.toggle("picked", t === picked);
+  });
+  links.forEach(l => l.classList.toggle("on", !!picked && [l.dataset.from, l.dataset.to].includes(picked.dataset.table)));
+};
+const pick = table => {
+  if (!table || table.classList.contains("picked")) return mark(null);
+  const id = table.dataset.table, on = new Set([id]);
+  links.forEach(l => { if (l.dataset.from === id) on.add(l.dataset.to); if (l.dataset.to === id) on.add(l.dataset.from); });
+  mark(on, table);
+};
+
+main.addEventListener("wheel", e => {
+  e.preventDefault();
+  const box = main.getBoundingClientRect();
+  zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX - box.left, e.clientY - box.top);
+}, { passive: false });
+main.addEventListener("pointerdown", e => {
+  if (e.button) return;
+  const table = e.target.closest(".table"), n = tables.indexOf(table), box = boxes[n];
+  drag = { table, n, x: box ? box.x : x, y: box ? box.y : y, fromX: e.clientX, fromY: e.clientY, moved: false };
+});
+addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (Math.hypot(e.clientX - drag.fromX, e.clientY - drag.fromY) > 4) drag.moved = true;
+  if (!drag.moved) return;
+  main.classList.add("drag");
+  const byX = e.clientX - drag.fromX, byY = e.clientY - drag.fromY;
+  if (drag.table) {
+    move(drag.n, drag.x + byX / scale, drag.y + byY / scale);
+    return;
+  }
+  x = drag.x + byX;
+  y = drag.y + byY;
+  show();
+});
+const drop = () => {
+  if (drag && drag.table && drag.moved) remember();
+  drag = null;
+  main.classList.remove("drag");
+};
+addEventListener("pointerup", () => {
+  if (drag && !drag.moved) { search.value = ""; if (rows.length) filter(); pick(drag.table); }
+  drop();
+});
+addEventListener("pointercancel", drop);
+search.addEventListener("input", () => {
+  const word = search.value.trim().toLowerCase();
+  mark(word ? new Set(tables.filter((t, n) => words[n].includes(word)).map(t => t.dataset.table)) : null);
+});
+search.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !list.hidden) return;
+  const found = tables.find(t => t.classList.contains("on"));
+  if (!found) return;
+  scale = 1;
+  show();
+  const box = found.getBoundingClientRect(), area = main.getBoundingClientRect();
+  x += area.left + area.width / 2 - box.left - box.width / 2;
+  y += area.top + area.height / 2 - box.top - box.height / 2;
+  show();
+});
+document.getElementById("less").onclick = () => zoom(0.8);
+document.getElementById("more").onclick = () => zoom(1.25);
+document.getElementById("fit").onclick = fit;
+reset.onclick = () => {
+  boxes.forEach((b, n) => move(n, b.firstX, b.firstY));
+  links.forEach((l, n) => { l.innerHTML = first[n]; l.removeAttribute("transform"); });
+  remember();
+  reset.hidden = true;
+  fit();
+};
+
+// ---- save ----
+
+// The whole diagram as it is arranged now, whatever part is on the screen.
+const picture = light => {
+  const all = svg.getBBox(), copy = svg.cloneNode(true), paper = copy.querySelector(".paper");
+  const at = { x: Math.floor(all.x - margin), y: Math.floor(all.y - margin), width: Math.ceil(all.width + margin * 2), height: Math.ceil(all.height + margin * 2) };
+  copy.removeAttribute("style");
+  copy.setAttribute("viewBox", `${at.x} ${at.y} ${at.width} ${at.height}`);
+  for (const [name, value] of Object.entries(at)) {
+    paper.setAttribute(name, value);
+    if (name === "width" || name === "height") copy.setAttribute(name, value);
+  }
+  // Pictures are for paper and documents: always in the light colors.
+  const style = copy.querySelector("style");
+  if (light) style.textContent = style.textContent.replace(/@media.*/, "");
+  return { text: new XMLSerializer().serializeToString(copy), width: at.width, height: at.height };
+};
+const draw = async type => {
+  const { text, width, height } = picture(true), image = new Image();
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+  await image.decode();
+  // Three times as sharp as the screen, within what browsers can draw.
+  const sharp = Math.min(3, 16000 / width, 16000 / height, Math.sqrt(1e8 / (width * height)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * sharp);
+  canvas.height = Math.round(height * sharp);
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise(done => canvas.toBlob(done, type, 0.95));
+  if (!blob) throw new Error("the picture is too large");
+  return { blob, width, height, across: canvas.width, down: canvas.height };
+};
+// A PDF of one page, with the picture on it.
+const pdf = async () => {
+  const { blob, width, height, across, down } = await draw("image/jpeg");
+  const jpeg = new Uint8Array(await blob.arrayBuffer());
+  const size = Math.min(0.75, 14400 / width, 14400 / height), w = (width * size).toFixed(2), h = (height * size).toFixed(2);
+  const content = `q ${w} 0 0 ${h} 0 0 cm /Picture Do Q`;
+  const objects = [
+    ["<< /Type /Catalog /Pages 2 0 R >>"],
+    ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"],
+    [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Picture 4 0 R >> >> /Contents 5 0 R >>`],
+    [`<< /Type /XObject /Subtype /Image /Width ${across} /Height ${down} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, "\nendstream"],
+    [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`],
+  ];
+  const parts = ["%PDF-1.4\n"], places = [];
+  let length = parts[0].length;
+  const add = part => { parts.push(part); length += part.length; };
+  objects.forEach((object, n) => {
+    places.push(length);
+    add(`${n + 1} 0 obj\n`);
+    object.forEach(add);
+    add("\nendobj\n");
+  });
+  const table = length, line = place => `${String(place).padStart(10, "0")} 00000 n \n`;
+  add(`xref\n0 6\n0000000000 65535 f \n${places.map(line).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`);
+  return new Blob(parts, { type: "application/pdf" });
+};
+const files = {
+  jpeg: async () => [(await draw("image/jpeg")).blob, "jpg"],
+  png: async () => [(await draw("image/png")).blob, "png"],
+  svg: async () => [new Blob([picture(false).text], { type: "image/svg+xml" }), "svg"],
+  pdf: async () => [await pdf(), "pdf"],
+};
+const menu = document.querySelector(".save");
+menu.addEventListener("click", async e => {
+  const as = e.target.dataset.as;
+  if (!as) return;
+  menu.open = false;
+  try {
+    const [blob, extension] = await files[as](), link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `${document.querySelector("h1").textContent}-{kind}.${extension}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    about.textContent = `Saved ${link.download}`;
+  } catch (error) {
+    about.textContent = `Could not save it: ${error.message}. Try SVG`;
+  }
+});
+addEventListener("pointerdown", e => { if (!menu.contains(e.target)) menu.open = false; });
+addEventListener("keydown", e => {
+  if (e.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
+});
+recall();
+fit();
+</script>
+</body>
+</html>

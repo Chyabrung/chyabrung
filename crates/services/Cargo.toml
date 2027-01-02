@@ -1,6 +1,6 @@
 [package]
 name = "chyabrung-services"
-description = "Messages between services (Redis, NATS, MQTT, RabbitMQ, Kafka, gRPC) for the Chyabrung web framework"
+description = "Messages between services (Redis, NATS, MQTT, RabbitMQ, Kafka) for the Chyabrung web framework"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,7 +15,6 @@ nats = ["dep:async-nats", "dep:rustls"]
 mqtt = ["dep:rumqttc", "dep:rustls"]
 rabbitmq = ["dep:lapin", "dep:rustls"]
 kafka = ["dep:krafka", "dep:rustls"]
-grpc = ["dep:tonic", "dep:protox", "dep:prost-reflect", "dep:rustls", "dep:hyper", "dep:hyper-util"]
 
 [dependencies]
 chyabrung-core.workspace = true
@@ -34,16 +33,10 @@ async-nats = { workspace = true, optional = true }
 rumqttc = { workspace = true, optional = true }
 lapin = { workspace = true, optional = true }
 krafka = { workspace = true, optional = true }
-tonic = { workspace = true, optional = true }
-protox = { workspace = true, optional = true }
-prost-reflect = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
-hyper = { workspace = true, optional = true }
-hyper-util = { workspace = true, optional = true }
 
 [package.metadata.docs.rs]
 all-features = true
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
-tempfile.workspace = true

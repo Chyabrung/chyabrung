@@ -121,6 +121,7 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         f.attrs.push(syn::parse_quote!(#[doc(hidden)]));
 
         let handler = format_ident!("__chy_{}_{}", ty_name, name);
+        let shown = format!("{ty_name}::{name_str}");
         consts.push(quote! {
             #(#docs)*
             #[allow(non_upper_case_globals)]
@@ -139,6 +140,9 @@ pub fn expand(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                 }
                 fn doc(&self, method: &str) -> ::core::option::Option<::chyabrung::RouteDoc> {
                     ::core::option::Option::Some(#doc)
+                }
+                fn name(&self) -> ::core::option::Option<::std::string::String> {
+                    ::core::option::Option::Some(::std::string::String::from(#shown))
                 }
             }
         });

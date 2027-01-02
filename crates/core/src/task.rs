@@ -58,7 +58,8 @@ pub fn carry(capture: fn() -> Option<Carrier>) {
 }
 
 /// [`spawn`], also with what [`carry`] added.
-pub(crate) fn spawn_carried(fut: impl Future<Output = ()> + Send + 'static) {
+#[doc(hidden)]
+pub fn spawn_carried(fut: impl Future<Output = ()> + Send + 'static) {
     let carriers = CARRIERS.read().unwrap_or_else(|e| e.into_inner()).clone();
     let fut: BoxFuture<'static, ()> = Box::pin(fut);
     spawn(carriers.into_iter().filter_map(|capture| capture()).fold(fut, |fut, carrier| carrier(fut)));

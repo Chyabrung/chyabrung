@@ -56,18 +56,18 @@ function `app`. A test calls it directly, without a server.
 ## The crates
 
 Your app uses one library, `chyabrung`. It is made of smaller ones, called crates. The
-[Cargo features](features.md#cargo-features) you turn on decide which are included:
+[Cargo features](features.md#cargo-features) you turn on decide which are included. These are the main ones:
 
 ```text
                         your app
                            |
                        chyabrung                    one name for everything
                            |
-     +------+------+-------+-------+----------+
-     |      |      |       |       |          |
-     db    auth   jobs    mail   storage   services
-     |      |      |       |       |          |
-     +------+------+-------+-------+----------+
+     +------+------+-------+-------+----------+------+
+     |      |      |       |       |          |      |
+     db    auth   jobs    mail   storage   services  ws
+     |      |      |       |       |          |      |
+     +------+------+-------+-------+----------+------+
                            |
                      chyabrung-core                 server, router, views
                            |
@@ -78,16 +78,22 @@ Your app uses one library, `chyabrung`. It is made of smaller ones, called crate
 |---|---|
 | [`chyabrung`](https://crates.io/crates/chyabrung) | everything below under one name, and `prelude` with what you use most |
 | [`chyabrung-core`](https://crates.io/crates/chyabrung-core) | server, router, extractors, middleware, views, live pages, validation, settings, HTTP client |
+| [`chyabrung-ws`](https://crates.io/crates/chyabrung-ws) | WebSockets |
+| [`chyabrung-graphql`](https://crates.io/crates/chyabrung-graphql) | GraphQL APIs |
+| [`chyabrung-notifications`](https://crates.io/crates/chyabrung-notifications) | notifications, by email, on your site and through your own channels |
 | [`chyabrung-macros`](https://crates.io/crates/chyabrung-macros) | `#[model]`, `#[controller]`, `#[live]`, `#[derive(Validate)]` |
 | [`chyabrung-db`](https://crates.io/crates/chyabrung-db) | connections, query builder, models, migrations, cache |
 | [`chyabrung-auth`](https://crates.io/crates/chyabrung-auth) | sessions, JWT, passwords, policies, CSRF, OAuth |
 | [`chyabrung-jobs`](https://crates.io/crates/chyabrung-jobs) | background jobs |
 | [`chyabrung-mail`](https://crates.io/crates/chyabrung-mail) | emails |
 | [`chyabrung-storage`](https://crates.io/crates/chyabrung-storage) | files on disk, S3 and R2 |
-| `chyabrung-services` | messages between apps |
+| [`chyabrung-services`](https://crates.io/crates/chyabrung-services) | messages between apps |
+| [`chyabrung-grpc`](https://crates.io/crates/chyabrung-grpc) | those messages over gRPC |
 | [`chyabrung-browser`](https://crates.io/crates/chyabrung-browser) | what Rust scripts in views can use |
 | [`chyabrung-testing`](https://crates.io/crates/chyabrung-testing) | everything for tests |
 | [`chyabrung-cli`](https://crates.io/crates/chyabrung-cli) | the `chy` command |
+| [`chyabrung-diagram`](https://crates.io/crates/chyabrung-diagram) | [diagrams](diagrams.md) of your app, installed with `chy add diagram` |
+| [`chyabrung-source`](https://crates.io/crates/chyabrung-source) | reads the code of an app, for `chy` and the diagrams |
 
 `chyabrung-core` knows nothing about databases or logins. Those crates build on it and only
 use what your own code can use too, such as extractors and middleware.

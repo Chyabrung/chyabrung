@@ -19,6 +19,8 @@ Where it is going: [Roadmap to 1.0](roadmap.md).
 - [State and services](architecture-state.md): how a handler or model finds the database
 - [From view to browser](architecture-frontend.md): pages, live pages, scripts and builds
 - [Extending Chyabrung](architecture-extending.md): adding or replacing parts
+- [Plugins](plugins.md): parts of an app in a crate of their own, yours or somebody else's
+- [Diagrams](diagrams.md): your tables and your routes as pictures
 
 ## Backend
 - [Routing](routing.md): methods, params, groups, named routes, route attributes, controllers, responses
@@ -76,6 +78,7 @@ Where it is going: [Roadmap to 1.0](roadmap.md).
 - [Jobs](jobs.md): work in the background, with retries
 - [Concurrency](concurrency.md): several things at once, work after the answer, and two visitors changing the same thing
 - [Mail](mail.md)
+- [Notifications](notifications.md)
 - [HTTP client](http-client.md): requests to other services, with retries, streaming and test fakes
 - [File storage](storage.md): uploads, downloads and temporary URLs, on disk, S3 or Cloudflare R2
 - [Multi-tenancy](tenancy.md)

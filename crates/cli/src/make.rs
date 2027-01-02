@@ -199,6 +199,84 @@ pub fn mail(name: &str) -> CliResult {
     Ok(())
 }
 
+/// `chy make:notification OrderShipped`: the notification in
+/// `src/notifications/`, and the first time also the table.
+pub fn notification(name: &str) -> CliResult {
+    let ty = pascal(name);
+    let file = snake(name);
+    if ty.is_empty() {
+        return Err("give the notification a name, e.g. `chy make:notification OrderShipped`".into());
+    }
+    crate::util::check_name(name, &file)?;
+    let manifest = std::fs::read_to_string("Cargo.toml").map_err(|_| "no Cargo.toml here: run `chy make:notification` inside a Chyabrung app")?;
+    let user = std::fs::read_to_string("src/models/user.rs").map_err(|_| "notifications go to the model `User`, and there is no src/models/user.rs. Make it with `chy make:model User`")?;
+    let path = PathBuf::from(format!("src/notifications/{file}.rs"));
+    if path.exists() {
+        return Err(format!("{} already exists; nothing was created", path.display()));
+    }
+    let on = crate::util::features(&manifest);
+    let missing: Vec<String> = ["notifications", "mail"].into_iter().filter(|f| !on.iter().any(|o| o == f)).map(String::from).collect();
+    if !missing.is_empty() {
+        crate::add::run_add(&missing)?;
+    }
+    setup_mail()?;
+    write_new(&path, &notification_source(&ty))?;
+    crate::resource::register_module(Path::new("src/notifications"), &file, Some(&ty))?;
+    declare_mod("notifications")?;
+    let migrations = std::fs::read_dir("migrations").into_iter().flatten().flatten();
+    if !migrations.into_iter().any(|f| f.file_name().to_string_lossy().contains("create_notifications_table")) {
+        let ts = crate::util::timestamp();
+        write_new(&PathBuf::from(format!("migrations/{ts}_create_notifications_table.rs")), &migration_rs("create_notifications_table"))?;
+        crate::resource::rebuild_migrations();
+    }
+    println!();
+    if !user.contains("impl Notifiable for User") && !crate::two_factor::edit("src/models/user.rs", add_notifiable)? {
+        println!("  add to src/models/user.rs:\n{NOTIFIABLE}\n");
+    }
+    println!("  next:    `chy db:migrate` if the table `notifications` is new");
+    println!("  send it: user.notify({ty} {{ title: \"Hello\".into() }}).await?;");
+    println!("  list:    user.notifications().unread().get().await?;");
+    Ok(())
+}
+
+const NOTIFIABLE: &str = "impl Notifiable for User {
+    fn email(&self) -> Option<String> {
+        Some(self.email.clone())
+    }
+}";
+
+/// Let the `User` of a new app get notifications.
+fn add_notifiable(src: &str) -> Option<String> {
+    let fits = src.contains("pub email: String") && src.contains("use chyabrung::prelude::*;");
+    fits.then(|| format!("{}\n\n{NOTIFIABLE}\n", src.trim_end()))
+}
+
+fn notification_source(ty: &str) -> String {
+    format!(
+        r#"use crate::models::User;
+use chyabrung::prelude::*;
+
+pub struct {ty} {{
+    pub title: String,
+}}
+
+impl Notification<User> for {ty} {{
+    fn via(&self, _user: &User) -> Vec<Channel> {{
+        vec![Channel::Database, Channel::Mail]
+    }}
+
+    fn data(&self, _user: &User) -> JsonValue {{
+        json!({{ "title": self.title }})
+    }}
+
+    fn mail(&self, _user: &User) -> Result<MailMessage> {{
+        Ok(MailMessage::new(&self.title).text(&self.title))
+    }}
+}}
+"#
+    )
+}
+
 /// `chy make:controller PostController`
 pub fn controller(name: &str) -> CliResult {
     let base = snake(name).trim_end_matches("_controller").to_string();
@@ -265,11 +343,12 @@ pub fn migration(name: &str) -> CliResult<String> {
 }
 
 /// The tables that the framework itself reads and writes.
-const READY_MIGRATIONS: [(&str, &str); 5] = [
+const READY_MIGRATIONS: [(&str, &str); 6] = [
     ("create_sessions_table", include_str!("../starter/migrations/20260101000001_create_sessions_table.rs")),
     ("create_cache_table", include_str!("../assets/migrations/cache.rs")),
     ("create_api_tokens_table", include_str!("../assets/migrations/api_tokens.rs")),
     ("create_two_factor_table", include_str!("../assets/migrations/two_factor.rs")),
+    ("create_notifications_table", include_str!("../assets/migrations/notifications.rs")),
     ("create_passkeys_table", include_str!("../assets/migrations/passkeys.rs")),
 ];
 
@@ -431,7 +510,7 @@ const VIEW_LAYOUT: &str = r#"<!doctype html>
 </html>
 "#;
 
-fn view_source(name: &str) -> String {
+pub fn view_source(name: &str) -> String {
     let title = name.replace(['.', '-', '_'], " ");
     let title = title[..1].to_uppercase() + &title[1..];
     format!(
@@ -555,6 +634,17 @@ pub fn seeder(name: &str) -> CliResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notifications_fit_a_new_app() {
+        let user = add_notifiable(&include_str!("../starter/src/models/user.rs").replace("\r\n", "\n")).unwrap();
+        syn::parse_file(&user).unwrap();
+        assert!(user.contains("impl Notifiable for User") && add_notifiable("struct User;").is_none());
+        let made = notification_source("OrderShipped");
+        syn::parse_file(&made).unwrap();
+        assert!(made.contains("impl Notification<User> for OrderShipped") && !made.contains("//"));
+        assert!(migration_rs("create_notifications_table").contains("read_at"));
+    }
 
     #[test]
     fn view_sources() {

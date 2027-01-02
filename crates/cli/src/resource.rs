@@ -317,6 +317,7 @@ pub fn model_columns(source: &str) -> Vec<String> {
             let relation = ["has_many", "has_one", "belongs_to", "belongs_to_many", "morph_many", "morph_one", "not_column"]
                 .iter()
                 .any(|k| t.strip_prefix("#[").is_some_and(|r| r.starts_with(k) && r[k.len()..].starts_with([']', '('])));
+            let relation = relation || t.starts_with("#[morph_to(");
             if relation || (t.starts_with("#[serde(") && t.contains("skip")) {
                 skip = true;
             }

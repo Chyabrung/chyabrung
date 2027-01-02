@@ -1,0 +1,23 @@
+[package]
+name = "chyabrung-diagram"
+description = "Diagrams of an app made with the Chyabrung web framework: its tables, and its routes and what answers them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "chy-diagram"
+path = "src/main.rs"
+
+[dependencies]
+chyabrung-source.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+syn.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
