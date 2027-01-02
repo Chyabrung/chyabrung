@@ -55,7 +55,7 @@ fn module(view: &View) -> String {
             out.push('\n');
             line += 1;
         }
-        out.push_str(&format!("#[allow(clippy::all)] pub async fn {}() -> chyabrung_browser::Result<()> {{ use chyabrung_browser::prelude::*; ", s.name));
+        out.push_str(&format!("#[allow(clippy::all)] pub async fn {}() -> chyabrung_ui::Result<()> {{ use chyabrung_ui::prelude::*; ", s.name));
         let code = s.code.replace("\r\n", "\n");
         out.push_str(&code);
         // A comment on the last line must not swallow the end.
@@ -79,7 +79,7 @@ fn lib_source(views: &[View]) -> String {
         for s in &v.scripts {
             if done.insert(&s.name) {
                 out.push_str(&format!(
-                    "#[wasm_bindgen]\npub fn {0}() {{\n    chyabrung_browser::run(\"views/{1}:{2}\", view_{i}::{0}());\n}}\n",
+                    "#[wasm_bindgen]\npub fn {0}() {{\n    chyabrung_ui::run(\"views/{1}:{2}\", view_{i}::{0}());\n}}\n",
                     s.name, v.path, s.line
                 ));
             }
@@ -88,14 +88,14 @@ fn lib_source(views: &[View]) -> String {
     out
 }
 
-/// Where the `chyabrung-browser` crate comes from: next to the app's
+/// Where the `chyabrung-ui` crate comes from: next to the app's
 /// `chyabrung` when that is a path, else crates.io.
-fn browser_dependency(manifest: &str) -> CliResult<String> {
+fn ui_dependency(manifest: &str) -> CliResult<String> {
     let table: toml::Table = manifest.parse().map_err(|e| format!("Cargo.toml: {e}"))?;
     let dep = table.get("dependencies").and_then(|d| d.get("chyabrung"));
     let here = match dep.and_then(|d| d.get("path")).and_then(|p| p.as_str()) {
-        Some(p) => Some(Path::new(p).join("../browser")),
-        None if dep.and_then(|d| d.get("workspace")).is_some() => Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../browser")),
+        Some(p) => Some(Path::new(p).join("../ui")),
+        None if dep.and_then(|d| d.get("workspace")).is_some() => Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui")),
         None => None,
     };
     Ok(match here {
@@ -108,7 +108,7 @@ fn browser_dependency(manifest: &str) -> CliResult<String> {
     })
 }
 
-fn manifest(browser: &str) -> String {
+fn manifest(ui: &str) -> String {
     // The version without the commit some builds append.
     let bindgen = wasm_bindgen_shared::version();
     let bindgen = bindgen.split_whitespace().next().unwrap_or_default();
@@ -124,7 +124,7 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-chyabrung-browser = {browser}
+chyabrung-ui = {ui}
 wasm-bindgen = "={bindgen}"
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
@@ -164,7 +164,7 @@ pub fn build(release: bool) -> CliResult {
         return Ok(());
     }
     let app = std::fs::read_to_string("Cargo.toml").map_err(|e| format!("Cargo.toml: {e}"))?;
-    let manifest = manifest(&browser_dependency(&app)?);
+    let manifest = manifest(&ui_dependency(&app)?);
     let lib = lib_source(&views);
     let modules: Vec<String> = views.iter().map(module).collect();
     let source = format!("{} {release}\n{manifest}{lib}{}", env!("CARGO_PKG_VERSION"), modules.concat());
@@ -226,9 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_browser_crate() {
-        assert_eq!(browser_dependency("[dependencies]\nchyabrung = \"0.2\"").unwrap(), format!("\"{}\"", env!("CARGO_PKG_VERSION")));
-        assert!(browser_dependency("[dependencies]\nchyabrung = { workspace = true }").unwrap().ends_with("crates/browser\" }"));
+    fn finds_the_ui_crate() {
+        assert_eq!(ui_dependency("[dependencies]\nchyabrung = \"0.2\"").unwrap(), format!("\"{}\"", env!("CARGO_PKG_VERSION")));
+        assert!(ui_dependency("[dependencies]\nchyabrung = { workspace = true }").unwrap().ends_with("crates/ui\" }"));
         let m: toml::Table = manifest("\"1\"").parse().unwrap();
         assert!(m["dependencies"]["wasm-bindgen"].as_str().unwrap().starts_with("=0.2."));
     }

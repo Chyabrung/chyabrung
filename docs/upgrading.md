@@ -80,6 +80,7 @@ cargo install chyabrung-cli --locked --version "^1"
 
 | From | To | What to expect |
 |---|---|---|
+| 0.4.1 | 0.4.2 | One crate has a new name. Apps need no changes. |
 | 0.4.0 | 0.4.1 | Many new features, and fixes. Some code may need changes. They are listed on this page. |
 | 0.3.1 | 0.4.0 | New features and fixes. Some code may need changes. They are listed on this page. |
 | 0.3.0 | 0.3.1 | Fixes and additions. |
@@ -99,6 +100,16 @@ From 1.0 on, the numbers are a promise:
 
 A security problem is the one exception: if closing it needs a change in how something
 works, that can come in a small release. The release notes then say so.
+
+## From 0.4.1 to 0.4.2
+
+```sh
+chy self-update
+chy upgrade       # in each app
+```
+
+The crate behind [Rust scripts in views](views.md) is now called `chyabrung-ui`. Before, it was
+`chyabrung-browser`. `chy` adds it for you, so your views and your `Cargo.toml` stay as they are.
 
 ## From 0.4.0 to 0.4.1
 

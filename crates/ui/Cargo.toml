@@ -1,5 +1,5 @@
 [package]
-name = "chyabrung-browser"
+name = "chyabrung-ui"
 description = "What `<script lang=\"rust\">` in Chyabrung views can use: elements, events, timers and requests"
 version.workspace = true
 edition.workspace = true
